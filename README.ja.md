@@ -223,10 +223,10 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 | オーケストラ | VSCO 2 Community Edition（Versilian Studios）のストリングス（パート別、トレモロ、ピチカートを含む）、ブラス、トロンボーン、テューバ、コントラバス、木管、ピッコロ、グロッケンシュピール。VCSL のハープ、鍵盤打楽器、チューブラーベル、ティンパニ、オーケストラ打楽器。アイオワ大学電子音楽スタジオのホルン、バストロンボーン、クラリネット、フルート、ソロ弦楽器、打楽器 | CC0。アイオワ：用途を問わず制限なく使用可 |
 | バンド | FreePats FSBS のエレキギター（ディストーション 2 種、クリーン 1 種）。Bass YR のピック弾きと指弾き（サンプル収録：Andrea Biasior）。Karoryfer Samples の Big Rusty Drums、5 弦ベース、ピチカートのコントラバス、アーチトップギター、バリトンサックス、テューバ。Karoryfer Lecolds と bigcat instruments のソロ・チェロ。アイオワ大学電子音楽スタジオのナイロン弦クラシックギター | CC0。アイオワ：用途を問わず制限なく使用可 |
 | ソロと民族楽器 | VCSL のテナーサックス、サクセロ、リコーダー、オカリナ、ハーモニカ、フォークハープ、ダン・チャン、プサルテリウム、カリンバ、バラフォン、民族打楽器。二胡。テナー・スチールパン。歌声の「アー」 | CC0。スチールパン：Unlicense |
-| シンセサイザー | 内蔵のシンセサイザーとドラムマシン。Surge XT とそのファクトリー・サードパーティのパッチ 3,008 個（うち 50 は厳選）と Surge XT Effects（任意、標準でインストール） | 内蔵：MIT。Surge XT と Surge XT Effects：GPL-3.0、独立した GPL プログラムで実行 |
+| シンセサイザー | 内蔵のシンセサイザーとドラムマシン。Surge XT とそのファクトリー・サードパーティのパッチ 3,008 個（うち 50 は厳選）と Surge XT Effects（任意、標準でインストール） | 内蔵：MIT。Surge XT と Surge XT Effects：GPL-3.0-or-later、独立した GPL プログラムで実行 |
 | その他の楽器 | MuseScore MS Basic | MIT |
 
-収録音源はすべて CC0、用途を問わず制限なく使えるもの（アイオワ大学の録音）、またはパブリックドメインに供されたもの（スチールパン）なので、それで作った音楽にクレジットは要りません。Surge XT と Surge XT Effects は GPL-3.0 で、このプロジェクトの独立した GPL プログラム（`surge_host.py`、`surgefx_host.py`）の中だけで動きます。GPL が及ぶのはプログラム自体で、それが鳴らした音楽ではありません。MS Basic はほかのパートが代わりに使う General MIDI 音源で、ライセンスは MIT です。その表示は音源そのものの複製や改変に付けておくもので、それで演奏した音楽にクレジットは要りません。出典と、各ライセンスの私たちの読み方は [THIRD_PARTY.md](THIRD_PARTY.md) にあります。
+収録音源はすべて CC0、用途を問わず制限なく使えるもの（アイオワ大学の録音）、またはパブリックドメインに供されたもの（スチールパン）なので、それで作った音楽にクレジットは要りません。Surge XT と Surge XT Effects は GPL-3.0-or-later で、このプロジェクトの独立した GPL プログラム（`surge_host.py`、`surgefx_host.py`）の中だけで動きます。GPL が及ぶのはプログラム自体で、それが鳴らした音楽ではありません。MS Basic はほかのパートが代わりに使う General MIDI 音源で、ライセンスは MIT です。その表示は音源そのものの複製や改変に付けておくもので、それで演奏した音楽にクレジットは要りません。出典と、各ライセンスの私たちの読み方は [THIRD_PARTY.md](THIRD_PARTY.md) にあります。
 
 </details>
 
@@ -289,4 +289,4 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 
 ## ライセンス
 
-このプロジェクト自身のコードとドキュメントは [MIT](LICENSE) です。サードパーティのデータ、その測定値、引用した抜粋はそれぞれの条件のままで、[THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。サンプル曲の録音と楽曲は [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) でパブリックドメインに提供しています。サードパーティのツールと音源はそれぞれのライセンスのままで、このリポジトリには含めていません。ツールは配布元から、31 の音源はすべてこのプロジェクトのリリースからダウンロードします（25 は配布元のサンプルから構築したもの、6 は FreePats のファイルをそのまま詰め直したもの）。`skills/music-production/scripts/surge_host.py` と `surgefx_host.py` は、動かす Surge XT、Surge XT Effects、pedalboard と同じ GPL-3.0-or-later です。サンプル曲の図はそれぞれのプロジェクトファイルからコードで描いたもので（図の文字は Noto Sans TC、SIL Open Font License）、ロゴの文字は Noto Serif TC（SIL Open Font License）をアウトライン化したものです。
+このプロジェクト自身のコードとドキュメントは [MIT](LICENSE) です。サードパーティのデータ、その測定値、引用した抜粋はそれぞれの条件のままで、[THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。サンプル曲の録音と楽曲は [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) でパブリックドメインに提供しています。サードパーティのツールと音源はそれぞれのライセンスのままで、このリポジトリには含めていません。ツールは配布元から、31 の音源はすべてこのプロジェクトのリリースからダウンロードします（25 は配布元のサンプルから構築したもの、6 は FreePats のファイルをそのまま詰め直したもの）。`skills/music-production/scripts/surge_host.py` と `surgefx_host.py` は、動かす Surge XT、Surge XT Effects と同じ GPL-3.0-or-later です（それらを読み込む pedalboard は GPL-3.0）。サンプル曲の図はそれぞれのプロジェクトファイルからコードで描いたもので（図の文字は Noto Sans TC、SIL Open Font License）、ロゴの文字は Noto Serif TC（SIL Open Font License）をアウトライン化したものです。

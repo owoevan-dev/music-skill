@@ -300,8 +300,11 @@ def treatment(p):
     """Each part's processing (0.11, the second part): the catalog's tools its mix and kit use and their kinds
     (effectscatalog.part_tools), beside what the map of the style governing the mix documents for its role (style-maps.json
     `treatments`: each entry's kind, how usual its source says it is, its context and source, `none` where the source says
-    the role takes little or none of it, and whether the part has a tool of that kind).  A Surge XT part's preset may carry
-    effects of its own (`preset_effects`), which are not read.  A description: what a style documents is no rule for every
+    the role takes little or none of it, and whether the part has a tool of that kind; `borrowed_from`, the family whose map
+    the entries are, where the style's family borrows it for the role).  `stand_ins`: its tools of the
+    skill's own that stand in for a plugin's where Surge XT Effects is missing, each with the plugin tools its catalog entry
+    names (effectscatalog.stands_in).  A Surge XT part's preset may carry effects of its own (`preset_effects`), which are
+    not read.  A description: what a style documents is no rule for every
     part (an entry may concern one instrument of the role, as an electric piano's tremolo does), and nothing here asks."""
     from . import effectscatalog, styles
     try:
@@ -312,10 +315,12 @@ def treatment(p):
     for t in p['tracks']:
         ids = effectscatalog.part_tools(t)
         kinds = effectscatalog.kinds_of(ids)
-        documented = effectscatalog.treatments(entry, t.get('role'))[0] if entry and t.get('role') else []
+        documented, _, lent = effectscatalog.treatments(entry, t.get('role')) if entry and t.get('role') else ([], None, None)
         rows.append({'part': t['id'], 'role': t.get('role'), 'tools': ids, 'kinds': kinds,
                      'character_tools': sum(1 for i in ids if set(effectscatalog.tools()[i]['kinds']) & set(effectscatalog.CHARACTER)),
+                     'stand_ins': {i: effectscatalog.stands_in(effectscatalog.tools()[i]) for i in ids if effectscatalog.stands_in(effectscatalog.tools()[i])},
                      **({'preset_effects': True} if t.get('engine') == 'surge' else {}),
+                     **({'borrowed_from': lent} if lent else {}),
                      'documented': [{'kind': d['kind'], 'how': d['how'], 'context': d.get('context'), 'source': d['source'],
                                      **({'also': list(d['also'])} if d.get('also') else {}),
                                      **({'none': True} if d.get('none') else {}), 'has': d['kind'] in kinds} for d in documented]})
@@ -414,16 +419,25 @@ def treatment_lines(t):
                      + (" and its Surge preset's own effects" if r.get('preset_effects') else '') + '.')
     # what the style's map documents, once for each role the piece has: an entry may concern one instrument of the role
     # (its context says which), so it is set beside the parts, not on each of them
-    said, roles = {}, []
+    said, roles, lent = {}, [], {}
     for r in t['parts']:
         if r['documented'] and r['role'] not in said:
             roles.append(r['role'])
+            if r.get('borrowed_from'):
+                lent[r['role']] = r['borrowed_from']
             said[r['role']] = '; '.join(f'{"little or no " if d.get("none") else ""}{d["kind"]}: {one_line(str(d.get("context") or ""))} ({d["how"]}, {", ".join([d["source"]] + d.get("also", []))})'
                                         for d in r['documented'])
     if said:
-        lines.append(f'What the map of {style} documents, by role (a kind, on what, how usual its source says it is; studio.py effects '
-                     f'--role ROLE --style {style} lists the tools, these first):')
-        lines += [f'  {one_line(str(role))}: {said[role]}.' for role in roles]
+        lines.append(f'What the map of {style} documents, by role' + (', or the map it borrows for the role' if lent else '')
+                     + f' (a kind, on what, how usual its source says it is; studio.py effects --role ROLE --style {style} lists the '
+                     'tools, these first):')
+        lines += [f'  {one_line(str(role))}' + (f' (the map of {one_line(str(lent[role]))}, borrowed)' if role in lent else '')
+                  + f': {said[role]}.' for role in roles]
+    stand = [(r['part'], i, plugins) for r in t['parts'] for i, plugins in (r.get('stand_ins') or {}).items()]
+    if stand:
+        lines.append("The skill's own tools that stand in where Surge XT Effects is missing (each one's catalog entry names the plugin's): "
+                     + '; '.join(f'{one_line(p)} {i.split(".", 1)[1]} ({", ".join(plugins)})' for p, i, plugins in stand)
+                     + ". Where it is installed, SKILL.md's step 6 prefers the plugin for a part's character.")
     heavy = [r['part'] for r in t['parts'] if r['character_tools'] >= 3]
     if heavy:
         lines.append(f'Parts with three tools or more that change their character (colour, modulation, lo-fi, noise, sound design): '

@@ -1497,8 +1497,10 @@ def review(p,out,config=None):
             what=(f'{f["sections"][1]} played as {f["sections"][0]} was: the same bar rhythm ({f["rhythm"]}) in {f["rhythm_share"]:.0%} of the bars of each'
                   +(f' and {f["kind"]} chords in {f["share"]:.0%} of the chords of each' if f.get('kind') else ''))
         said='In pop and rock the chorus is usually fuller or busier than the verse (Summach 2012, in Open Music Theory), and a rhythm guitar often changes its voicing between them, open-string chords in one and barre or power chords in the other (Koozin 2011)'
-        put(identifier('unchanging',a['part']),f'{a["part"]}: {what}. {said}. Where the sections should differ, change its pattern, its voicing or its '
-            'register in one of them (another strum or an arpeggio, open strings against a barre, a higher position), or say in decisions that it is meant.')
+        put(identifier('unchanging',a['part']),f'{a["part"]}: {what}. {said}. Where the sections should differ, change in one of them its bar rhythm '
+            '(another strum, an arpeggio), its chords (power chords against triads, open strings that add sevenths or ninths), its register by a '
+            f'fifth or more ({REGISTER_APART} semitones of median pitch) or its note lengths by half again (held chords against short strokes), '
+            'as this check reads them; or say in decisions that it is meant.')
     # A part without a kind of treatment that the map of the style governing the mix calls usual for its role (0.11, the
     # second part; treatment): the view (views.treatment) is there for every piece; the question is asked of no family until
     # a rule passes its calibration (Astra's review d011b, point 8; research/effects-0.11/calibration-treatment.md), since an
@@ -1514,7 +1516,8 @@ def review(p,out,config=None):
             if not notes.get(r['part']) or r.get('preset_effects'):continue
             for d in r['documented']:
                 if d['how']!=L('treatment_part').get('how','usual') or d.get('none') or d['has']:continue
-                put(identifier('treatment',r['part'],d['kind'],family),f'{r["part"]}: the map of {tv["style"]} calls {d["kind"]} usual for {r["role"]} parts '
+                whose=f'{r["borrowed_from"]} (borrowed by {tv["style"]})' if r.get('borrowed_from') else tv['style']
+                put(identifier('treatment',r['part'],d['kind'],family),f'{r["part"]}: the map of {whose} calls {d["kind"]} usual for {r["role"]} parts '
                     f'({d["context"]}; {d["source"]}), and its mix has no tool of that kind. studio.py effects --role {r["role"]} --style {tv["style"]} '
                     f'--kind {d["kind"]} lists them; if the part is meant without it (another instrument than the source speaks of, a sparser sound), say why in decisions.')
     from . import association

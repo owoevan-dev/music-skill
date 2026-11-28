@@ -44,13 +44,22 @@ python <skill>/scripts/studio.py effects --describe ToTape6
   808) says nothing of the role's other instruments. Some say a role takes little or none of a kind (many producers leave
   distorted rhythm guitars uncompressed; a jazz quartet recorded without a compressor): the `nothing` row repeats those.
 - **Spread, not the same few.** Among the tools that fit, the piece's seed picks, kind by kind, the skill's own tools, Surge's
-  types and the Airwindows algorithms in turn, so two pieces asking the same question see different tools; the last row is
-  always `nothing`. Leaving a part as it is is a choice like any other: write why in `decisions`.
-- **One of a kind to start.** A compressor, a colour, a space: one each is the usual start, unless the style's map documents
-  more for the role and its instrument (in metal, two compressors in series on the bass, 8:1 or 10:1: Senior 2012; Mynett 2009;
-  the skill's compressor, then an Airwindows compressor in `mix.surge_fx`, which runs after it). A part with three tools or more
-  that change its character is named by the review, to check that each still earns its place. Stacked saturation builds up the
+  types and the Airwindows algorithms in turn, so two pieces asking the same question see different tools. The skill's own
+  chorus, phaser, flanger, saturation and tape wobble, which stand in for the plugin's where Surge XT Effects is missing,
+  take the last turn in their kind and come after the other rows of their group. The last row is always `nothing`. Leaving a part as it is is a choice like any other: write why in `decisions`.
+- **A baseline, not a limit.** A compressor, a colour, a space: one each is the usual start, more where the piece's words, the
+  style's map or a finding call for it (in metal, two compressors in series on the bass, 8:1 or 10:1: Senior 2012; Mynett 2009;
+  the skill's compressor, then an Airwindows compressor in `mix.surge_fx`, which runs after it). A bolder setting, a stack or a
+  treatment the map does not list is a choice like any other, written with its reason in `decisions`: production is part of the
+  composing (Moorefield 2005), and since the agent cannot hear it, a bold treatment goes to the user as a clip beside a plainer
+  one (`studio.py compare --clip`). A part with three tools or more that change its character is named by the review, to check
+  that each still earns its place. Stacked saturation builds up the
   low mids (Rogers 2021).
+- **Character on Surge XT's effects.** Where Surge XT Effects is installed, prefer Surge XT's or an Airwindows algorithm's effects
+  for a part's character (colour, modulation, lo-fi) and a space of its own: the catalog's hints point there from the skill's own chorus,
+  phaser, flanger, saturation and tape wobble. The skill's own tools correct (high- and low-pass, EQ, gate), keep echoes on the
+  tempo map (`mix.delay`), place the part in the shared space (`reverb_db`), control dynamics plainly (`mix.compressor`) and
+  stand in where the plugin is missing.
 - **The review's description** sets each part's tools and their kinds beside what its style's map documents for its role. It
   describes and asks nothing: a rule that asks was tried on 28 agent pieces and asked of an acoustic piano and strings about an
   electric piano's tremolo, so it stays off until it can tell the instruments apart.
@@ -142,7 +151,7 @@ Which tool for which effect:
 | a part's own reverb as part of its sound (a spring on a clean guitar, a long wash on one pad) | `surge_fx` `spring_reverb`, `reverb_1` or `reverb_2`, its `output_mix` low on a part that should stay in front | an insert on one part |
 | echoes on the beat | the production `delay` (`{"beats", ...}`) | it lands each echo on the tempo map, to the sample; Surge's delay times are absolute |
 | an echo with modulated, filtered repeats | `surge_fx` `delay`, its times in ms (60000 ÷ BPM × beats: a dotted eighth at 120 BPM is 375 ms) | its feedback filters and modulation |
-| chorus, phaser, flanger, tremolo | `effects` (the chorus the skill's own, run between FFmpeg's passes; the phaser, tremolo and flanger FFmpeg's) or `surge_fx` (`chorus`, `ensemble`, `phaser`, `flanger`, `rotary_speaker`) | the `effects` are simple and light; Surge's have more voices, stages and filters. Where Surge XT Effects is installed, take its phaser (FFmpeg's leaves artefacts about 51 dB under the signal: our measurement) and, for a chorus with a delay of its own, its chorus (the skill's sweeps two voices within 2 ms) |
+| chorus, phaser, flanger, tremolo | `effects` (the chorus the skill's own, run between FFmpeg's passes; the phaser, tremolo and flanger FFmpeg's) or `surge_fx` (`chorus`, `ensemble`, `phaser`, `flanger`, `rotary_speaker`) | the `effects` are simple and light; Surge's have more voices, stages and filters. Where Surge XT Effects is installed, take its phaser (FFmpeg's leaves artefacts about 51 dB under the signal: our measurement), its flanger (up to four voices, feedback and a pitch for its combs) and, for a chorus with a delay of its own, its chorus (the skill's sweeps its two voices over at most 2 and 2.5 ms, at depth 1) |
 | drive or colour after the amplifier, on any part | `surge_fx` `distortion`, `waveshaper`, `bonsai`, `exciter`; `saturate` (production) | Surge's types for a chosen model, curve or band, hard clipping and folding among them; `saturate` without Surge XT, at four times the rate, its level kept: a number is tanh, `{"drive", "curve"}` one of four rounded curves, from the softest knee (`atan`: at full drive the third harmonic 13.0 dB under a 1 kHz fundamental) through `alg` and `tanh` to the firmest (`erf`, 10.3 dB) |
 | lo-fi: fewer bits, a lower rate | `effects` `bitcrush`; production `wow_flutter`; Airwindows `DeRez2`, `BitGlitter` | [beats.md](beats.md); the Airwindows two for an old sampler's or digital hardware's grit |
 | tape | `surge_fx` `tape` (hysteresis, speed and head losses, a degrade section); Airwindows `ToTape6`, `IronOxide5`, `ChromeOxide` | their models differ; `saturate` and `wow_flutter` without Surge XT |

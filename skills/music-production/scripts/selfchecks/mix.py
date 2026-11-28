@@ -486,6 +486,14 @@ def define(S):
         assert rows==[{'section':'a','lead_active_frames':0}] and json.dumps(rows,allow_nan=False),rows
         rows=analysis.lead_presence(tone,tone*.5,[('a',0,n)])
         assert rows[0]['lead_active_frames']>5 and all(np.isfinite(v) for k,v in rows[0].items() if k!='section'),rows
+        # the guides read the fields as they are (Astra's reviews b011g and b011h: a bare `lead_minus_accompaniment` in four
+        # guides, and "each section's" fields where a section without the lead has `lead_active_frames` alone)
+        import re
+        refs=Path(__file__).resolve().parents[2]/'references'
+        bare=[(f.name,m.start()) for f in sorted(refs.glob('*.md')) for m in re.finditer(r'`lead_minus_accompaniment`',f.read_text(encoding='utf-8'))]
+        assert not bare,bare
+        said=(refs/'outputs.md').read_text(encoding='utf-8')   # and an empty list without a lead or anything to set it against (b011j)
+        assert 'has `lead_active_frames` alone' in said and 'the list is empty where the render has no lead' in said
         # Analysis regions by names of their own: a --span named as a section is, or one label given twice, is refused
         # before anything is read (they shared their figures, and a section's came out 19.6 dB wrong with a cut
         # suggested on it; GPT Pro's seventh review of 0.4.0); a round asks before its render.
@@ -1268,6 +1276,30 @@ def define(S):
         for s in range(12):
             three=fx.search('melody',kind='colour',seed=s,limit=3)['rows'][:-1]
             assert len({fx.family(fx.tools()[r['id']]) for r in three})==3,(s,[r['id'] for r in three])
+        # the skill's own tools that stand in for a plugin's where Surge XT Effects is missing (their `prefer` names it) take
+        # the last turn in their kind and come after the other rows of their group (0.11's completion: the test pieces' agents
+        # took the skill's chorus from the list, none the plugin's); before, 7 of these 12 seeds showed one before another
+        # row, and every pop list showed one of the map's rows before the plugin's
+        assert {i:fx.stands_in(e) for i,e in fx.tools().items() if fx.stands_in(e)}=={'mix.saturate':['airwindows.ToTape6','airwindows.BussColors4','surge_fx.tape'],
+            'mix.wow_flutter':['airwindows.ToTape6'],'effects.chorus':['surge_fx.chorus'],'effects.phaser':['surge_fx.phaser'],'effects.flanger':['surge_fx.flanger']}
+        last=lambda rows:[bool(fx.stands_in(fx.tools()[r['id']])) for r in rows]
+        for s in range(12):
+            six=last(fx.search('harmony',kind='modulation',seed=s,limit=6)['rows'][:-1]);assert six==sorted(six),(s,six)
+            assert not any(last(fx.search('harmony',kind='modulation',seed=s,limit=3)['rows'][:-1])),s
+            named=[r for r in fx.search('harmony',style='pop',seed=s)['rows'][:-1] if r['why'].startswith('the map of pop documents it')]
+            ids=[r['id'] for r in named];assert last(named)==sorted(last(named)) and ids.index('surge_fx.chorus')<ids.index('effects.chorus'),(s,ids)
+        # J-pop's band entries read the rock and pop maps for the roles their own map leaves empty (style-maps.json's
+        # treatments_from, the skill's choice with its reason; 0.11's completion: a test piece's agent saw nothing ranked for
+        # J-pop), each row naming the map; the family's other entries and the family alone borrow nothing, nor a lender's
+        # entries for its own styles; a word `sounds` takes as a role is refused with the part's role it most often plays
+        jd=fx.search('drums',style='jpop/anime-opening',seed=3)
+        assert jd['borrowed_from']=='rock' and jd['treatments'] and all(not t.get('styles') for t in jd['treatments']),jd['treatments']
+        assert jd['rows'][0]['why'].startswith('the map of rock (borrowed by jpop/anime-opening) documents it for drum parts'),jd['rows'][0]
+        assert fx.search('harmony',style='jpop/city-pop')['borrowed_from']=='pop' and fx.search('drums',style='rock/punk')['borrowed_from'] is None
+        assert all(fx.search('drums',style=s)['borrowed_from'] is None and fx.search('drums',style=s)['treatments']==[] for s in ('jpop/enka','jpop','jpop/idol-pop'))
+        try:fx.search('keys')
+        except ValueError as e:assert 'is a kind of sound (studio.py sounds takes it)' in str(e) and 'harmony (chords) or melody (a tune)' in str(e),str(e)
+        else:raise AssertionError('--role keys was taken')
         assert fx.describe('nothing')['id']=='nothing' and fx.summary(fx.describe('nothing')).startswith('nothing: ')
         assert 'Measured at its defaults: level' in fx.summary(fx.describe('ToTape6'))
         # every description has `controls`, as outputs.md says (Astra's review b011e: the skill's own tools had no key)

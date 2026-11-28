@@ -988,6 +988,19 @@ def define(S):
         code,phrase=sounds('--character','fast attack,warm','--limit','2')   # every word asked, the second too
         assert code==0 and phrase['count']>0 and all('fast attack' in r['character'] and 'warm' in r['character'] for r in phrase['shown']),phrase
         code,loud=sounds('--character','FAST ATTACK,Warm','--limit','2');assert code==0 and loud==phrase,(code,loud)   # character words without regard to case too
+        # an instrument's name is a name (0.11's completion: a test piece's agent asked --character "electric piano")
+        # and the search it suggests lists what it says, the flagged patches apart (Astra's review b011h: it counted 2, the
+        # search listed 1; for "DX Electric Piano" it promised one and the search listed none without --all)
+        # it suggests the name search and promises no count (Astra's reviews b011h to b011j: a count was wrong under some mix of
+        # options), the same whatever the other options; a word in no patch's name gets the usual refusal
+        for extra in ((),('--without','level swings'),('--role','keys','--name','DX Electric Piano')):
+            code,err=sounds('--character','electric piano,warm' if extra else 'electric piano',*extra)
+            assert code==2 and "search for it with --name 'electric piano' (with --all for the patches the list hides by default)" in err,(extra,err)
+            assert not any(ch.isdigit() for ch in err.split('search for it',1)[1].split('.',1)[0]),err
+        code,listed=sounds('--name','electric piano');assert code==0 and listed['count']>=1,listed
+        code,err=sounds('--character','zzzz');assert code==2 and 'search for it with --name' not in err,err
+        code,none=sounds('--name','dx electric piano');code2,flagged=sounds('--name','dx electric piano','--all')
+        assert code==code2==0 and none['count']==0 and flagged['count']==1,(none['count'],flagged['count'])
         code,err=sounds('--attack','fast');assert code==2 and 'seconds: 0.1-0.3' in err,err
         code,err=sounds('--centroid','bright');assert code==2 and 'Hz: 600-900' in err,err
         # 0.9.2: by default one line a patch, with what tells them apart (the JSON of 25 patches was about 12 KB a call); --json keeps it all.

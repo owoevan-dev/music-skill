@@ -1,5 +1,5 @@
 {
- "note": "The machine-readable side of the style maps (style-maps.md): the axes a style is described on, the limits review uses for each of its checks with where each comes from, and the map entries a project's `style` may name. An entry's checks override the defaults for the checks on the axes it governs. 'ours' marks a number this project set itself (on its early agent pieces), not a number from a source; per the project's rule a limit is never set on agent pieces again, only from the literature or measured on professional work. A family's or entry's `published_mix` is the published long-term spectrum measurement `analyze` sets the master beside (Pestana et al. 2013's slope over 100 Hz-10 kHz); an entry's replaces its family's, and `borrowed` or `why_none` says why one is lent or absent. An entry's `tempo_bpm` is the tempo range its source gives (its map's tempo cell); `review` asks about a piece whose main tempo lies outside it, a half- or double-time reading counting as inside. A family's `treatments` (0.11) are, by a part's role, the kinds of treatment a published source documents: each with the processing catalog's tools that do it (references/processing-catalog.json), `how` (usual: a corroborated defining convention; often: a source speaks of its frequency; documented: a session or a tutorial), its context, its source (a key of research/effects-0.11's literature notes, cited in the family's map) and `styles` where it holds for some entries only; `none` where the source says the role takes little or none of the kind.",
+ "note": "The machine-readable side of the style maps (style-maps.md): the axes a style is described on, the limits review uses for each of its checks with where each comes from, and the map entries a project's `style` may name. An entry's checks override the defaults for the checks on the axes it governs. 'ours' marks a number this project set itself (on its early agent pieces), not a number from a source; per the project's rule a limit is never set on agent pieces again, only from the literature or measured on professional work. A family's or entry's `published_mix` is the published long-term spectrum measurement `analyze` sets the master beside (Pestana et al. 2013's slope over 100 Hz-10 kHz); an entry's replaces its family's, and `borrowed` or `why_none` says why one is lent or absent. An entry's `tempo_bpm` is the tempo range its source gives (its map's tempo cell); `review` asks about a piece whose main tempo lies outside it, a half- or double-time reading counting as inside. A family's `treatments` (0.11) are, by a part's role, the kinds of treatment a published source documents: each with the processing catalog's tools that do it (references/processing-catalog.json), `how` (usual: a corroborated defining convention; often: a source speaks of its frequency; documented: a session or a tutorial), its context, its source (a key of research/effects-0.11's literature notes, cited in the family's map) and `styles` where it holds for some entries only; `none` where the source says the role takes little or none of the kind. A family's `treatments_from` (0.11) names, for the entries it lists (`styles`), the family whose map each role (`roles`) reads where the family's own documents none, with the reason (`why`): that map's entries that hold for its whole family.",
  "axes": [
   "tempo",
   "harmony",
@@ -396,6 +396,7 @@
      {
       "kind": "lo-fi",
       "tools": [
+       "airwindows.DeRez2",
        "effects.bitcrush"
       ],
       "how": "documented",
@@ -655,6 +656,20 @@
      "origin": "source",
      "source": "Summach 2012, in Open Music Theory (Hughes and Lavengood, Verse-Chorus Form): the chorus more intense than the verse, a fuller or busier texture; Koozin 2011, Music Theory Online 17(3), paragraphs 15-16: a rhythm guitar's voicing changes between verse and chorus, open-string chords in one and barre or power chords in the other"
     }
+   },
+   "treatments_from": {
+    "styles": [
+     "jpop/anime-opening",
+     "jpop/city-pop"
+    ],
+    "roles": {
+     "drums": "rock",
+     "bass": "rock",
+     "rhythm": "rock",
+     "harmony": "pop",
+     "melody": "pop"
+    },
+    "why": "no source read documents a J-pop band's processing; the anime opening and city pop are played on a rock band's instruments with pop's keyboards (anime-opening.md, Instruments; style-map-jpop.md), so their drum, bass and rhythm parts read the rock family's map and their harmony and melody parts the pop family's: the skill's choice, as the family's spectrum is borrowed"
    }
   },
   "pop": {
@@ -1370,6 +1385,7 @@
      {
       "kind": "lo-fi",
       "tools": [
+       "airwindows.ToTape6",
        "mix.wow_flutter"
       ],
       "how": "documented",
@@ -1433,6 +1449,7 @@
      {
       "kind": "colour",
       "tools": [
+       "airwindows.BassDrive",
        "mix.saturate",
        "mix.compressor"
       ],

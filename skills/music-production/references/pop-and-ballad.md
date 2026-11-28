@@ -6,6 +6,8 @@ Read this when the request is any of these:
 - an emotional pop cue for a video or a game;
 - a song-like piece where an instrument carries the tune.
 
+A band cue (a pop-rock or J-pop band) is written as the band's own instrumental, its melody on one instrument or passed between several by section, and the guitars on their band roles ([anime-opening.md](anime-opening.md), The melody; Arrangement, Who plays what). The lead that sings, below, is the ballad's way and the song-like piece's, and the instrumental version of a song's when it is asked for.
+
 Its sub-styles (up-tempo pop, the ballad, disco, synth-pop, hyperpop), each on the seven axes with its sources, are in [style-map-pop.md](style-map-pop.md).
 
 Contents: [Brief](#brief) · [Form](#form) · [Harmony](#harmony) · [Melody for the lead](#melody-for-the-lead) · [Rhythm and drums](#rhythm-and-drums) · [Arrangement](#arrangement) · [The mix](#the-mix) · [Instruments](#instruments) · [Symptoms and causes](#symptoms-and-causes) · [Sources](#sources)

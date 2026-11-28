@@ -63,6 +63,15 @@ def search(role=None, character=(), name=None, source=None, limit=25, everything
     for w in without:
         if w not in terms:
             raise sounds.unknown('--without', w, terms)
+    for w in asked:   # an instrument's name is a name, not a measured character ("electric piano": a test piece met it)
+        if w not in terms:
+            # the name search suggested, with no count promised: a count was wrong under some mix of the other options in
+            # each of Astra's reviews b011h, b011i and b011j (patches the list hides, --without, a second character word,
+            # a --name already given)
+            if any(w in (e['name'] + ' ' + e['category']).lower() for e in surge.catalog().values()):
+                raise ValueError(f'--character {w!r} is not a word of the measured character, but a word of patch names or categories: '
+                                 f'search for it with --name {w!r} (with --all for the patches the list hides by default). --character '
+                                 'takes how a patch sounds: dark, warm, bright, fast, soft, slow, wide and the like.')
     # every match of the other filters and the words (sounds.search checks each word; it matches inside the whole text, which
     # finds every patch 0.9.3 found and more), dark to bright, then the words matched again as said
     every = sounds.search(role, character, name, source, 10 ** 9, everything, None, centroid, attack)

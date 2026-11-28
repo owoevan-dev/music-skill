@@ -410,7 +410,7 @@
    "kinds": [
     "colour"
    ],
-   "summary": "Saturation at four times the rate with the level kept: tanh, atan, alg or erf curves.",
+   "summary": "Saturation at four times the rate with the level kept: tanh, atan, alg or erf curves; a plain curve, the fallback for a colour of character where Surge XT Effects is missing.",
    "character": [
     "warm",
     "saturated"
@@ -432,6 +432,7 @@
    },
    "repeat": "exact",
    "watch": "Stacked saturation builds up the low mids: compare with the part without it at the same level.",
+   "prefer": "For a colour with a character of its own, airwindows.ToTape6 (tape, a head bump in the lows), airwindows.BussColors4 (consoles) or surge_fx.tape where Surge XT Effects is installed; this one is a plain curve (tanh, atan, alg or erf) at four times the rate, and plays without the plugin.",
    "sources": [
     "processing.md",
     "kinds:S6"
@@ -638,6 +639,7 @@
    },
    "repeat": "exact",
    "watch": "Check that the part still speaks in the mix.",
+   "prefer": "For tape's whole character (its saturation, a head bump and a slight flutter together), airwindows.ToTape6 where Surge XT Effects is installed; this one sets the wobble itself, wow and flutter in cents, which no plugin type here does (Surge's Tape has none).",
    "sources": [
     "beats.md",
     "beats:5"
@@ -648,7 +650,7 @@
    "kinds": [
     "modulation"
    ],
-   "summary": "The skill's own chorus: two voices whose delays sweep, light and simple.",
+   "summary": "The skill's own chorus: two voices whose delays sweep, light and simple; the fallback where Surge XT Effects is missing.",
    "character": [
     "wide",
     "light"
@@ -671,7 +673,7 @@
    },
    "repeat": "exact",
    "watch": "Wide modulation can lose level in mono: the analysis reports the mix's side against its mid.",
-   "prefer": "For a chorus with a delay of its own beside the dry sound, surge_fx.chorus where Surge XT Effects is installed (15.6 ms by default, with more voices and filters); this one sweeps two voices within 2 ms, a light shimmer, and plays without the plugin.",
+   "prefer": "For a chorus with a delay of its own beside the dry sound, surge_fx.chorus where Surge XT Effects is installed (15.6 ms by default, with more voices and filters); this one sweeps its two voices over 0 to 2 and 0 to 2.5 ms times its depth, a light shimmer, and plays without the plugin.",
    "sources": [
     "processing.md"
    ]
@@ -681,7 +683,7 @@
    "kinds": [
     "modulation"
    ],
-   "summary": "FFmpeg's phaser.",
+   "summary": "FFmpeg's phaser; the fallback where Surge XT Effects is missing.",
    "character": [
     "movement"
    ],
@@ -783,7 +785,7 @@
    "kinds": [
     "modulation"
    ],
-   "summary": "FFmpeg's flanger.",
+   "summary": "FFmpeg's flanger; the fallback where Surge XT Effects is missing.",
    "character": [
     "jet"
    ],
@@ -804,6 +806,7 @@
    },
    "repeat": "exact",
    "watch": "Wide modulation can lose level in mono: the analysis reports the mix's side against its mid.",
+   "prefer": "surge_fx.flanger where Surge XT Effects is installed: a comb-filter flanger with up to four voices, feedback and a pitch for its combs; this one is FFmpeg's single flanger, for a render without the plugin.",
    "sources": [
     "processing.md"
    ]
@@ -1302,7 +1305,6 @@
     "widens"
    ],
    "watch": "Wide modulation can lose level in mono: the analysis reports the mix's side against its mid. A Surge XT chain is brought back to the level the part entered it at. Its noise and sample-and-hold waveforms render otherwise each time the part is processed anew.",
-   "prefer": "effects.flanger is FFmpeg's, without the plugin.",
    "sources": [
     "surge-source",
     "kinds:S20"
@@ -5673,7 +5675,8 @@
   {
    "id": "airwindows.ToTape6",
    "kinds": [
-    "colour"
+    "colour",
+    "lo-fi"
    ],
    "summary": "Airwindows' tape emulation of 2020: tape tone, soaking up intense audio gracefully, a head bump in the lows.",
    "character": [

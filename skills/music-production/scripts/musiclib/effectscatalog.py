@@ -11,12 +11,16 @@ those its measures give), and the style.  Where the style's map documents treatm
 style-maps.json), the tools they name come first, then the tools of the kinds they name, each row saying which source; the
 rest follow.  Among the tools that fit, the piece's seed picks, kind by kind, so that two pieces asking the same question see
 different tools, the first rows too: every agent shown the same first few is the shared start that makes work alike (Doshi
-and Hauser 2024, as `studio.py sounds` cites).  The last row is always `nothing`: leaving a part as it is, with the reason in
+and Hauser 2024, as `studio.py sounds` cites).  The skill's own tools that stand in for a plugin's where Surge XT Effects
+is missing (its chorus, phaser and flanger, its saturation and its tape wobble, each naming the plugin's in its `prefer`)
+take the last turn in their kind and come after the other rows of their group: where the plugin is installed, SKILL.md's
+step 6 prefers it for a part's character.  The last row is always `nothing`: leaving a part as it is, with the reason in
 the project's `decisions`, is a choice like any other (processing.md).  Here and not in sounds.py or measure.py, which cached
 syntheses depend on: nothing here touches a render.
 """
 import difflib
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -24,6 +28,10 @@ CATALOG_FILE = Path(__file__).resolve().parents[2] / 'references' / 'processing-
 # roles the catalog's entries do not list by name, read as the nearest that they do
 ROLE_AS = {'countermelody': 'melody', 'accent': 'melody', 'effect': 'texture'}
 LIMIT = 10
+# the words `studio.py sounds` takes as a role (a kind of sound), and the part's role each most often plays
+SOUND_ROLE = {'lead': 'melody', 'chords': 'harmony', 'keys': 'harmony (chords) or melody (a tune)', 'pad': 'harmony or texture',
+              'pluck': 'rhythm or harmony', 'brass': 'harmony or melody', 'sequence': 'rhythm or texture', 'fx': 'effect',
+              'percussion': 'drums', 'other': None}
 NOTHING = {'id': 'nothing', 'kinds': [], 'where': None, 'needs': None,
            'summary': "Leave the part as it is: the mix's level, pan and sends only.",
            'why': 'always offered: a part left dry is a choice; write why in decisions'}
@@ -61,11 +69,13 @@ def phrases():
 
 
 def treatments(style, role):
-    """What the style's map documents for a role: [{'kind', 'tools', 'how', 'context', 'source'}], the family's entries that
-    hold for the style, and the entry or family read; [] where the map documents none (or no style is given)."""
+    """What the style's map documents for a role: ([{'kind', 'tools', 'how', 'context', 'source'}], the entry or family read,
+    the family lent from or None).  The family's entries that hold for the style; where its map documents none for the role
+    and the family lends the role to another family's map for this entry (`treatments_from` in style-maps.json, with its
+    reason), that map's entries that hold for its whole family.  [] where none is documented (or no style is given)."""
     from . import styles
     if not style:
-        return [], None
+        return [], None, None
     reg = styles.registry()
     if style in reg['families']:
         family, entry = style, None
@@ -74,13 +84,20 @@ def treatments(style, role):
         family = reg['styles'][style].get('family') or style.split('/', 1)[0]
     else:
         raise _unknown('--style', style, sorted(reg['families']) + sorted(reg['styles']))
-    table = (reg['families'].get(family) or {}).get('treatments') or {}
-    rows = (table.get(role) or table.get(ROLE_AS.get(role)) or []) if role else []   # the role's own, else the one it is read as
-    found = []
-    for t in rows:
-        if entry is None or not t.get('styles') or entry in t['styles']:
-            found.append(t)
-    return found, entry or family
+    fam = reg['families'].get(family) or {}
+
+    def rows_of(table):   # the role's own, else the one it is read as
+        return (table.get(role) or table.get(ROLE_AS.get(role)) or []) if role else []
+
+    found = [t for t in rows_of(fam.get('treatments') or {}) if entry is None or not t.get('styles') or entry in t['styles']]
+    lent = None
+    loan = fam.get('treatments_from') or {}
+    if not found and role and entry in loan.get('styles', ()):
+        lent = loan['roles'].get(role) or loan['roles'].get(ROLE_AS.get(role))
+        if lent:
+            found = [t for t in rows_of((reg['families'].get(lent) or {}).get('treatments') or {}) if not t.get('styles')]
+            lent = lent if found else None
+    return found, entry or family, lent
 
 
 def _fits(e, role, kind, wanted):
@@ -102,6 +119,10 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
     import numpy as np
     cat = catalog()
     if role is not None and role not in cat['roles']:
+        if str(role).lower() in SOUND_ROLE:   # `sounds --role keys` works; here a role is the part's (the test pieces met it)
+            likely = SOUND_ROLE[str(role).lower()]
+            raise ValueError(f'--role {role!r} is a kind of sound (studio.py sounds takes it), not a part\'s role: give the role the '
+                             'part has in the project' + (f', most likely {likely}' if likely else '') + f'. Roles: {", ".join(cat["roles"])}.')
         raise _unknown('--role', role, cat['roles'])
     if kind is not None and kind not in cat['kinds']:
         raise _unknown('--kind', kind, cat['kinds'])
@@ -114,7 +135,8 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
                              + f' Its phrases (a word inside one matches too): {", ".join(phrases())}.')
     if limit < 1:
         raise ValueError('--limit is at least 1')
-    found, read = treatments(style, role)
+    found, read, lent = treatments(style, role)
+    whose = f'{lent} (borrowed by {read})' if lent else read   # the map whose entries these are
     # a tool the style's map names for the role is kept though its own roles leave the role out (jazz's piano compressor
     # was left out: Astra's review b011d); the other filters hold for it
     named_ids = {i for t in found if not t.get('none') for i in t.get('tools', ())}
@@ -129,8 +151,8 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
             continue   # a source that says the role takes little or none of a kind ranks nothing up: it is said on `nothing`
         said = f'{t["how"]}{", " + t["context"] if t.get("context") else ""}; {", ".join([t["source"]] + list(t.get("also", ())))}'
         for tid in t.get('tools', ()):
-            named.setdefault(tid, f'the map of {read} documents it for {parts(role)} ({said})')
-        of_kind.setdefault(t['kind'], f'the map of {read} documents {t["kind"]} for {parts(role)} ({said})')
+            named.setdefault(tid, f'the map of {whose} documents it for {parts(role)} ({said})')
+        of_kind.setdefault(t['kind'], f'the map of {whose} documents {t["kind"]} for {parts(role)} ({said})')
     first = [e for e in fitting if e['id'] in named]
     second = [e for e in fitting if e['id'] not in named and e['kinds'][0] in of_kind]
     rest = [e for e in fitting if e['id'] not in named and e['kinds'][0] not in of_kind]
@@ -164,12 +186,13 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
     nothing = dict(NOTHING)
     little = [t for t in found if t.get('none')]
     if little:
-        nothing['why'] += (f'; the map of {read} documents little or none of ' + '; '.join(
+        nothing['why'] += (f'; the map of {whose} documents little or none of ' + '; '.join(
             f'{t["kind"]} for {parts(role)} ({t["how"]}, {t["context"]}; {", ".join([t["source"]] + list(t.get("also", ())))})' for t in little))
-    return {'count': len(fitting), 'rows': rows + [nothing], 'treatments': found, 'style': read, 'note': note}
+    return {'count': len(fitting), 'rows': rows + [nothing], 'treatments': found, 'style': read, 'borrowed_from': lent, 'note': note}
 
 
 FAMILIES = ('own', 'surge_fx', 'airwindows')
+PLUGIN_ID = re.compile(r'\b(?:surge_fx|airwindows)\.[A-Za-z0-9_]+')
 
 
 def family(e):
@@ -177,13 +200,34 @@ def family(e):
     return 'own' if not e.get('needs') else 'surge_fx' if e['id'].startswith('surge_fx.') else 'airwindows'
 
 
+@lru_cache(maxsize=1)
+def _standing():
+    known = {e['id'] for e in catalog()['tools']}
+    out = {}
+    for e in catalog()['tools']:
+        if family(e) == 'own' and e.get('prefer'):
+            named = [i for i in dict.fromkeys(PLUGIN_ID.findall(e['prefer'])) if i in known]
+            if named:
+                out[e['id']] = named
+    return out
+
+
+def stands_in(e):
+    """The plugin tools a tool of the skill's own stands in for where Surge XT Effects is missing, as its `prefer` names
+    them: the skill's chorus, phaser and flanger, its saturation and its tape wobble (SKILL.md's step 6 prefers the plugin for a part's
+    character where it is installed); [] for every other tool."""
+    return list(_standing().get(e['id'], ()))
+
+
 def spread(group, room, rng, kind=None):
     """`room` entries of `group`, taken kind by kind in turn (each tool by its first kind), so that every kind that fits is
     shown before any is shown twice; within a kind the families (the skill's own, Surge's types, Airwindows) take turns
-    in turn, whatever their numbers (75 of the 115 tools are Airwindows algorithms), a family with nothing left passed over.
-    The seed orders the kinds, the families' turn in each kind and the tool; without one, the kinds go in the catalog's
-    order, the skill's own tools first, the middle tool of each list.  The picks are shown in a seeded order, so the first
-    rows differ from piece to piece too."""
+    in turn, whatever their numbers (75 of the 115 tools are Airwindows algorithms), a family with nothing left passed over,
+    and the skill's own tools that stand in for a plugin's (`stands_in`) take the last turn of each round.  The seed orders
+    the kinds, the families' turn in each kind and the tool; without one, the kinds go in the catalog's order, the skill's
+    own tools first, the middle tool of each list.  The picks are shown in a seeded order, so the first rows differ from
+    piece to piece too, the stand-ins after the others."""
+    order = FAMILIES + ('stand-in',)
     if len(group) <= room:
         picks = list(group)
     else:
@@ -193,28 +237,29 @@ def spread(group, room, rng, kind=None):
             k = kind or e['kinds'][0]   # the kind asked, which every tool here has; else each tool's first
             if k not in pools:
                 kinds.append(k)
-                pools[k] = {f: [] for f in FAMILIES}
-            pools[k][family(e)].append(e)
+                pools[k] = {f: [] for f in order}
+            pools[k]['stand-in' if stands_in(e) else family(e)].append(e)
         if rng is not None:
             kinds = [kinds[i] for i in rng.permutation(len(kinds))]
-        turns = {k: ([FAMILIES[i] for i in rng.permutation(len(FAMILIES))] if rng is not None else list(FAMILIES)) for k in kinds}
+        turns = {k: ([FAMILIES[i] for i in rng.permutation(len(FAMILIES))] if rng is not None else list(FAMILIES)) + ['stand-in']
+                 for k in kinds}
         picks, at = [], {k: 0 for k in kinds}
         while len(picks) < room:
             for k in kinds:
                 if len(picks) >= room:
                     break
-                for step in range(len(FAMILIES)):   # the next family in this kind's turn that has a tool left
-                    f = turns[k][(at[k] + step) % len(FAMILIES)]
+                for step in range(len(order)):   # the next family in this kind's turn that has a tool left
+                    f = turns[k][(at[k] + step) % len(order)]
                     if pools[k][f]:
                         break
                 else:
                     continue
-                at[k] = (at[k] + step + 1) % len(FAMILIES)
+                at[k] = (at[k] + step + 1) % len(order)
                 pool = pools[k][f]
                 picks.append(pool.pop(int(rng.integers(len(pool))) if rng is not None else len(pool) // 2))
     if rng is not None:
         picks = [picks[i] for i in rng.permutation(len(picks))]
-    return picks
+    return [e for e in picks if not stands_in(e)] + [e for e in picks if stands_in(e)]
 
 
 def describe(tid):

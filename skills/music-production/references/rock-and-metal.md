@@ -38,7 +38,7 @@ Settle these from the request; what it leaves open is decided after the piece's 
 - **Tuning.** The distorted guitar banks reach down to B1 (MIDI 35). So standard tuning (E2, MIDI 40), drop D (D2, 38), drop C (C2, 36) and a seven-string's low B (B1, 35) all play on recorded samples; nothing lower does. The bass plays an octave below: D1 is MIDI 26.
   - How low metal's guitars were tuned, in ten isolated guitar tracks for each decade (Herbst 2017a): tuning down was uncommon until death metal spread in the 1990s. The 1980s tracks: six in standard tuning, three a semitone down, one two. The 1990s thrash tracks: seven standard, three down one to three semitones. The 2000s death metal tracks: three to five semitones down, most around C or B. The 2010s: between B and A♭, and the bass goes down with the guitars.
 - **Weight.** A clean or a distorted verse; one distorted guitar or a wall of four.
-- **The lead.** A lead guitar, or another instrument in the singer's place ([anime-opening.md](anime-opening.md)).
+- **The lead.** A lead guitar, as guitar-led rock instrumentals have it, or another instrument; a J-pop band cue may pass the melody between instruments and keeps the guitars on their band roles ([anime-opening.md](anime-opening.md), The melody).
 - **Ending.** One of:
   - a last hit, cut short;
   - a held chord under cymbals and a drum roll, closed by one more hit;
@@ -238,7 +238,7 @@ The table is an example plan. Build by addition toward the chorus (McAdams, Good
 - **Reverb.** This skill's starting point: the rhythm guitars dry or in a short room (`reverb_db` −24 or lower), the lead on the plate and the delay. Parts at the back of a mix are more reverberant than parts in front (White 2009).
 - **Brightness.** Cymbals and distorted guitars put far more energy above 2.5 kHz than strings or piano do. `analyze` should show it ([anime-opening.md](anime-opening.md)).
 - **Loudness.** Use the bus chain with `glue` at −14 LUFS, Spotify's playback level ([pop-and-ballad.md](pop-and-ballad.md)).
-- **The lead's level.** Check `lead_minus_accompaniment` in `analyze`, and find what masks the lead by muting the other parts one at a time (Senior 2018).
+- **The lead's level.** Check `lead_presence` in `analyze` (`lead_minus_accompaniment_level_db`, in the sections where the lead sounds in five analysis frames or more: [outputs.md](outputs.md)), and find what masks the lead by muting the other parts one at a time (Senior 2018).
 
 ## Instruments
 
@@ -262,7 +262,7 @@ Probe a preset before building a part on it ([soundbank-measurements.md](soundba
 | Mushy chugs | long gates; chugs on the open-chord part; reverb | a muted part of its own with short gates and a lower `lowpass`; no reverb |
 | A machine-gun double kick | one velocity; no click | alternating velocities; the kick's 2–8 kHz |
 | Riffs that do not hit | the guitars, bass and kick not in unison; loose timing | the same rhythm in all three; small deviation |
-| The lead disappears | the lead in the rhythm guitars' register; too little level | the lead an octave higher; delay and plate; `lead_minus_accompaniment` |
+| The lead disappears | the lead in the rhythm guitars' register; too little level | the lead an octave higher; delay and plate; `lead_presence` in `analyze` (`lead_minus_accompaniment_level_db`, where the lead sounds in five analysis frames or more) |
 | Generic | the same chug and the same backbeat throughout | a riff of its own as the hook; a breakdown or a half-time section; a chord change on an unexpected beat |
 
 ## Sources

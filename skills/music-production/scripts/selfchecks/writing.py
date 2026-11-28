@@ -423,6 +423,10 @@ def define(S):
         # anything is written.  It composes nothing: the notes here are the check's.
         import subprocess,sys
         from musiclib.builder import Song,pitch_of
+        assert pitch_of('F#3')==54 and pitch_of(60)==60   # the label optional (0.11's completion: two agents met it required)
+        try:pitch_of('H2')
+        except ValueError as e:assert str(e).startswith("pitch: 'H2' is no note name"),str(e)
+        else:raise AssertionError('H2')
         # 0.9 step 5 (real use, 2026-11-18): an agent's script printed the chord qualities' names, one of which a
         # Traditional Chinese Windows console cannot encode, and stopped on it.  A script that writes a song with the
         # builder prints such a character as an escape, as the skill's own commands do.

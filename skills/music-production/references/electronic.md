@@ -141,7 +141,7 @@ Sources for the table: Solberg (2014) for the drop, Flint (2007) and Senior (201
 | The drop does not hit | the build kept the kick and bass, or the drop has no more parts or register than the breakdown | remove kick and bass in the build, bring both back on the downbeat, a riser or reverse cymbal into it |
 | Muddy low end | the bass and the pads overlap below 150 Hz, the pads are not ducked, wide low frequencies | `mix.duck` on pads and bass, `mix.highpass` on pads, `mono_below_hz` |
 | No pumping | ducking too shallow or too fast | `depth_db` 8–12, `release_ms` near an eighth note |
-| The lead disappears in the drop | supersaw chords on the same octave as the lead, too much reverb | move the chords below the lead, cut the lead's reverb, read `lead_minus_accompaniment` in `analyze` |
+| The lead disappears in the drop | supersaw chords on the same octave as the lead, too much reverb | move the chords below the lead, cut the lead's reverb, read `lead_presence` in `analyze` (`lead_minus_accompaniment_level_db`, where the lead sounds in five analysis frames or more) |
 | Harsh highs | a bright lead with resonance, open hats too loud, too much saturation | the lead's `cutoff_hz` or `resonance`, the hat level |
 | Chiptune sounds like a synth demo | chords held as chords, reverb, many parts, too much velocity variation | `chip_arp`, a dry mix, four parts, steady velocities |
 

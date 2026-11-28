@@ -39,8 +39,9 @@ def name(pitch):
     return f'{NAMES[pitch % 12]}{pitch // 12 - 1}'
 
 
-def pitch_of(value, where):
-    """A MIDI pitch from a number or a name (A-G, an optional # or b, an octave: C-1 is 0, G9 is 127)."""
+def pitch_of(value, where='pitch'):
+    """A MIDI pitch from a number or a name (A-G, an optional # or b, an octave: C-1 is 0, G9 is 127): pitch_of('F#3') is 54.
+    `where` names the value in an error (two test pieces' agents met it required and unnamed)."""
     if isinstance(value, bool) or not isinstance(value, (int, str)):
         raise ValueError(f'{where}: a pitch is a MIDI number or a name such as C4, F#3 or Bb2, got {value!r}')
     if isinstance(value, int):

@@ -1750,6 +1750,8 @@ def define(S):
             assert got==expect,(label,'asked' if got else 'not asked',[x['id'] for x in r['questions']])
             return r
         r=ask(song([gtr(same)]),True,'rock, verse and chorus alike')
+        text=asked(r)[0]['text']   # what to change, as the check reads it (a test piece moved its chorus higher by less than a fifth)
+        assert 'its register by a fifth or more (7 semitones of median pitch)' in text and 'its note lengths by half again' in text,text
         acc=next(a for a in r['views']['accompaniment'] if a['part']=='gtr')
         assert (acc['rhythms'],acc['rhythm_share'],acc['shape'],acc['kind'],acc['kinds'])==(1,1.0,'0-7-12','power',{'power':128}),acc
         assert [(s['section'],s['rhythm'],s['rhythm_share'],s['kinds']) for s in acc['sections']]==[(x,'1 1.5 2 2.5 3 3.5 4 4.5',1.0,{'power':64}) for x in ('verse','chorus')],acc['sections']
@@ -1851,6 +1853,24 @@ def define(S):
         assert 'kit.gated_reverb' in score_views.treatment(kit)['parts'][3]['tools']
         chain=score_views.treatment(song(bass={'surge_fx':[{'type':'airwindows','algorithm':'ToTape6'},{'type':'tape'}],'saturate':0}))
         bass=next(x for x in chain['parts'] if x['part']=='bass');assert bass['tools'][-2:]==['airwindows.ToTape6','surge_fx.tape'] and 'mix.saturate' not in bass['tools'],bass
+        # a tool the map names for a row counts for that row's kind (Astra's review b011g: ToTape6, named for lo-fi's wow and
+        # flutter, was colour alone in the catalog, so the row read `has: false` beside it)
+        worn=score_views.treatment(song(style='beats/lo-fi',piano={'surge_fx':[{'type':'airwindows','algorithm':'ToTape6'}]}))
+        piano=next(x for x in worn['parts'] if x['part']=='piano')
+        lofi=[d for d in piano['documented'] if d['kind']=='lo-fi' and 'wow and flutter' in (d.get('context') or '')]
+        assert lofi and all(d['has'] for d in lofi),piano['documented']
+        # a tool of the skill's own that stands in for a plugin's where Surge XT Effects is missing is named so, with the
+        # plugin's (0.11's completion); a piece without one has no such line
+        stand=score_views.treatment(song(piano={'effects':[{'type':'chorus'}]}))
+        piano=next(x for x in stand['parts'] if x['part']=='piano')
+        assert piano['stand_ins']=={'effects.chorus':['surge_fx.chorus']} and all(x['stand_ins']=={} for x in stand['parts'] if x['part']!='piano'),stand['parts']
+        assert any('stand in where Surge XT Effects is missing' in x and 'piano chorus (surge_fx.chorus)' in x for x in score_views.treatment_lines(stand))
+        assert not any('stand in where' in x for x in score_views.treatment_lines(score_views.treatment(song())))
+        # a J-pop band part reads the rock map's entries, said as borrowed (0.11's completion; style-maps.json treatments_from)
+        jp=score_views.treatment(song(style='jpop/anime-opening'))
+        jdrums=next(x for x in jp['parts'] if x['role']=='drums')
+        assert jdrums.get('borrowed_from')=='rock' and jdrums['documented'],jdrums
+        assert any(x.startswith('  drums (the map of rock, borrowed): ') for x in score_views.treatment_lines(jp)),score_views.treatment_lines(jp)
         reg=styles.registry();check=reg['checks']['treatment_part'];saved=check['ask']
         styles.limits.cache_clear() if hasattr(styles.limits,'cache_clear') else None
         check['ask']=True

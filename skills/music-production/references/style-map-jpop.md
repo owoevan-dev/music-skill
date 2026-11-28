@@ -1,9 +1,11 @@
 # Style map: J-pop and anime songs
 
 Japanese popular music as its literature describes it: the anime opening, fast electronic J-pop, idol group songs,
-city pop and enka. The skill is instrumental, so in every entry an instrument carries the singer's line. Read
+city pop and enka. The skill is instrumental: a band entry is written as a band instrumental, its melody on an instrument the
+piece chooses or passed between several, pitched where a voice could sing it; one instrument taking the vocal line throughout is
+the instrumental version of a song, written when asked. Read
 [style-maps.md](style-maps.md) first for the axes and for combining entries; the craft is in
-[anime-opening.md](anime-opening.md) (form, harmony, the instrumental lead, the band), with
+[anime-opening.md](anime-opening.md) (form, harmony, the melody, the band), with
 [pop-and-ballad.md](pop-and-ballad.md), [electronic.md](electronic.md) and [jazz-and-funk.md](jazz-and-funk.md).
 
 Contents: [Shared by the family](#shared-by-the-family) · [Anime opening](#anime-opening) ·
@@ -31,17 +33,26 @@ Source tags: WP is Wikipedia, read on 9 November 2026, by article. The other sou
   2,419 songs from 1927 to 2019, the chords J-pop uses grew more varied, most between the 1970s and the mid-1990s; the
   authors leave open how much the make-up of the data adds (Moss and Nakamura 2024). Relative major and minor keys
   are often interchanged, which Ramage (2023) reads as a binary tonal system (Li 2026).
-- **Modulation by a minor third.** 41% of the anime openings Li (2026) surveyed modulated; 38 of the 72 modulations
-  moved a minor third, 33 of the 72 at the prechorus–chorus boundary, prepared by ♭VII, V or III
-  ([anime-opening.md](anime-opening.md), Harmony).
+- **Modulation.** Most anime openings keep one key: 59% of those Li (2026) surveyed did not modulate. Where one does, a
+  minor third is the commonest move: 38 of the 72 modulations, 33 of the 72 at the prechorus–chorus boundary, prepared
+  by ♭VII, V or III ([anime-opening.md](anime-opening.md), Harmony). Li's openings are TV-size; full-length songs "regularly" lift the
+  final chorus a step (his note 10, after Ricci 2017). The first moves by interval and place:
+  [anime-opening.md](anime-opening.md), Harmony.
 - **Scales.** Japanese pop moved from melodies on the Japanese pentatonic scale toward Western ones (WP J-pop); enka
   keeps the yonanuki scales (below).
 - **The spectrum.** No spectrum of J-pop was read. `analyze` borrows the nearest published measurement, US and
   UK number ones tagged pop, −0.94 on Pestana et al. (2013)'s log-log slope over 100 Hz–10 kHz, and says it is borrowed
   ([performance-and-mix.md](performance-and-mix.md), Brightness and air).
+- **Processing.** No source read documents a J-pop band's processing. The anime opening and city pop, band music, read the
+  rock family's map for drum, bass and rhythm parts and the pop family's for harmony and melody parts (`treatments_from` in
+  style-maps.json; the skill's choice, as the spectrum is borrowed): `studio.py effects --role <role> --style
+  jpop/anime-opening` lists those first, each row naming the map ([style-map-rock.md](style-map-rock.md#treatments-by-role),
+  [style-map-pop.md](style-map-pop.md#treatments-by-role)).
 
-For the family, `review` keeps every default, the question on pushes included: the instrumental lead takes the place
-of a pop vocal, and rock and pop melodies anticipate strong beats (Tan, Lustig and Temperley 2019).
+For the family, `review` keeps its defaults, the question on pushes included (the melody holds a pop vocal's place at the top
+of the texture, and rock and pop melodies anticipate strong beats: Tan, Lustig and Temperley 2019), and asks `unchanging:<part>`
+where a rhythm or harmony part plays a chorus as the verse before it, since the family's sections differ (Summach 2012; Koozin
+2011).
 
 ## Anime opening
 
@@ -51,26 +62,26 @@ modulation into the chorus. `jpop/anime-opening`
 | Axis | Traits | From |
 |---|---|---|
 | `tempo` | from the anime: the style, the instrumentation and the tempo of an opening tend to reflect the anime's genre; openings with a postchorus have a median tempo over 20 BPM faster than those without | Li 2026 |
-| `harmony` | the family's chords and progressions; the royal road, widely described as the typical chorus progression; a modulation by a minor third at the prechorus–chorus boundary | Li 2026; Ramage 2023; WP Royal road progression |
+| `harmony` | the family's chords and progressions; the royal road, widely described as the typical chorus progression; most openings keep one key, and where one modulates, a minor third, often at the prechorus–chorus boundary, is the commonest move | Li 2026; Ramage 2023; WP Royal road progression |
 | `melody` | singable, mostly by step with leaps for character; a chorus higher or denser than the verse | Perricone 2000; Summach 2012 (in anime-opening.md) |
 | `rhythm` | a backbeat, half time and double time the common alternatives; moderate syncopation | OMT, Drumbeats; Witek et al. 2014 (in anime-opening.md) |
 | `timbre` | as the anime's genre asks; in a band, the guitars' tone chosen with their voicing: distorted guitars on power chords, whose distortion gives the chords a major quality, or clean and slightly broken-up guitars on the family's colour chords | Li 2026; Lilja 2015; Herbst 2019 (in anime-opening.md) |
-| `form` | 92.6% of 108 openings surveyed: one intro–verse–prechorus–chorus rotation of about 90 s; the chorus slightly longer than the verse, the prechorus shortest; 61% without a postchorus. In the one opening Li presents as the archetype, verse and chorus close on authentic cadences and the prechorus on a half cadence | Li 2026 |
+| `form` | 92.6% of 108 openings surveyed: one intro–verse–prechorus–chorus rotation of about 90 s; the chorus slightly longer than the verse, the prechorus shortest; 59 of the 100 without a postchorus (Li's Example 2.3; his text gives 61%). In the one opening Li presents as archetypal, verse and chorus close on authentic cadences and the prechorus on a half cadence; across the 100, the prechorus ends most often on III (41) or V (28), our count from his appendix | Li 2026 |
 | `mix` | no source read; this skill delivers at −14 LUFS ([anime-opening.md](anime-opening.md), The mix) | |
 
 - **In this skill**: [anime-opening.md](anime-opening.md): the TV-size layout, the build, the royal road and the
-  minor-third modulations, the melody for an instrumental lead, the band, the arrangement and the mix; the guitars on
+  minor-third modulations, the melody and who carries it, the band, the arrangement and the mix; the guitars on
   the direct bank through `mix.amp`, played by string ([rock-and-metal.md](rock-and-metal.md)).
 - **Variants**:
   - *Full size*: the compound AABA′ of two rotations with a bridge, the postchorus doubling as the second rotation's
-    intro (Li 2026).
+    intro and often bringing the key back where the chorus moved; the final chorus regularly a step up (Li 2026).
   - *Orchestral or electronic openings*: the instrumentation follows the anime (Li 2026): borrow `timbre` from
     `orchestral/cinematic` or an electronic entry.
 - **Neighbours**: Fast electro J-pop; rock and metal ([rock-and-metal.md](rock-and-metal.md)).
 
 ## Fast electro J-pop
 
-Fast, dense electronic J-pop: many notes and chord changes a bar, rhythm to the fore, the vocal line on a lead.
+Fast, dense electronic J-pop: many notes and chord changes a bar, rhythm to the fore, the melody on a lead.
 `jpop/fast-electro`
 
 | Axis | Traits | From |
@@ -84,8 +95,8 @@ Fast, dense electronic J-pop: many notes and chord changes a bar, rhythm to the 
 | `mix` | no source read; the electronic entries' production | |
 
 - **In this skill**: the drums, the pumping and the risers of [electronic.md](electronic.md) and their sounds in
-  [electronic-sounds.md](electronic-sounds.md); a piano or a synth lead in the singer's place
-  ([anime-opening.md](anime-opening.md), Melody for an instrumental lead). Its rhythm and mix are best borrowed from an
+  [electronic-sounds.md](electronic-sounds.md); a piano or a synth lead carrying the melody
+  ([anime-opening.md](anime-opening.md), The melody). Its rhythm and mix are best borrowed from an
   electronic entry, the reason in `decisions`: `{"primary": "jpop/fast-electro", "borrow": {"rhythm":
   "electronic/drum-and-bass", "mix": "electronic/future-bass"}}`. Lau's figures were read in the abstract only, so
   only their direction is used.
@@ -209,7 +220,7 @@ sub-style is an entry of its own).
 - Lau, K. (2026). Are Vocaloid songs getting denser? IPSJ SIG Technical Report 2026-MUS-146. Read in the abstract
   and a summary; the full text is paid until 2028.
 - Li, J. (2026). [Modulation and Chromatic Mediants in Japanese Anime Songs](https://mtosmt.org/issues/mto.26.32.1/mto.26.32.1.li.php).
-  *Music Theory Online* 32(1). doi:10.30535/mto.32.1.6
+  *Music Theory Online* 32(1). doi:10.30535/mto.32.1.6. The counts marked as ours are from its appendix, li_appendix.csv.
 - Moss, F. C. and Nakamura, E. (2024). [Modeling the Evolution of Harmony in Popular Music from Different Cultural
   Contexts](https://ceur-ws.org/Vol-3834/paper133.pdf). *Proceedings of the Computational Humanities Research
   Conference* (CEUR Workshop Proceedings 3834).
@@ -219,6 +230,8 @@ sub-style is an entry of its own).
   paragraph on the music read.
 - Ramage, M. (2023). The Royal Road Progression in Japanese Popular Music. *Music Theory Spectrum* 45(2), 238–256.
   Read in summary and as cited by Li (2026).
+- Ricci, A. (2017). The Pump-Up in Pop Music of the 1970s and 1980s. *Music Analysis* 36(1), 94–115. Cited after Li (2026);
+  not read here.
 - Suda, H. et al. (2025). [IdolSongsJp Corpus: A Multi-Singer Song Corpus in the Style of Japanese Idol Groups](https://arxiv.org/abs/2507.01349).
   ISMIR 2025.
 - Uehara, M., Itoh, T. and Takatsuka, M. (2016). [Japanese pop music visualization focused on chord progression

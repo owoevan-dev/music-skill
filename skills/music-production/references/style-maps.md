@@ -93,6 +93,8 @@ literature distinguishes this way, no fixed number.
   lists them with their sources. `studio.py effects --style` ranks those tools first, and `review` sets each part's
   processing beside them; nothing asks about a missing one ([processing.md](processing.md#choosing-a-parts-treatment)).
   The electronic, pop, rock, beats, jazz, orchestral and horror families have them; the others none, for want of a source.
+  J-pop's anime opening and city pop, band music, borrow the rock family's for drum, bass and rhythm parts and the pop
+  family's for harmony and melody parts, and say so (`treatments_from`, with its reason: [style-map-jpop.md](style-map-jpop.md)).
 - **Requests with no entry of their own** are combined the same way: a J-pop ballad or a J-rock band song
   ([style-map-jpop.md](style-map-jpop.md), Not entries), a game's town or dungeon in the game's style
   ([style-map-game.md](style-map-game.md), Shared by the family).

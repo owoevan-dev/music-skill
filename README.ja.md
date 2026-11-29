@@ -242,7 +242,7 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 <details>
 <summary><b>よくある質問</b></summary>
 
-**作った音楽を動画やゲーム、商用作品に使えますか？** このスキルと、それが入れる音源は、作ったものに何も求めません。音源はどれもクレジット不要です。追加の音源は CC0 か用途を問わず使えるもので、MS Basic の MIT ライセンスも、それで演奏した音楽には何も求めません。GPL のプログラム（FFmpeg、Surge XT）が及ぶのはプログラム自体で、通った音楽ではありません。エージェントが書いた音楽にあなたの著作権が生じるかどうかは、お住まいの国の法律と、あなたがどこまで手を加えたかによります。
+**作った音楽を動画やゲーム、商用作品に使えますか？** このスキルと、それが入れる音源は、作ったものに何も求めません。音源はどれもクレジット不要です。追加の音源は CC0 か用途を問わず使えるもので、MS Basic の MIT ライセンスも、それで演奏した音楽には何も求めません。GPL のプログラム（FFmpeg、Surge XT、Surge XT Effects）が及ぶのはプログラム自体で、通った音楽ではありません。エージェントが書いた音楽にあなたの著作権が生じるかどうかは、お住まいの国の法律と、あなたがどこまで手を加えたかによります。
 
 **どのエージェントで使えますか？** Agent Skills を読み込めて Python を実行できるエージェントなら使えます。Claude Code と Codex CLI（プラグインとして）、そのほか `npx skills` で入れたもの。
 
@@ -289,4 +289,4 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 
 ## ライセンス
 
-このプロジェクト自身のコードとドキュメントは [MIT](LICENSE) です。サードパーティのデータ、その測定値、引用した抜粋はそれぞれの条件のままで、[THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。サンプル曲の録音と楽曲は [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) でパブリックドメインに提供しています。サードパーティのツールと音源はそれぞれのライセンスのままで、このリポジトリには含めていません。ツールは配布元から、31 の音源はすべてこのプロジェクトのリリースからダウンロードします（25 は配布元のサンプルから構築したもの、6 は FreePats のファイルをそのまま詰め直したもの）。`skills/music-production/scripts/surge_host.py` と `surgefx_host.py` は、動かす Surge XT、Surge XT Effects と同じ GPL-3.0-or-later です（それらを読み込む pedalboard は GPL-3.0）。サンプル曲の図はそれぞれのプロジェクトファイルからコードで描いたもので（図の文字は Noto Sans TC、SIL Open Font License）、ロゴの文字は Noto Serif TC（SIL Open Font License）をアウトライン化したものです。
+このプロジェクト自身のコードとドキュメントは、後に挙げる二つのプラグインホストを除き [MIT](LICENSE) です。サードパーティのデータ、その測定値、引用した抜粋はそれぞれの条件のままで、[THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。サンプル曲の録音と楽曲は [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) でパブリックドメインに提供しています。サードパーティのツールと音源はそれぞれのライセンスのままで、このリポジトリには含めていません。ツールは配布元から、31 の音源はすべてこのプロジェクトのリリースからダウンロードします（25 は配布元のサンプルから構築したもの、6 は FreePats のファイルをそのまま詰め直したもの）。`skills/music-production/scripts/surge_host.py` と `surgefx_host.py` は、動かす Surge XT、Surge XT Effects と同じ GPL-3.0-or-later です（それらを読み込む pedalboard は GPL-3.0）。サンプル曲の図はそれぞれのプロジェクトファイルからコードで描いたもので（図の文字は Noto Sans TC、SIL Open Font License）、ロゴの文字は Noto Serif TC（SIL Open Font License）をアウトライン化したものです。

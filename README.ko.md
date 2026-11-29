@@ -242,7 +242,7 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 모든 파일은 배
 <details>
 <summary><b>자주 묻는 질문</b></summary>
 
-**만든 음악을 영상, 게임, 상업 작품에 써도 되나요?** 이 스킬과 스킬이 설치하는 음원은 만든 결과물에 아무것도 요구하지 않습니다. 음원은 모두 출처 표기가 필요 없습니다. 추가 음원은 CC0이거나 용도 제한 없이 쓸 수 있고, MS Basic의 MIT 라이선스도 그것으로 연주한 음악에는 아무것도 요구하지 않습니다. GPL 프로그램(FFmpeg, Surge XT)이 적용되는 것은 프로그램 자체이지 그것을 거친 음악이 아닙니다. 에이전트가 써 준 음악에 당신의 저작권이 생기는지는 사는 나라의 법과 당신이 얼마나 손을 댔는지에 달려 있습니다.
+**만든 음악을 영상, 게임, 상업 작품에 써도 되나요?** 이 스킬과 스킬이 설치하는 음원은 만든 결과물에 아무것도 요구하지 않습니다. 음원은 모두 출처 표기가 필요 없습니다. 추가 음원은 CC0이거나 용도 제한 없이 쓸 수 있고, MS Basic의 MIT 라이선스도 그것으로 연주한 음악에는 아무것도 요구하지 않습니다. GPL 프로그램(FFmpeg, Surge XT, Surge XT Effects)이 적용되는 것은 프로그램 자체이지 그것을 거친 음악이 아닙니다. 에이전트가 써 준 음악에 당신의 저작권이 생기는지는 사는 나라의 법과 당신이 얼마나 손을 댔는지에 달려 있습니다.
 
 **어떤 에이전트에서 쓸 수 있나요?** Agent Skills를 불러오고 Python을 실행할 수 있는 에이전트라면 됩니다. Claude Code와 Codex CLI(플러그인), 그리고 `npx skills`로 설치한 다른 에이전트.
 
@@ -289,4 +289,4 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 모든 파일은 배
 
 ## 라이선스
 
-이 프로젝트 자체의 코드와 문서는 [MIT](LICENSE)입니다. 서드파티 데이터, 그 측정값, 인용한 발췌문은 각자의 조건을 따르며 [THIRD_PARTY.md](THIRD_PARTY.md)에 정리되어 있습니다. 예제 녹음과 곡은 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)으로 퍼블릭 도메인에 공개합니다. 서드파티 도구와 음원은 각자의 라이선스를 따르며 이 저장소에는 포함하지 않습니다. 도구는 배포처에서, 음원 31종은 모두 이 프로젝트의 릴리스에서 내려받습니다(25종은 배포처의 샘플로 구성, 6종은 FreePats 파일을 그대로 다시 묶은 것). `skills/music-production/scripts/surge_host.py`와 `surgefx_host.py`는 그것들이 실행하는 Surge XT, Surge XT Effects와 같은 GPL-3.0-or-later입니다(이들을 불러오는 pedalboard는 GPL-3.0). 예제 그림은 각 프로젝트 파일에서 코드로 그린 것이고(그림의 글자는 Noto Sans TC, SIL Open Font License), 로고의 글자는 Noto Serif TC(SIL Open Font License)를 아웃라인으로 바꾼 것입니다.
+이 프로젝트 자체의 코드와 문서는 아래에 적은 두 플러그인 호스트를 제외하고 [MIT](LICENSE)입니다. 서드파티 데이터, 그 측정값, 인용한 발췌문은 각자의 조건을 따르며 [THIRD_PARTY.md](THIRD_PARTY.md)에 정리되어 있습니다. 예제 녹음과 곡은 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)으로 퍼블릭 도메인에 공개합니다. 서드파티 도구와 음원은 각자의 라이선스를 따르며 이 저장소에는 포함하지 않습니다. 도구는 배포처에서, 음원 31종은 모두 이 프로젝트의 릴리스에서 내려받습니다(25종은 배포처의 샘플로 구성, 6종은 FreePats 파일을 그대로 다시 묶은 것). `skills/music-production/scripts/surge_host.py`와 `surgefx_host.py`는 그것들이 실행하는 Surge XT, Surge XT Effects와 같은 GPL-3.0-or-later입니다(이들을 불러오는 pedalboard는 GPL-3.0). 예제 그림은 각 프로젝트 파일에서 코드로 그린 것이고(그림의 글자는 Noto Sans TC, SIL Open Font License), 로고의 글자는 Noto Serif TC(SIL Open Font License)를 아웃라인으로 바꾼 것입니다.

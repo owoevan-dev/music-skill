@@ -242,7 +242,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 <details>
 <summary><b>常見問題</b></summary>
 
-**做出來的音樂可以用在影片、遊戲或商業作品嗎？** 這個 skill 和它安裝的音色庫對你做出來的東西沒有任何要求。音色庫都不需要署名：選用音色庫是 CC0 或可自由使用，MS Basic 的 MIT 授權對用它演奏的音樂沒有任何要求。GPL 授權的程式（FFmpeg、Surge XT）規範的是程式本身，不是經過它們處理的音樂。至於你對 agent 幫你寫的音樂是否享有著作權，取決於你所在地的法律，以及你參與塑造了多少。
+**做出來的音樂可以用在影片、遊戲或商業作品嗎？** 這個 skill 和它安裝的音色庫對你做出來的東西沒有任何要求。音色庫都不需要署名：選用音色庫是 CC0 或可自由使用，MS Basic 的 MIT 授權對用它演奏的音樂沒有任何要求。GPL 授權的程式（FFmpeg、Surge XT、Surge XT Effects）規範的是程式本身，不是經過它們處理的音樂。至於你對 agent 幫你寫的音樂是否享有著作權，取決於你所在地的法律，以及你參與塑造了多少。
 
 **哪些 agent 可以用？** 任何能載入 Agent Skills 並執行 Python 的 agent：Claude Code 和 Codex CLI（以外掛安裝），以及透過 `npx skills` 安裝的其他 agent。
 
@@ -289,4 +289,4 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 ## 授權
 
-本專案自己的程式碼與文件採用 [MIT](LICENSE) 授權；第三方資料、對它們的測量結果和引用的片段保留各自的條款，列在 [THIRD_PARTY.md](THIRD_PARTY.md)。範例的錄音與樂曲以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 釋出到公有領域。第三方工具和音色庫保留各自的授權，不包含在這個 repo 裡：工具從發布者下載，三十一個音色庫都從本專案的 release 下載，其中二十五個以發布者的取樣建置，六個是 FreePats 的原檔重新打包。`skills/music-production/scripts/surge_host.py` 和 `surgefx_host.py` 採用 GPL-3.0-or-later，與它們執行的 Surge XT、Surge XT Effects 相同（載入它們的 pedalboard 是 GPL-3.0）。範例的圖是程式直接從各自的專案檔畫出來的，圖中文字用 Noto Sans TC（SIL Open Font License）；logo 的文字是將 Noto Serif TC（SIL Open Font License）轉成外框。
+本專案自己的程式碼與文件採用 [MIT](LICENSE) 授權（下文列出的兩個外掛宿主程式除外）；第三方資料、對它們的測量結果和引用的片段保留各自的條款，列在 [THIRD_PARTY.md](THIRD_PARTY.md)。範例的錄音與樂曲以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 釋出到公有領域。第三方工具和音色庫保留各自的授權，不包含在這個 repo 裡：工具從發布者下載，三十一個音色庫都從本專案的 release 下載，其中二十五個以發布者的取樣建置，六個是 FreePats 的原檔重新打包。`skills/music-production/scripts/surge_host.py` 和 `surgefx_host.py` 採用 GPL-3.0-or-later，與它們執行的 Surge XT、Surge XT Effects 相同（載入它們的 pedalboard 是 GPL-3.0）。範例的圖是程式直接從各自的專案檔畫出來的，圖中文字用 Noto Sans TC（SIL Open Font License）；logo 的文字是將 Noto Serif TC（SIL Open Font License）轉成外框。

@@ -1048,7 +1048,8 @@ def define(S):
         """Astra's review b012g, each finding's case that runs without banks: a Surge part takes the pedal into a passage,
         a reversed part does not; a passage of a saved passage keeps the notes the pedal had held while they still sound;
         the pedal of a part that ends in the passage lifts at its last key, of one that goes on keeps to the end; a note the
-        cut moved draws its recording at its tick in the piece."""
+        cut moved draws its recording at its tick in the piece.  And b012h 1: a Surge sound auditioned on a
+        saved passage keeps the note the pedal held into it (Surge takes the pedal), a synth sound drops it."""
         from excerpt import extract, extract_played, recut
         from musiclib import perform, piano, variation
         from musiclib.builder import Song
@@ -1122,6 +1123,19 @@ def define(S):
                                                                               history=prep['repeats'].get('rr'),
                                                                               again=prep['again'].get('rr', ()))))
         assert all(got[i] == drawn[i] for i in got), (got, drawn)
+        # b012h 1: a saved passage's sound that takes the pedal keeps the notes the pedal held into it
+        from musiclib import audition
+        s = Song('Pedal, then Surge', 3, tempo=120, tail_seconds=3, performance={'version': 2, 'off': ['tempo']})
+        s.section('all', 3)
+        k = s.part('k', 'harmony', engine='soundfont', program=0)
+        k.note(1, 4, 60, .5, 86, id='held')
+        k.note(3, 1, 67, 1, 82, id='own')
+        k.track['performance']['cc'] = [[2.5, 64, 127], [7.75, 64, 0]]
+        for sound, keeps in ((('surge', 'organ_1'), True), (('synth', 'warm_pad'), False)):
+            saved = extract_played(s.project, 2, 1)
+            assert 'held' in {n['id'] for n in saved['performance']['prepared']['authored']['tracks'][0]['notes']}
+            part, _left = audition.substitute_prepared(saved, 'k', sound, None)
+            assert ('held' in {n['id'] for n in part['notes']}) == keeps, (sound, part['notes'])
         return {'ticks_moved': len(prep['ticks']['rr'])}
 
     def fixes_of_review_b012b():

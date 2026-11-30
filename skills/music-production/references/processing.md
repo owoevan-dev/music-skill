@@ -93,9 +93,11 @@ Correction makes a part sit in the mix; it is the same in every style.
 
 - **High-pass under the part's range.** Every stem passes a 30 Hz two-pole high-pass (12 dB per octave); a part's own
   `highpass` replaces it, so a bass that reaches E1 keeps more of its lows at 20 Hz. About an octave under a part's lowest
-  sounding note keeps that note's fundamental within 0.3 dB, and `review` names a part whose high-pass takes 1.5 dB from it
-  ([noise.md](noise.md), [performance-and-mix.md](performance-and-mix.md)). Take the pitch that sounds, not the one written:
-  a patch that sounds an octave under its notes, a drum's body and a drone belong to the decision on what carries the low end.
+  sounding note keeps that note's fundamental within 0.3 dB ([noise.md](noise.md)). `review` names a SoundFont or additive part,
+  not a drum, whose high-pass takes more than 1.5 dB from the fundamental of its lowest *written* note
+  ([performance-and-mix.md](performance-and-mix.md)). Where a patch sounds an octave under its notes, a key map sounds another
+  pitch, or a drum or a drone carries the low end, judge by the pitch that sounds, as the decision on what carries the low end
+  does.
   The spaces' returns are high-passed already (room 220 Hz, plate 320, hall 260, church 100), and `depth_m`'s reflections at
   250 Hz.
 - **Cut before boosting where the move is narrow.** Broad moves are interchangeable, brighter by raising the highs or by cutting

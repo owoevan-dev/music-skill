@@ -159,8 +159,7 @@ def extract(p,first_bar,bars,effective=False,held_out=None,pedal_out=None):
         # passage, which begins with the pedal down, sounded none of them).
         # (FluidSynth and Surge XT hold a key the pedal holds; the built-in synth and the others take no CC64, nor does a
         # part played backwards, whose renderer leaves its controllers out: b012f 1, b012g 1 and 2)
-        takes_pedal=(source.get('engine')=='soundfont' and not source.get('reverse')) or source.get('engine')=='surge'
-        pedal=sorted((tick_of(b),v) for b,c,v in source['performance'].get('cc',[]) if c==64) if takes_pedal else []
+        pedal=sorted((tick_of(b),v) for b,c,v in source['performance'].get('cc',[]) if c==64) if holds_pedal(source) else []
         def released(tick):
             """Where the pedal lets a note released at `tick` stop sounding: the next pedal-up, or `tick` with the pedal up."""
             down=next((v for x,v in reversed(pedal) if x<=tick),0)>=64
@@ -559,6 +558,12 @@ def continues(p,end,prior=()):
     ends, the piece goes on for them, and a default drawn on the passage alone (a substitute's pedal) keeps going to its
     end rather than closing as at the part's last note (Astra's review b012g 5)."""
     return sorted({t['id'] for t in p['tracks'] if any(n['on']+n['duration']>end+1e-9 for n in t['notes'])}|set(prior))
+
+def holds_pedal(t):
+    """Whether a part's sound holds a note the sustain pedal (CC64) holds: FluidSynth's and Surge XT's do; the built-in
+    synth and the others take no CC64, nor does a part played backwards, whose renderer leaves its controllers out (b012f 1,
+    b012g 1 and 2).  A sound auditioned on a passage keeps the notes the cut kept for the pedal where this is so (b012h 1)."""
+    return (t.get('engine')=='soundfont' and not t.get('reverse')) or t.get('engine')=='surge'
 
 def draws_recordings(t):
     """Whether a part draws its recordings per note (variation: a pitched part's round robin, a kit's recorded takes)."""

@@ -136,7 +136,7 @@ def substitute_prepared(q, track_id, sound, cfg):
     strum), on the new sound, its Surge tempo the whole piece's, then the defaults that sound takes (perform.part_defaults,
     on the passage's played clock, the conductor's line already in it), as the whole piece would give it; left as written
     where they leave it invalid.  Returns (the part, the settings left out)."""
-    from excerpt import fonts_of
+    from excerpt import fonts_of, holds_pedal
     from . import perform
     prep = q['performance']['prepared']
     at = next(i for i, t in enumerate(q['tracks']) if t['id'] == track_id)
@@ -148,9 +148,10 @@ def substitute_prepared(q, track_id, sound, cfg):
         part['surge']['tempo_bpm'] = float(tempo)
     # the written score names the new sound too, so a comparison of two versions says so (Astra's review b012d 8)
     prep['authored']['tracks'][written] = copy.deepcopy(part)
-    if part['engine'] != 'soundfont':
+    if not holds_pedal(part):
         # a note the cut kept only because the sustain pedal held it into the passage is not held by a sound that takes no
-        # pedal (b012f 1): it goes, from the written score too
+        # pedal (b012f 1; Surge XT takes it, so a Surge sound auditioned on a saved passage keeps it: b012h 1): it goes, from
+        # the written score too
         drop = set((prep.get('pedal_held') or {}).get(track_id, ()))
         if drop:
             for t in (part, prep['authored']['tracks'][written]):

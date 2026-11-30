@@ -18,14 +18,28 @@ SKILL = ROOT / 'skills' / 'music-production'
 SCRIPTS = SKILL / 'scripts'
 BEFORE_AFTER = ROOT / 'examples' / 'before-after'
 AGENT_PIECES = {  # folder: the agent's script and its arguments, as the example's README gives them
-    'the-lamp-on-the-wire': ('compose.py', []),
-    'battle-reel-of-the-stork-rider': ('build_song.py', []),
-    'fughetta-of-the-paper-paddock': ('compose.py', []),
-    'fjord-stopwatch': ('compose.py', []),
-    'the-cork-boat-keeps-our-evening': ('compose.py', ['--revision', '2']),
-    'noon-raccoon-rooftop-run': ('compose.py', []),
+    'noon-comes-down-the-canyon': ('compose.py', ['--keep']),
+    'raft-of-lace': ('compose.py', []),
+    'neon-cloverleaf': ('compose.py', []),
+    'heron-hour': ('compose.py', []),
+    'below-the-bungalow': ('compose.py', []),
+    'a-braid-of-three-roads': ('compose.py', []),
+    'the-haystack-beacons': ('compose.py', []),
+    'the-florist-rows-home': ('compose.py', []),
+    'halftime-at-dusk': ('compose.py', []),
 }
-BESIDE_ITS_PROJECT = set()  # scripts that take each note's id from the project of the round before, beside it (none now)
+KEEPS_ITS_PROJECT = {'noon-comes-down-the-canyon'}  # its README runs it beside the published project, whose performance it keeps
+# Runs an agent's script with what the configured sound banks gave for the instruments it names (the example's presets.json) in
+# their place, so that no bank is needed here.
+RUN_SCRIPT = '''
+import json, os, runpy, sys
+sys.path.insert(0, sys.argv[1])
+from musiclib import builder
+presets = json.load(open('presets.json', encoding='utf-8'))
+builder.Song._preset = lambda self, ident, instrument: presets[instrument]
+sys.argv = [sys.argv[2], *sys.argv[3:]]
+runpy.run_path(sys.argv[0], run_name='__main__')
+'''
 CONFIG = os.environ.get('MUSIC_SKILL_CONFIG')
 
 
@@ -303,26 +317,23 @@ def test_example_projects():
 def test_agent_piece_script_writes_the_published_project(tmp_path, folder):
     """Each agent's script, run as its example's README says, writes a valid project equal to the published one.  It
     runs on a copy in an empty folder, with the files it reads beside it (every file of the example but its page and
-    its project) and the skill's scripts on PYTHONPATH, since the scripts write song.json beside themselves.  A script
-    that reads the project of the round before to keep each note's id runs beside the published project and writes the
-    same notes, with one more entry in the project's revision history."""
+    its project) and the skill's scripts on PYTHONPATH, since the scripts write song.json beside themselves; the sound banks it
+    looks its instruments up in are stood in for by presets.json (RUN_SCRIPT).  A script whose README runs it beside the published project
+    (KEEPS_ITS_PROJECT) does, and writes the same project."""
     published = load(ROOT / 'examples' / folder / 'song.json')
     script, args = AGENT_PIECES[folder]
     for p in (ROOT / 'examples' / folder).iterdir():
         if p.is_file() and p.name not in ('README.md', 'song.json'):
             shutil.copyfile(p, tmp_path / p.name)
-    if folder in BESIDE_ITS_PROJECT:
+    if folder in KEEPS_ITS_PROJECT:
         shutil.copyfile(ROOT / 'examples' / folder / 'song.json', tmp_path / 'song.json')
-    r = subprocess.run([sys.executable, script, *args], capture_output=True, text=True, encoding='utf-8', errors='replace',
+    r = subprocess.run([sys.executable, '-c', RUN_SCRIPT, str(SCRIPTS), script, *args], capture_output=True, text=True, encoding='utf-8', errors='replace',
                        cwd=tmp_path, env={**os.environ, 'PYTHONPATH': str(SCRIPTS), 'PYTHONDONTWRITEBYTECODE': '1'})
     assert r.returncode == 0, r.stderr[-2000:]
     sys.path.insert(0, str(SCRIPTS))
     from musiclib.model import validate
     made = load(tmp_path / 'song.json')
     validate(made)  # the renderer's checks: a pitch written 60.0 equals 60 once parsed, but does not render
-    if folder in BESIDE_ITS_PROJECT:
-        assert len(made['revision_history']) == len(published['revision_history']) + 1
-        made['revision_history'] = made['revision_history'][:-1]
     assert made == published
 
 
@@ -334,11 +345,11 @@ def test_examples_group_installs_the_examples_banks():
     assert set(load(SKILL / 'references' / 'soundbank-lock.json')['groups']['examples']) == named
 
 
-RECORDINGS = 'https://github.com/owoevan-dev/music-skill/releases/download/examples-5/'
+RECORDINGS = 'https://github.com/owoevan-dev/music-skill/releases/download/examples-6/'
 
 
 def test_recordings_are_release_assets():
-    """The example recordings are assets of the release examples-5: each language's README links the six pieces there,
+    """The example recordings are assets of the release examples-6: each language's README links the nine pieces there,
     each example folder its own piece, and no recording is a repository file."""
     pieces = {f'{folder}.mp3' for folder in AGENT_PIECES}
     expected = {**{f'README{s}.md': pieces for s in ('', '.ja', '.ko', '.zh-CN', '.zh-TW')},

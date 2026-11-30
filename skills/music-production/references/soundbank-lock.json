@@ -4216,21 +4216,24 @@
     ],
     "examples": [
       "vsco",
-      "vsco_colors",
+      "vcsl",
+      "rusty",
+      "cello_bigcat",
       "vsco_extra",
       "vsco_strings",
-      "vcsl",
-      "cello_bigcat",
       "iowa_brass",
-      "iowa_perc",
-      "iowa_strings",
       "iowa_winds",
-      "rusty",
-      "bass_darkblack",
+      "iowa_perc",
+      "vsco_colors",
+      "vcsl_keys",
+      "vcsl_winds",
+      "vcsl_world",
       "bass_sneaky",
       "guitar_shiny",
-      "vcsl_keys",
-      "vcsl_world"
+      "vocal_ah",
+      "fsbs_clean",
+      "fsbs_direct",
+      "bass_pick"
     ]
   }
 }

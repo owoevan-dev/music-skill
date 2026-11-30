@@ -1,0 +1,16 @@
+{
+ "vcsl 0:0": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "Grand Steinway B",
+  "key_ranges": [
+   [
+    21,
+    108
+   ]
+  ]
+ }
+}

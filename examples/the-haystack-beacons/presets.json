@@ -1,0 +1,662 @@
+{
+ "cello_bigcat 0:42": {
+  "bank": "cello_bigcat",
+  "patch": {
+   "bank": 0,
+   "program": 42
+  },
+  "preset": "Cello",
+  "key_ranges": [
+   [
+    36,
+    84
+   ]
+  ]
+ },
+ "default 0:116": {
+  "bank": "default",
+  "patch": {
+   "bank": 0,
+   "program": 116
+  },
+  "preset": "Taiko Drum",
+  "key_ranges": [
+   [
+    0,
+    127
+   ]
+  ]
+ },
+ "default 0:60": {
+  "bank": "default",
+  "patch": {
+   "bank": 0,
+   "program": 60
+  },
+  "preset": "French Horns",
+  "key_ranges": [
+   [
+    0,
+    96
+   ]
+  ]
+ },
+ "default 128:59": {
+  "bank": "default",
+  "patch": {
+   "bank": 128,
+   "program": 59
+  },
+  "preset": "Marching Bass",
+  "key_ranges": [
+   [
+    37,
+    37
+   ],
+   [
+    39,
+    39
+   ],
+   [
+    49,
+    49
+   ],
+   [
+    51,
+    51
+   ],
+   [
+    61,
+    61
+   ],
+   [
+    63,
+    63
+   ],
+   [
+    73,
+    73
+   ],
+   [
+    75,
+    75
+   ],
+   [
+    85,
+    85
+   ],
+   [
+    87,
+    87
+   ],
+   [
+    90,
+    90
+   ]
+  ]
+ },
+ "default 128:96": {
+  "bank": "default",
+  "patch": {
+   "bank": 128,
+   "program": 96
+  },
+  "preset": "Marching Tenor",
+  "key_ranges": [
+   [
+    36,
+    40
+   ],
+   [
+    43,
+    43
+   ],
+   [
+    48,
+    52
+   ],
+   [
+    60,
+    63
+   ],
+   [
+    72,
+    75
+   ],
+   [
+    84,
+    86
+   ],
+   [
+    96,
+    98
+   ]
+  ]
+ },
+ "iowa_brass 0:57": {
+  "bank": "iowa_brass",
+  "patch": {
+   "bank": 0,
+   "program": 57
+  },
+  "preset": "Bass Trombone",
+  "key_ranges": [
+   [
+    24,
+    70
+   ]
+  ]
+ },
+ "iowa_brass 0:60": {
+  "bank": "iowa_brass",
+  "patch": {
+   "bank": 0,
+   "program": 60
+  },
+  "preset": "Horn",
+  "key_ranges": [
+   [
+    34,
+    77
+   ]
+  ]
+ },
+ "iowa_perc 0:9": {
+  "bank": "iowa_perc",
+  "patch": {
+   "bank": 0,
+   "program": 9
+  },
+  "preset": "Orchestra Bells",
+  "key_ranges": [
+   [
+    72,
+    112
+   ]
+  ]
+ },
+ "iowa_perc 128:48": {
+  "bank": "iowa_perc",
+  "patch": {
+   "bank": 128,
+   "program": 48
+  },
+  "preset": "Orchestra Kit",
+  "key_ranges": [
+   [
+    27,
+    30
+   ],
+   [
+    47,
+    52
+   ],
+   [
+    55,
+    57
+   ],
+   [
+    59,
+    60
+   ]
+  ]
+ },
+ "vcsl 0:0": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "Grand Steinway B",
+  "key_ranges": [
+   [
+    21,
+    108
+   ]
+  ]
+ },
+ "vcsl 0:14": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 0,
+   "program": 14
+  },
+  "preset": "Tubular Bells",
+  "key_ranges": [
+   [
+    60,
+    77
+   ]
+  ]
+ },
+ "vcsl 0:46": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 0,
+   "program": 46
+  },
+  "preset": "Concert Harp",
+  "key_ranges": [
+   [
+    24,
+    103
+   ]
+  ]
+ },
+ "vcsl 0:47": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 0,
+   "program": 47
+  },
+  "preset": "Timpani",
+  "key_ranges": [
+   [
+    38,
+    59
+   ]
+  ]
+ },
+ "vcsl 128:48": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 128,
+   "program": 48
+  },
+  "preset": "Orchestra Kit",
+  "key_ranges": [
+   [
+    27,
+    30
+   ],
+   [
+    35,
+    36
+   ],
+   [
+    38,
+    38
+   ],
+   [
+    40,
+    40
+   ],
+   [
+    49,
+    49
+   ],
+   [
+    51,
+    55
+   ],
+   [
+    57,
+    57
+   ],
+   [
+    59,
+    59
+   ],
+   [
+    80,
+    81
+   ],
+   [
+    83,
+    86
+   ]
+  ]
+ },
+ "vcsl_world 0:92": {
+  "bank": "vcsl_world",
+  "patch": {
+   "bank": 0,
+   "program": 92
+  },
+  "preset": "Glass Harp",
+  "key_ranges": [
+   [
+    73,
+    88
+   ]
+  ]
+ },
+ "vcsl_world 128:25": {
+  "bank": "vcsl_world",
+  "patch": {
+   "bank": 128,
+   "program": 25
+  },
+  "preset": "World Percussion",
+  "key_ranges": [
+   [
+    35,
+    39
+   ],
+   [
+    41,
+    48
+   ],
+   [
+    56,
+    57
+   ],
+   [
+    60,
+    82
+   ],
+   [
+    84,
+    84
+   ]
+  ]
+ },
+ "vsco 0:56": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 56
+  },
+  "preset": "Trumpet",
+  "key_ranges": [
+   [
+    54,
+    84
+   ]
+  ]
+ },
+ "vsco 0:61": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 61
+  },
+  "preset": "Brass Section",
+  "key_ranges": [
+   [
+    33,
+    88
+   ]
+  ]
+ },
+ "vsco 0:68": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 68
+  },
+  "preset": "Oboe",
+  "key_ranges": [
+   [
+    58,
+    93
+   ]
+  ]
+ },
+ "vsco 0:70": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 70
+  },
+  "preset": "Bassoon",
+  "key_ranges": [
+   [
+    34,
+    75
+   ]
+  ]
+ },
+ "vsco 0:71": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 71
+  },
+  "preset": "Clarinet",
+  "key_ranges": [
+   [
+    50,
+    88
+   ]
+  ]
+ },
+ "vsco 0:73": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 73
+  },
+  "preset": "Flute",
+  "key_ranges": [
+   [
+    59,
+    98
+   ]
+  ]
+ },
+ "vsco 1:56": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 1,
+   "program": 56
+  },
+  "preset": "Trumpet Staccato",
+  "key_ranges": [
+   [
+    54,
+    84
+   ]
+  ]
+ },
+ "vsco_colors 0:60": {
+  "bank": "vsco_colors",
+  "patch": {
+   "bank": 0,
+   "program": 60
+  },
+  "preset": "Horn Muted",
+  "key_ranges": [
+   [
+    44,
+    79
+   ]
+  ]
+ },
+ "vsco_extra 0:43": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 0,
+   "program": 43
+  },
+  "preset": "Contrabass",
+  "key_ranges": [
+   [
+    28,
+    62
+   ]
+  ]
+ },
+ "vsco_extra 0:57": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 0,
+   "program": 57
+  },
+  "preset": "Trombone",
+  "key_ranges": [
+   [
+    40,
+    70
+   ]
+  ]
+ },
+ "vsco_extra 0:58": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 0,
+   "program": 58
+  },
+  "preset": "Tuba",
+  "key_ranges": [
+   [
+    29,
+    60
+   ]
+  ]
+ },
+ "vsco_extra 0:72": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 0,
+   "program": 72
+  },
+  "preset": "Piccolo",
+  "key_ranges": [
+   [
+    74,
+    108
+   ]
+  ]
+ },
+ "vsco_extra 1:57": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 1,
+   "program": 57
+  },
+  "preset": "Trombone Short",
+  "key_ranges": [
+   [
+    40,
+    70
+   ]
+  ]
+ },
+ "vsco_extra 2:43": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 2,
+   "program": 43
+  },
+  "preset": "Contrabass Spiccato",
+  "key_ranges": [
+   [
+    28,
+    62
+   ]
+  ]
+ },
+ "vsco_strings 0:40": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 40
+  },
+  "preset": "Violins Sustain",
+  "key_ranges": [
+   [
+    55,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 0:41": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 41
+  },
+  "preset": "Violas Sustain",
+  "key_ranges": [
+   [
+    48,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 0:42": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 42
+  },
+  "preset": "Cellos Sustain",
+  "key_ranges": [
+   [
+    36,
+    81
+   ]
+  ]
+ },
+ "vsco_strings 0:44": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 44
+  },
+  "preset": "Violins Tremolo",
+  "key_ranges": [
+   [
+    55,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 0:45": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 45
+  },
+  "preset": "Violas Tremolo",
+  "key_ranges": [
+   [
+    48,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 1:40": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 1,
+   "program": 40
+  },
+  "preset": "Violins Spiccato",
+  "key_ranges": [
+   [
+    55,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 1:41": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 1,
+   "program": 41
+  },
+  "preset": "Violas Spiccato",
+  "key_ranges": [
+   [
+    48,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 1:42": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 1,
+   "program": 42
+  },
+  "preset": "Cellos Spiccato",
+  "key_ranges": [
+   [
+    36,
+    81
+   ]
+  ]
+ }
+}

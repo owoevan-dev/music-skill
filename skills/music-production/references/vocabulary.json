@@ -802,7 +802,7 @@
      "kind": "voicing",
      "function": "colour",
      "name": "Voicing by the harmonic series",
-     "what": "Wide intervals low and close ones high, extensions in the upper voices, the fifth left out, doubling only the bass or root.",
+     "what": "Wide intervals low and close ones high, extensions in the upper voices, the fifth left out, usually doubling only the bass or root.",
      "when": "Any chordal part: keys, horns, pads under a melody.",
      "turn": [
       "leave the root to the bass and voice from the third up",
@@ -2574,7 +2574,7 @@
      "kind": "progression",
      "function": "lift",
      "name": "The whole tune transposed",
-     "what": "A fixed tune played in its home key, then transposed whole by semitones (a whole step down, the \"plum blossom key\"), each note keeping its pentatonic position; a note that would leave the instrument's range shifts an octave, which reshapes the melody's contour.",
+     "what": "A fixed tune played in its home key, then transposed whole by semitones (in the analysed example a whole step down, the \"plum blossom key\"), each note keeping its pentatonic position; a note that would leave the instrument's range shifts an octave, which reshapes the melody's contour.",
      "when": "A tune repeated in shawm-and-percussion music for rites, or any repeat that should sound new but stay recognizable.",
      "turn": [
       "improvised ornaments and notes outside the set over the transposed repeat"

@@ -5,7 +5,7 @@ from their official release pages, checks every size and SHA-256 against referen
 extracts them.  No installer runs; the registry and the system PATH are not touched.
 
 --system (Linux, macOS, or Windows with your own tools): uses the fluidsynth and ffmpeg found on PATH (or given
-with --fluidsynth/--ffmpeg) and downloads only the default sound bank and its licence notice, checked the same way.
+with --fluidsynth/--ffmpeg) and downloads the default sound bank and its licence notice, checked the same way (Surge XT: below).
 Install the tools from your package manager first, e.g. `sudo apt install fluidsynth ffmpeg` or
 `brew install fluid-synth ffmpeg`.  FFmpeg 6.0 or newer is required; renders are tested with FFmpeg 6.1 (Ubuntu
 24.04) and 9.0 (macOS and the pinned Windows build).  Homebrew's ffmpeg lacks the libvorbis encoder, so a game loop rendered
@@ -358,7 +358,7 @@ LATER_SESSIONS = ('NOTE later sessions | studio.py takes this configuration from
 def main():
     ap=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--runtime',type=Path,required=True);ap.add_argument('--config',type=Path,required=True);ap.add_argument('--archive-cache',type=Path);ap.add_argument('--offline',action='store_true')
-    ap.add_argument('--system',action='store_true',help='use the system fluidsynth and ffmpeg; download only the default sound bank')
+    ap.add_argument('--system',action='store_true',help='use the system fluidsynth and ffmpeg; download the default sound bank and, unless --no-surge, Surge XT')
     ap.add_argument('--fluidsynth',type=Path,help='with --system: this executable instead of the one on PATH');ap.add_argument('--ffmpeg',type=Path,help='with --system: this executable instead of the one on PATH')
     ap.add_argument('--no-surge',action='store_true',help='skip Surge XT, Surge XT Effects and pedalboard (Surge parts then play their fallback presets, and parts play without their mix.surge_fx chains)')
     ap.add_argument('--surge-vst3',type=Path,help='this Surge XT.vst3 bundle instead of the pinned build (or, where none is pinned, the usual VST3 folders); a Surge XT Effects.vst3 beside it is taken for mix.surge_fx')

@@ -1,0 +1,16 @@
+{
+ "default 128:16": {
+  "bank": "default",
+  "patch": {
+   "bank": 128,
+   "program": 16
+  },
+  "preset": "Power",
+  "key_ranges": [
+   [
+    27,
+    87
+   ]
+  ]
+ }
+}

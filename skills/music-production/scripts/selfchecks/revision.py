@@ -561,7 +561,7 @@ def define(S):
         v0,v1=v2('v2_before',64,False,14),v2('v2_after',66,True,14);v2r=compare(v0,v1)
         m2=v2r['files']['master']['master']['passages'];assert [(x['from'],x['to']) for x in m2]==[('4:4.3','4:4.8')],m2
         assert not any('tempo as played' in w for w in v2r['warnings']),v2r['warnings']
-        assert any('tempo as played changed' in w for w in compare(v0,v2('v2_slower',64,False,12))['warnings'])
+        assert any('tempo as played differs' in w for w in compare(v0,v2('v2_slower',64,False,12))['warnings'])
         for res in (r,m,q,bp,ec,sq,dy,bd,tp,eqr):apart(res)
         return {'note':r['summary']['changed'],'louder':m['summary']['changed'],'quiet_bass':q['summary']['changed'],'echo':ec['summary']['changed'],
                 'band':bd['summary']['changed'],'tempo':tp['summary']['changed']}

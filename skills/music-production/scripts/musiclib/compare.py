@@ -241,7 +241,7 @@ def runtime_warnings(a, b):
     if a['project']['clock'] != b['project']['clock']:
         warn.append('The clock changed: times are compared as they are, and bars are those of the later render.')
     elif played_clock(a).tempo != played_clock(b).tempo:
-        warn.append("The tempo as played changed with the notes (a version-2 piece's line): times are compared as they are, "
+        warn.append("The tempo as played differs between the renders (a version-2 piece's line): times are compared as they are, "
                     'and bars are those of the later render.')
     return warn
 

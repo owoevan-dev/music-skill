@@ -1,0 +1,230 @@
+{
+ "bass_pick 0:0": {
+  "bank": "bass_pick",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "Picked Bass YR",
+  "key_ranges": [
+   [
+    26,
+    46
+   ]
+  ]
+ },
+ "cello_bigcat 0:42": {
+  "bank": "cello_bigcat",
+  "patch": {
+   "bank": 0,
+   "program": 42
+  },
+  "preset": "Cello",
+  "key_ranges": [
+   [
+    36,
+    84
+   ]
+  ]
+ },
+ "default 8:25": {
+  "bank": "default",
+  "patch": {
+   "bank": 8,
+   "program": 25
+  },
+  "preset": "12-String Guitar",
+  "key_ranges": [
+   [
+    0,
+    127
+   ]
+  ]
+ },
+ "fsbs_clean 0:0": {
+  "bank": "fsbs_clean",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "EGuitar Clean Br.",
+  "key_ranges": [
+   [
+    35,
+    86
+   ]
+  ]
+ },
+ "fsbs_direct 0:0": {
+  "bank": "fsbs_direct",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "EGuitar Bridge Dir.",
+  "key_ranges": [
+   [
+    35,
+    86
+   ]
+  ]
+ },
+ "guitar_shiny 0:25": {
+  "bank": "guitar_shiny",
+  "patch": {
+   "bank": 0,
+   "program": 25
+  },
+  "preset": "Archtop Guitar",
+  "key_ranges": [
+   [
+    35,
+    86
+   ]
+  ]
+ },
+ "rusty 0:0": {
+  "bank": "rusty",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "Big Rusty Kit",
+  "key_ranges": [
+   [
+    35,
+    53
+   ],
+   [
+    57,
+    57
+   ],
+   [
+    59,
+    59
+   ]
+  ]
+ },
+ "vcsl 128:48": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 128,
+   "program": 48
+  },
+  "preset": "Orchestra Kit",
+  "key_ranges": [
+   [
+    27,
+    30
+   ],
+   [
+    35,
+    36
+   ],
+   [
+    38,
+    38
+   ],
+   [
+    40,
+    40
+   ],
+   [
+    49,
+    49
+   ],
+   [
+    51,
+    55
+   ],
+   [
+    57,
+    57
+   ],
+   [
+    59,
+    59
+   ],
+   [
+    80,
+    81
+   ],
+   [
+    83,
+    86
+   ]
+  ]
+ },
+ "vcsl_world 0:92": {
+  "bank": "vcsl_world",
+  "patch": {
+   "bank": 0,
+   "program": 92
+  },
+  "preset": "Glass Harp",
+  "key_ranges": [
+   [
+    73,
+    88
+   ]
+  ]
+ },
+ "vcsl_world 128:25": {
+  "bank": "vcsl_world",
+  "patch": {
+   "bank": 128,
+   "program": 25
+  },
+  "preset": "World Percussion",
+  "key_ranges": [
+   [
+    35,
+    39
+   ],
+   [
+    41,
+    48
+   ],
+   [
+    56,
+    57
+   ],
+   [
+    60,
+    82
+   ],
+   [
+    84,
+    84
+   ]
+  ]
+ },
+ "vocal_ah 0:52": {
+  "bank": "vocal_ah",
+  "patch": {
+   "bank": 0,
+   "program": 52
+  },
+  "preset": "Vocal Ah",
+  "key_ranges": [
+   [
+    34,
+    60
+   ]
+  ]
+ },
+ "vsco 0:56": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 56
+  },
+  "preset": "Trumpet",
+  "key_ranges": [
+   [
+    54,
+    84
+   ]
+  ]
+ }
+}

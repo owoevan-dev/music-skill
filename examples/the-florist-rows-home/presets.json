@@ -1,0 +1,58 @@
+{
+ "bass_sneaky 0:32": {
+  "bank": "bass_sneaky",
+  "patch": {
+   "bank": 0,
+   "program": 32
+  },
+  "preset": "Upright Bass",
+  "key_ranges": [
+   [
+    22,
+    62
+   ]
+  ]
+ },
+ "default 128:40": {
+  "bank": "default",
+  "patch": {
+   "bank": 128,
+   "program": 40
+  },
+  "preset": "Brush",
+  "key_ranges": [
+   [
+    27,
+    87
+   ]
+  ]
+ },
+ "vcsl 0:0": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "Grand Steinway B",
+  "key_ranges": [
+   [
+    21,
+    108
+   ]
+  ]
+ },
+ "vcsl_winds 0:66": {
+  "bank": "vcsl_winds",
+  "patch": {
+   "bank": 0,
+   "program": 66
+  },
+  "preset": "Tenor Sax",
+  "key_ranges": [
+   [
+    42,
+    90
+   ]
+  ]
+ }
+}

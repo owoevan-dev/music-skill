@@ -27,7 +27,7 @@ No audio-generation model is involved. Besides the MP3 and WAV you get the MIDI,
 
 Each piece starts from twelve words drawn at random. The agent links them with your request into one scene, and the scene decides what you left open, so two pieces from one request come out less alike. You can give your own words, or none.
 
-https://github.com/user-attachments/assets/ec1994cd-6e44-4262-9354-a1186ff3304b
+https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 ## Listen
 

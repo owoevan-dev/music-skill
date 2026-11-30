@@ -27,7 +27,7 @@ music-skill은 작곡가와 작은 스튜디오가 일하는 방식으로 오리
 
 모든 곡은 무작위로 뽑은 단어 열두 개에서 시작합니다. 에이전트가 그 단어들과 요청을 하나의 장면으로 엮고, 요청이 정하지 않은 것은 그 장면이 정하기 때문에, 같은 요청으로 만든 두 곡도 덜 비슷해집니다. 단어를 직접 주거나, 단어 없이 만들 수도 있습니다.
 
-https://github.com/user-attachments/assets/ec1994cd-6e44-4262-9354-a1186ff3304b
+https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 ## 들어 보기
 

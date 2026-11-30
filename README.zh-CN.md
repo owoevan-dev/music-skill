@@ -27,7 +27,7 @@ music-skill 是一个 [Agent Skill](https://agentskills.io)，让 AI agent 像�
 
 每首曲子都从随机抽出的十二个词开始。agent 把这些词和你的需求连成一个场景，由这个场景决定你没说到的部分，所以同一个需求做出来的两首曲子会没那么像。你也可以自己给词，或者不要词。
 
-https://github.com/user-attachments/assets/ec1994cd-6e44-4262-9354-a1186ff3304b
+https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 ## 试听
 

@@ -176,8 +176,9 @@ def summary(found):
                     else f'the skill\'s choice: {e["why"]}')
             lines.append(f'- {e["id"]} [{e["function"]}, {e["kind"]}] {e["name"]}: {e["what"]} When: {e["when"]} '
                          f'Turn it: {"; ".join(e["turn"])}. ({mark})')
-        lines.append('"Turn it" gives the source\'s own variations where it has them, else this skill\'s suggestions. Record a device '
-                     'the piece uses as vocab:<id> in a decision. A baseline, not a limit.')
+        lines.append('Documented: the source gives the technique or observation named; "When" and "Turn it" are the source\'s where it '
+                     'gives them, else this skill\'s suggestions. Record a device the piece uses as vocab:<id> in a decision. '
+                     'A baseline, not a limit.')
     if found.get('gaps'):
         lines.append(f'Not documented here ({len(found["gaps"])}: looked for, with why): ' + '; '.join(found['gaps']) + '.')
     return '\n'.join(lines)

@@ -24,7 +24,7 @@ Japanese songwriting names the sections A-melo (verse), B-melo (the pre-chorus) 
 - 100 of 108 (92.6%) used a single intro–verse–prechorus–chorus rotation lasting about 90 seconds;
 - in the opening Li presents as the archetype, the verse and the chorus close on authentic cadences and the prechorus on a half cadence (one example, not a count of the corpus);
 - section lengths varied widely around the often-quoted 16 + 8 + 16 bars;
-- most had no postchorus: 59 of the 100 by the counts of Li's Example 2.3 (his text gives 61%).
+- most had no postchorus: 59 of the 100 by the counts of Li's Example 2.3 (the text gives 61%).
 
 An example TV-size layout:
 
@@ -47,7 +47,7 @@ At 170 BPM a 4/4 bar lasts 1.41 s, so 64 bars take 90 s; at 150 BPM, 56 bars do.
 - a harmonic progression that leaves the verse's tonic;
 - sometimes a held pause just before the chorus.
 
-In the opening Li presents as archetypal the prechorus closes on a half cadence. Across his 100 openings it ends most often on III, the dominant of vi (41), or on V (28), our count from his appendix.
+In the opening Li presents as archetypal the prechorus closes on a half cadence. Across the 100 openings it ends most often on III, the dominant of vi (41), or on V (28), our count from the appendix.
 
 **The chorus** is more intense than the verse: a fuller or busier texture, a higher melody, or both (Summach 2012, in Open Music Theory). A two-part chorus states its idea twice, the halves beginning alike and ending differently (aa′; Open Music Theory, Melody and Phrasing).
 
@@ -55,7 +55,7 @@ In the opening Li presents as archetypal the prechorus closes on a half cadence.
 
 - The **royal road progression**, IV–V–iii–vi (often IVmaj7–V7–iii7–vi), is widely described as the typical J-pop chorus progression since the 1990s, and Ramage (2023) studies it as a distinctive feature of modern Japanese popular music. Starting the chorus on IV keeps the tonic back for the cadence. His counts are not repeated here (the article was read only in summary), so treat it as one strong option, not a rule.
 - Pop's four-chord schemas are in [pop-and-ballad.md](pop-and-ballad.md).
-- **Modulation** is a choice the piece makes, not the style's default: most openings keep one key. Where one modulates, the minor third is the commonest move, more than the stepwise "pump-up" of Western pop. Li's 100 openings are TV-size, one rotation of about 90 seconds; the figures marked "ours" are our count from his appendix:
+- **Modulation** is a choice the piece makes, not the style's default: most openings keep one key. Where one modulates, the minor third is the commonest move, more than the stepwise "pump-up" of Western pop. Li's 100 openings are TV-size, one rotation of about 90 seconds; the figures marked "ours" are our count from the appendix:
   - 59 kept one key; 41 modulated, 21 of them more than once (12 of those 21 undo the first move: ours);
   - of the 72 modulations, 38 moved a minor third (20 down, 18 up: ours) and 14 a step up; the rest a step down (9), a fourth or fifth (7), a major third (3) or a tritone (1) (ours);
   - 33 of the 72 fell at the prechorus–chorus boundary, 13 between verse and prechorus and 12 between intro and verse; a modulating prechorus often drives to a half cadence in the new key (Li's note 32);

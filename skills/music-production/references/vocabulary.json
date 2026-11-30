@@ -1,6 +1,6 @@
 {
  "version": 1,
- "note": "The writing vocabulary by family of the style maps (0.12, design D). Each entry is documented (its source with the sections read) or the skill's choice (with why); a family stops where its honest sources run out and lists its gaps. scripts/vocabulary_check.py checks this file; studio.py vocabulary gives a piece its short list. An entry's turn lists ways to vary it: the source's own variations where it gives them, else this skill's suggestions.",
+ "note": "The writing vocabulary by family of the style maps (0.12, design D). Each entry is documented (its source with the sections read) or the skill's choice (with why); a family stops where its honest sources run out and lists its gaps. scripts/vocabulary_check.py checks this file; studio.py vocabulary gives a piece its short list. Documented means that the source gives the technique or observation an entry names; when (its use and effect) and turn (ways to vary it) are the source's where it gives them, else this skill's suggestions.",
  "families": {
   "pop": {
    "entries": [
@@ -81,7 +81,7 @@
      "kind": "progression",
      "function": "lift",
      "name": "Puff schema",
-     "what": "I-iii-IV at the start of a phrase, not looped; what follows IV varies (back to I, or on to V-I).",
+     "what": "I-iii-IV at the start of a phrase, not usually looped; what follows IV varies (back to I, or on to V-I).",
      "when": "The opening of a goal-directed phrase, rising toward IV before the phrase closes.",
      "turn": [
       "III-sharp for iii (I-III#-IV), a chromatic line 5-#5-6",
@@ -1195,7 +1195,7 @@
       "author": "M. Gotham",
       "year": 2023,
       "title": "\"Core Principles of Orchestration\", in M. Gotham et al. (eds.), Open Music Theory, version 2",
-      "pages": "section \"Holding a timbre back for effect\"",
+      "pages": "sections \"Holding a timbre back for effect\", \"Crescendos\"",
       "url": "https://viva.pressbooks.pub/openmusictheory/chapter/core-principles-of-orchestration/"
      }
     },
@@ -1279,8 +1279,8 @@
      "kind": "device",
      "function": "release",
      "name": "A smooth seam between modules",
-     "what": "A seam between two modules that fits: the new module's first notes continue the pulse streams of the one before (within 50 ms), keep some or all of its instruments and techniques, repeat pitch classes of its last five seconds, and arrive at a steady volume through a fade or a natural decay; two modules layered together support one meter and add no new intervals, or consonances only.",
-     "when": "A switch or a layer the player should not notice: the score heard as one piece across areas and states.",
+     "what": "A seam between two modules that fits: the new module's first notes continue the pulse streams of the one before (together when within 50 ms, the article's working estimate), keep some or all of its instruments and techniques, repeat pitch classes of its last five seconds, and arrive at a steady volume through a fade or a natural decay; two modules layered together support one meter and add no new intervals, or consonances only.",
+     "when": "A switch or a layer meant to pass unnoticed (the aim, not a promise): the score heard as one piece across areas and states.",
      "turn": [
       "a long fading sustain at the end of the first module as the hand-off",
       "a short silence between the two to buffer what still differs",
@@ -1350,7 +1350,7 @@
      "kind": "device",
      "function": "arrive",
      "name": "An introduction into the loop",
-     "what": "A short non-looping module (eight bars) whose end starts the loop, the loop's first notes continuing its pulse streams and some of its instruments and pitch classes.",
+     "what": "A short non-looping module (eight bars in the analysed example) whose end starts the loop, the loop's first notes continuing its pulse streams and some of its instruments and pitch classes.",
      "when": "Entering an area: the music sets out, then settles into the loop that plays as long as the player stays.",
      "turn": [
       "its layers synchronized like the loop's, the game sounding the second where the player is moving"
@@ -1853,7 +1853,7 @@
      "kind": "device",
      "function": "suspend",
      "name": "Fluid meter (métrica derramada)",
-     "what": "At a significant moment the melody comes loose from a steady accompaniment: its attacks stray from the accompaniment's by up to almost half a beat, and it stretches or compresses its phrase while the accompaniment keeps the bar's length; then it rejoins.",
+     "what": "At a significant moment the melody comes loose from a steady accompaniment: its attacks stray from the accompaniment's (by almost half a beat at one moment of the performance analysed), and it stretches or compresses its phrase while the accompaniment keeps the bar's length; then it rejoins.",
      "when": "The moment a samba or bossa nova melody should be heard most, such as its high point; not throughout: a melody placed always ahead of or behind the beat sounds distant and cold.",
      "turn": [
       "the parts intertwined without merging into one synchronized mass, as in instrumental choro",
@@ -1933,7 +1933,7 @@
      "kind": "progression",
      "function": "lift",
      "name": "Modulation by a minor third",
-     "what": "A chromatic modulation up or down a minor third: over half of the corpus's 72 modulations (38), most often from the prechorus into the chorus (33 of 72).",
+     "what": "A chromatic modulation up or down a minor third. In Li's corpus 38 of the 72 modulations move by a minor third; across all intervals, 33 of the 72 come at the prechorus-to-chorus boundary.",
      "when": "A TV-size opening whose chorus should arrive in a new light.",
      "turn": [
       "up a minor third into the chorus",
@@ -2483,9 +2483,9 @@
      ],
      "status": "documented",
      "source": {
-      "author": "J. Mitchell",
+      "author": "N. Mitchell",
       "year": 2024,
-      "title": "On Meter and the Social Dynamics of Cueing, Music Theory Online 30(3)",
+      "title": "On Meter and the Social Dynamics of Cueing in Bill Monroe's \"Muleskinner Blues\", Music Theory Online 30(3)",
       "url": "https://mtosmt.org/issues/mto.24.30.3/mto.24.30.3.mitchell.html",
       "pages": "paragraph [1.6]"
      }
@@ -2506,9 +2506,9 @@
      ],
      "status": "documented",
      "source": {
-      "author": "J. Mitchell",
+      "author": "N. Mitchell",
       "year": 2024,
-      "title": "On Meter and the Social Dynamics of Cueing, Music Theory Online 30(3)",
+      "title": "On Meter and the Social Dynamics of Cueing in Bill Monroe's \"Muleskinner Blues\", Music Theory Online 30(3)",
       "url": "https://mtosmt.org/issues/mto.24.30.3/mto.24.30.3.mitchell.html",
       "pages": "paragraphs [0.3], [1.3], [1.6]"
      }
@@ -2528,9 +2528,9 @@
      ],
      "status": "documented",
      "source": {
-      "author": "J. Mitchell",
+      "author": "N. Mitchell",
       "year": 2024,
-      "title": "On Meter and the Social Dynamics of Cueing, Music Theory Online 30(3)",
+      "title": "On Meter and the Social Dynamics of Cueing in Bill Monroe's \"Muleskinner Blues\", Music Theory Online 30(3)",
       "url": "https://mtosmt.org/issues/mto.24.30.3/mto.24.30.3.mitchell.html",
       "pages": "paragraph [1.2]"
      }
@@ -2716,7 +2716,7 @@
      "source": {
       "author": "Computer Music",
       "year": 2016,
-      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, 10 December 2016",
+      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, December 2016",
       "url": "https://www.musicradar.com/tuition/tech/12-classic-hip-hop-production-tricks-that-never-get-tired-645495",
       "pages": "trick 2"
      }
@@ -2738,7 +2738,7 @@
      "source": {
       "author": "Computer Music",
       "year": 2016,
-      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, 10 December 2016",
+      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, December 2016",
       "url": "https://www.musicradar.com/tuition/tech/12-classic-hip-hop-production-tricks-that-never-get-tired-645495",
       "pages": "trick 5"
      }
@@ -2761,7 +2761,7 @@
      "source": {
       "author": "Computer Music",
       "year": 2016,
-      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, 10 December 2016",
+      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, December 2016",
       "url": "https://www.musicradar.com/tuition/tech/12-classic-hip-hop-production-tricks-that-never-get-tired-645495",
       "pages": "trick 10"
      }
@@ -2807,7 +2807,7 @@
      "source": {
       "author": "Computer Music",
       "year": 2016,
-      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, 10 December 2016",
+      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, December 2016",
       "url": "https://www.musicradar.com/tuition/tech/12-classic-hip-hop-production-tricks-that-never-get-tired-645495",
       "pages": "trick 7"
      }
@@ -2831,7 +2831,7 @@
      "source": {
       "author": "Computer Music",
       "year": 2016,
-      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, 10 December 2016",
+      "title": "12 classic hip-hop production tricks that never get tired, MusicRadar, December 2016",
       "url": "https://www.musicradar.com/tuition/tech/12-classic-hip-hop-production-tricks-that-never-get-tired-645495",
       "pages": "trick 12"
      }

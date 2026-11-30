@@ -240,6 +240,9 @@ def runtime_warnings(a, b):
             warn.append(f'Sound bank {name} differs between the renders.')
     if a['project']['clock'] != b['project']['clock']:
         warn.append('The clock changed: times are compared as they are, and bars are those of the later render.')
+    elif played_clock(a).tempo != played_clock(b).tempo:
+        warn.append("The tempo as played changed with the notes (a version-2 piece's line): times are compared as they are, "
+                    'and bars are those of the later render.')
     return warn
 
 
@@ -420,7 +423,7 @@ def _files(render):
     return {g: {k: p for k, p in files.items() if p.is_file()} for g, files in out.items()}
 
 
-def _explain(before, project, clock, files, data, same_runtime, stem_files):
+def _explain(before, project, clock, files, data, same_runtime, stem_files, before_clock=None):
     """Split the passages of the mixed files into changes and what the parts' level moves account for (see the module
     notes), the chain in order: buses, returns, premix, master.  Level moves explain nothing where the chain itself
     changed (another renderer, another project mix, a part sent to another bus or space, at another send level or with
@@ -439,7 +442,7 @@ def _explain(before, project, clock, files, data, same_runtime, stem_files):
         m = t['mix']
         delay = delay_times(c, m) if m.get('delay_db') is not None else None
         return (bus_of(t), space_of(t), m.get('reverb_db'), m.get('delay_db'), delay, m.get('depth_m'), m.get('facing'))
-    old, then = {t['id']: t for t in before['tracks']}, Clock(before)
+    old, then = {t['id']: t for t in before['tracks']}, before_clock if before_clock is not None else Clock(before)
     now = {t['id'] for t in tracks}
     rerouted = {t['id'] for t in tracks if t['id'] not in old or route(old[t['id']], then) != route(t, clock)} | (set(old) - now)
     # A stem that moved in level is a part's level move; a bus or return counts as moved only when its parts moved
@@ -594,7 +597,9 @@ def compare(before, after, differences=None):
     """The comparison of two render folders; with `differences` (a new folder) every changed file is also written
     there, level-matched, as after minus before, to hear the change alone."""
     a, b = load(before), load(after)
-    clock = Clock(b['project'])
+    # (each render's own clock as it played: a version-2 render's follows its conductor's line, and the written one named
+    # a change in the last bar after the end)
+    clock, before_clock = played_clock(b), played_clock(a)
     if differences is not None:
         differences = Path(differences)
         if differences.exists():
@@ -618,7 +623,7 @@ def compare(before, after, differences=None):
             entries[name] = entry
         files[group] = entries
     _explain(a['project'], b['project'], clock, files, data,
-             a['report'].get('renderer_sha256') == b['report'].get('renderer_sha256'), (fa['stems'], fb['stems']))
+             a['report'].get('renderer_sha256') == b['report'].get('renderer_sha256'), (fa['stems'], fb['stems']), before_clock)
     changes = project_changes(written_score(a['project']), written_score(b['project']))
     synth = synthesis(a, b)
     processed = processing(a, b)

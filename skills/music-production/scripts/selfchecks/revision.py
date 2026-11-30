@@ -542,6 +542,26 @@ def define(S):
         bass2=tone2(1000,.01);eqr=compare(chain('equal_delay_before',eq0,bass2,lead0,lag=.45),chain('equal_delay_after',eq1,2*bass2,lead0,lag=.45))
         for g,n in (('returns','delay'),('premix','premix'),('master','master')):
             e=eqr['files'][g][n];assert e['passages'] and not real(e),(g,e)
+        # A version-2 render's times are read on the clock it played (effective.json), not the written one: a change in the last
+        # bar, played past the written end, is named where it plays; where the two renders' lines differ, the warning says so.
+        from musiclib.builder import Song
+        def v2(name,pitch,bump,slow):
+            out=work/'compare_unit'/name;(out/'stems').mkdir(parents=True,exist_ok=True)
+            s2=Song('Conductor report',4,tempo=120,tail_seconds=2,performance={'version':2});s2.section('all',4)
+            k2=s2.part('keys','harmony',engine='synth',synth={'preset':'warm_pad'})
+            for bar in range(1,5):
+                for beat in (1,2,3,4):k2.note(bar,beat,60+beat if (bar,beat)!=(4,4) else pitch,.6,80,id=f'b{bar}n{beat}')
+            save_json(out/'project.json',s2.project);save_json(out/'report.json',{});save_json(out/'stem_receipts.json',[])
+            # beats `slow` to the end at 60 BPM where the score writes 120: the written end is 8.0 s, the played one later
+            save_json(out/'effective.json',{'clock':{'tempo_played':[[0,120],[slow,60]]}})
+            x=.05*np.random.default_rng(1).standard_normal((11*rate,2)).astype(np.float32)
+            if bump:a,b=int(8.3*rate),int(8.8*rate);x[a:b]+=(.3*np.sin(2*np.pi*440*np.arange(b-a)/rate))[:,None].astype(np.float32)
+            for f in ('stems/keys','premix','master'):audio.write_wav(out/f'{f}.wav',x)
+            return out
+        v0,v1=v2('v2_before',64,False,14),v2('v2_after',66,True,14);v2r=compare(v0,v1)
+        m2=v2r['files']['master']['master']['passages'];assert [(x['from'],x['to']) for x in m2]==[('4:4.3','4:4.8')],m2
+        assert not any('tempo as played' in w for w in v2r['warnings']),v2r['warnings']
+        assert any('tempo as played changed' in w for w in compare(v0,v2('v2_slower',64,False,12))['warnings'])
         for res in (r,m,q,bp,ec,sq,dy,bd,tp,eqr):apart(res)
         return {'note':r['summary']['changed'],'louder':m['summary']['changed'],'quiet_bass':q['summary']['changed'],'echo':ec['summary']['changed'],
                 'band':bd['summary']['changed'],'tempo':tp['summary']['changed']}

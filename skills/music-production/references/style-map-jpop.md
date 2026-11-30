@@ -34,9 +34,9 @@ Source tags: WP is Wikipedia, read on 9 November 2026, by article. The other sou
   authors leave open how much the make-up of the data adds (Moss and Nakamura 2024). Relative major and minor keys
   are often interchanged, which Ramage (2023) reads as a binary tonal system (Li 2026).
 - **Modulation.** Most anime openings keep one key: 59% of those Li (2026) surveyed did not modulate. Where one does, a
-  minor third is the commonest move: 38 of the 72 modulations, 33 of the 72 at the prechorus–chorus boundary, prepared
-  by ♭VII, V or III ([anime-opening.md](anime-opening.md), Harmony). Li's openings are TV-size; full-length songs "regularly" lift the
-  final chorus a step (his note 10, after Ricci 2017). The first moves by interval and place:
+  minor third is the commonest move (38 of the 72 modulations) and the prechorus–chorus boundary the commonest place (33
+  of the 72, at any interval), prepared by ♭VII, V or III ([anime-opening.md](anime-opening.md), Harmony). Li's openings are TV-size; full-length songs "regularly" lift the
+  final chorus a step (note 10 there, after Ricci 2017). The first moves by interval and place:
   [anime-opening.md](anime-opening.md), Harmony.
 - **Scales.** Japanese pop moved from melodies on the Japanese pentatonic scale toward Western ones (WP J-pop); enka
   keeps the yonanuki scales (below).
@@ -66,7 +66,7 @@ modulation into the chorus. `jpop/anime-opening`
 | `melody` | singable, mostly by step with leaps for character; a chorus higher or denser than the verse | Perricone 2000; Summach 2012 (in anime-opening.md) |
 | `rhythm` | a backbeat, half time and double time the common alternatives; moderate syncopation | OMT, Drumbeats; Witek et al. 2014 (in anime-opening.md) |
 | `timbre` | as the anime's genre asks; in a band, the guitars' tone chosen with their voicing: distorted guitars on power chords, whose distortion gives the chords a major quality, or clean and slightly broken-up guitars on the family's colour chords | Li 2026; Lilja 2015; Herbst 2019 (in anime-opening.md) |
-| `form` | 92.6% of 108 openings surveyed: one intro–verse–prechorus–chorus rotation of about 90 s; the chorus slightly longer than the verse, the prechorus shortest; 59 of the 100 without a postchorus (Li's Example 2.3; his text gives 61%). In the one opening Li presents as archetypal, verse and chorus close on authentic cadences and the prechorus on a half cadence; across the 100, the prechorus ends most often on III (41) or V (28), our count from his appendix | Li 2026 |
+| `form` | 92.6% of 108 openings surveyed: one intro–verse–prechorus–chorus rotation of about 90 s; the chorus slightly longer than the verse, the prechorus shortest; 59 of the 100 without a postchorus (Li's Example 2.3; the text gives 61%). In the one opening Li presents as archetypal, verse and chorus close on authentic cadences and the prechorus on a half cadence; across the 100, the prechorus ends most often on III (41) or V (28), our count from the appendix | Li 2026 |
 | `mix` | no source read; this skill delivers at −14 LUFS ([anime-opening.md](anime-opening.md), The mix) | |
 
 - **In this skill**: [anime-opening.md](anime-opening.md): the TV-size layout, the build, the royal road and the

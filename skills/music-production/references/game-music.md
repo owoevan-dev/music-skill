@@ -28,7 +28,7 @@ Settle these from the request; what it leaves open is decided after the piece's 
 - **Volume**: keep the level across the seam. Do not fade or thin the end to nothing unless the start builds back from it.
 - **Abruptness**: a note still sounding at the end is released at the seam, and its decay plus the reverb are folded into the loop start of `loop.wav`, so the jump continues the sound instead of cutting it. Write the first bar as the continuation of the last.
 
-`review` asks about tempo changes, pitch classes that are new after the seam, and parts entering or leaving at it. The render reports all five aspects in `report.json` under `loop.seam`. Read them one at a time, as Medina-Gray does; she deliberately does not add them into a single score.
+`review` asks about tempo changes, pitch classes that are new after the seam, and parts entering or leaving at it. The render reports all five aspects in `report.json` under `loop.seam`. Read them one at a time, as Medina-Gray does, who deliberately does not add them into a single score.
 
 **The first play** differs from the repeats.
 - With a loop from bar 1, the first play also hears the folded tail at the very start. `loop.seam.abruptness.tail_below_own_db` says how far below the opening's own music it sits.

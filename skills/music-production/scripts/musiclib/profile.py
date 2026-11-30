@@ -80,7 +80,12 @@ def _alike(u, v, bar):
     """Two bars of a line alike: their onsets in the bar with a Jaccard similarity of .75 or more, and the directions
     of their intervals agreeing at 70% or more of the longer bar's intervals.  A restatement keeps the rhythm and the
     shape; a sequence or a new ending keeps both."""
-    a, b = {tick(n['on'] % bar) for n in u}, {tick(n['on'] % bar) for n in v}
+    if not isinstance(bar, (int, float)):   # the clock, under `clock.meters`: bars of two meters are never alike, 3/4 and 6/8 neither (0.12)
+        if bar.meter_of(bar.split(u[0]['on'])[0]) != bar.meter_of(bar.split(v[0]['on'])[0]):
+            return False
+        a, b = {tick(bar.split(n['on'])[1]) for n in u}, {tick(bar.split(n['on'])[1]) for n in v}
+    else:
+        a, b = {tick(n['on'] % bar) for n in u}, {tick(n['on'] % bar) for n in v}
     if len(a & b) / len(a | b) < .75:
         return False
     sign = lambda x: (x > 0) - (x < 0)
@@ -101,18 +106,25 @@ def melody_in(line, lo, hi, clock):
     a, b = max(((p[0]['on'], p[-1]['on'] + p[-1]['duration']) for p in ph), key=lambda r: r[1] - r[0])
     by_bar = {}
     for n in notes:
-        by_bar.setdefault(int((n['on'] - lo) // bpb), []).append(n)
+        by_bar.setdefault(int((n['on'] - lo) // bpb) if clock.uniform else clock.split(n['on'])[0], []).append(n)
     units = [by_bar[k] for k in sorted(by_bar) if len(by_bar[k]) >= 2]
-    restated = sum(any(_alike(u, v, bpb) for v in units[:i]) for i, u in enumerate(units))
+    restated = sum(any(_alike(u, v, bpb if clock.uniform else clock) for v in units[:i]) for i, u in enumerate(units))
+    compared = len(units)
+    if not clock.uniform:
+        # under `clock.meters` a bar is compared only with bars of its own meter: one whose meter no other bar of the
+        # span has is not counted (eight bars of eight meters compare none: Astra's review b012a)
+        meter = lambda u: tuple(clock.meter_of(clock.split(u[0]['on'])[0]))
+        peers = Counter(meter(u) for u in units)
+        compared = sum(1 for u in units if peers[meter(u)] >= 2)
     peak = max(n['pitch'] for n in notes)
     first = next(n for n in notes if n['pitch'] == peak)
     return {'phrases': len(ph), 'longest_without_breath_beats': round(b - a, 2),
             'longest_without_breath_s': round(clock.seconds(b) - clock.seconds(a), 2),
             'leaps': sum(1 for x, y in zip(notes, notes[1:]) if abs(y['pitch'] - x['pitch']) >= 5),
-            'bars_restated': restated, 'bars_compared': len(units),
+            'bars_restated': restated, 'bars_compared': compared,
             'peak': name(peak), 'peak_times': sum(1 for n in notes if n['pitch'] == peak),
             'peak_first_at_pct': round(100 * (first['on'] - lo) / (hi - lo)),
-            'phrase_starts_beats': share(Counter(tick(p[0]['on'] % bpb) for p in ph), len(ph))}
+            'phrase_starts_beats': share(Counter(tick(clock.split(p[0]['on'])[1]) for p in ph), len(ph))}
 
 
 def part(track, clock, bars):
@@ -125,7 +137,11 @@ def part(track, clock, bars):
     lengths = Counter(max(1, tick(n['duration'])) for n in notes)
     patterns = {}
     for t in onsets:
-        patterns.setdefault(t // bar_ticks, set()).add(t % bar_ticks)
+        if clock.uniform:
+            patterns.setdefault(t // bar_ticks, set()).add(t % bar_ticks)
+        else:   # a bar's pattern is its meter's, 3/4 apart from 6/8 too (0.12, B4; Astra's review b012a)
+            b, off = clock.split(t / STEPS)
+            patterns.setdefault(b, {('meter', tuple(clock.meter_of(b)))}).add(tick(off))
     seen, repeated = set(), 0
     for b in sorted(patterns):
         key = frozenset(patterns[b])
@@ -136,12 +152,21 @@ def part(track, clock, bars):
     for _, step in events:
         sounding += step
         peak = max(peak, sounding)
+    if clock.uniform:
+        offbeat = sum(1 for t in onsets if t % STEPS)
+        downbeat = sum(1 for t in onsets if t % bar_ticks == 0)
+    else:
+        # under `clock.meters` from each bar's own line: a 7/8 bar before it moved every later downbeat half a beat
+        # (Astra's review b012a)
+        into = [tick(clock.split(t / STEPS)[1]) for t in onsets]
+        offbeat = sum(1 for x in into if x % STEPS)
+        downbeat = sum(1 for x in into if x == 0)
     perf = (track.get('performance') or {}).get('notes') or {}
     vel = [perf[n['id']]['velocity'] for n in notes if n.get('id') in perf and 'velocity' in perf[n['id']]]
     row = {'notes': len(notes), 'notes_per_bar': round(len(notes) / bars, 2),
            'ioi_beats': share(iois, sum(iois.values())), 'lengths_beats': share(lengths, len(notes)),
-           'offbeat_onsets_pct': round(100 * sum(1 for t in onsets if t % STEPS) / len(onsets), 1),
-           'downbeat_onsets_pct': round(100 * sum(1 for t in onsets if t % bar_ticks == 0) / len(onsets), 1),
+           'offbeat_onsets_pct': round(100 * offbeat / len(onsets), 1),
+           'downbeat_onsets_pct': round(100 * downbeat / len(onsets), 1),
            'rhythm_repeat_pct': round(100 * repeated / len(patterns), 1),
            'polyphony_max': peak,
            'velocity': ({'mean': round(statistics.fmean(vel), 1), 'sd': round(statistics.pstdev(vel), 1), 'range': [min(vel), max(vel)]}
@@ -177,7 +202,7 @@ def profile(p):
     line = top_line([n for t in p['tracks'] if t.get('role') == 'melody' for n in t['notes']])
     sections = []
     for s in p.get('sections', []):
-        lo, hi = s['start_bar'] * clock.beats_per_bar, (s['start_bar'] + s['bars']) * clock.beats_per_bar
+        lo, hi = clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])
         density = {t['id']: round(sum(1 for n in t['notes'] if lo <= n['on'] < hi) / s['bars'], 2) for t in p['tracks']}
         onsets = {tick(n['on']) for t in p['tracks'] if not unpitched(t) for n in t['notes'] if lo <= n['on'] < hi}
         span = clock.seconds(hi) - clock.seconds(lo)
@@ -188,7 +213,8 @@ def profile(p):
                          'melody_high': name(max(lead)) if lead else None,
                          'melody': melody_in(line, lo, hi, clock)})
     total = sum(len(t['notes']) for t in p['tracks'])
-    return {'title': p.get('title'), 'bars': bars, 'meter': p['clock']['meter'], 'tempo': p['clock']['tempo'],
+    return {'title': p.get('title'), 'bars': bars, 'meter': p['clock']['meter'],
+            **({'meters': p['clock']['meters']} if p['clock'].get('meters') else {}), 'tempo': p['clock']['tempo'],
             'seconds': round(clock.end, 2), 'parts_with_notes': sum(1 for t in p['tracks'] if t['notes']),
             'notes': total, 'notes_per_bar': round(total / bars, 2), 'melody_part': melody['id'] if melody else None,
             'parts': parts, 'sections': sections,

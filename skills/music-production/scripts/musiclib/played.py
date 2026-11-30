@@ -45,6 +45,25 @@ def number(value, lo, hi, name, integer=False):
         raise ValueError(f'{name}: expected {"an integer " if integer else ""}{show(lo)}..{show(hi)}, got {show(value)}{hint}')
 
 
+def bar_starts(project):
+    """The beat each bar starts on, bar 1's (0) to the end of the last (`bars` + 1 values).  `clock.meters` ([[bar, [beats,
+    unit]], ...] from bar 1; 0.12) changes the bar's length where it says; otherwise every bar is `clock.meter` long.
+    Each run of one meter is laid by multiplication from its first bar, so a project without meters gets exactly
+    bar * beats-per-bar, as before."""
+    c = project['clock']
+    changes = {1: c['meter']}
+    for bar, meter in c.get('meters') or ():
+        changes[bar] = meter
+    starts, base, first, length = [0.0], 0.0, 0, None
+    for b in range(1, c['bars'] + 1):
+        if b in changes:
+            if length is not None:
+                base, first = base + (b - 1 - first) * length, b - 1
+            length = changes[b][0] * 4 / changes[b][1]
+        starts.append(base + (b - first) * length)
+    return starts
+
+
 def rubato_spans(project):
     """The ritardandi `clock.rubato` lays over the written tempo, as (from_beat, to_beat, ratio): the last
     `phrase_beats` before each section boundary, the last `final_beats` of the piece, and any written `spans` (an
@@ -52,12 +71,17 @@ def rubato_spans(project):
     its last)."""
     c = project['clock']
     r = c.get('rubato') or {}
-    bpb = c['meter'][0] * 4 / c['meter'][1]
-    total = bpb * c['bars']
+    starts = bar_starts(project)
+    total = starts[-1]
     spans = []
     if r.get('phrase_beats', 0) > 0:
         for sec in project.get('sections', [])[1:]:
-            end = sec['start_bar'] * bpb
+            bar = sec.get('start_bar')
+            # A start the validator refuses (past the piece's end, or not a whole bar) lays no slowing, as before 0.12:
+            # the clock is built before the sections are checked, and the validator then names it (Astra's review b012a)
+            if isinstance(bar, bool) or not isinstance(bar, int) or not 0 < bar < len(starts) - 1:
+                continue
+            end = starts[bar]
             if 0 < end < total:
                 spans.append((max(0.0, end - r['phrase_beats']), end, r.get('phrase_ratio', 0.94)))
     if r.get('final_beats', 0) > 0:
@@ -84,7 +108,7 @@ def effective_tempo(project):
     r = c.get('rubato')
     if not r:
         return tempo
-    total = c['meter'][0] * 4 / c['meter'][1] * c['bars']
+    total = bar_starts(project)[-1]
     q = r.get('q', 2.0)
     eps = 1e-9
     # Two events under a 200th of a MIDI tick apart are at one beat (a passage's spans are written to six decimals,
@@ -141,8 +165,11 @@ def effective_tempo(project):
 class Clock:
     def __init__(self, project):
         c = project['clock']
-        self.beats_per_bar = c['meter'][0] * 4 / c['meter'][1]
-        self.total_beats = self.beats_per_bar * c['bars']
+        self.beats_per_bar = c['meter'][0] * 4 / c['meter'][1]   # bar 1's; with `clock.meters` read bars through the lookups below
+        self.uniform = not c.get('meters')
+        self.bar_starts = bar_starts(project)
+        self.total_beats = self.beats_per_bar * c['bars'] if self.uniform else self.bar_starts[-1]
+        self.meters = {1: list(c['meter']), **{bar: list(m) for bar, m in c.get('meters') or ()}}
         tempo = effective_tempo(project)
         self.tempo = tempo
         self.beats = [float(x[0]) for x in tempo]
@@ -153,6 +180,48 @@ class Clock:
             self.times.append(self.times[-1] + (self.beats[i]-self.beats[i-1])*self.spb[i-1])
         self.end = self.seconds(self.total_beats)
         self.tail = c.get('tail_seconds', 5)
+
+    def bar_beat(self, bar):
+        """The beat a bar starts on, bars counted from 0 as a section's `start_bar` counts them (`bars` is the piece's end;
+        past it the last bar's length repeats).  Without `clock.meters`, bar * beats_per_bar, as before 0.12."""
+        if self.uniform:
+            return bar * self.beats_per_bar
+        s = self.bar_starts
+        if 0 <= bar < len(s) and bar == int(bar):
+            return s[int(bar)]
+        last = s[-1] - s[-2]
+        return s[-1] + (bar - (len(s) - 1)) * last if bar >= len(s) - 1 else bar * (s[1] - s[0])
+
+    def bar_length(self, bar):
+        """Beats in a bar (counted from 0)."""
+        return self.beats_per_bar if self.uniform else self.bar_beat(bar + 1) - self.bar_beat(bar)
+
+    def bar_index(self, beat):
+        """The bar (counted from 0) a position in beats lies in."""
+        if self.uniform:
+            return int(beat // self.beats_per_bar)
+        s = self.bar_starts
+        if beat >= s[-1]:
+            return len(s) - 1 + int((beat - s[-1]) // (s[-1] - s[-2]))
+        return max(0, bisect.bisect_right(s, beat) - 1)
+
+    def split(self, beat):
+        """(bar counted from 0, beats into it) of a position in beats.  Without `clock.meters`, divmod by beats_per_bar."""
+        if self.uniform:
+            return int(beat // self.beats_per_bar), beat % self.beats_per_bar
+        k = self.bar_index(beat)
+        return k, beat - self.bar_beat(k)
+
+    def place(self, beat):
+        """(bar from 1, beat in the bar from 1) of a position in beats, as review and the messages name it."""
+        if self.uniform:
+            return int(beat // self.beats_per_bar) + 1, beat % self.beats_per_bar + 1
+        k = self.bar_index(beat)
+        return k + 1, beat - self.bar_beat(k) + 1
+
+    def meter_of(self, bar):
+        """The written meter [beats, unit] of a bar (counted from 0)."""
+        return max(((b, m) for b, m in self.meters.items() if b <= bar + 1), key=lambda x: x[0])[1]
 
     def seconds(self, beat):
         i = max(0,bisect.bisect_right(self.beats,beat)-1)
@@ -188,6 +257,18 @@ def swung(b,sw,bar):
     return start+u*(k+(x*2*r if x<=.5 else r+(x-.5)*2*(1-r)))
 
 
+def onset_seconds(track, n, clock, timing_ms=None):
+    """Where a note starts as played, in seconds, as performed() places it: its swing, its timing (`timing_ms` in place of
+    the note's own where given), the part's `offset_ms`, and never before the piece's start (performed() puts a start
+    before it on tick 0).  What a default's bounds and keep's checks compare (0.12, Astra's review b012b: they read the
+    clock and the timing alone, and a swung repeat or an opening grace note under a part's offset met its neighbour)."""
+    perf = track['performance']
+    e = perf['notes'][n['id']]
+    timing = e.get('timing_ms', 0) if timing_ms is None else timing_ms
+    at = clock.seconds(swung(n['on'], perf.get('swing'), clock.beats_per_bar))
+    return max(0.0, at + timing / 1000 + perf.get('offset_ms', 0) / 1000)
+
+
 def performed(track,clock,expressive=True,ends=None):
     """Return actual MIDI-grid onset/release. Trim only overlapping same-key retriggers.
     `performance.offset_ms` shifts a whole part (e.g. sounding earlier to offset slow sample attacks).
@@ -210,9 +291,9 @@ def performed(track,clock,expressive=True,ends=None):
         if ends is not None and n['id'] in ends:stop=max(tick+1,min(stop,ends[n['id']]))
         notes.append({'id':n['id'],'pitch':n['pitch'],'tick':tick,'end_tick':stop,'velocity':e['velocity'] if expressive else 80})
     def clash(a,b,what,fix):
-        beat=b['tick']/TPQ;bar=int(beat//clock.beats_per_bar)+1
+        bar,within=clock.place(b['tick']/TPQ)
         name='C C# D Eb E F F# G Ab A Bb B'.split()[a['pitch']%12]+str(a['pitch']//12-1)  # spelt as review spells them
-        return ValueError(f'{track["id"]}: notes {a["id"]} and {b["id"]} {what} {name} near bar {bar} beat {round(beat%clock.beats_per_bar+1,2):g}'
+        return ValueError(f'{track["id"]}: notes {a["id"]} and {b["id"]} {what} {name} near bar {bar} beat {round(within,2):g}'
                           f' {"as played" if expressive else "as written"}; {fix}')
     if track.get('strings'):
         on_string={n['id']:n.get('string') for n in track['notes']}
@@ -220,8 +301,8 @@ def performed(track,clock,expressive=True,ends=None):
             group=sorted((n for n in notes if on_string[n['id']]==s),key=lambda n:n['tick'])
             for a,b in zip(group,group[1:]):
                 if a['tick']==b['tick']:
-                    beat=b['tick']/TPQ;bar=int(beat//clock.beats_per_bar)+1
-                    raise ValueError(f'{track["id"]}: notes {a["id"]} and {b["id"]} both strike string {s} near bar {bar} beat {round(beat%clock.beats_per_bar+1,2):g}'
+                    bar,within=clock.place(b['tick']/TPQ)
+                    raise ValueError(f'{track["id"]}: notes {a["id"]} and {b["id"]} both strike string {s} near bar {bar} beat {round(within,2):g}'
                                      f' {"as played" if expressive else "as written"}; a string sounds one note at a time: move one of them, or put it on another string')
                 if a['end_tick']>b['tick']:a['end_tick']=b['tick'];a['string_ended']=True
     unison=' (on a part played by string two strings can hold one pitch when the two notes are written two ticks or more apart)' if track.get('strings') else ''

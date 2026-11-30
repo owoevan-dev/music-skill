@@ -123,6 +123,10 @@ In the reply, give:
 - which file suits which engine;
 - what the checks above found at the seam; a check is not listening across it.
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists what this family's sources document so far: the aeolian cadence (♭VI-♭VII-I) as a victory fanfare, and from a study of the seams between a game's musical modules, the smooth seam and the disjunct one, a synchronized layer, an introduction into the loop and a brief cue over it, each with what makes it fit or stand apart (meter, instruments, pitch classes, volume, fades). Themes of overworlds, towns, dungeons and battles are not in it yet, and the gaps beside the list say so; the guides of the piece's other families (orchestral, electronic, rock) carry their own vocabularies.
+
 ## Sources
 
 - Medina-Gray, E. (2019). [Analyzing Modular Smoothness in Video Game Music](https://www.mtosmt.org/issues/mto.19.25.3/mto.19.25.3.medina.gray.html). *Music Theory Online* 25(3). doi:10.30535/mto.25.3.2

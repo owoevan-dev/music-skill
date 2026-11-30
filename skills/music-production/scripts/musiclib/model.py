@@ -9,7 +9,7 @@ import re
 from .files import id_fault, one_line, path_limit_hint
 # The raw takes' primitives live in played.py (0.11); they are re-exported here for every caller.
 from .played import (TPQ, Clock, bend_curve, bend_events, cc_events, curve_at, digest, effective_tempo,  # noqa: F401
-                     file_hash, kit_patch, legato_notes, number, performed, rubato_spans, save_json, sounded, swung,
+                     bar_starts, file_hash, kit_patch, legato_notes, number, performed, rubato_spans, save_json, sounded, swung,
                      tick_of, wheel_events)
 
 # Effects a part takes in mix.effects (0.8 step 1.3: a stated limit, CWE-770; the most any project held was one).
@@ -68,35 +68,97 @@ def check_meter(meter):
 # can go on sections and notes, which are not checked.
 KNOWN = {
     'project': {'schema', 'title', 'version', 'clock', 'sections', 'tracks', 'mix', 'harmony', 'loop', 'brief', 'decisions',
-                'authorship', 'revision_history', 'description', 'comment', 'style', 'plan', 'association'},
+                'authorship', 'revision_history', 'description', 'comment', 'style', 'plan', 'association', 'performance'},
+    'project performance': {'version', 'off', 'comment', 'prepared'},
     'association': {'source', 'seed', 'count', 'list_words', 'list_sha256', 'words', 'whole', 'gives', 'none', 'reason', 'comment'},
     'association gives': {'level', 'what', 'where'},
     'plan': {'identity', 'high_point', 'sections', 'comment', 'passage'},
     'plan high point': {'section', 'means'},
-    'plan section': {'section', 'sounds', 'leads', 'answers', 'register', 'harmony', 'dynamics', 'differs', 'comment'},
-    'clock': {'bars', 'meter', 'tempo', 'tail_seconds', 'rubato'},
+    'plan section': {'section', 'sounds', 'leads', 'answers', 'register', 'harmony', 'dynamics', 'differs', 'comment', 'feel', 'intensity'},
+    'plan lead span': {'part', 'from', 'to', 'comment'},
+    'clock': {'bars', 'meter', 'tempo', 'tail_seconds', 'rubato', 'meters'},
     'mix': {'chain', 'dynamics', 'loudness', 'target_lufs', 'peak_ceiling_db', 'max_limit_db', 'room_seconds', 'range_lu',
             'mono_below_hz', 'wow_flutter', 'rules', 'c80_db', 'headphones'},
     'track': {'id', 'engine', 'notes', 'performance', 'mix', 'program', 'bank', 'drums', 'range', 'soundfont', 'patch', 'key_map',
               'instrument', 'synth', 'surge', 'kit', 'role', 'name', 'description', 'comment', 'reverse', 'strings'},
     'performance': {'notes', 'cc', 'cc_mode', 'offset_ms', 'bend', 'bend_range', 'legato', 'bow_change_s', 'bow_ms', 'round_robin',
-                    'swing', 'dynamics', 'dynamics_mode'},
-    'played note': {'velocity', 'timing_ms', 'gate'},
+                    'swing', 'dynamics', 'dynamics_mode', 'defaults', 'shaped'},
+    'played note': {'velocity', 'timing_ms', 'gate', 'in'},
     'note': {'id', 'on', 'duration', 'pitch', 'phrase', 'articulation', 'comment', 'string', 'mute'},
     'track mix': {'level_dbfs', 'level_mode', 'pan', 'width', 'depth_m', 'facing', 'bus', 'space', 'highpass', 'lowpass', 'eq',
                   'reverb_db', 'delay_db', 'delay_quarters', 'compressor', 'effects', 'automation', 'delay', 'duck', 'filter_sweep',
                   'saturate', 'gate', 'wow_flutter', 'move', 'amp', 'around', 'noise_gate', 'surge_fx'},
     'noise gate': {'threshold_db', 'range_db', 'attack_ms', 'release_ms', 'comment'},
     'eq band': {'type', 'hz', 'db', 'q', 'comment'},
+    # 0.12 (B5, 0.11.0's #8): each effect's own fields and the compressor's, as the renderer reads them (render.process_stem)
+    'effect chorus': {'type', 'depth', 'comment'},
+    'effect phaser': {'type', 'depth', 'rate_hz', 'comment'},
+    'effect bitcrush': {'type', 'bits', 'downsample', 'mix', 'comment'},
+    'effect tremolo': {'type', 'rate_hz', 'depth', 'comment'},
+    'effect flanger': {'type', 'delay_ms', 'depth_ms', 'rate_hz', 'feedback', 'mix', 'comment'},
+    'compressor': {'threshold_db', 'ratio', 'attack_ms', 'release_ms', 'knee_db', 'makeup_db', 'mix', 'detection', 'comment'},
     'surge fx': {'type', 'algorithm', 'params', 'comment'},
     'legato': {'mode', 'gap_ms', 'max_interval', 'glide_ms', 'max_notes', 'crossfade_ms', 'portamento_ms', 'portamento_from'},
     'synth': {'preset', 'oscillators', 'amp', 'filter', 'filter_env', 'lfo', 'pitch_env', 'arpeggio', 'glide_ms', 'mono', 'drive',
               'velocity_curve', 'gain_db'},
 }
 
+# The defaults of version 2's performance (musiclib/perform.py): those a project turns off as a whole (`performance.off`),
+# and those a part turns off (`performance.defaults`).
+PERFORMANCE_OFF = ('tempo', 'swells', 'piano', 'strum', 'drums')
+PART_DEFAULTS = ('swells', 'piano', 'strum', 'drums')
+
+
+def performance_shape(perf, warnings):
+    """A project's `performance`: {"version": 1 or 2, "off": [the defaults turned off for the whole piece]}."""
+    shape(perf, dict, 'performance')
+    unknown_fields(perf, 'project performance', 'performance', warnings)
+    v = perf.get('version', 1)
+    if isinstance(v, bool) or v not in (1, 2):
+        raise ValueError('performance.version is 1 (as 0.11 played) or 2 (the performance by default)')
+    off = perf.get('off', [])
+    if not isinstance(off, list) or any(x not in PERFORMANCE_OFF for x in off) or len(set(off)) != len(off):
+        raise ValueError(f'performance.off lists defaults to turn off, each once: {", ".join(PERFORMANCE_OFF)}')
+    if 'prepared' in perf:
+        # 0.12 (C0.1): a passage cut from a version-2 piece's effective copy (excerpt.extract_played writes it)
+        prep = perf['prepared']
+        whole = lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1
+        real = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        needed = {'source', 'first_bar', 'bars', 'depth', 'authored'}
+        # (b012c: the whole piece's record, the passage's first tick on the piece's grid, the round robin's last attacks
+        # before it and each part's synced tempo; a passage cut by an earlier build of 0.12 has none of them)
+        later = {'record', 'start_tick', 'repeats', 'again', 'pedal_held', 'tempos', 'piece_bars', 'continues', 'ticks'}
+        if (not isinstance(prep, dict) or not needed <= set(prep) <= needed | later
+                or not (isinstance(prep['source'], str) and re.fullmatch(r'[0-9a-f]{64}', prep['source']))
+                or not whole(prep['first_bar']) or not whole(prep['bars']) or not isinstance(prep['authored'], dict)
+                or ('record' in prep and not (isinstance(prep['record'], dict) and isinstance(prep['record'].get('applied'), dict)
+                                              and isinstance(prep['record'].get('skipped'), dict)))
+                or ('start_tick' in prep and not (isinstance(prep['start_tick'], int) and not isinstance(prep['start_tick'], bool)
+                                                  and prep['start_tick'] >= 0))
+                or ('repeats' in prep and not (isinstance(prep['repeats'], dict) and all(
+                    isinstance(v, dict) and all(isinstance(k, str) and k.isdigit() and int(k) <= 127 and real(s) and -10 < s < 0
+                                                for k, s in v.items()) for v in prep['repeats'].values())))
+                or ('tempos' in prep and not (isinstance(prep['tempos'], dict) and all(real(v) and 30 <= v <= 300 for v in prep['tempos'].values())))
+                or any(key in prep and not (isinstance(prep[key], dict) and all(
+                    isinstance(v, list) and all(isinstance(i, str) for i in v) for v in prep[key].values())) for key in ('again', 'pedal_held'))
+                or ('piece_bars' in prep and not whole(prep['piece_bars']))
+                or ('continues' in prep and not (isinstance(prep['continues'], list) and all(isinstance(i, str) for i in prep['continues'])))
+                or ('ticks' in prep and not (isinstance(prep['ticks'], dict) and all(isinstance(v, dict) and all(
+                    isinstance(i, str) and isinstance(k, int) and not isinstance(k, bool) and k >= 0 for i, k in v.items())
+                    for v in prep['ticks'].values())))):
+            raise ValueError('performance.prepared is what excerpt.py and audition write of a passage of a version-2 piece '
+                             '(source, first_bar, bars, depth, authored; record, start_tick, repeats, again, pedal_held, tempos, '
+                             'piece_bars, continues, ticks): cut the passage '
+                             'again rather than write it')
+        number(prep['depth'], .7, 1, 'performance.prepared depth')
+        if (prep['authored'].get('performance') or {}).get('prepared'):
+            raise ValueError('performance.prepared.authored is the authored passage, itself not prepared')
+        validate(prep['authored'])
+
+
 # The words a plan compares a section by (schema.md, plan; musiclib/plan.py reads them against the score).
 PLAN_WORDS = {'register': ('higher', 'lower', 'same'), 'harmony': ('faster', 'slower', 'same'),
-              'dynamics': ('louder', 'softer', 'same')}
+              'dynamics': ('louder', 'softer', 'same', 'builds', 'fades')}   # (builds and fades: 0.12, B2.2)
 
 
 def association_shape(a, warnings):
@@ -121,6 +183,52 @@ def association_shape(a, warnings):
         for key in ('level', 'what', 'where'):
             if key in g:
                 text(g[key], f'association.gives.{key}')
+
+
+ROLES = ('melody', 'countermelody', 'accent', 'harmony', 'rhythm', 'texture', 'bass', 'drums', 'effect')
+ROLE_NEAR = {'lead': 'melody', 'tune': 'melody', 'solo': 'melody', 'pad': 'texture', 'chords': 'harmony', 'keys': 'harmony',
+             'comp': 'harmony', 'ensemble': 'harmony', 'percussion': 'drums', 'perc': 'drums', 'kit': 'drums', 'fx': 'effect',
+             'riser': 'effect', 'arp': 'texture', 'counter': 'countermelody'}
+MAX_LEAD_SPANS = 64
+LONGEST_BAR = 32     # quarter notes in the longest bar a meter can write (16 half notes)
+
+
+def lead_spans_shape(leads, where, warnings):
+    """A plan section's `leads`: a part id, the part that leads the whole section (as before 0.12), or the parts that
+    carry the lead in turn (0.12, B3.8): a list of spans {"part", "from": [bar, beat], "to": [bar, beat]}, bars counted
+    from 1 in the piece and beats in quarter notes from 1 as the builder writes them, `to` not included (the first beat
+    of the bar after the section ends one that runs to its end), written in order and not overlapping.  Whether a span
+    lies inside its section, in its bars, and its part plays there is read by review against the score, as a part named
+    alone is (musiclib/plan.py): a plan may be written before the notes."""
+    if isinstance(leads, str):
+        return
+    if not isinstance(leads, list):
+        raise ValueError(f'{where} is a part id (text), or a list of spans {{"part": id, "from": [bar, beat], "to": [bar, beat]}} '
+                         f'for parts that carry the lead in turn; got {type(leads).__name__}')
+    if not 1 <= len(leads) <= MAX_LEAD_SPANS:
+        raise ValueError(f'{where}: 1 to {MAX_LEAD_SPANS} spans, got {len(leads)}')
+    last = None
+    for n, span in enumerate(leads, 1):
+        here = f'{where} span {n}'
+        shape(span, dict, here)
+        unknown_fields(span, 'plan lead span', here, warnings)
+        if not isinstance(span.get('part'), str) or not span['part']:
+            raise ValueError(f'{here}: names its `part`, the id of the part that carries the lead there')
+        ends = []
+        for key in ('from', 'to'):
+            pos = span.get(key)
+            if not (isinstance(pos, list) and len(pos) == 2 and isinstance(pos[0], int) and not isinstance(pos[0], bool)
+                    and pos[0] >= 1 and isinstance(pos[1], (int, float)) and not isinstance(pos[1], bool)
+                    and math.isfinite(pos[1]) and 1 <= pos[1] < 1 + LONGEST_BAR):
+                raise ValueError(f'{here} {key}: [bar, beat], the bar counted from 1 in the piece and the beat in quarter notes from 1 '
+                                 f'as the builder writes them (e.g. [41, 1]); got {pos!r}')
+            ends.append((pos[0], float(pos[1])))
+        if not ends[0] < ends[1]:
+            raise ValueError(f'{here}: from {span["from"]} is not before to {span["to"]} (`to` is where the span ends, not included)')
+        if last is not None and ends[0] < last[1]:
+            raise ValueError(f'{here} begins at {span["from"]}, before span {n - 1} ends at {last[0]}: the spans are written in order '
+                             'and do not overlap (one may begin where the one before it ends)')
+        last = (span['to'], ends[1])
 
 
 def plan_shape(plan, warnings):
@@ -162,15 +270,24 @@ def plan_shape(plan, warnings):
             raise ValueError(f'{where}: planned twice')
         seen.add(s['section'])
         unknown_fields(s, 'plan section', where, warnings)
+        if 'feel' in s and s['feel'] not in ('grid', 'free'):
+            raise ValueError(f'{where}: feel is "grid" (the performance by default leaves the section on the grid) or "free" '
+                             '(it plays the section more freely: musiclib/conductor.py)')
         for key in ('sounds', 'answers'):
             if key in s:
                 if len(shape(s[key], list, f'{where} {key}')) > 128:
                     raise ValueError(f'{where} {key}: at most 128 parts')
                 for part in s[key]:
                     text(part, f'{where} {key}: each part')
-        for key in ('leads', 'differs'):
-            if key in s:
-                text(s[key], f'{where} {key}')
+        if 'differs' in s:
+            text(s['differs'], f'{where} differs')
+        if 'intensity' in s:
+            v = s['intensity']
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1:
+                raise ValueError(f'{where} intensity: a number from 0 to 1, how intense the section is planned to be (the round '
+                                 f'sets it beside the level the render measures; 0.12), got {v!r}')
+        if 'leads' in s:
+            lead_spans_shape(s['leads'], f'{where} leads', warnings)
         if 'register' in s:
             for part, word in shape(s['register'], dict, f'{where} register').items():
                 if word not in PLAN_WORDS['register']:
@@ -218,7 +335,7 @@ def unknown_note_fields(notes, kind, where, warnings):
         unknown_fields({key: None}, kind, where, warnings, count)
 
 
-def validate(p):
+def validate(p, effective=False):
     """Check a project; returns its size and `warnings` (unknown fields).  A missing field is reported with its place,
     and so is a field of another JSON type where an object or a list belongs (shape); any other field of the wrong
     type is refused as that.  A project that was a list, or a list where the clock, the mix, a track or its notes
@@ -226,13 +343,15 @@ def validate(p):
     deeply nested list that older Pythons refused)."""
     shape(p, dict, 'A project')
     try:
-        return _validate(p)
+        return _validate(p, effective)
     except KeyError as e:
         raise ValueError(f'missing field {e}') from None
     except (TypeError, AttributeError) as e:
         raise ValueError(f'a field has the wrong type ({e})') from None
 
-def _validate(p):
+def _validate(p, effective=False):
+    # a prepared passage is a cut of an effective copy (0.12, C0.1): its conductor's spans may push as the piece's did
+    effective = effective or isinstance(((p.get('performance') if isinstance(p, dict) else None) or {}).get('prepared'), dict)
     warnings = []
     if p.get('schema') != 'music-production/v1':
         raise ValueError(f'Unsupported project schema {p.get("schema")!r}: a project says "schema": "music-production/v1"')
@@ -255,12 +374,24 @@ def _validate(p):
         for d in p['decisions']:text(d,'each decision')
     if 'plan' in p:plan_shape(p['plan'],warnings)
     if 'association' in p:association_shape(p['association'],warnings)
+    if 'performance' in p:performance_shape(p['performance'],warnings)
     # revise adds to it: as another type it passed here and stopped revise (found by GPT Pro's fifth review of 0.4.0).
     if 'revision_history' in p and not isinstance(p['revision_history'],list):raise ValueError('revision_history is a list of the revisions made')
     c=p['clock'];unknown_fields(c,'clock','clock',warnings);unknown_fields(p['mix'],'mix','mix',warnings)
     number(c['bars'],1,512,'bars',True)
     if not isinstance(c['meter'],list):raise ValueError('clock.meter is [beats, beat unit], e.g. [3, 4]')
     check_meter(c['meter'])
+    if 'meters' in c:
+        # 0.12: meter changes by bar, [[bar, [beats, unit]], ...] from bar 1 with clock.meter (played.bar_starts reads them)
+        m=shape(c['meters'],list,'clock.meters')
+        if not m or len(m)>512:raise ValueError('clock.meters lists [bar, [beats, beat unit]] from bar 1, one a bar at most')
+        last=0
+        for item in m:
+            if not isinstance(item,list) or len(item)!=2 or not isinstance(item[1],list):raise ValueError('clock.meters: each is [bar, [beats, beat unit]], e.g. [9, [7, 8]]')
+            number(item[0],1,c['bars'],'clock.meters bar',True)
+            if item[0]<=last:raise ValueError('clock.meters: the bars in order, each once, from bar 1')
+            check_meter(item[1]);last=item[0]
+        if m[0][0]!=1 or list(m[0][1])!=list(c['meter']):raise ValueError('clock.meters starts at bar 1 with clock.meter, e.g. [[1, [4, 4]], [9, [7, 8]]]')
     number(c.get('tail_seconds',5),1,15,'tail')
     r=c.get('rubato')
     if r is not None:
@@ -268,16 +399,17 @@ def _validate(p):
         number(r.get('final_ratio',.6),.3,1,'rubato final ratio');number(r.get('final_beats',0),0,32,'rubato final beats')
         number(r.get('phrase_ratio',.94),.7,1,'rubato phrase ratio');number(r.get('phrase_beats',0),0,8,'rubato phrase beats')
         number(r.get('q',2),1,4,'rubato q')
-        spans=r.get('spans',[]);length=c['bars']*c['meter'][0]*4/c['meter'][1]
+        spans=r.get('spans',[]);length=c['bars']*c['meter'][0]*4/c['meter'][1] if not c.get('meters') else bar_starts(p)[-1]
         if not isinstance(spans,list) or len(spans)>512:raise ValueError('rubato spans: a list of at most 512 [from_beat, to_beat, ratio]')
         for s in spans:
             if not isinstance(s,list) or len(s)!=3:raise ValueError('rubato spans: each is [from_beat, to_beat, ratio]')
-            number(s[0],-32,length,'rubato span from beat');number(s[1],0,length+32,'rubato span to beat');number(s[2],.3,1,'rubato span ratio')
+            # an author writes slowings; the effective copy's conductor (perform.py, C1) may push up to 1.02
+            number(s[0],-32,length,'rubato span from beat');number(s[1],0,length+32,'rubato span to beat');number(s[2],.3,1.02 if effective else 1,'rubato span ratio')
             if not 0<s[1]-s[0]<=32:raise ValueError(f'rubato span {s}: it runs forward, over at most 32 beats')
     if not all(isinstance(x,list) and len(x)==2 for x in shape(c['tempo'],list,'clock.tempo')):raise ValueError('clock.tempo is a list of [beat, quarter-note BPM]')
     if not 1<=len(c['tempo'])<=2048 or c['tempo'][0][0]!=0:
         raise ValueError('Tempo map must start at zero')
-    total=c['bars']*c['meter'][0]*4/c['meter'][1]
+    total=c['bars']*c['meter'][0]*4/c['meter'][1] if not c.get('meters') else bar_starts(p)[-1]
     prev=-1
     for beat,bpm in c['tempo']:
         number(beat,0,total,'tempo beat')
@@ -285,6 +417,12 @@ def _validate(p):
         if beat<=prev:
             raise ValueError('Tempo map not strictly ordered')
         prev=beat
+    # 0.12 (B5, 0.11.0's #4): two tempo points on one MIDI tick are taken in either order by the exported MIDI, and a Surge
+    # part then follows the wrong tempo for the rest of the piece; said, the render unchanged.
+    for (b1,_),(b2,_) in zip(c['tempo'],c['tempo'][1:]):
+        if round(b1*TPQ)==round(b2*TPQ):
+            warnings.append(f'clock.tempo: the points at beats {b1:g} and {b2:g} fall on one MIDI tick (1/{TPQ} of a beat), so the '
+                            'exported MIDI may take them in either order and a Surge part then follows the other tempo: move one')
     clock=Clock(p)
     if clock.end>1800:
         raise ValueError('A project is limited to 30 minutes')
@@ -303,7 +441,12 @@ def _validate(p):
                              + ('bars are counted from 0, so the first section has "start_bar": 0' if cursor==0 and s['start_bar']==1 else
                                 f'bars {cursor} to {s["start_bar"]-1} belong to no section' if s['start_bar']>cursor else
                                 f'it overlaps the section before; each section starts where the one before it ends (bar {cursor})'))
-        number(s['bars'],1,c['bars'],'section bars',True)
+        if isinstance(s['bars'],int) and not isinstance(s['bars'],bool) and s['bars']>c['bars']-s['start_bar']>=0 and s['bars']>=1:
+            # (which section, and that the piece is shorter: a clock shortened past the first section said only "section
+            # bars: expected 1..4": Astra's review b012c)
+            raise ValueError(f'Section {s["id"]} has {s["bars"]} bars from bar {s["start_bar"]}, past the end of the piece\'s {c["bars"]} '
+                             '(clock.bars): shorten the section or lengthen the piece')
+        number(s['bars'],1,c['bars'],f'section {s["id"]} bars',True)
         if 'intent' in s:text(s['intent'],f'section {s["id"]} intent')
         section_ids.add(s['id'])
         cursor+=s['bars']
@@ -330,7 +473,7 @@ def _validate(p):
     if events>500000:raise ValueError(f'A project holds at most 500,000 notes; this one holds {events:,}')
     if isinstance(p.get('harmony'),list):
         for h in p['harmony']:
-            shape(h,dict,'each harmony entry');number(h['bar'],1,c['bars'],'harmony bar',True);number(h.get('beat',0),0,clock.beats_per_bar-1/TPQ,'harmony beat')
+            shape(h,dict,'each harmony entry');number(h['bar'],1,c['bars'],'harmony bar',True);number(h.get('beat',0),0,clock.bar_length(h['bar']-1)-1/TPQ,'harmony beat')
             if not isinstance(h.get('symbol'),str) or not 1<=len(h['symbol'])<=40:raise ValueError('harmony entries need a chord symbol')
             number(h.get('transpose_semitones',0),-24,24,'harmony transpose',True)
     if p['mix'].get('chain','room') not in ('room','bus'):raise ValueError('mix.chain must be "room" or "bus"')
@@ -452,7 +595,14 @@ def _track(p,t,c,total,clock,warnings):
     if t['engine']=='synth':unknown_fields(t.get('synth'),'synth',f'{tid}.synth',warnings)
     unknown_note_fields(t['notes'],'note',f'{tid} notes',warnings)
     unknown_note_fields(list(t['performance']['notes'].values()),'played note',f'{tid} performance.notes',warnings)
-    if 'role' in t:text(t['role'],f'{tid} role')
+    if 'role' in t:
+        text(t['role'],f'{tid} role')
+        if t['role'] not in ROLES:
+            # 0.12: a role the skill does not know plays a texture's performance on the ensemble bus and is never the
+            # melody analyze reads (a checkpoint piece wrote "lead" and lost a round to "no lead")
+            near=ROLE_NEAR.get(t['role'].lower()) or next(iter(difflib.get_close_matches(t['role'].lower(),ROLES,1,.6)),None)
+            warnings.append(f'{tid} role: {t["role"]!r} is not one of {", ".join(ROLES)}; the performance reads it as a texture, the mix '
+                            f'puts it on the ensemble bus and analyze never takes it for the melody'+(f' (did you mean {near!r}?)' if near else ''))
     if 'name' in t:text(t['name'],f'{tid} name')   # the piano roll's legend draws it (a list stopped it: the third outside review of 0.8)
     for n in t['notes']:
         if not isinstance(n.get('id'),str) or not 1<=len(n['id'])<=120 or n['id'] in local_ids:
@@ -475,6 +625,10 @@ def _track(p,t,c,total,clock,warnings):
         number(perf['velocity'],1,127,f'{at} velocity',True)
         number(perf.get('timing_ms',0),-100,100,f'{at} timing_ms')
         number(perf.get('gate',1),.05,1.6,f'{at} gate')
+        if 'in' in perf and not (isinstance(perf['in'],dict) and set(perf['in'])=={'note','phrase'}
+                                 and all(isinstance(v,str) and re.fullmatch(r'[0-9a-f]{16}',v) for v in perf['in'].values())):
+            # 0.12 (B3.7): what expression.apply shaped the note from, written by it under version 2
+            raise ValueError(f'{at}: performance `in` is the digest expression.apply writes, {{"note": ..., "phrase": ...}} of 16 hex digits each; remove it to have it written again')
     if missing:
         raise ValueError(f'{tid}: {len(missing)} note{"s" if len(missing)!=1 else ""} without an entry in performance.notes '
                          f'({", ".join(missing[:5])}{", ..." if len(missing)>5 else ""}): add one for each, e.g. "{missing[0]}": {{"velocity": 80}}')
@@ -524,6 +678,13 @@ def _track(p,t,c,total,clock,warnings):
         number(perf['bow_change_s'],2,12,'bow change seconds');number(perf.get('bow_ms',60),20,200,'bow change ms')
         if (leg or {}).get('mode')!='crossfade':raise ValueError(f'{t["id"]}: bow changes need crossfade legato')
     if perf.get('round_robin') not in (None,True,False):raise ValueError(f'{t["id"]}: round_robin is true or false')
+    own=perf.get('defaults')
+    if own is not None and own is not False and (not isinstance(own,dict) or set(own)-set(PART_DEFAULTS) or any(not isinstance(v,bool) for v in own.values())):
+        raise ValueError(f'{t["id"]}: performance.defaults is false, or an object setting {", ".join(PART_DEFAULTS)} true or false')
+    if perf.get('shaped') is not None and (not isinstance(perf['shaped'],list) or any(x not in ('strum','cymbals') for x in perf['shaped'])):
+        raise ValueError(f'{t["id"]}: performance.shaped lists what expression baked, "strum" and "cymbals"')
+    if perf.get('swing') is not None and p['clock'].get('meters'):
+        raise ValueError(f'{t["id"]}: swing pairs are counted from each bar line of one length; a project with clock.meters cannot swing in 0.12')
     if perf.get('swing') is not None:
         if not isinstance(perf['swing'],dict) or 'ratio' not in perf['swing'] or set(perf['swing'])-{'ratio','unit'}:raise ValueError(f'{t["id"]}: swing takes ratio and optional unit')
         number(perf['swing']['ratio'],.5,.8,'swing ratio')
@@ -564,6 +725,7 @@ def _track(p,t,c,total,clock,warnings):
     for e in fx:
         kind=e.get('type') if isinstance(e,dict) else None
         if kind not in EFFECT_TYPES:raise ValueError(f'{t["id"]}: effects are '+', '.join(EFFECT_TYPES))
+        unknown_fields(e,f'effect {kind}',f'{tid}.mix.effects ({kind})',warnings)
         # Each type's own limits (0.11: until then every field was checked against every type, a chorus's rate against
         # the phaser's).  The phaser is FFmpeg's aphaser, whose speed runs from 0.1 to 2 Hz (ffmpeg -h filter=aphaser): a
         # rate outside it passed here and stopped the render.
@@ -596,7 +758,7 @@ def _track(p,t,c,total,clock,warnings):
     for key in ('reverb_db','delay_db'):
         if mix.get(key) is not None: number(mix[key],-80,0,key)
     if mix.get('compressor'):
-        co=mix['compressor'];number(co['threshold_db'],-50,-3,'compressor threshold');number(co['ratio'],1,12,'compressor ratio');number(co['attack_ms'],.1,200,'attack');number(co['release_ms'],5,3000,'release')
+        co=mix['compressor'];unknown_fields(co,'compressor',f'{tid}.mix.compressor',warnings);number(co['threshold_db'],-50,-3,'compressor threshold');number(co['ratio'],1,12,'compressor ratio');number(co['attack_ms'],.1,200,'attack');number(co['release_ms'],5,3000,'release')
         # 0.11: the knee as a width in dB (FFmpeg's knee is 10^(dB/20), 1 to 8), make-up gain, the share of the compressed
         # signal (parallel compression below 1) and the detector; omitted, FFmpeg's own defaults as before.
         if 'knee_db' in co:number(co['knee_db'],0,18,f'{tid} compressor knee_db')

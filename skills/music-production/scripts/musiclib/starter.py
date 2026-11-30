@@ -171,6 +171,7 @@ def script(title, sections, parts, tempo, meter, config):
              'from musiclib.builder import Song  # noqa: E402',
              '',
              f'song = Song({q(title)}, bars={sum(b for _, b in sections)}, tempo={tempo!r}, meter=({meter[0]}, {meter[1]}), tail_seconds=4'
+             + ", performance={'version': 2}"
              + (f', config={spelled(config)})' if config else ')'),
              '']
     lines += [f'song.section({q(s)}, {b}, intent={q("what this section does")})' for s, b in sections]
@@ -200,6 +201,10 @@ def script(title, sections, parts, tempo, meter, config):
     lines += ['',
               "# The project's other fields (schema.md) are written into song.project before the save: plan, style, association",
               f"# (studio.py words), decisions, loop.  song.project['mix'] starts as {Song('', 1).project['mix']!r}.",
+              "# decisions.md beside this script: a paragraph that begins with a review question's identifier and ': ' answers it,",
+              "# and any other paragraph is a decision of its own (a treatment, a choice the brief left open).",
+              "if (Path(__file__).resolve().parent / 'decisions.md').is_file():",
+              "    song.decisions_from('decisions.md')",
               "song.save(Path(__file__).resolve().parent / 'song.json')",
               '']
     return '\n'.join(lines)
@@ -231,7 +236,8 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None)
                          '(a Surge patch or a built-in synth preset needs none: surge:<id>, synth:<preset>)')
     from .builder import Song
     from .model import validate
-    probe = Song(title, bars=sum(b for _, b in sections), tempo=tempo, meter=(beats, unit), tail_seconds=4, config=config)
+    probe = Song(title, bars=sum(b for _, b in sections), tempo=tempo, meter=(beats, unit), tail_seconds=4, config=config,
+                 performance={'version': 2})
     for ident, bars in sections:
         probe.section(ident, bars, 'what this section does')
     placed, length = [], min(1, probe.beats_per_bar)   # a quarter note, or a bar of 1/8 or 3/16 whole

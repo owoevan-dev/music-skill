@@ -13,8 +13,8 @@ rest follow.  Among the tools that fit, the piece's seed picks, kind by kind, so
 different tools, the first rows too: every agent shown the same first few is the shared start that makes work alike (Doshi
 and Hauser 2024, as `studio.py sounds` cites).  The skill's own tools that stand in for a plugin's where Surge XT Effects
 is missing (its chorus, phaser and flanger, its saturation and its tape wobble, each naming the plugin's in its `prefer`)
-take the last turn in their kind and come after the other rows of their group: where the plugin is installed, SKILL.md's
-step 6 prefers it for a part's character.  The last row is always `nothing`: leaving a part as it is, with the reason in
+take the last turn in their kind and come after the other rows of their group: where the plugin is installed, processing.md
+(step 6's guide) prefers it for a part's character.  The last row is always `nothing`: leaving a part as it is, with the reason in
 the project's `decisions`, is a choice like any other (processing.md).  Here and not in sounds.py or measure.py, which cached
 syntheses depend on: nothing here touches a render.
 """
@@ -214,7 +214,7 @@ def _standing():
 
 def stands_in(e):
     """The plugin tools a tool of the skill's own stands in for where Surge XT Effects is missing, as its `prefer` names
-    them: the skill's chorus, phaser and flanger, its saturation and its tape wobble (SKILL.md's step 6 prefers the plugin for a part's
+    them: the skill's chorus, phaser and flanger, its saturation and its tape wobble (processing.md, step 6's guide, prefers the plugin for a part's
     character where it is installed); [] for every other tool."""
     return list(_standing().get(e['id'], ()))
 

@@ -285,7 +285,7 @@ def summary(track, clock):
         stopped = [fret[a['id']] for a in held.values() if fret[a['id']] > 0 and written[a['id']].get('mute') != 'dead']
         if len(stopped) > 1 and (facts['widest_reach'] is None or max(stopped) - min(stopped) > facts['widest_reach']['frets']):
             facts['widest_reach'] = {'frets': max(stopped) - min(stopped), 'lowest_fret': min(stopped), 'highest_fret': max(stopped),
-                                     'at': f'bar {int(tick / TPQ // clock.beats_per_bar) + 1} beat {math.floor((tick / TPQ % clock.beats_per_bar + 1) * 1000) / 1000:g}',   # cut, not rounded: a bar's last tick is not told as the next beat
+                                     'at': f'bar {clock.split(tick / TPQ)[0] + 1} beat {math.floor((clock.split(tick / TPQ)[1] + 1) * 1000) / 1000:g}',   # cut, not rounded: a bar's last tick is not told as the next beat
                                      'beat': round(tick / TPQ, 4)}
     return facts
 
@@ -301,7 +301,7 @@ def render(p, t, clock, cfg, font, folder, out):
     tail, assumed = tail_seconds(sf2.longest_release(sf2.read(font['path']), patch.get('bank', 0), patch.get('program', 0)))
     wrap = None
     if 'loop' in p:
-        first = round(clock.seconds(p['loop'].get('start_bar', 0) * clock.beats_per_bar) * RATE)
+        first = round(clock.seconds(clock.bar_beat(p['loop'].get('start_bar', 0))) * RATE)
         wrap = (first, round(clock.seconds(clock.total_beats) * RATE) - first)
     arranged = passes(t, clock, tail, wrap)
     total = None

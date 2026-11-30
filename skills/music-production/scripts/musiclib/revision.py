@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from . import files, summary
-from .model import load_project, save_json, validate
+from .model import digest, load_project, save_json, validate
 
 KIND = 'music-production round'  # in round.json: what made the folder (clean removes only what the tools made)
 
@@ -83,8 +83,19 @@ def answered_moved(old, reviewed):
                 out.append({'id': q['id'], 'was': 0, 'now': count(q['text'])})
         else:
             then = earlier[q['id']].pop(0)
-            a, b = count(then['text']), count(q['text'])
             elsewhere = bool(then.get('places') and q.get('places') and then['places'] != q['places'])   # review.places
+            if then.get('rule') and then.get('rule') == q.get('rule'):
+                # 0.12 (B5, 0.11.0's #10): both rounds kept what they counted as fields (review.answer_fields), read here
+                a, b = then.get('count'), q.get('count')
+                if a is not None and b is not None:
+                    if b > a:
+                        out.append({'id': q['id'], 'was': a, 'now': b})
+                    elif b == a and elsewhere:
+                        out.append({'id': q['id'], 'was': None, 'now': None})
+                elif elsewhere or then.get('figures') != q.get('figures'):
+                    out.append({'id': q['id'], 'was': None, 'now': None})
+                continue
+            a, b = count(then['text']), count(q['text'])
             if a is not None and b is not None:
                 if b > a:
                     out.append({'id': q['id'], 'was': a, 'now': b})
@@ -190,7 +201,14 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
                 return os.path.relpath(Path(path).resolve(), output.resolve()).replace(os.sep, '/')
             except ValueError:
                 return str(Path(path).resolve())
-        record = {'kind': KIND, 'title': p['title'], 'project': here(project_file), 'validation': validation,
+        # 0.12 (B5, 0.11.0's #1): the project as validated is the round's input for every step: review read it and the
+        # render re-read the file, so an edit saved meanwhile was rendered and not reviewed.  It is written into the
+        # round's folder and rendered from there, and the record holds its digest.
+        snapshot = output / 'round_input.json'
+        save_json(snapshot, p)
+        files.register(output, [snapshot])
+        record = {'kind': KIND, 'title': p['title'], 'project': here(project_file), 'project_sha256': digest(p),
+                  'input': snapshot.name, 'validation': validation,
                   'status': 'FAIL', 'failed': None, 'previous': here(before) if before is not None else None,
                   'review': 'review/score_review.json', 'render': 'render/report.json', 'analysis': None,
                   'compare': None, 'seconds': seconds}
@@ -210,9 +228,12 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
             lap('review')
             show(summary.review(reviewed, output / 'review', changed, moved))
             step = 'render'
-            rendered = render(project_file, output / 'render', config_file,
-                              Path(cache) if cache else output.parent / 'cache', jobs=jobs, draft=True)
-            record['status'] = rendered['status']
+            # the configuration as read at the round's start (B5: an edit to the file during a round is not seen by half of it)
+            rendered = render(snapshot, output / 'render', config_file,
+                              Path(cache) if cache else output.parent / 'cache', jobs=jobs, draft=True, config=cfg)
+            # the render's own status; the round's is written only once its last stage is done (0.12, B5: 0.11.0's #5,
+            # a round whose analysis failed was left as DRAFT_PASS beside its failed step)
+            record['render_status'] = rendered['status']
             lap('render')
             show(summary.render(rendered, output / 'render'))
             step = 'analyze'
@@ -248,6 +269,13 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
                 show(summary.compare(compared, compare_file))
             else:
                 show('No previous round to compare with (--previous names one).')
+            # 0.12 (D4): the plan's intensities beside the levels the render measured, a description
+            from .plan import arc as planned_arc
+            shape = planned_arc(p, rendered)
+            if shape is not None:
+                record['arc'] = shape
+                show(summary.arc(shape))
+            record['status'] = record['render_status']
         except BaseException as e:
             if step not in seconds:
                 lap(step)  # the seconds up to the failure, under the step that failed

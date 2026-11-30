@@ -79,6 +79,11 @@ def review(r, folder, since=None, plan_changed=None):
                          + (f'; {mutes}' if mutes else '')
                          + (f'; widest stretch between stopped notes sounding together: {reach["frets"]} frets (frets {reach["lowest_fret"]} '
                             f'and {reach["highest_fret"]}, {reach["at"]})' if reach else '') + '.')
+    if r.get('one_recorded_dynamic'):
+        # 0.12 (C2): a description, never a question
+        lines.append('One recorded dynamic: ' + '; '.join(f'{x["part"]} ({x["preset"]})' for x in r['one_recorded_dynamic'])
+                     + '. Their presets have one recorded dynamic where their banks record several for other instruments: a '
+                       'crescendo written for them changes their level, not their tone, and the swells of version 2 pass them by.')
     if r.get('plan'):
         from .plan import describe as plan_line
         lines.append(plan_line(r['plan']))
@@ -167,6 +172,25 @@ def tail_line(report):
             f'needs under -60): this draft goes on, a full render fails `tail_quiet`. ' + advice[0].upper() + advice[1:] + '.')
 
 
+def performance_line(record):
+    """One line of what version 2's defaults did (report.performance): the defaults applied, a part left as written because
+    its defaults made it invalid, the tempo line withdrawn; None for version 1.  The walkthrough of 0.12's fourth build found a
+    part's defaults dropped with nothing said outside effective.json."""
+    if not isinstance(record, dict):
+        return None
+    skipped = record.get('skipped') or {}
+    applied = sorted({str(name).split(' (')[0] for names in (record.get('applied') or {}).values() for name in names})
+    dropped = [f'{part} ({str(why["defaults"])[:160]})' for part, why in skipped.items() if isinstance(why, dict) and 'defaults' in why]
+    withdrawn = str((skipped.get('(piece)') or {}).get('tempo', ''))
+    line = (('Performance (version 2' + (', the whole piece\'s' if record.get('passage') else '') + '): ')
+            + (', '.join(applied) + ' applied' if applied else 'no default applied'))
+    if dropped:
+        line += '; left as written, their defaults making them invalid: ' + '; '.join(dropped)
+    if withdrawn.startswith('withdrawn'):
+        line += '; the tempo line ' + withdrawn[:200]
+    return line + ' (effective.json says where and why).'
+
+
 def render(report, folder):
     """The status and failed checks, the master against its target, limiting per section, what was made again."""
     m, mastering = report['master'], report.get('mastering') or {}
@@ -178,6 +202,12 @@ def render(report, folder):
     lines.append(f'Master: {m["integrated_lufs"]:g} LUFS' + (f' (target {target:g})' if target is not None else '') +
                  f', true peak {m["true_peak_dbtp"]:g} dBTP' + (f' (ceiling {ceiling:g})' if ceiling is not None else '') +
                  f', loudness range {m["lra_lu"]:g} LU' + (f'; the MP3 decodes to {mp3["mp3_true_peak_dbtp"]:g} dBTP' if mp3.get('mp3_true_peak_dbtp') is not None else '') + '.')
+    if mp3.get('ceiling_met') is False:
+        lines.append(f'The MP3 stays over the true-peak ceiling after its {mp3["encodes"]} encodes: {mp3["mp3_true_peak_dbtp"]:g} dBTP against '
+                     f'{mp3["ceiling_dbtp"]:g} (its gain {mp3["gain_db"]:+g} dB); the master and the FLAC are within it.')
+    if 'mp3_loudness' in (report.get('delivery_needs') or ()):
+        lines.append(f'The MP3 decodes to {mp3["mp3_lufs"]:g} LUFS, more than 0.2 LU from the master plus its gain: material very bright '
+                     'above 16 kHz loses some of it in the encoding; the master and the FLAC are the delivery.')
     if mp3.get('over_full_scale'):
         lines.append(f'The MP3 decodes to a true peak of {mp3["mp3_true_peak_dbtp"]:+g} dBTP, above full scale: it can clip '
                      'where it is decoded to fixed point. A lower target_lufs leaves the encoder room.')
@@ -205,6 +235,9 @@ def render(report, folder):
                         if rv and rv.get('c80_db') is None else '') + '.')
     failed = [k for k, ok in report['checks'].items() if not ok]
     lines.append('Failed checks: ' + (', '.join(failed) if failed else 'none') + '.')
+    performance = performance_line(report.get('performance'))
+    if performance:
+        lines.append(performance)
     if report.get('left_out'):
         lines.append('Left out of this draft: ' + '; '.join(report['left_out']) + '. Deliver a full render.')
     if report.get('earlier_delivery_removed'):
@@ -284,6 +317,20 @@ def top_end_line(r, shown=8):
             + f'; drum parts {r["top_end"]["drums_share_pct"]:g}%.')
 
 
+def arc(a):
+    """The plan's arc beside the levels the render measured (0.12, D4): one line, a description."""
+    if a.get('note'):
+        return f'Arc: {a["note"]}.'
+    absent = set(a.get('not_in_piece') or [])
+    each = ', '.join(f'{r["section"]} {r["intensity"]:g} at ' + (f'{r["rms_dbfs"]:.1f} dBFS' if r['rms_dbfs'] is not None else
+                     'not in the piece yet' if r['section'] in absent else 'not measured') for r in a['sections'])
+    line = f'Arc, each section\'s planned intensity beside its level (RMS): {each}. High point: {", ".join(a["high_point"])}'
+    if a['louder_than_high_point']:
+        line += (f'; planned lower yet at least {a["margin_db"]:g} dB louder than the quietest high point: '
+                 + ', '.join(f'{x["section"]} (+{x["above_db"]:g} dB)' for x in a['louder_than_high_point']))
+    return line + '. A description, not a question.'
+
+
 def analysis(r, path, render=None):
     """Per section: level, stereo and mono fold, the lead against the rest, the melody group; the tonal balance against
     published measurements and a reference; the balance suggestions and warnings."""
@@ -303,6 +350,19 @@ def analysis(r, path, render=None):
         ld = (f'{_signed(x.get("lead_minus_accompaniment_level_db"))}, {_signed(x.get("lead_minus_accompaniment_db_median"))}, '
               f'{_signed(x.get("lead_minus_accompaniment_db_p10"))}, {x.get("masked_share_pct", "n/a")}%' if x else 'no lead')
         lines.append(f'  {k}: {own} | {ld} | {_signed(g.get("melody_group_minus_rest_db"))}')
+    if r.get('lead_spans'):
+        # 0.12 (B3.8): one line for each span of the plan, by its own id (rows sharing a section's id showed as one)
+        lines.append('Lead spans of the plan, each carrier\'s stem against every other stem in its span: lead minus accompaniment dB: '
+                     'level, median, 10th percentile, masked %')
+        for x in r['lead_spans']:
+            where = f'  {x["id"]} ({x["carrier"]} in {x["section"]}, bar {x["from"][0]} beat {x["from"][1]:g} to bar {x["to"][0]} beat {x["to"][1]:g})'
+            if x.get('unread'):
+                lines.append(f'{where}: not measured: {x["unread"]}')
+            elif 'lead_minus_accompaniment_level_db' in x:
+                lines.append(f'{where}: {_signed(x["lead_minus_accompaniment_level_db"])}, {_signed(x["lead_minus_accompaniment_db_median"])}, '
+                             f'{_signed(x["lead_minus_accompaniment_db_p10"])}, {x["masked_share_pct"]}%')
+            else:
+                lines.append(f'{where}: the carrier sounds in {x.get("lead_active_frames", 0)} analysis frames there, under the 5 that are read')
     if r['sections'] and r['sections'][0].get('band_share_pct'):
         names = list(r['sections'][0]['band_share_pct'])
         lines.append(f'Power by band % ({" / ".join(names)} Hz): ' + '; '.join(
@@ -329,7 +389,8 @@ def analysis(r, path, render=None):
         lines.append('Parts close to the melody group (level minus the melody, the cut that puts each under it, dB): ' + '; '.join(
             f'{k} {b["track"]} {b["level_minus_melody_db"]:+g} (cut {b["suggested_cut_db"]:g})' for k, b in cuts[:12]) + _more(cuts, 12))
     lines += [f'Warning: {w}' for w in r.get('warnings') or []]
-    lines.append(f'Full figures: {_rel(path)}: sections (band_share_pct, peak_dbfs, crest_db), ' + ('spans, ' if r.get('spans') else '') + 'lead_presence, melody_groups (balance), '
+    lines.append(f'Full figures: {_rel(path)}: sections (band_share_pct, peak_dbfs, crest_db), ' + ('spans, ' if r.get('spans') else '') + 'lead_presence, '
+                 + ('lead_spans, ' if r.get('lead_spans') else '') + 'melody_groups (balance), '
                  'stem_levels_lufs_ungated (each part per section), tonal_balance (third_octaves_db), reference_comparison, '
                  'side_minus_mid_db, reverb. Measurements only; they do not establish how the music sounds.')
     return joined(lines)

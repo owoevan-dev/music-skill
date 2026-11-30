@@ -869,7 +869,21 @@
     "unchanging_part": {
      "ask": true,
      "origin": "source",
-     "source": "Summach 2012, in Open Music Theory (Hughes and Lavengood, Verse-Chorus Form): the chorus more intense than the verse, a fuller or busier texture; Koozin 2011, Music Theory Online 17(3), paragraphs 15-16: a rhythm guitar's voicing changes between verse and chorus, open-string chords in one and barre or power chords in the other"
+     "source": "Summach 2012, in Open Music Theory (Hughes and Lavengood, Verse-Chorus Form): the chorus more intense than the verse, a fuller or busier texture; Koozin 2011, Music Theory Online 17(3), paragraphs 15-16: a rhythm guitar's voicing changes between verse and chorus, open-string chords in one and barre or power chords in the other",
+     "params": {
+      "witnesses": [
+       "rock/heavy-metal",
+       "rock/thrash",
+       "rock/doom",
+       "rock/extreme-metal",
+       "rock/metalcore",
+       "rock/nu-metal",
+       "rock/power-metal",
+       "rock/punk",
+       "rock/progressive"
+      ]
+     },
+     "witnesses_source": "Hudson 2021, Music Theory Online 27(1), [2.1.1]: metal is built from riff modules, and a major shift in drum pattern makes a new module as a new riff does, so in these styles a rhythm or harmony part that keeps its riff from the verse into the arrival is not asked about where the bass or the kit changes between the two (the metal styles from that source; punk and progressive, where math rock is written, are this skill's extension)"
     }
    },
    "published_mix": {

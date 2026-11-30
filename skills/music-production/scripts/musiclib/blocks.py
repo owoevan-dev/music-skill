@@ -410,9 +410,84 @@ def _fill(T, r, steps, beat, beats_n, intensity, programmed):
     return start, out
 
 
+def _meter_runs(meters, meter, bars):
+    """The runs of one meter over a block's `bars` bars, from a project's `clock.meters` ([[bar, [beats, unit]], ...] from
+    bar 1, bar 1's being the block's `meter`): [(first bar counted from 0, bars in the run, [beats, unit], its first
+    beat)]."""
+    from .model import check_meter
+    shape = "meters: a project's clock.meters, [[bar, [beats, unit]], ...] from bar 1, the bars in order"
+    if not isinstance(meters, (list, tuple)) or not meters:
+        raise ValueError(shape)
+    changes, last = [], 0
+    for item in meters:
+        if (not isinstance(item, (list, tuple)) or len(item) != 2 or isinstance(item[0], bool)
+                or not isinstance(item[0], int) or item[0] <= last or not isinstance(item[1], (list, tuple))):
+            raise ValueError(shape)
+        check_meter(list(item[1]))
+        changes.append((item[0], list(item[1])))
+        last = item[0]
+    if changes[0][0] != 1 or changes[0][1] != list(meter):
+        raise ValueError(f"meters: bar 1 is the block's meter {list(meter)}, as in the project's clock.meters")
+    runs, at = [], 0.0
+    for k, (bar, m) in enumerate(changes):
+        first = bar - 1
+        stop = min(changes[k + 1][0] - 1 if k + 1 < len(changes) else bars, bars)
+        if stop > first:
+            runs.append((first, stop - first, m, at))
+            at += (stop - first) * m[0] * 4 / m[1]
+    return runs
+
+
+def _sections_in(sections, first, count):
+    """The sections over bars `first` to `first + count - 1`, counted from the run's first bar."""
+    if not sections:
+        return sections
+    out = []
+    for s in sections:
+        lo, hi = max(s['start_bar'], first), min(s['start_bar'] + s['bars'], first + count)
+        if hi > lo:
+            out.append({**s, 'start_bar': lo - first, 'bars': hi - lo})
+    return out
+
+
+def _by_runs(make, kind, args):
+    """A block over bars of several meters (`meters`, a project's `clock.meters`; 0.12, B4): one block for each run of
+    one meter, made with that meter and laid from the run's first bar, so that each bar is as long as its meter (a
+    block of one meter laid every bar 4/4 long: Astra's review b012a).  Each run is a block of its own: its phrases
+    and fills count from its first bar (a fill may end a run, as it ends a section), and the parts a bass or a comping
+    part follows (`kick`, `melody`, `bass`) are read run by run.  The record is the first run's, with the meters and
+    each run's own record."""
+    meters = args.pop('meters')
+    total = args['bars'] if kind == 'drums' else len(args['chords'])
+    notes, runs = [], []
+    for first, count, m, at in _meter_runs(meters, args['meter'], total):
+        lo, hi = at, at + count * m[0] * 4 / m[1]
+
+        def inside(xs, lo=lo, hi=hi, at=at):
+            return [{**n, 'on': n['on'] - at} for n in xs if lo - 1e-9 <= n['on'] < hi - 1e-9]
+
+        a = dict(args, meter=m)
+        if kind == 'drums':
+            a.update(bars=count, sections=_sections_in(args.get('sections'), first, count))
+        else:
+            a['chords'] = args['chords'][first:first + count]
+            for key in ('melody', 'bass'):
+                if a.get(key):
+                    a[key] = inside(a[key])
+            if a.get('kick'):
+                a['kick'] = {'notes': inside(a['kick'].get('notes', []))}
+        made = make(**a)
+        notes += [{**n, 'on': n['on'] + at} for n in made['notes']]
+        runs.append({'from_bar': first + 1, 'bars': count, 'meter': m, 'record': made['record']})
+    record = {**runs[0]['record'], 'meter': list(args['meter']), 'meters': [[b, list(x)] for b, x in meters], 'runs': runs}
+    if kind == 'drums':
+        record['bars'] = total
+    return {'notes': notes, 'record': record}
+
+
 def drums(bars, meter, *, seed=None, feel=None, backbeat=None, kick=None, pulse=None, cymbal=None, complexity=None,
           intensity=None, fills=None, sections=None, backbeat_sound='snare', rolls=0.0, phrase_bars=4, variation=None,
-          programmed=False, pattern=None):
+          programmed=False, pattern=None, meters=None):
     """Notes for a drum part: {'notes': [{'on', 'duration', 'pitch', 'velocity'}], 'record': what was chosen}.
 
     `feel` is one of FEELS, the drummers' styles in the Groove MIDI Dataset (straight feels for meters in quarter-note
@@ -432,7 +507,11 @@ def drums(bars, meter, *, seed=None, feel=None, backbeat=None, kick=None, pulse=
     `pattern` writes the groove on a step sequencer's grid instead of the layers: {voice: one bar}, a voice of
     PATTERN_VOICES and a bar of `steps` characters (sixteenths; twelve in 6/8), x a hit, o a probable hit taken with
     complexity's probability (drawn per bar of the phrase), . a rest.  backbeat, kick, pulse and cymbal are then left
-    out; fills, intensity, the drummers' velocities and `programmed` apply as before."""
+    out; fills, intensity, the drummers' velocities and `programmed` apply as before.
+
+    `meters`, a project's `clock.meters`, makes the block run by run over bars of several meters (_by_runs)."""
+    if meters is not None:   # (the parameters alone are the locals here)
+        return _by_runs(drums, 'drums', dict(locals()))
     if pattern is not None:
         if backbeat is not None or kick is not None or pulse is not None or cymbal is not None:
             raise ValueError('drums: a pattern replaces backbeat, kick, pulse and cymbal; leave them out')
@@ -605,6 +684,9 @@ def candidates(n=4, pool=24, block='drums', **settings):
         raise ValueError('block must be drums, bass or accompaniment')
     if settings.get('seed') is None:
         raise ValueError('candidates: give the piece\'s seed')
+    if settings.get('meters') is not None:
+        raise ValueError('candidates are drawn in one meter: give the meter of the bars you are choosing for, then make '
+                         'the block with meters= (0.12)')
     made = []
     for k in range(pool):
         s = int(_rng(settings['seed'], 'candidate', block, k).integers(0, 2**40))
@@ -727,7 +809,7 @@ def _check_common(block, figure, figures, complexity, intensity, push, phrasing,
 # --- bass ------------------------------------------------------------------------------------------------------------
 
 def bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=None, low=None, high=None, push=None,
-         fills=None, kick=None, pattern=None, octaves=None, phrasing=None, phrase_bars=4):
+         fills=None, kick=None, pattern=None, octaves=None, phrasing=None, phrase_bars=4, meters=None):
     """Notes for a bass line under `chords` (one symbol per bar, or a list of (beat in the bar, symbol) per bar).
 
     `figure` is one of BASS_FIGURES:
@@ -747,7 +829,10 @@ def bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=No
     probability that any other change is approached by a whole step from a tone of the chord (arrangement.md).
     `octaves` (0 to 1) the probability
     that a later note of a chord leaps an octave; `phrasing` the longest a note lasts, in beats (otherwise each note
-    lasts until the next).  Velocities: intensity's place between pp and ff on MuseScore's table."""
+    lasts until the next).  Velocities: intensity's place between pp and ff on MuseScore's table.  `meters`, a project's
+    `clock.meters`, makes the line run by run over bars of several meters (_by_runs)."""
+    if meters is not None:   # (the parameters alone are the locals here)
+        return _by_runs(bass, 'bass', dict(locals()))
     _need('bass', seed=seed, figure=figure, complexity=complexity, intensity=intensity, low=low, high=high, push=push,
           fills=fills)
     _check_common('bass', figure, BASS_FIGURES, complexity, intensity, push, phrasing, pattern, phrase_bars)
@@ -905,7 +990,7 @@ def bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=No
 
 def accompaniment(chords, meter, *, seed=None, figure=None, complexity=None, intensity=None, low=None, high=None,
                   voices=None, push=None, melody=None, bass=None, answer=None, keep_root=False, pattern=None,
-                  phrasing=None, phrase_bars=4):
+                  phrasing=None, phrase_bars=4, meters=None):
     """Notes for a keyboard, guitar or pad part under `chords` (as for `bass`), its pitches from `voice_lead`.
 
     `figure` is one of ACCOMPANIMENTS (development-and-groove.md, after Owsinski and Israels):
@@ -933,7 +1018,10 @@ def accompaniment(chords, meter, *, seed=None, figure=None, complexity=None, int
     a minor third under the melody's lowest pitch in each chord and clear of its pitches (`voice_lead` ceilings and
     against), and with `answer` (on whenever either is given, unless answer=False) the comping's optional hits leave
     the eighths where the melody or the bass strikes, commentary on the melody rather than its rhythm, chords in answer
-    to the bass's rhythm (Israels).  `phrasing` the longest a chord lasts, in beats.  Velocities as for `bass`."""
+    to the bass's rhythm (Israels).  `phrasing` the longest a chord lasts, in beats.  Velocities as for `bass`.  `meters`,
+    a project's `clock.meters`, makes the part run by run over bars of several meters (_by_runs)."""
+    if meters is not None:   # (the parameters alone are the locals here)
+        return _by_runs(accompaniment, 'accompaniment', dict(locals()))
     _need('accompaniment', seed=seed, figure=figure, complexity=complexity, intensity=intensity, low=low, high=high,
           voices=voices, push=push)
     _check_common('accompaniment', figure, ACCOMPANIMENTS, complexity, intensity, push, phrasing, pattern, phrase_bars)

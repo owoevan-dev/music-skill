@@ -89,7 +89,7 @@ def validate(project, track, total_beats):
     if 'loop' in project:
         from .model import Clock, TPQ, tick_of
         clock = Clock(project)
-        start = project['loop'].get('start_bar', 0) * clock.beats_per_bar
+        start = clock.bar_beat(project['loop'].get('start_bar', 0))
         end = clock.total_beats
         # by the ticks the notes are played on (their timing, gate, swing and the part's offset: model.performed): a
         # note reaching the loop's last tick, a note starting on its first

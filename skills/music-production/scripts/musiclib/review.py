@@ -67,7 +67,7 @@ def place_digest(rows,*more):
     return hashlib.sha256(json.dumps([keys,more],default=str).encode()).hexdigest()[:16]
 
 def where(clock,beat):
-    return f'bar {int(beat//clock.beats_per_bar)+1} beat {beat%clock.beats_per_bar+1:g}'
+    return f'bar {clock.split(beat)[0]+1} beat {clock.split(beat)[1]+1:g}'
 
 NOTE_COLUMNS=('track','role','note_id','bar_1_based','beat_in_bar','pitch','duration_q','phrase','articulation','velocity','timing_ms','gate','start_seconds','end_seconds')   # notes.csv
 
@@ -380,6 +380,14 @@ def exposed(p,clock,widest=13,beats=1.0,limit=40):
     import heapq
     import numpy as np
     meter=_meter(p);bar=round(meter[0]*TPQ);half=None if meter[1] is None else round(meter[1]*TPQ);need=round(beats*TPQ)
+    downs=halves=None
+    if not clock.uniform:
+        # under `clock.meters` each bar's own line and its half-bar where its meter has one (3/4 none), from the clock's
+        # written bars: bar 1's meter called beat 3 of a later 3/4 bar a half-bar (0.12; Astra's review b012a)
+        count_bars=p['clock']['bars']
+        downs=np.array([round(clock.bar_beat(k)*TPQ) for k in range(count_bars)],dtype=np.int64)
+        halves=np.array([round((clock.bar_beat(k)+h)*TPQ) for k in range(count_bars) if (h:=_meter_of(clock.meter_of(k))[1]) is not None],dtype=np.int64)
+        down_set=set(downs.tolist())
     meta=[];raw=defaultdict(list)
     for t in p['tracks']:
         if unpitched(t):continue
@@ -390,7 +398,8 @@ def exposed(p,clock,widest=13,beats=1.0,limit=40):
     by={q:np.array(sorted(v),dtype=np.int64).reshape(-1,3) for q,v in raw.items()}
     struck=defaultdict(list)                          # strong beat -> [(pitch, rows of that pitch's notes struck there)]
     for q,arr in by.items():
-        on=arr[:,0];strong=(on%bar==0)|((on%bar==half) if half is not None else False)
+        on=arr[:,0]
+        strong=((on%bar==0)|((on%bar==half) if half is not None else False)) if downs is None else (np.isin(on,downs)|np.isin(on,halves))
         for B in np.unique(on[strong]):struck[int(B)].append((q,np.flatnonzero(on==B)))
     count=0;best=[]                                   # a heap of the `limit` longest: (overlap, -beat, -low pitch, -high pitch, sequence)
     def keep(key,row):
@@ -423,7 +432,7 @@ def exposed(p,clock,widest=13,beats=1.0,limit=40):
         ml,mh=meta[int(nl[2])],meta[int(nh[2])];beat=B/TPQ
         rows.append({'at':where(clock,beat),'beat':round(beat,4),'parts':sorted({ml[0],mh[0]}),'pitches':[ql,qh],'ids':[ml[2],mh[2]],
                      'overlap_beats':round(together/TPQ,3),'involves_foreground':ml[1] or mh[1],'same_part':ml[0]==mh[0],
-                     'semitones':d,'place':'downbeat' if B%bar==0 else 'half-bar','tracks':[ml[0],mh[0]]})
+                     'semitones':d,'place':'downbeat' if (B%bar==0 if downs is None else B in down_set) else 'half-bar','tracks':[ml[0],mh[0]]})
     return count,rows
 
 def note_name(pitch):
@@ -450,33 +459,36 @@ def line_of(t):
     if all(b['on']-a['on']>1e-6 and a['on']+a['duration']-b['on']<=.25+1e-9 for a,b in zip(s,s[1:])):return s
     return None
 
-def _merge(notes):
+def _merge(notes,apart=None):
     """[pitch, start, end, sounding] events from notes in onset order: a pitch repeated or held on across rests of a beat
     or less is one event, one gesture; `sounding` is the time the pitch sounds in it, its notes' (start, end) joined
     where they overlap, so a rest inside it is not taken for sound and a note struck again over the held pitch is not
-    counted twice.  Notes that only meet stay apart: a pitch struck again as the last one ends keeps its attack."""
+    counted twice.  Notes that only meet stay apart: a pitch struck again as the last one ends keeps its attack.  With
+    `apart`, a rest of that many beats or more ends the gesture instead (0.12, B2.5's second reading)."""
     out=[]
     for n in notes:
         e=n['on']+n['duration']
-        if out and out[-1][0]==n['pitch'] and n['on']-out[-1][2]<=1+1e-9:
+        gap=n['on']-out[-1][2] if out else None
+        if out and out[-1][0]==n['pitch'] and (gap<=1+1e-9 if apart is None else gap<apart-1e-9):
             x=out[-1];x[2]=max(x[2],e)
             if n['on']<x[3][-1][1]-1e-9:x[3][-1]=(x[3][-1][0],max(x[3][-1][1],e))
             else:x[3].append((n['on'],e))
         else:out.append([n['pitch'],n['on'],e,[(n['on'],e)]])
     return out
 
-def voices(t):
+def voices(t,apart=None):
     """A part's events (_merge), each with the event before and after it in its voice, None across a rest of more than
     a beat: in a line (line_of) its neighbours; in a chordal part the nearest pitch that ends as it starts and the
     nearest that starts as it ends, since successive tones close in pitch are heard as one stream and a separation in
-    frequency splits them (Wikipedia, Auditory scene analysis; Huron 2001)."""
+    frequency splits them (Wikipedia, Auditory scene analysis; Huron 2001).  `apart` (a chordal part only) splits a
+    repeated pitch at a rest of that many beats or more (B2.5)."""
     line=line_of(t)
     if line is not None:
         ev=_merge(line)
         return [(x,ev[k-1] if k and x[1]-ev[k-1][2]<=1+1e-9 else None,ev[k+1] if k+1<len(ev) and ev[k+1][1]-x[2]<=1+1e-9 else None) for k,x in enumerate(ev)]
     by=defaultdict(list)
     for n in sorted(t['notes'],key=lambda n:n['on']):by[n['pitch']].append(n)
-    ev=sorted((x for v in by.values() for x in _merge(v)),key=lambda x:(x[1],x[0]))
+    ev=sorted((x for v in by.values() for x in _merge(v,apart)),key=lambda x:(x[1],x[0]))
     ends=sorted(ev,key=lambda x:x[2]);end_at=[x[2] for x in ends];start_at=[x[1] for x in ev];out=[]
     for x in ev:
         before=[y for y in ends[bisect.bisect_left(end_at,x[1]-1-1e-9):bisect.bisect_right(end_at,x[1]+.125+1e-9)] if y[1]<x[1]-1e-9]
@@ -505,6 +517,34 @@ def embellishment(approach,departure,continues=False,anticipates=False):
         return 'appoggiatura' if approach in (2,-2) and approach*departure<0 else 'left by step'
     return 'escape tone' if departure in (2,-2) and approach in (1,-1) and approach*departure<0 else None
 
+def _outside_scan(t,spans,starts,on_beat,clock,apart=None):
+    """outside_chord's reading of one part: for every note outside a chord that the rules check, {'figure': (the
+    chord's index, the pitch, the ids of that pitch's notes sounding in the event and the chord), 'kind': its
+    embellishment or None, 'row': the example row of a note not resolved by step}.  `apart` is voices()'s (B2.5)."""
+    ids={(n['pitch'],round(n['on'],4)):n.get('id') for n in t['notes']};out=[]
+    for (pitch,s0,e0,sounding),before,after in voices(t,apart):
+        k=max(bisect.bisect_right(starts,s0+1e-9)-1,0)
+        while k<len(spans) and spans[k][0]<e0-1e-9:
+            index=k;cs,ce,ch=spans[k];k+=1
+            if ch is None or ce<=s0+1e-9 or pitch%12 in ch['pcs']:continue
+            over=sum(max(0,min(b,ce)-max(a,cs)) for a,b in sounding)
+            if over<=1e-9:continue
+            held=any(a<cs-1e-9 and b>cs+1e-9 for a,b in sounding)
+            first=cs if held else min(a for a,b in sounding if b>cs+1e-9 and a<ce-1e-9)
+            if not (over>=min(1,ce-cs)-1e-9 and over>=.5-1e-9 if held else on_beat(first) or over>=1-1e-9):continue
+            nk=k if k<len(spans) and abs(spans[k][0]-ce)<1e-9 else None
+            nxt=spans[nk][2] if nk is not None else None
+            later=sum(max(0,min(b,spans[nk][1])-max(a,ce)) for a,b in sounding) if nk is not None else 0
+            continues=nxt is not None and later>=min(.5,spans[nk][1]-ce)-1e-9
+            approach=0 if s0<cs-1e-9 else _motion(before[0] if before else None,pitch)
+            departure=None if continues else _motion(pitch,after[0] if after else None)
+            kind=embellishment(approach,departure,continues,continues and pitch%12 in nxt['pcs'] and ce-first<=1+1e-9)
+            lo,hi=max(cs,s0),min(ce,e0)
+            figure=(index,pitch,frozenset(n.get('id') for n in t['notes'] if n['pitch']==pitch and n['on']<hi-1e-9 and n['on']+n['duration']>lo+1e-9))
+            row=None if kind is not None else {'track':t['id'],'role':t.get('role'),'at':where(clock,first),'beat':round(first,4),'id':ids.get((pitch,round(s0,4))),'struck':where(clock,s0),'pitch':pitch,'note':note_name(pitch),'chord':ch['sounding'],'held_into_chord':held,'approach':MOTION[approach],'departure':'held on' if continues else MOTION[departure]}
+            out.append({'figure':figure,'kind':kind,'row':row})
+    return out
+
 def outside_chord(p,clock,limit=40):
     """Notes outside the written chord in every pitched part, named as embellishing tones (embellishment()).  A note
     is checked where it is struck on a beat or sounds a beat or more in the chord, or is held a beat or more into a
@@ -514,9 +554,9 @@ def outside_chord(p,clock,limit=40):
     resolved by step are listed: in common practice nearly every embellishing tone lies between notes consonant with
     the bass (Open Music Theory), while rock melodies leave such notes unresolved, mostly in pentatonic verses
     (Temperley 2007)."""
-    line=harmony.timeline(p,clock.beats_per_bar)
+    line=harmony.timeline(p,clock)
     if not line:return None
-    end=p['clock']['bars']*clock.beats_per_bar
+    end=clock.total_beats
     spans=[]
     for k,(s,c) in enumerate(line):  # a chord restated (the same pitch classes) continues its span
         e=line[k+1][0] if k+1<len(line) else max(end,s)
@@ -524,30 +564,33 @@ def outside_chord(p,clock,limit=40):
         if spans and c is not None and spans[-1][2] is not None and spans[-1][2]['pcs']==c['pcs'] and abs(spans[-1][1]-s)<1e-9:spans[-1]=(spans[-1][0],e,spans[-1][2])
         else:spans.append((s,e,c))
     starts=[x[0] for x in spans];unknown=sorted({h['symbol'] for h in p['harmony'] if harmony.parse(h['symbol']) is None})
+    def on_beat(x):
+        # a whole beat from the start, or under `clock.meters` from its own bar's line (a 7/8 bar before it moved every
+        # later beat by half: Astra's review b012a)
+        y=x if clock.uniform else clock.split(x)[1]
+        return abs(y-round(y))<1e-6
     tracks={};found=[]
     for t in p['tracks']:
         if not t['notes'] or unpitched(t):continue
-        kinds=Counter();ids={(n['pitch'],round(n['on'],4)):n.get('id') for n in t['notes']}
-        for (pitch,s0,e0,sounding),before,after in voices(t):
-            k=max(bisect.bisect_right(starts,s0+1e-9)-1,0)
-            while k<len(spans) and spans[k][0]<e0-1e-9:
-                cs,ce,ch=spans[k];k+=1
-                if ch is None or ce<=s0+1e-9 or pitch%12 in ch['pcs']:continue
-                over=sum(max(0,min(b,ce)-max(a,cs)) for a,b in sounding)
-                if over<=1e-9:continue
-                held=any(a<cs-1e-9 and b>cs+1e-9 for a,b in sounding)
-                first=cs if held else min(a for a,b in sounding if b>cs+1e-9 and a<ce-1e-9)
-                if not (over>=min(1,ce-cs)-1e-9 and over>=.5-1e-9 if held else abs(first-round(first))<1e-6 or over>=1-1e-9):continue
-                nk=k if k<len(spans) and abs(spans[k][0]-ce)<1e-9 else None
-                nxt=spans[nk][2] if nk is not None else None
-                later=sum(max(0,min(b,spans[nk][1])-max(a,ce)) for a,b in sounding) if nk is not None else 0
-                continues=nxt is not None and later>=min(.5,spans[nk][1]-ce)-1e-9
-                approach=0 if s0<cs-1e-9 else _motion(before[0] if before else None,pitch)
-                departure=None if continues else _motion(pitch,after[0] if after else None)
-                kind=embellishment(approach,departure,continues,continues and pitch%12 in nxt['pcs'] and ce-first<=1+1e-9)
-                kinds[kind or 'not resolved by step']+=1
-                if kind is None:
-                    found.append({'track':t['id'],'role':t.get('role'),'at':where(clock,first),'beat':round(first,4),'id':ids.get((pitch,round(s0,4))),'struck':where(clock,s0),'pitch':pitch,'note':note_name(pitch),'chord':ch['sounding'],'held_into_chord':held,'approach':MOTION[approach],'departure':'held on' if continues else MOTION[departure]})
+        entries=_outside_scan(t,spans,starts,on_beat,clock)
+        if line_of(t) is None:
+            # 0.12 (B2.5): in a chordal part the released finder reads a pitch repeated across a rest of up to a beat as
+            # one held voice, so a neighbour figure around it (C4-Bb3-C4) read as approached from a rest and left by a
+            # leap.  A second reading splits the repeat at a rest of half a beat or more; a note stays unresolved only
+            # where that reading finds the same figure unresolved too, and otherwise takes the kind it gives, or none.
+            second=_outside_scan(t,spans,starts,on_beat,clock,apart=.5)
+            for e in entries:
+                if e['kind'] is not None:continue
+                same=[x for x in second if x['figure'][:2]==e['figure'][:2] and x['figure'][2]&e['figure'][2]]
+                held=[x for x in same if x['kind'] is None]
+                if held:
+                    # reported as the split reading finds it: the first reading's held voice began at an earlier note
+                    # (a pickup), and its row named that note and beat (Astra's review b012b)
+                    e['row']=held[0]['row'] or e['row']
+                else:
+                    e['kind'],e['row']=(same[0]['kind'] if same else 'none'),None
+        kinds=Counter(e['kind'] or 'not resolved by step' for e in entries if e['kind']!='none')
+        found+=[e['row'] for e in entries if e['row']]
         if kinds:tracks[t['id']]={'role':t.get('role'),'outside_chord':dict(kinds)}
     found.sort(key=lambda x:x['beat']);groups={}
     for g,test in (('melody',lambda r:r in FOREGROUND),('bass',lambda r:r=='bass'),('accompaniment',lambda r:r not in FOREGROUND and r!='bass')):
@@ -645,19 +688,25 @@ def _arrival(name):
     n=name.lower()
     return not n.startswith('pre') and any(w in n for w in ARRIVALS)
 
-def _bar_contents(t,bpb):
+def _bar_contents(t,clock):
     """{bar: the part's written notes in it as (position, pitch, length)}; performance (velocity, timing) left out, so
-    a bar changes only when its notes do."""
+    a bar changes only when its notes do.  With `clock.meters` a bar's contents carry its meter too: bars of two meters
+    are never alike (0.12, B4)."""
     out=defaultdict(list)
+    if clock.uniform:
+        bpb=clock.beats_per_bar
+        for n in t['notes']:
+            b=int(n['on']//bpb+1e-9);out[b].append((round(n['on']-b*bpb,3),n['pitch'],round(n['duration'],3)))
+        return {b:tuple(sorted(v)) for b,v in out.items()}
     for n in t['notes']:
-        b=int(n['on']//bpb+1e-9);out[b].append((round(n['on']-b*bpb,3),n['pitch'],round(n['duration'],3)))
-    return {b:tuple(sorted(v)) for b,v in out.items()}
+        b,off=clock.split(n['on']);out[b].append((round(off,3),n['pitch'],round(n['duration'],3)))
+    return {b:(tuple(clock.meter_of(b)),)+tuple(sorted(v)) for b,v in out.items()}   # its meter: 3/4 and 6/8 are both three beats (Astra's review b012a)
 
 def _energy(p,clock):
     """Per section: written notes per bar, the parts that play, the mean performed velocity."""
     rows=[]
     for s in p['sections']:
-        lo,hi=s['start_bar']*clock.beats_per_bar,(s['start_bar']+s['bars'])*clock.beats_per_bar;parts=[];count=0;vel=[]
+        lo,hi=clock.bar_beat(s['start_bar']),clock.bar_beat(s['start_bar']+s['bars']);parts=[];count=0;vel=[]
         for t in p['tracks']:
             notes=[n for n in t['notes'] if lo<=n['on']<hi]
             if notes:
@@ -716,7 +765,7 @@ def repetition(p,clock,static_bars=16,pitched_loop_bars=24,percussion_loop_bars=
     within 3.  Moderate novelty is liked best (Chmiel and Schubert 2017): questions, not faults.  The numbers are ours,
     set on the project's early pieces (style-maps.json); a style's map entry may give its own."""
     bpb=clock.beats_per_bar;bars=p['clock']['bars']
-    contents={t['id']:_bar_contents(t,bpb) for t in p['tracks'] if t['notes']}
+    contents={t['id']:_bar_contents(t,clock) for t in p['tracks'] if t['notes']}
     found=[]
     for t in p['tracks']:
         if not t['notes']:continue
@@ -752,7 +801,7 @@ def repetition(p,clock,static_bars=16,pitched_loop_bars=24,percussion_loop_bars=
         else:b+=1
     if processes_vary:
         for s in static:
-            moving=[processes(p,k*bpb,(k+1)*bpb) for k in range(s['from_bar']-1,s['to_bar'])];runs=[];start=None
+            moving=[processes(p,clock.bar_beat(k),clock.bar_beat(k+1)) for k in range(s['from_bar']-1,s['to_bar'])];runs=[];start=None   # (bar 1's length scanned the wrong beats under clock.meters: Astra's review b012a)
             for k,m in enumerate(moving+[['end']]):
                 if not m and start is None:start=k
                 elif m and start is not None:
@@ -780,7 +829,11 @@ def _meter(p):
     """The bar's length in quarter notes, its half-bar where the beats divide the bar in two (4/4, 6/8, 12/8; none in
     3/4 or 9/8), and its metric levels: the beat and two levels below it.  A compound meter (6/8, 9/8, 12/8: a numerator
     above 3 divisible by 3, over 8 or 16) beats in dotted notes of three units, each divided in three."""
-    num,den=p['clock']['meter'];unit=4/den;bar=num*unit
+    return _meter_of(p['clock']['meter'])
+
+def _meter_of(meter):
+    """_meter's reading of one written meter [beats, unit] (a bar's own, under `clock.meters`)."""
+    num,den=meter;unit=4/den;bar=num*unit
     compound=num>3 and num%3==0 and den>=8
     beat=3*unit if compound else unit
     return bar,(bar/2 if round(bar/beat)%2==0 else None),((beat,beat/3,beat/6) if compound else (beat,beat/2,beat/4))
@@ -795,7 +848,7 @@ def _metric_weight(pos,meter):
         if abs(pos/step-round(pos/step))<1e-6:return w
     return 0
 
-def attack_kinds(onsets,bpb,meter,end):
+def attack_kinds(onsets,bpb,meter,end,clock=None):
     """For each attack of a part (`onsets`, its distinct attack times in beats, sorted): (onset, syncopated, push).  An
     attack is syncopated when the next stronger position of the bar comes before the part's next attack, the note held
     over that position or stopped before it: a weak-beat note with a rest or a continuation on the following strong
@@ -803,12 +856,27 @@ def attack_kinds(onsets,bpb,meter,end):
     syncopated attack at most half a beat before a downbeat or half-bar.  `end` is the piece's last beat: the last
     attack has no next one, and a stronger position at or past the end is none.  (stiffness counts by this; so does
     views.melody_rhythm, so the two give one figure.)"""
+    if clock is not None and not clock.uniform:return _attack_kinds_by_bar(onsets,end,clock)
     _,half,levels=meter;grids=tuple(sorted({*levels,*(() if half is None else (half,)),bpb}));out=[]
     for k,on in enumerate(onsets):
         w=_metric_weight(on%bpb,meter);nxt=onsets[k+1] if k+1<len(onsets) else end
         stronger=next((q for q in (math.floor(on/s+1e-9)*s+s for s in grids) if _metric_weight(q%bpb,meter)>w),None)
         sync=stronger is not None and stronger<end and nxt>stronger+1e-6
         out.append((on,sync,bool(sync and _metric_weight(stronger%bpb,meter)>=4 and stronger-on<=.5+1e-9)))
+    return out
+
+def _attack_kinds_by_bar(onsets,end,clock):
+    """attack_kinds under `clock.meters` (0.12, B4): each attack's metric weight and the stronger position after it are
+    read in its own bar's meter, and the next bar's downbeat is the strongest place past the bar."""
+    out=[]
+    for k,on in enumerate(onsets):
+        bar=clock.bar_index(on);b0=clock.bar_beat(bar);meter=_meter_of(clock.meter_of(bar));length=clock.bar_length(bar)
+        _,half,levels=meter;grids=tuple(sorted({*levels,*(() if half is None else (half,)),length}))
+        weight=lambda q:5 if q>=length-1e-9 else _metric_weight(q,meter)
+        rel=on-b0;w=weight(rel);nxt=onsets[k+1] if k+1<len(onsets) else end
+        stronger=next((b0+q for q in (min(math.floor(rel/s+1e-9)*s+s,length) for s in grids) if weight(q)>w),None)
+        sync=stronger is not None and stronger<end and nxt>stronger+1e-6
+        out.append((on,sync,bool(sync and weight(stronger-b0)>=4 and stronger-on<=.5+1e-9)))
     return out
 
 def stiffness(p,clock,block_share=.9,min_chords=8):
@@ -820,7 +888,7 @@ def stiffness(p,clock,block_share=.9,min_chords=8):
     attack, held over or rested: Longuet-Higgins and Lee 1984; in 6/8, 9/8 and 12/8 the beats are dotted, _meter) and of those that anticipate a downbeat or half-bar by
     an eighth or less, the push of pop, rock and J-pop (Tan, Lustig and Temperley 2019).  Medium syncopation is the most
     groove-inducing (Witek et al. 2014); none at all in melody and accompaniment is asked about, as a question of style."""
-    bpb=clock.beats_per_bar;blocks=[];parts={};end=p['clock']['bars']*bpb;meter=_meter(p)
+    bpb=clock.beats_per_bar;blocks=[];parts={};end=p['clock']['bars']*bpb if clock.uniform else clock.total_beats;meter=_meter(p)
     for t in p['tracks']:
         if not t['notes'] or unpitched(t):continue
         by_on=defaultdict(list)
@@ -832,7 +900,7 @@ def stiffness(p,clock,block_share=.9,min_chords=8):
             alike=Counter(round(x,3) for x in lengths).most_common(1)[0][1]/len(lengths)
             if share>=block_share and (median>=2 or alike>=.75):
                 blocks.append({'track':t['id'],'role':t.get('role'),'chords':len(chords),'block_share':round(share,3),'median_beats':round(median,3),'one_length_share':round(alike,3)})
-        onsets=sorted(by_on);kinds=attack_kinds(onsets,bpb,meter,end)
+        onsets=sorted(by_on);kinds=attack_kinds(onsets,bpb,meter,end,clock)
         sync=sum(1 for _,s,_ in kinds if s);push=sum(1 for _,_,q in kinds if q)
         parts[t['id']]={'role':t.get('role'),'attacks':len(onsets),'syncopated_pct':round(100*sync/len(onsets),1),'downbeat_pushes_pct':round(100*push/len(onsets),1)}
     lines=[v for v in parts.values() if v['role'] in ('melody','countermelody','harmony','rhythm','bass','texture')]
@@ -857,6 +925,52 @@ def _section_kind(name):
 
 def _verse_like(name):
     return _section_kind(name) in ('verse','build') and not _arrival(name)
+
+def _witness_parts(p,config=None):
+    """B2.3's witnesses: [(part, None)] for each bass part (its bars read as attack positions, its pitches ignored) and
+    [(part, roles)] for each kit whose roles are known (kits.roles: a drum machine, or a kit on the trusted General MIDI
+    list where the configuration says which bank it plays); any other kit is no witness."""
+    from . import audio,kits
+    out=[]
+    for t in p['tracks']:
+        if not t['notes']:continue
+        if t.get('role')=='bass' and not unpitched(t):
+            out.append((t,None))
+        elif unpitched(t):
+            font=None
+            if config is not None and t.get('engine')=='soundfont':
+                try:font=audio.soundfont_for(config,t)[1]
+                except ValueError:font=None
+            roles=kits.roles(t,font)
+            if roles:out.append((t,roles))
+    return out
+
+def _witness_moves(t,roles,first,second,clock):
+    """Whether a witness changes between two sections: the commonest bar of each (the bass's attack positions, or the
+    kit's (role, position) pairs, on profile's grid) differs, and each takes at least half its section's bars.  A part
+    absent from either section, or without such a bar, says nothing (False)."""
+    from .profile import tick
+    def commonest(s):
+        bars=[]
+        for b in range(s['start_bar'],s['start_bar']+s['bars']):
+            lo,hi=clock.bar_beat(b),clock.bar_beat(b+1)
+            here=[n for n in t['notes'] if lo-1e-9<=n['on']<hi-1e-9 and (roles is None or n['pitch'] in roles)]
+            bars.append(frozenset(tick(n['on']-lo) if roles is None else (roles[n['pitch']],tick(n['on']-lo)) for n in here))
+        top,count=Counter(bars).most_common(1)[0]
+        return top if top and count>=len(bars)/2 else None
+    a,b=commonest(first),commonest(second)
+    return a is not None and b is not None and a!=b
+
+def _witnessed(p,clock,found,config=None):
+    """B2.3: in riff-based rock a riff may carry on into the arrival while the bass or the kit marks it (Hudson 2021,
+    [2.1.1]: a major shift in drum pattern makes a new module, as a new riff does).  Whether a witness changes between
+    the sections `unchanging` compares: the two of `verse_and_arrival`; `throughout`, every boundary of the stretch from a
+    section that is not an arrival into one that is (a stretch without one: no)."""
+    secs={s['id']:s for s in p['sections']}
+    run=found['sections']
+    pairs=[tuple(run)] if found['how']=='verse_and_arrival' else [(x,y) for x,y in zip(run,run[1:]) if not _arrival(x) and _arrival(y)]
+    witnesses=_witness_parts(p,config) if pairs else []
+    return bool(pairs) and all(any(_witness_moves(t,roles,secs[x],secs[y],clock) for t,roles in witnesses) for x,y in pairs)
 
 def unchanging(a,share=.9,order=None):
     """A rhythm or harmony part (one row of views.accompaniment) that does not change where its sections should, else
@@ -1195,6 +1309,15 @@ def sound_questions(t,actual,info,clock=None,config=None):
         if total>0 and held*2>=total:
             asked.append((identifier('sound_decay',t['id']),f'{t["id"]}: a {t["role"]} part on {s["what"]}, which dies away while a note is held (12 dB down or more within {PROBE_HOLD:g} s, {s["from"]}); {held/total:.0%} of the time its sound plays lies in {kind} held longer than that. A sound that holds its level (studio.py sounds --without decays), shorter notes, or say in decisions that it is meant.'))
     return asked
+ANSWER_RULES='0.12'   # how an answered question records what it counted (0.12, B5: 0.11.0's #10)
+CITATION=re.compile(r'\([^()]*[A-Za-z][^()]*\b(?:1[89]|20)\d{2}[a-z]?\b[^()]*\)')   # an author and a year in brackets
+
+def answer_fields(text):
+    """What an answered question counted, kept as fields beside its text: the count its sentence begins with, and the
+    figures of the sentence with its sources left out (a source's year is no figure of the piece)."""
+    m=re.match(r'(\d+)\b',text)
+    return {'rule':ANSWER_RULES,'count':int(m.group(1)) if m else None,'figures':re.findall(r'\d+(?:\.\d+)?',CITATION.sub('',text))}
+
 def places(summary,qid):
     """The digest of where what an answered question counts lies now (place_digest), or None for a question that names
     its place in its own words."""
@@ -1204,6 +1327,12 @@ def places(summary,qid):
     key={'vertical':'vertical_minor_seconds_ninths','parallels':'parallel_fifths_octaves','low_intervals':'low_intervals','transposed_samples':'transposed_samples'}.get(kind)
     return (summary.get(key) or {}).get('places') if key else None
 def review(p,out,config=None):
+    prep=(p.get('performance') or {}).get('prepared')
+    if isinstance(prep,dict) and isinstance(prep.get('authored'),dict):
+        # A passage cut from a version-2 piece is reviewed by its written score, beside the copy it plays, with the
+        # passage's own decisions: the copy holds what the defaults add (notes a pedal holds re-attacked at the cut), and
+        # review asks of the score as written (Astra's review b012d 11: five notes counted for one, two questions raised).
+        p={**prep['authored'],'decisions':p.get('decisions',prep['authored'].get('decisions',[]))}
     out=Path(out);out.mkdir(parents=True,exist_ok=True);clock=Clock(p)
     from . import ears;headphones=ears.wanted(p)
     summary={'validation':validate(p),'title':p['title'],'tracks':[],'sections':[],'prompts':[],'not_a_perceptual_quality_score':True}
@@ -1225,7 +1354,7 @@ def review(p,out,config=None):
         section "answer: reprise" also answered the question of the section "answer" (the review of 0.7's code, F04);
         matched by the longest identifier the review asks, it moved to "answer" in the round where the longer
         question had gone (the second review, R3)."""
-        if qid in reason_of:answered.append({'id':qid,'text':text,'reason':reason_of[qid]})
+        if qid in reason_of:answered.append({'id':qid,'text':text,'reason':reason_of[qid],**answer_fields(text)})
         else:summary['prompts'].append(text);questions.append({'id':qid,'text':text})
     reason_of={}
     for d in reasons:
@@ -1309,9 +1438,9 @@ def review(p,out,config=None):
         for asked in sound_questions(t,actual,info,clock,config):put(*asked)
         for n in notes:
             e=t['performance']['notes'][n['id']];a=a_by_id[n['id']]
-            csv_rows.append({'track':t['id'],'role':t.get('role'),'note_id':n['id'],'bar_1_based':int(n['on']//clock.beats_per_bar)+1,'beat_in_bar':round(n['on']%clock.beats_per_bar,4),'pitch':n['pitch'],'duration_q':n['duration'],'phrase':n.get('phrase',''),'articulation':n.get('articulation',''),'velocity':e['velocity'],'timing_ms':e.get('timing_ms',0),'gate':e.get('gate',1),'start_seconds':round(a['start_seconds'],6),'end_seconds':round(a['end_seconds'],6)})
+            csv_rows.append({'track':t['id'],'role':t.get('role'),'note_id':n['id'],'bar_1_based':clock.split(n['on'])[0]+1,'beat_in_bar':round(clock.split(n['on'])[1],4),'pitch':n['pitch'],'duration_q':n['duration'],'phrase':n.get('phrase',''),'articulation':n.get('articulation',''),'velocity':e['velocity'],'timing_ms':e.get('timing_ms',0),'gate':e.get('gate',1),'start_seconds':round(a['start_seconds'],6),'end_seconds':round(a['end_seconds'],6)})
     for s in p['sections']:
-        lo=s['start_bar']*clock.beats_per_bar;hi=(s['start_bar']+s['bars'])*clock.beats_per_bar
+        lo=clock.bar_beat(s['start_bar']);hi=clock.bar_beat(s['start_bar']+s['bars'])
         tracks=[];roles=Counter()
         for t in p['tracks']:
             notes=[n for n in t['notes'] if lo<=n['on']<hi]
@@ -1399,7 +1528,7 @@ def review(p,out,config=None):
     line=top_line([n for t in p['tracks'] if t.get('role')=='melody' for n in t['notes']])
     summary['melody_sections']=[]
     for s in p['sections']:
-        m=melody_in(line,s['start_bar']*clock.beats_per_bar,(s['start_bar']+s['bars'])*clock.beats_per_bar,clock)
+        m=melody_in(line,clock.bar_beat(s['start_bar']),clock.bar_beat(s['start_bar']+s['bars']),clock)
         summary['melody_sections'].append({'section':s['id'],**(m or {})})
         if m and ask('restatement') and m['bars_compared']>=L('restatement')['min_bars'] and m['bars_restated']==0:
             put(identifier('restatement',s["id"]),f'{s["id"]}: none of its {m["bars_compared"]} melody bars restates the rhythm and shape of an earlier one. Pop sections often state an idea and restate it before departing (Summach 2011), as a classical sentence repeats its basic idea (Caplin 1998); if this section should have such an idea, state it and restate it, varied or sequenced (climax-and-melody.md).')
@@ -1456,6 +1585,11 @@ def review(p,out,config=None):
         cannot=summary['cannot_render']=[m for t in p['tracks'] if t['engine']=='soundfont' for m in [layered.unsupported(t,audio.soundfont_for(config,t)[1]['path'])] if m]
         for m in cannot:put('cannot_render','Cannot render: '+m)
         for qid,text in piano_choice(p,own_banks(config)):put(qid,text)
+        # 0.12 (C2): a sustained part on a preset with one recorded dynamic, where its bank records several for others:
+        # described, never asked (its crescendos change level and not tone; the swells of version 2 pass it by)
+        from . import swells
+        one=swells.single_dynamic(p,{t['id']:audio.soundfont_for(config,t)[1] for t in p['tracks'] if t['engine']=='soundfont'})
+        if one:summary['one_recorded_dynamic']=one
     if 'loop' in p:
         from . import loop
         s=summary['loop_seam']=loop.seam(p,clock)
@@ -1485,11 +1619,16 @@ def review(p,out,config=None):
     looped={x for g in (rep['part_loops'] if ask('repetition') else ()) for x in g['tracks']}
     static=[(s['from_bar']-1,s['to_bar']) for s in (rep['static_spans'] if ask('static_texture') else ())]
     bars_of={s['id']:(s['start_bar'],s['start_bar']+s['bars']) for s in p['sections']}
+    # 0.12 (B2.3): the styles whose map names them (riff-based rock) are not asked where the bass or the kit changes
+    # between the sections compared (_witnessed); the setting rides in the family's check, which keeps its `ask`
+    unchanging_params=dict(L('unchanging_part'));witness_styles=unchanging_params.pop('witnesses',())
+    form_entry=styles.governing(styles.parse(p.get('style')),'form') if witness_styles else None
     for a in summary['views']['accompaniment'] if ask('unchanging_part') else ():
-        f=unchanging(a,order=[s['id'] for s in p['sections']],**L('unchanging_part'))
+        f=unchanging(a,order=[s['id'] for s in p['sections']],**unchanging_params)
         if not f or a['part'] in looped:continue
         lo,hi=min(bars_of[x][0] for x in f['sections']),max(bars_of[x][1] for x in f['sections'])
         if any(s<=lo and hi<=e for s,e in static):continue
+        if form_entry in witness_styles and _witnessed(p,clock,f,config):continue
         if f['how']=='throughout':
             what=(f'one bar rhythm ({f["rhythm"]})'+(f' and one chord shape ({f["shape"]})' if f.get('shape') else '')
                   +f' through {", ".join(f["sections"])} ({f["bars"]} bars, {f["rhythm_share"]:.0%} of each section\'s bars or more)')

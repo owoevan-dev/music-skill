@@ -47,6 +47,9 @@ import math
 
 import numpy as np
 
+from . import keep as _keep
+from .played import Clock as _Clock, bar_starts as _bar_starts
+
 ROLE_DEFAULTS = {
     'melody': {'timing_sd': 6, 'short_sd': 2, 'vel_pct': 3, 'high_loud': .3, 'arch': 6, 'spread': 0, 'lead': 0,
                'gate_sd': .02, 'contrast': .04},
@@ -136,9 +139,10 @@ def arch_shape(x):
     return math.sin(math.pi * min(1, max(0, x)) ** 1.357) - .5
 
 
-def phrase_positions(track, sections, melodic, beats_per_bar=4.0):
+def phrase_positions(track, sections, melodic, beats_per_bar=4.0, clock=None):
     """Position 0..1 of each note inside its phrase: rests of a beat or more for melodic parts, four-bar
-    blocks from each section start otherwise (`beats_per_bar` quarter notes to a bar)."""
+    blocks from each section start otherwise (`beats_per_bar` quarter notes to a bar; under `clock.meters` the clock's
+    written bars, 0.12)."""
     notes = sorted(track['notes'], key=lambda n: n['on'])
     pos = {}
     if melodic:
@@ -154,6 +158,15 @@ def phrase_positions(track, sections, melodic, beats_per_bar=4.0):
             a, b = g[0]['on'], max(n['on'] + n['duration'] for n in g)
             for n in g:
                 pos[n['id']] = (n['on'] - a) / max(b - a, 1e-9)
+        return pos
+    if clock is not None and not clock.uniform:
+        firsts = sorted(s['start_bar'] for s in sections)
+        for n in notes:
+            k = clock.bar_index(n['on'])
+            first = max([f for f in firsts if f <= k], default=0)
+            b0 = first + (k - first) // 4 * 4
+            lo, hi = clock.bar_beat(b0), clock.bar_beat(b0 + 4)
+            pos[n['id']] = (n['on'] - lo) / max(hi - lo, 1e-9)
         return pos
     starts = sorted(s['start_bar'] * beats_per_bar for s in sections)
     span = 4 * beats_per_bar
@@ -173,17 +186,26 @@ def profile_for(track, overrides):
     return {**BASE, **(role or {}), **(overrides.get(track['id']) or {})}
 
 
-def apply(project, overrides=None, seed=1, drift='notes'):
+def apply(project, overrides=None, seed=1, drift='notes', keep=None):
+    """Shape every part's performance (the module's notes say how).  `keep` (0.12, B3.7: musiclib/keep.py) is the
+    previous song, or the path of its file: under version 2 a note whose own digest and phrase digest are the previous
+    song's keeps its velocity, timing and gate, the neighbours on its key are checked as played, and the report says
+    what was kept and released.  Without it the shaping is 0.11's, draws and all."""
     if drift not in ('notes', 'time'):
         raise ValueError("drift is 'time' (the player's distance from the beat runs in time: an added note changes no "
                          "other note's draws) or 'notes' (note by note)")
     overrides = overrides or {}
     report = {}
+    version_2 = (project.get('performance') or {}).get('version') == 2
+    previous = _keep.previous_song(keep)
+    earlier = {t['id']: t for t in previous['tracks']} if isinstance(previous, dict) and isinstance(previous.get('tracks'), list) else {}
     for t in project['tracks']:
         prof = profile_for(t, overrides)
         if prof is None or not t['notes']:
             continue
         perf = t['performance']['notes']
+        written = _keep.written_of(t) if version_2 else None   # as written, before any shaping (B3.7)
+        before = {n['id']: perf[n['id']].get('timing_ms', 0) for n in t['notes']}
         notes = sorted(t['notes'], key=lambda n: (n['on'], n['pitch']))
         onsets = sorted({round(n['on'], 6) for n in notes})
         rng = rng_for(seed, t['id'])
@@ -195,7 +217,8 @@ def apply(project, overrides=None, seed=1, drift='notes'):
             # note in the last half of the score's last sixteenth rounds into the slot past it, which had grown the
             # grid by one and redrawn every note (GPT's review of 0.5, E04): the grid takes the slot a note starts in,
             # and the note the nearest slot inside the grid.
-            span = max(1, int(round(project['clock']['bars'] * meter[0] * 4 / meter[1] * GRID)),
+            span = max(1, int(round((project['clock']['bars'] * meter[0] * 4 / meter[1] if not project['clock'].get('meters')
+                                     else _bar_starts(project)[-1]) * GRID)),
                        int(math.floor(onsets[-1] * GRID + 1e-9)) + 1)
             slow_t = kept_to_the_beat(span, rng, prof['correction'], GRID)
             slow_v = lrc(span, rng, prof['beta'])
@@ -218,7 +241,8 @@ def apply(project, overrides=None, seed=1, drift='notes'):
             gates = kept_to_the_beat(len(onsets), rng, prof['correction'], gaps=apart)
             cycle = rng.uniform(-1, 1, 16)
         melodic = t.get('role') in ('melody', 'countermelody')
-        pos = phrase_positions(t, project['sections'], melodic, meter[0] * 4 / meter[1]) if prof['arch'] else {}
+        pos = phrase_positions(t, project['sections'], melodic, meter[0] * 4 / meter[1],
+                               _Clock(project) if project['clock'].get('meters') else None) if prof['arch'] else {}
         mean_pitch = sum(n['pitch'] for n in notes) / len(notes)
         by_onset = {}
         for n in notes:
@@ -263,13 +287,69 @@ def apply(project, overrides=None, seed=1, drift='notes'):
                     g *= 1 + prof['gate_sd'] * gates[k]
                 e['gate'] = round(max(.05, min(1.6, g)), 4)
                 moved.append(dt)
+        settled = _settle_strikes(project, t, before)
+        if (project.get('performance') or {}).get('version') == 2:
+            # 0.12 (C0.5): what this baked into the notes, so that the render's defaults leave it (perform.effective reads
+            # it); a saved song had lost it (Astra's review b012a)
+            baked = set(t['performance'].get('shaped') or [])
+            if strokes['down'] + strokes['up']:
+                baked.add('strum')
+            if prof['cymbal_cycle'] and any(n['pitch'] in CYMBALS for n in notes):
+                baked.add('cymbals')
+            if baked:
+                t['performance']['shaped'] = sorted(baked)
         if prof['swell']:
             swell(t, prof['swell'])
         report[t['id']] = {'notes': len(notes), 'timing_sd_ms': round(float(np.std(moved)), 2),
                            'profile': {k: v for k, v in prof.items() if v and k not in ('beta', 'strum_grid', 'correction')}}
         if prof['strum']:
             report[t['id']]['strokes'] = strokes
+        if settled:
+            report[t['id']]['written_timing'] = settled
+        if written is not None:
+            carried = _keep.carry(project, t, written, earlier.get(t['id']) if previous is not None else None)
+            if previous is not None:
+                report[t['id']]['keep'] = carried or {'kept': 0, 'released': []}
     return report
+
+
+def _strike_clashes(t, clock):
+    """The notes of a part that validation would refuse as played: two of one key on one tick or a tick apart (the first
+    cannot end before the second), two of one string on one tick (played.performed's rules, read note by note so that
+    nothing is raised)."""
+    from .played import performed
+    tick = {n['id']: performed(dict(t, notes=[n]), clock)[0]['tick'] for n in t['notes']}
+    groups = {}
+    for n in t['notes']:
+        groups.setdefault(('key', n['pitch']), []).append(n)
+        if t.get('strings') and isinstance(n.get('string'), int) and not isinstance(n.get('string'), bool):
+            groups.setdefault(('string', n['string']), []).append(n)
+    out = set()
+    for (kind, _), group in groups.items():
+        group.sort(key=lambda n: (tick[n['id']], n['id']))
+        for a, b in zip(group, group[1:]):
+            if tick[b['id']] - tick[a['id']] <= (1 if kind == 'key' else 0):
+                out |= {a['id'], b['id']}
+    return out
+
+
+def _settle_strikes(project, t, before):
+    """Two notes the drawn timings leave where validation refuses them (_strike_clashes) both take the timing they had
+    before the shaping; returns their ids.  An opening grace a 32nd before its note on the same key, the grace held at
+    the piece's start and the note drawn early, left one seed in 300 a project that did not validate, with or without
+    `keep` (Astra's review b012c 12).  A valid result is left as it was."""
+    from .played import Clock
+    clock = Clock(project)
+    perf = t['performance']['notes']
+    back = []
+    for _ in range(4):
+        hit = _strike_clashes(t, clock)
+        if not hit:
+            break
+        for i in sorted(hit):
+            perf[i]['timing_ms'] = before[i]
+        back += [i for i in sorted(hit) if i not in back]
+    return back
 
 
 def value_at(points, beat):

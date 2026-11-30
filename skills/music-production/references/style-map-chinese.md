@@ -83,6 +83,10 @@ an orchestra like an American jazz band. `chinese/shidaiqu`
   over the swing band of [jazz-and-funk.md](jazz-and-funk.md).
 - **Neighbours**: `jazz/swing`; Ancient-style music.
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists the pentatonic transformations Lam (2024) documents (the tune in the inverse key inside one set, the whole tune transposed, qingjue as gong and biangong as jue, which move the set a fifth either way through one changed note), each with what it does, when it fits, ways to turn it and the paragraphs it rests on. Record a device the piece uses as `vocab:<id>` in a decision. Heterophony, the erhu's and dizi's ornaments and gufeng harmony are not in it yet (its gaps say so). A baseline, not a limit.
+
 ## Sources
 
 - Wikipedia, read 9 November 2026: [Jiangnan sizhu](https://en.wikipedia.org/wiki/Jiangnan_sizhu),

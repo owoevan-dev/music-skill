@@ -85,7 +85,7 @@ def portable(result, folder):
 
 def bar_beat(clock, beats, step=.01):
     """'bar:beat' (both from 1) of a count of beats from the start, rounded to `step` beats."""
-    bar, beat = divmod(round(beats / step) * step, clock.beats_per_bar)
+    bar, beat = clock.split(round(beats / step) * step)
     return f'{int(bar) + 1}:{round(beat + 1, 2):g}'
 
 
@@ -134,6 +134,15 @@ def _diff(x, y, skip=()):
     return out
 
 
+def written_score(project):
+    """The score a render's project.json holds as written: a passage prepared from a version-2 piece keeps it in
+    performance.prepared.authored, beside the copy it plays, whose defaults (a strum, the conductor's line) are not
+    edits; anything else is its own (Astra's review b012c 10: a title change redrew a passage's strum, reported as 12
+    note timing edits)."""
+    prep = (project.get('performance') or {}).get('prepared')
+    return prep['authored'] if isinstance(prep, dict) and isinstance(prep.get('authored'), dict) else project
+
+
 def project_changes(a, b):
     """The edits from project a to project b: clock, mix and other settings, parts added or removed, and per part its
     instrument, mix, performance and notes (added, removed or changed, each with its place in bars)."""
@@ -160,7 +169,9 @@ def project_changes(a, b):
                  'notes_changed': []}
         for i, n in ny.items():
             if i in nx:
-                d = {**_diff(nx[i], n, skip=('id',)), **_diff(vx.get(i, {}), vy.get(i, {}))}
+                # (keep's digests, `in`, are bookkeeping, not an edit: an edited phrase listed every note of it: the
+                # walkthrough of 0.12's fourth build)
+                d = {**_diff(nx[i], n, skip=('id',)), **_diff(vx.get(i, {}), vy.get(i, {}), skip=('in',))}
                 if d:
                     entry['notes_changed'].append({'id': i, 'at': at(cb, n['on']), 'changes': d})
         entry = {k: v for k, v in entry.items() if v}
@@ -608,7 +619,7 @@ def compare(before, after, differences=None):
         files[group] = entries
     _explain(a['project'], b['project'], clock, files, data,
              a['report'].get('renderer_sha256') == b['report'].get('renderer_sha256'), (fa['stems'], fb['stems']))
-    changes = project_changes(a['project'], b['project'])
+    changes = project_changes(written_score(a['project']), written_score(b['project']))
     synth = synthesis(a, b)
     processed = processing(a, b)
     summary = {'project': project_lines(changes), **{k: v for k, v in synth.items() if k in ('synthesized_again', 'same_inputs_new_take', 'changed_from_cache')},
@@ -637,25 +648,115 @@ def first_change(result):
     return None
 
 
+# What a note or its performance plays, for the change clip's anchor: not the digests keep reads (`in`: an edit at bar 7
+# changed the phrase digest of every note of its phrase and put the clips at bar 1, Astra's review b012b), nor a
+# `comment` (one added at bar 1 put the clips there, before a repitch at bar 7: b012c 13).
+NOT_PLAYED = ('in', 'comment')
+
+
+def _plays(entry):
+    return {k: v for k, v in (entry or {}).items() if k not in NOT_PLAYED}
+
+
+def changed_anchor(a, b):
+    """The earliest written position (beats) among the notes that changed from project a to project b, in the parts
+    both hold: a removed note at its old position, an added one at its new, a moved one at the earlier of the two, a
+    repitch or a new length, velocity, gate or timing where it stands; None where no note changed (a mix edit, a whole
+    new part, a retake).  (0.12, B3.5)"""
+    ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
+    found = []
+    for tid in (i for i in tb if i in ta):
+        nx, ny = {n['id']: n for n in ta[tid]['notes']}, {n['id']: n for n in tb[tid]['notes']}
+        vx = (ta[tid].get('performance') or {}).get('notes') or {}
+        vy = (tb[tid].get('performance') or {}).get('notes') or {}
+        found += [n['on'] for i, n in nx.items() if i not in ny]
+        for i, n in ny.items():
+            if i not in nx:
+                found.append(n['on'])
+            elif _plays(nx[i]) != _plays(n) or _plays(vx.get(i)) != _plays(vy.get(i)):
+                found.append(min(nx[i]['on'], n['on']))
+    return min(found) if found else None
+
+
+def changed_place(a, b):
+    """(bar, beat), both from 1, of the earliest note that changed from project a to project b, as changed_anchor finds
+    them, each position read in the bars of its own project: a revision that changes a meter moves the bar lines after
+    it, and one count of beats then names two places in the music (Astra's review b012b).  None where no note changed."""
+    from .model import Clock
+    ca, cb = Clock(a), Clock(b)
+    where = lambda clock, beat: tuple(round(x, 6) for x in clock.place(beat))
+    ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
+    found = []
+    for tid in (i for i in tb if i in ta):
+        nx, ny = {n['id']: n for n in ta[tid]['notes']}, {n['id']: n for n in tb[tid]['notes']}
+        vx = (ta[tid].get('performance') or {}).get('notes') or {}
+        vy = (tb[tid].get('performance') or {}).get('notes') or {}
+        found += [where(ca, n['on']) for i, n in nx.items() if i not in ny]
+        for i, n in ny.items():
+            if i not in nx:
+                found.append(where(cb, n['on']))
+            elif _plays(nx[i]) != _plays(n) or _plays(vx.get(i)) != _plays(vy.get(i)):
+                found.append(min(where(ca, nx[i]['on']), where(cb, n['on'])))
+    return min(found) if found else None
+
+
+def clip_window_at(before, after, place, lead_in=1.5):
+    """((the start in beats on the clock before, on the clock after), (their times)): the place of the change (bar,
+    beat) read in each render's own bars, less the larger of the two spans of beats that `lead_in` seconds cover before
+    it on each played clock, so that both clips reach the change from the same distance in beats.  Without a meter change
+    between them, both start at one bar:beat; with one, each names its own."""
+    bar, beat = place
+    clocks = (before, after)
+    anchors = [c.bar_beat(bar - 1) + beat - 1 for c in clocks]
+    span = max(a - c.beat(max(0.0, c.seconds(a) - lead_in)) for c, a in zip(clocks, anchors))
+    starts = [max(0.0, a - span) for a in anchors]
+    return starts, (before.seconds(starts[0]), after.seconds(starts[1]))
+
+
+def played_clock(render):
+    """The clock a render played (perform.played_clock: a version-2 render's as its effective.json records it)."""
+    from .perform import played_clock as clock_of
+    return clock_of(render['folder'], render['project'])
+
+
+def clip_window(before, after, anchor, lead_in=1.5):
+    """(the written start in beats, (its time in the render before, in the render after)): the anchor less the larger of
+    the two spans of beats that `lead_in` seconds cover before it on each clock, so that each clip has at least the lead
+    before the change and both begin at one place in the music (a revision from 120 to 90 BPM started its clips at one
+    time and so at two places).  (0.12, B3.5)"""
+    def span(clock):
+        return anchor - clock.beat(max(0.0, clock.seconds(anchor) - lead_in))
+    written = max(0.0, anchor - max(span(before), span(after)))
+    return written, (before.seconds(written), after.seconds(written))
+
+
 def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
-    """Old then new: the same span of both masters around the first change, each as long as the span (silence where a
-    master is silent or ends), brought to the same integrated loudness by one gain where both can be measured, 0.8 s
-    apart, as an MP3 (FFmpeg measures and encodes it)."""
+    """Old then new: a span of both masters from one written position before the first change, each as long as the span
+    (silence where a master is silent or ends), brought to the same integrated loudness by one gain where both can be
+    measured, 0.8 s apart, as an MP3 (FFmpeg measures and encodes it).  Where notes changed the clips start where
+    clip_window_at puts them from the earliest changed note's bar and beat, each at its own time on its render's played
+    clock; where
+    none did (a mix edit, a new part, a retake) both start `lead_in` before the first change of the master's audio."""
     out = Path(out)
     if files.occupied(out):  # in any form, a dangling link included
         raise ValueError(f'{out} exists; outputs never overwrite, so choose a new path')
     start = first_change(result)
     if start is None:
         return None
-    start = max(0.0, start - lead_in)
+    before, after = load(result['before']), load(result['after'])
+    anchor = changed_place(written_score(before['project']), written_score(after['project']))
+    if anchor is not None:
+        written, starts = clip_window_at(played_clock(before), played_clock(after), anchor, lead_in)
+    else:
+        written, starts = None, (max(0.0, start - lead_in),) * 2
     n = int(seconds * RATE)
     work = out.parent / (out.stem + '_work')
     work.mkdir(parents=True, exist_ok=False)
     try:
         cuts = []
-        for label, folder in (('before', result['before']), ('after', result['after'])):
+        for (label, folder), begin in zip((('before', result['before']), ('after', result['after'])), starts):
             x = audio.read_wav(Path(folder) / 'master.wav')[0]
-            a = int(start * RATE)
+            a = int(begin * RATE)
             cut = np.zeros((n, x.shape[1]))
             part = np.asarray(x[a:a + n], dtype=np.float64)
             cut[:len(part)] = part
@@ -686,6 +787,11 @@ def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
         files.publish_new(encoded, out)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return {'file': str(out), 'start_s': round(start, 2), 'seconds': round(seconds, 2),
-            'from': position(Clock(load(result['after'])['project']), start),
+    clock, earlier = played_clock(after), played_clock(before)
+    # each render names the written start in its own bars: a revision that changes a meter puts one beat at two bar:beat
+    # places (Astra's review b012b: both were labelled by the later clock)
+    return {'file': str(out), 'start_s': round(starts[1], 2), 'starts_s': [round(x, 2) for x in starts],
+            'seconds': round(seconds, 2), 'from': position(clock, starts[1]),
+            **({'anchor': f'{int(anchor[0])}:{round(anchor[1], 2):g}', 'written_start': bar_beat(clock, written[1]),
+                'written_starts': [bar_beat(earlier, written[0]), bar_beat(clock, written[1])]} if anchor is not None else {}),
             'levels_lufs': [None if level is None else round(level, 2) for _, level in cuts]}

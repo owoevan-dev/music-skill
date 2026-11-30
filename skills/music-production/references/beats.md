@@ -144,6 +144,10 @@ Lo-fi hip-hop is distributed almost entirely online and plays with nostalgia for
 | The 808 vanishes on small speakers, or booms | a pure sine below about F1; no saturation; the kick on top of it | the 808 higher, or another key; `mix.saturate`; the kick shorter |
 | Boring on repeat | the loop never changes | drop a part for a bar or two, a fill every 4 or 8 bars, a variation of the top line |
 
+## Vocabulary
+
+`studio.py vocabulary --style beats/<entry> --seed <the piece's seed>` lists production devices two practitioner sources show (sampler swing with the hats apart, a late clap, every part muted for a beat, a short kick over a long 808, a reversed clap, the sample ducked by the kick over a sine bass, the G-funk glide, vinyl noise), each with what it does, when it fits and where it is read, in an order the seed draws. Trap and drill patterns are not in it yet (its gaps say so). Record a device the piece uses as `vocab:<id>` in a decision. A baseline, not a limit.
+
 ## Sources
 
 - Schloss, J. G. (2004). *Making Beats: The Art of Sample-Based Hip-Hop*. Wesleyan University Press.

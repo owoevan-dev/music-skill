@@ -74,6 +74,7 @@ def build_parser():
     cmd.add_argument('--config',type=Path,help=CONFIG_HELP)
     cmd.add_argument('--cache',type=Path,help="the parts' synthesis cache (default: the folder cache next to the output), shared by renders of the piece")
     cmd.add_argument('--resume',action='store_true',help='take up a render of the same project that stopped, in its own folder')
+    cmd.add_argument('--replace-delivery',action='store_true',help='with --resume --draft over a finished full render: remove its delivery files (master.flac, a loop\'s Ogg copies and layers) and make the draft; without it the render stops and names them')
     cmd.add_argument('--jobs',type=int,help='parts rendered at once (default: one per processor, at most 8, each waiting for its share of the free memory; the result is the same)')
     cmd.add_argument('--draft',action='store_true',help='for revising: the same audio, stems, buses and returns, without master.flac, the MP3 loudness check and a loop\'s Ogg copies and layers; deliver a full render')
     analyze=command('analyze','Measure a finished render: section levels and spectrum, stereo, stem levels, lead presence','python studio.py analyze render_final --span chorus:17-24')
@@ -128,6 +129,14 @@ def build_parser():
     fxc.add_argument('--all',action='store_true',help='every tool that fits, by kind, instead of a short list')
     fxc.add_argument('--describe',metavar='ID',help='one tool in full (an id the list shows, a Surge XT type, or an Airwindows name): its fragment, controls (for a Surge XT effect; for the tools of the skill itself, where schema.md gives their fields), fallback, measures and sources; "airwindows" lists the 75 algorithms')
     fxc.add_argument('--json',action='store_true',help='print the full JSON instead of one line a tool')
+    voc=command('vocabulary',"A style's writing vocabulary (0.12): progressions, cadences, voicings, devices, textures and rhythms its sources document, each documented with its pages or the skill's choice, in an order the piece's seed draws and spread over their functions",
+                'python studio.py vocabulary --style rock/punk --seed 412')
+    voc.add_argument('--style',required=True,help="the project's style entry (rock/punk) or a family (rock)")
+    voc.add_argument('--function',help='lift, darken, suspend, arrive, drive, release, colour or contrast')
+    voc.add_argument('--kind',help='progression, cadence, voicing, device, texture or rhythm')
+    voc.add_argument('--seed',type=int,help="the piece's seed (musiclib.blocks.seed(title)): the order of the list, so two pieces see different entries first")
+    voc.add_argument('--limit',type=int,default=12,help='the most entries shown, 1-50 (default 12)')
+    voc.add_argument('--json',action='store_true',help='print the full JSON instead of one line an entry')
     ins=command('instruments','Find presets in the configured banks by words of their name, family or bank: the bank and program a part takes, the keys their samples cover, their velocity layers',
                 'python studio.py instruments violin --config ~/.music-skill/local-config.json')
     ins.add_argument('words',nargs='+',help='words of the preset name (violin), a General MIDI family (strings, brass, reed) or a bank (vsco), or a bank number and program (0:41); where no preset has them all, those that have the most are listed; a word that no preset has is refused, with the nearest word where one is near')
@@ -154,6 +163,7 @@ def build_parser():
     wrd.add_argument('--json',action='store_true',help='print the record instead of the summary')
     cmd=command('export-midi','Write the score as a standard MIDI file (type 1), a track for each part','python studio.py export-midi song.json --output song.mid')
     project(cmd);cmd.add_argument('--output',type=Path,required=True,help='a new MIDI file')
+    cmd.add_argument('--config',type=Path,help='with performance version 2: write the performance the render plays (the defaults applied); without it, the authored one')
     inspect=command('inspect-midi','Count what a MIDI file holds: its tracks and notes, notes left open, note-offs without a note, and its SHA-256','python studio.py inspect-midi song.mid')
     inspect.add_argument('file',type=Path,help='a MIDI file');inspect.add_argument('--output',type=Path,help='also write the listing as JSON here')
     cln=command('clean',"List, or with --remove remove, the piece's render, round and review folders other than those kept, its auditions' renders and caches, and the cache entries the kept renders do not use",
@@ -386,6 +396,10 @@ def main(args):
         if not (x and w.isdigit() and h.isdigit()):raise ValueError(f'--size {args.size!r}: WIDTHxHEIGHT in pixels, e.g. 1280x720')
         if args.command=='still':print(roll.still(args.render,args.at,args.output,int(w),int(h)));return
         print(roll.video(args.render,args.output,args.config,args.mp4,args.size_mb,args.fps,int(w),int(h)));return
+    if args.command=='vocabulary':
+        import vocabulary   # the scripts folder, as studio.py runs it: read-only, outside the synthesis closure (0.12, D3)
+        found=vocabulary.shortlist(args.style,args.function,args.kind,args.seed,args.limit)
+        print(json.dumps(found,ensure_ascii=True,indent=1) if args.json else vocabulary.summary(found));return
     if args.command=='effects':
         from musiclib import effectscatalog   # the processing catalog (0.11), outside the synthesis closure
         found=effectscatalog.describe(args.describe) if args.describe else effectscatalog.search(args.role,args.style,args.character.split(','),args.kind,args.seed,args.limit,args.all)
@@ -425,7 +439,19 @@ def main(args):
         print(json.dumps(r,ensure_ascii=True) if args.json else summary.review(r,args.output));return
     if args.command=='export-midi':
         if files.occupied(args.output):raise ValueError('Output already exists')
-        args.output.parent.mkdir(parents=True,exist_ok=True);midi.write(p,args.output,new=True);print(str(args.output));return
+        from musiclib import perform
+        out=p
+        if perform.version(p)==2 and not perform.prepared(p):
+            if args.config:
+                from excerpt import fonts_of
+                from musiclib.audio import load_config   # its own import: main() binds the name locally (b012c 1)
+                cfg=load_config(args.config);out=perform.effective(p,fonts_of(p,cfg),cfg)[0]
+            else:
+                print('the authored performance: performance version 2 plays defaults the render adds; give --config for the MIDI the render plays',file=sys.stderr)
+        elif perform.prepared(p) and not args.config:
+            out=p['performance']['prepared']['authored']   # a prepared passage's written performance (0.12, C0.1)
+            print('the authored performance of a passage cut from a version-2 piece; give --config for the MIDI its render plays',file=sys.stderr)
+        args.output.parent.mkdir(parents=True,exist_ok=True);midi.write(out,args.output,new=True);print(str(args.output));return
     if args.command=='audition':
         from musiclib.audition import audition,parse_sound
         bars=args.bars.split('-')
@@ -436,7 +462,7 @@ def main(args):
     if args.command=='render':
         from musiclib.render import render
         if args.jobs is not None and args.jobs<1:raise ValueError('--jobs is 1 or more')
-        r=render(args.project,args.output,args.config,args.cache,args.resume,args.jobs,args.draft)
+        r=render(args.project,args.output,args.config,args.cache,args.resume,args.jobs,args.draft,replace_delivery=args.replace_delivery)
         print(json.dumps(r,ensure_ascii=True) if args.json else summary.render(r,args.output));return
     if args.command=='revise':
         if files.occupied(args.output) or args.output.resolve()==args.project.resolve():raise ValueError('Revision must use a fresh output path')
@@ -448,6 +474,16 @@ def main(args):
         if args.pitch is not None:n['pitch']=args.pitch
         if args.duration is not None:n['duration']=args.duration
         if args.velocity is not None:t['performance']['notes'][n['id']]['velocity']=args.velocity
+        # a passage prepared from a version-2 piece keeps its written score beside the copy it plays: the same edit there,
+        # so that score.mid and the written export say it too (Astra's review b012c 9: a bass at 43 revised to 47 stayed 43)
+        prep=(revised.get('performance') or {}).get('prepared')
+        if isinstance(prep,dict):
+            wt=next((x for x in prep['authored']['tracks'] if x['id']==args.track),None)
+            wn=next((x for x in wt['notes'] if x['id']==args.note),None) if wt else None
+            if wn is None:raise ValueError(f'{args.track}/{args.note} is not in the passage\'s written score; cut the passage again from the piece')
+            if args.pitch is not None:wn['pitch']=args.pitch
+            if args.duration is not None:wn['duration']=args.duration
+            if args.velocity is not None:wt['performance']['notes'][wn['id']]['velocity']=args.velocity
         revised.setdefault('revision_history',[]).append({'parent_sha256':file_hash(args.project),'track':args.track,'note':args.note,'pitch':args.pitch,'velocity':args.velocity,'duration':args.duration})
         validate(revised);save_json(args.output,revised,new=True);print(str(args.output));return
 

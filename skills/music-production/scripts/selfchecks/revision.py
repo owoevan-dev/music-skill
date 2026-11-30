@@ -19,6 +19,188 @@ SCRIPTS = Path(__file__).resolve().parents[1]   # the skill's scripts folder, se
 def define(S):
     """The checks of this area, {name: function}; those of the configuration's block only with one."""
     config, rejects, work = S['config'], S['rejects'], S['work']
+    def change_clip_window():
+        """0.12, B3.5: the change clip's start.  The earliest changed note anchors it (a removed one at its old place, a
+        moved one at the earlier of its two, an added one at its new; none for a part added whole or a mix edit); both
+        clips start at one written position, the anchor less the larger of the two spans of beats that 1.5 s covers on
+        each render's played clock, a version-2 render's as its effective.json records it, refused when malformed."""
+        from musiclib.compare import changed_anchor, clip_window, played_clock
+        a = example()
+        a['clock']['tempo'] = [[0, 120]]
+        a['clock'].pop('rubato', None)
+        b = copy.deepcopy(a)
+        notes = sorted(b['tracks'][0]['notes'], key=lambda n: n['on'])
+        later = [n for n in notes if n['on'] >= 12]
+        later[0]['pitch'] += 1                                    # a repitch at beat 12 (6.00 s at 120 BPM)
+        assert changed_anchor(a, b) == 12.0 and changed_anchor(a, copy.deepcopy(a)) is None
+        written, starts = clip_window(Clock(a), Clock(b), 12.0)
+        assert written == 9.0 and [round(x, 6) for x in starts] == [4.5, 4.5], (written, starts)
+        slow = copy.deepcopy(b)
+        slow['clock']['tempo'] = [[0, 90]]
+        written, starts = clip_window(Clock(a), Clock(slow), 12.0)
+        assert written == 9.0 and abs(starts[0] - 4.5) < 1e-4 and abs(starts[1] - 6.0) < 1e-4, starts   # one written start, two times (MIDI's whole microseconds)
+        moved = copy.deepcopy(a)
+        moved['tracks'][0]['notes'] = [n if n['id'] != later[1]['id'] else {**n, 'on': n['on'] - 2} for n in moved['tracks'][0]['notes']]
+        assert changed_anchor(a, moved) == later[1]['on'] - 2      # the earlier of a moved note's two places
+        gone = copy.deepcopy(a)
+        gone['tracks'][0]['notes'] = [n for n in gone['tracks'][0]['notes'] if n['id'] != notes[1]['id']]
+        assert changed_anchor(a, gone) == notes[1]['on']            # a removed note at its old place
+        whole = copy.deepcopy(a)
+        whole['tracks'].append({**copy.deepcopy(a['tracks'][0]), 'id': 'added_part'})
+        whole['mix']['target_lufs'] = -15
+        assert changed_anchor(a, whole) is None                     # a part added whole and a mix edit: the audio passage
+        folder = work / 'clip_window_v2'
+        folder.mkdir()
+        save_json(folder / 'effective.json', {'version': 1, 'clock': {'tempo_played': [[0, 60], [8, 60]]}})
+        played = played_clock({'project': a, 'folder': folder})
+        assert played.seconds(4) == 4.0, played.seconds(4)          # the tempo the render played, not the authored 120
+        save_json(folder / 'effective.json', {'version': 1, 'clock': {'tempo_played': [[1, 60]]}})
+        rejects(lambda: played_clock({'project': a, 'folder': folder}))
+        return {'written_start': written, 'starts_s': [round(x, 3) for x in starts]}
+    def passages_as_played():
+        """0.12, C0.1: a passage of a version-2 piece is cut from the whole piece's effective copy and carries
+        performance.prepared (the authored passage beside it), plays no default again and keeps the conductor's line as
+        those bars had it; every passage keeps its Surge parts' whole-piece tempo and leaves out a swell note the cut
+        shortens, saying so; excerpt.py refuses a version-2 piece without --config; export-midi says which performance it
+        writes."""
+        import subprocess
+        import sys
+        from excerpt import extract, extract_played
+        from musiclib import perform
+        from musiclib.builder import Song
+        s = Song('Passage', bars=16, tempo=100, tail_seconds=2, performance={'version': 2}, style='pop/ballad')
+        s.section('verse', 8)
+        s.section('chorus', 8)
+        lead = s.part('lead', 'melody', engine='soundfont', program=73)
+        for bar in range(1, 17):
+            if bar % 4:
+                for beat, pitch in ((1, 64), (2, 67), (3, 69 if bar % 4 == 2 else 65), (4, 62)):
+                    lead.note(bar, beat, pitch, 1, 80)
+        riser = s.part('riser', 'texture', engine='surge', surge={'preset': 'slowboat/fx/fm_riser', 'swell': True})
+        riser.note(6, 1, 60, 8, 80, id='r1')
+        riser.note(11, 1, 60, 8, 80, id='r2')
+        p = s.project
+        validate(p)
+        whole = perform.effective(p)[0]
+        q = extract_played(p, 7, 6)
+        prep = q['performance']['prepared']
+        assert (prep['first_bar'], prep['bars']) == (7, 6) and 'prepared' not in prep['authored'].get('performance', {})
+        inside = [[round(a - 24, 6), round(b - 24, 6), w] for a, b, w in whole['clock']['rubato']['spans'] if a < 48 and b > 24]
+        assert [x for x in q['clock']['rubato']['spans'] if x[0] < 24] == inside, (q['clock']['rubato'], inside)
+        assert perform.effective(q) == (q, None)
+        validate(q)
+        part = next(t for t in q['tracks'] if t['id'] == 'riser')
+        assert [n['id'] for n in part['notes']] == ['r2'] and part['surge']['tempo_bpm'] == 100.0
+        assert any('riser: r1' in d for d in q['decisions'])
+        old = copy.deepcopy(p)
+        old.pop('performance')
+        plain = extract_played(old, 7, 6)
+        assert 'prepared' not in (plain.get('performance') or {}) and next(t for t in plain['tracks'] if t['id'] == 'riser')['surge']['tempo_bpm'] == 100.0
+        bad = copy.deepcopy(q)
+        bad['performance']['prepared']['depth'] = 2
+        rejects(lambda: validate(bad))
+        song = work / 'passage_v2.json'
+        save_json(song, p)
+        cut = subprocess.run([sys.executable, str(SCRIPTS / 'excerpt.py'), str(song), '--first-bar', '1', '--bars', '2', '--output',
+                              str(work / 'passage_cut.json')], capture_output=True, text=True, encoding='utf-8')
+        assert cut.returncode == 2 and '--config' in cut.stderr, cut.stderr
+        midi = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'export-midi', str(song), '--output', str(work / 'passage_v2.mid')],
+                              capture_output=True, text=True, encoding='utf-8')
+        assert midi.returncode == 0 and 'authored performance' in midi.stderr, midi.stderr
+        if config:   # with --config, the MIDI the render plays (b012c 1: main() bound load_config locally and this crashed)
+            played = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'export-midi', str(song), '--output', str(work / 'passage_v2_played.mid'),
+                                     '--config', str(config)], capture_output=True, text=True, encoding='utf-8')
+            assert played.returncode == 0 and (work / 'passage_v2_played.mid').is_file(), played.stderr
+            assert (work / 'passage_v2_played.mid').read_bytes() != (work / 'passage_v2.mid').read_bytes()
+        return {'spans_in_passage': len(q['clock']['rubato']['spans']), 'left_out': [d for d in q['decisions'] if 'Surge' in d]}
+    def velocities_kept():
+        """0.12, B3.7: under version 2 expression.apply writes each note's digests (`in`); with keep=the previous song a note
+        whose own and phrase digests are unchanged keeps its velocity, timing and gate.  Adding a note to a phrase moves
+        only that phrase's notes; adding a phrase, an opening anchor elsewhere or a tempo change moves no other; a written
+        velocity edit stands; a grace repeat and a snare roll validate.  A kept note too near a fresh one on its key is
+        released (both shaped again), and a pair still too near takes its written timing; without keep nothing changes."""
+        from musiclib import expression, keep
+        from musiclib.builder import Song
+
+        def song(extra_note=False, extra_phrase=False, opening=False, tempo=120, louder=False, grace=False, roll=False):
+            s = Song('Keep', bars=8, tempo=tempo, tail_seconds=2, performance={'version': 2})
+            s.section('a', 8)
+            lead = s.part('lead', 'melody', engine='soundfont', program=73)
+            keys = s.part('keys', 'harmony', engine='soundfont', program=0)
+            snare = s.part('snare', 'drums', engine='drum_synth')
+            if opening:
+                lead.note(1, 1, 60, .5, 70, id='open')
+            for k, pitch in enumerate((64, 65, 67, 69)):
+                lead.note(1 + k // 2, 2 + 2 * (k % 2), pitch, 1, 90 if (louder and k == 1) else 80, id=f'p1_{k}')
+            for k, pitch in enumerate((72, 71, 69, 67)):
+                lead.note(4 + k // 2, 1 + 2 * (k % 2), pitch, 1, 80, id=f'p2_{k}')
+            if extra_note:
+                lead.note(5, 4, 65, .5, 80, id='p2_x')
+            if extra_phrase:
+                lead.note(7, 1, 60, 1, 80, id='p3_0')
+                lead.note(7, 2, 62, 1, 80, id='p3_1')
+            for bar in range(1, 9):
+                if grace and bar == 3:
+                    keys.note(2, 5 - 1 / 16, 64, 1 / 16, 60, id='k3_g')
+                else:
+                    keys.note(bar, 1, 60, 2, 70, id=f'k{bar}_c')
+                keys.note(bar, 1, 64, 2, 70, id=f'k{bar}_e')
+            for k in range(8 if roll else 4):
+                snare.note(6, 1 + k * (.125 if roll else 1), 38, .1, 80, id=f's{k}')
+            return s.project
+
+        def shaped(p):
+            return {(t['id'], i): (e['velocity'], e['timing_ms'], e['gate']) for t in p['tracks'] for i, e in t['performance']['notes'].items()}
+        base = song()
+        expression.apply(base, seed=4)
+        validate(base)
+        assert all(set(e['in']) == {'note', 'phrase'} for t in base['tracks'] for e in t['performance']['notes'].values())
+        moved = {}
+        for label, kw in (('same', {}), ('note', {'extra_note': True}), ('phrase', {'extra_phrase': True}), ('opening', {'opening': True}),
+                          ('louder', {'louder': True}), ('tempo', {'tempo': 150}), ('grace', {'grace': True}), ('roll', {'roll': True})):
+            q = song(**kw)
+            report = expression.apply(q, seed=4, keep=copy.deepcopy(base))
+            validate(q)
+            a, b = shaped(base), shaped(q)
+            moved[label] = sorted(k[1] for k in a if k in b and a[k] != b[k])
+            assert all('keep' in report[t] for t in report), report
+        assert moved['same'] == [] and moved['phrase'] == [] and moved['tempo'] == [], moved
+        assert set(moved['note']) <= {'p2_0', 'p2_1', 'p2_2', 'p2_3'} and set(moved['opening']) <= {'p1_0', 'p1_1', 'p1_2', 'p1_3'}, moved
+        assert 'p1_1' in moved['louder'] and set(moved['louder']) <= {'p1_0', 'p1_1', 'p1_2', 'p1_3'}, moved   # the edit stands
+        plain, again = song(), song()
+        expression.apply(plain, seed=4)
+        expression.apply(again, seed=4, keep=None)
+        assert shaped(plain) == shaped(again)
+        # the release paths, on a key struck twice 1/96 beat apart (5.2 ms at 120 BPM), the first note kept
+        p = song()
+        t = p['tracks'][0]
+        t['notes'] = [{'id': 'a', 'on': 1.0, 'duration': .25, 'pitch': 60, 'phrase': 'x'},
+                      {'id': 'b', 'on': 1.0 + 1 / 96, 'duration': .25, 'pitch': 60, 'phrase': 'y'}]
+        written = {i: {'velocity': 80, 'timing_ms': 0, 'gate': 1} for i in 'ab'}
+        old = {'performance': {'notes': {'a': {'velocity': 81, 'timing_ms': 8, 'gate': 1, 'in': keep.digests(t, written)['a']}}}}
+        for fresh, now in (((-4, -3), 'shaped again'), ((-1, -8), 'written timing')):
+            t['performance']['notes'] = {'a': {'velocity': 80, 'timing_ms': fresh[0], 'gate': 1}, 'b': {'velocity': 80, 'timing_ms': fresh[1], 'gate': 1}}
+            got = keep.carry(p, t, written, old)
+            assert got['released'][-1]['now'] == now and got['kept'] == 0, got
+            validate(p)
+        # A part that never rests a beat is cut into phrases where a section begins: an edit in the second section keeps
+        # the first section's performance (a checkpoint piece's right hand was one run, reshaped whole by any edit).
+
+        def running(louder=False):
+            s = Song('Runs', bars=4, tempo=120, tail_seconds=2, performance={'version': 2})
+            s.section('a', 2)
+            s.section('b', 2)
+            rh = s.part('rh', 'melody', engine='soundfont', program=0)
+            for k in range(32):
+                rh.note(1 + k // 8, 1 + (k % 8) / 2, 60 + k % 7, .5, 90 if (louder and k == 28) else 80, id=f'r{k}')
+            return s.project
+        first = running()
+        expression.apply(first, seed=6, drift='time')
+        edited = running(louder=True)
+        expression.apply(edited, seed=6, drift='time', keep=copy.deepcopy(first))
+        changed = sorted(k[1] for k, v in shaped(first).items() if shaped(edited)[k] != v)
+        assert changed and all(int(i[1:]) >= 16 for i in changed), changed          # section a (notes r0-r15) kept
+        return {'moved': moved, 'released': got['released'], 'across_sections': len(changed)}
     def excerpt_clock():
         p=example();q=extract(p,3,2);validate(q);a=Clock(p);b=Clock(q)
         assert q['clock']['tempo'][0]==[0,112] and abs(b.end-(a.seconds(16)-a.seconds(8)))<1e-8
@@ -655,7 +837,7 @@ def define(S):
         assert 'Loop seam' not in sm.render({**base,'loop':{**loop,'seam':{'abruptness':{'seam_step_vs_local_p999':.4}}}},folder)
         assert 'Loop seam' not in sm.render({**base,'loop':{**loop,'seam':{}}},folder)
         return {'cases':24}
-    found = {'excerpt_preserves_tempo_and_score_bounds': excerpt_clock, 'excerpt_moves_bends_sweeps_and_dynamics': excerpt_curves, 'compare_finds_level_and_local_changes': compare_unit, 'compare_reports_no_level_for_a_rewritten_file': compare_rewritten_level, 'excerpt_keeps_the_piece_at_its_edges': excerpt_keeps_the_piece_at_its_edges,
+    found = {'excerpt_preserves_tempo_and_score_bounds': excerpt_clock, 'change_clip_starts_both_renders_at_one_written_place': change_clip_window, 'passages_are_cut_from_the_piece_as_it_plays': passages_as_played, 'velocities_kept_across_a_revision_where_nothing_shaped_them_changed': velocities_kept, 'excerpt_moves_bends_sweeps_and_dynamics': excerpt_curves, 'compare_finds_level_and_local_changes': compare_unit, 'compare_reports_no_level_for_a_rewritten_file': compare_rewritten_level, 'excerpt_keeps_the_piece_at_its_edges': excerpt_keeps_the_piece_at_its_edges,
              'faults_a_run_could_not_see_are_said': faults_a_run_could_not_see_are_said}
     if config:
         p, cache, render = S['p'], S['cache'], S['render']

@@ -120,6 +120,10 @@ An example plan, built from the points above: build by addition from verse to ch
 
 Probe a preset before building a part on it ([soundbank-measurements.md](soundbank-measurements.md) has what each bank measured); choose synth patches by the part's job ([sound-selection.md](sound-selection.md)): give each `sounds` query the piece's `--seed` and audition two to four on the part.
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists progressions, cadences, textures and devices that this family's sources document (the four-chord loops and the puff schema, the plagal sigh, the prechorus build, the emergent tonic and more), each with what it does, when it fits, ways to turn it and the source and sections it rests on, in an order the seed draws and spread over what they do (lift, darken, suspend, arrive, drive, release, colour, contrast). Record a device the piece uses as `vocab:<id>` in a decision. A baseline, not a limit.
+
 ## Symptoms and causes
 
 | Symptom | Likely causes | What to check or change |

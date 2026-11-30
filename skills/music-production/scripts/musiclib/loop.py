@@ -38,7 +38,7 @@ NAMES = ('C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B')
 
 def bounds(p, clock):
     """Loop start and end in seconds and in frames: from `loop.start_bar` to the end of the last bar."""
-    start = clock.seconds(p['loop'].get('start_bar', 0) * clock.beats_per_bar)
+    start = clock.seconds(clock.bar_beat(p['loop'].get('start_bar', 0)))
     return start, clock.end, round(start * audio.RATE), round(clock.end * audio.RATE)
 
 
@@ -130,7 +130,7 @@ def markers(p, clock, end_f):
     """Section starts inside the file, as (frame, section id)."""
     out = []
     for s in p['sections']:
-        frame = round(clock.seconds(s['start_bar'] * clock.beats_per_bar) * audio.RATE)
+        frame = round(clock.seconds(clock.bar_beat(s['start_bar'])) * audio.RATE)
         if frame < end_f:
             out.append((frame, s['id']))
     return out
@@ -141,9 +141,9 @@ def tempo(clock):
     # the tempi the loop plays: a point on the piece's last beat is the tail's alone
     played = [s for beat, s in zip(clock.beats, clock.spb) if beat < clock.total_beats - 1e-9] or clock.spb[:1]
     constant = len(set(round(x, 9) for x in played)) == 1
-    per_bar = clock.beats_per_bar
+    per_bar = clock.beats_per_bar if clock.uniform else None   # (bars of several meters have no one bar length)
     return {'bpm': round(60 / clock.spb[0], 6) if constant else None,
-            'bar_beats': int(per_bar) if constant and float(per_bar).is_integer() else None,
+            'bar_beats': int(per_bar) if constant and per_bar is not None and float(per_bar).is_integer() else None,
             'beat_count': round(clock.total_beats, 6) if constant else None}
 
 
@@ -212,7 +212,7 @@ def seam(p, clock, folded=None, master=None):
         if count:
             held[t['id']] = count
     shared = pcs['after'] & pcs['before']
-    bpm = (round(bpm_at(clock, clock.total_beats - 1 / TPQ), 3), round(bpm_at(clock, p['loop'].get('start_bar', 0) * clock.beats_per_bar), 3))
+    bpm = (round(bpm_at(clock, clock.total_beats - 1 / TPQ), 3), round(bpm_at(clock, clock.bar_beat(p['loop'].get('start_bar', 0))), 3))
     report = {
         'windows_seconds': {'before': [round(x, 3) for x in before], 'after': [round(x, 3) for x in after]},
         'meter': {'bpm_at_end': bpm[0], 'bpm_at_start': bpm[1], 'same_tempo': abs(bpm[0] - bpm[1]) < 1e-6, 'on_bar_line': True},

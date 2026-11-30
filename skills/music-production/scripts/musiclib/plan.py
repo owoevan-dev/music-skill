@@ -35,6 +35,111 @@ def _middle(track, lo, hi):
     return statistics.median(pitches) if pitches else None
 
 
+TOGETHER = 1 / 96   # beats: notes begun this near each other are one attack of the top line (B2.1)
+
+
+def _top_line_median(track, lo, hi):
+    """The median pitch of a part's top line between two beats: of the notes begun within 1/96 beat of the first of
+    them, the highest (0.12, B2.1); None where the part begins nothing there."""
+    tops = []
+    for n in sorted((n for n in track['notes'] if lo - EPS <= n['on'] < hi - EPS), key=lambda n: n['on']):
+        if tops and n['on'] - tops[-1][0] <= TOGETHER + EPS:
+            tops[-1][1] = max(tops[-1][1], n['pitch'])
+        else:
+            tops.append([n['on'], n['pitch']])
+    return statistics.median(p for _, p in tops) if tops else None
+
+
+def _place(clock, bar, beat, bars):
+    """The beat of a written bar (from 1) and beat (quarter notes from 1), or None where the project has no such place;
+    the first beat of the bar after its last is its end."""
+    if bar == bars + 1 and abs(beat - 1) < EPS:
+        return clock.bar_beat(bars)
+    if not 1 <= bar <= bars or not 1 - EPS <= beat < 1 + clock.bar_length(bar - 1) - EPS:
+        return None
+    return clock.bar_beat(bar - 1) + beat - 1
+
+
+def _at(pos):
+    return f'bar {pos[0]} beat {pos[1]:g}'
+
+
+def spans_of(p, clock=None):
+    """{section id: [span]} for each section of the plan whose `leads` is a list of spans (0.12, B3.8), each span
+    {'id': '<section>.<n>', 'section', 'part', 'from', 'to', 'beats': (lo, hi) or None, 'problem': text or None}:
+    `beats` where it lies on this project's clock (a passage, cut by excerpt.py, counts its plan's bars in the piece:
+    a span is cut to the passage), `problem` what keeps it from being read (a place the piece does not have, a span
+    outside its section or overlapping the span before it; the part itself is not checked here)."""
+    plan = p.get('plan') if isinstance(p.get('plan'), dict) else {}
+    clock = clock or Clock(p)
+    bars = p['clock']['bars']
+    cut = plan.get('passage') if isinstance(plan.get('passage'), dict) else None
+    offset = int(cut.get('first_bar', 1)) - 1 if cut else 0
+    secs = {s['id']: (clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])) for s in p['sections']}
+    out = {}
+    for entry in plan.get('sections') or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get('leads'), list):
+            continue
+        name, rows, reached = entry.get('section'), [], None
+        for n, span in enumerate(entry['leads'], 1):
+            row = {'id': f'{name}.{n}', 'section': name, 'part': span['part'], 'from': list(span['from']), 'to': list(span['to']),
+                   'beats': None, 'problem': None}
+            rows.append(row)
+            lo, hi = (span['from'][0] - offset, float(span['from'][1])), (span['to'][0] - offset, float(span['to'][1]))
+            if cut:
+                lo, hi = max(lo, (1, 1.0)), min(hi, (bars + 1, 1.0))
+                if lo >= hi:
+                    row['problem'] = 'it lies outside this passage'
+                    continue
+            a, b = _place(clock, *lo, bars), _place(clock, *hi, bars)
+            if a is None or b is None:
+                wrong = _at(span['from'] if a is None else span['to'])
+                row['problem'] = (f'the piece has no {wrong} (bars 1 to {bars + offset}; a beat counts quarter notes from 1 within '
+                                  'its bar, and the first beat of the bar after the last ends the piece)')
+            elif name not in secs:
+                row['problem'] = f'{name} is not a section of the piece'
+            elif a < secs[name][0] - EPS or b > secs[name][1] + EPS:
+                first = p['sections'][[s['id'] for s in p['sections']].index(name)]
+                row['problem'] = (f'it runs outside {name} (bars {first["start_bar"] + 1 + offset} to '
+                                  f'{first["start_bar"] + first["bars"] + offset})')
+            elif reached is not None and a < reached - EPS:
+                row['problem'] = 'it begins before the span before it ends'
+            else:
+                row['beats'] = (a, b)
+                reached = b
+        out[name] = rows
+    return out
+
+
+def lead_regions(p, clock=None):
+    """[(from beat, to beat, part)] in time order where the plan names the part that leads: a section's `leads` part over
+    the section, or each span of a section's list over its span (0.12, B3.8; a span spans_of cannot place is left out).
+    The part is as the plan writes it, whether or not the project has it."""
+    plan = p.get('plan') if isinstance(p.get('plan'), dict) else {}
+    clock = clock or Clock(p)
+    by_id = {s['id']: s for s in p['sections']}
+    spans = None
+    out = []
+    for e in plan.get('sections') or []:
+        if not isinstance(e, dict):
+            continue
+        lead, s = e.get('leads'), by_id.get(e.get('section'))
+        if isinstance(lead, str) and lead and s is not None:
+            out.append((clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars']), lead))
+        elif isinstance(lead, list):
+            spans = spans if spans is not None else spans_of(p, clock)
+            out += [(*x['beats'], x['part']) for x in spans.get(e.get('section'), []) if x['beats']]
+    return sorted(out)
+
+
+def lead_of(regions, beat):
+    """The part lead_regions names at a beat, or None where it names none."""
+    for a, b, part in regions:
+        if a - EPS <= beat < b - EPS:
+            return part
+    return None
+
+
 def _velocity(p, lo, hi):
     """The mean performed velocity of every note begun between two beats, or None."""
     out = []
@@ -55,7 +160,12 @@ def compare(p, clock=None):
     answers, each part's register, the harmony's pace, the dynamics.  `kept` names those the score holds; `differs`
     lists the others as {'what', 'planned', 'found', 'text'}; `unread` those that cannot be read, with the reason (a
     first section has no section before it; a project without `harmony` has no pace).  `what_differs` is the plan's
-    own sentence on the section, carried along and not compared."""
+    own sentence on the section, carried along and not compared.  Where a section names the part that `leads`,
+    `lead_top_line` describes that part's top line there (its median pitch; a description, never a commitment: 0.12,
+    B2.1).  Where it names parts that carry the lead in turn (a list of spans, 0.12 B3.8), each span is a commitment
+    `leads <part> <section>.<n>`, kept where the part sounds in the span (an attack, or a note held into it), and
+    `lead_spans` describes each: its id, part, written bounds, attacks and top-line median (unread where the part only
+    holds a note there); a span that cannot be placed in its section is a difference that says why."""
     plan = p.get('plan')
     if not isinstance(plan, dict):
         return None
@@ -73,6 +183,7 @@ def compare(p, clock=None):
     # faster, where they are 0.042 apart (the review of 0.7's code, F11).
     pace_of = {s['section']: s['changes'] / max(s['bars'], 1) for s in pace['sections']} if pace else None
     tracks = {t['id']: t for t in p['tracks']}
+    timed = spans_of(p, clock)
     out = {'identity': plan.get('identity'), 'high_point': None, 'sections': [], 'commitments': 0, 'kept': 0, 'differences': 0}
     hp = plan.get('high_point')
     if isinstance(hp, dict):
@@ -114,13 +225,39 @@ def compare(p, clock=None):
             real = [x for x in silent if x in tracks]
             rest = [f'planned to sound and silent: {", ".join(real)}'] * bool(real) + [f'sounding and not in the plan: {", ".join(extra)}'] * bool(extra)
             settle('sounds', not silent and not extra, planned, found, '; '.join(said), [x for x in silent if x not in tracks], '; '.join(rest))
-        for what, parts in (('leads', [entry['leads']] if 'leads' in entry else []), ('answers', list(entry.get('answers') or []))):
+        lead = entry.get('leads')
+        if isinstance(lead, str) and lead in tracks:
+            middle = _top_line_median(tracks[lead], lo, hi)
+            row['lead_top_line'] = {'part': lead, 'median_pitch': middle, 'kind': 'description'}
+        for what, parts in (('leads', [lead] if isinstance(lead, str) else []), ('answers', list(entry.get('answers') or []))):
             for part in parts:
                 attacks = sounding.get(part, {}).get('attacks', 0)
                 verb = 'lead' if what == 'leads' else 'answer'
                 why = absent(part) or (f'{part} only holds notes begun earlier' if part in sounding else f'{part} is silent')
                 settle(f'{what} {part}', attacks > 0, part, attacks, f'{part} is planned to {verb} and has no attack in the section ({why})',
                        [part] if part not in tracks else ())
+        if isinstance(lead, list):
+            # 0.12 (B3.8): the parts that carry the lead in turn, each read within its own span
+            row['lead_spans'] = []
+            for x in timed.get(name, []):
+                part, bounds = x['part'], f'{_at(x["from"])} to {_at(x["to"])}'
+                what = f'leads {part} {x["id"]}'
+                described = {'id': x['id'], 'part': part, 'from': x['from'], 'to': x['to'], 'kind': 'description'}
+                row['lead_spans'].append(described)
+                if x['problem']:
+                    settle(what, False, bounds, None, f'{x["id"]} ({part}, {bounds}) cannot be read: {x["problem"]}')
+                    continue
+                if part not in tracks:
+                    settle(what, False, part, None, f'{part} is planned to lead {x["id"]} ({bounds}) and is not a part of the project', [part])
+                    continue
+                a, b = x['beats']
+                notes = tracks[part]['notes']
+                attacks = sum(1 for n in notes if a - EPS <= n['on'] < b - EPS)
+                held = any(n['on'] < a - EPS and n['on'] + n['duration'] > a + EPS for n in notes)
+                described.update(attacks=attacks, median_pitch=_top_line_median(tracks[part], a, b))
+                if not attacks and held:
+                    described['median_unread'] = f'{part} only holds a note begun before the span'
+                settle(what, attacks > 0 or held, part, attacks, f'{part} is planned to lead {x["id"]} ({bounds}) and is silent there')
         for part, word in (entry.get('register') or {}).items():
             what = f'register {part} {word}'
             if absent(part):
@@ -155,7 +292,20 @@ def compare(p, clock=None):
                        f'and {round(pace_of[name], 2):g} here')
         if 'dynamics' in entry:
             word, what = entry['dynamics'], f'dynamics {entry["dynamics"]}'
-            if before is None:
+            if word in ('builds', 'fades'):
+                # 0.12 (B2.2): read within the section alone (a first section too), the notes begun in its last quarter in
+                # beats against those of its first
+                q = (hi - lo) / 4
+                first, last = _velocity(p, lo, lo + q), _velocity(p, hi - q, hi)
+                if first is None or last is None:
+                    row['unread'].append({'what': what, 'why': 'a quarter of the section without notes has no written dynamics'})
+                else:
+                    moved = last - first
+                    settle(what, _moved(word, moved, VELOCITY_STEP, 'builds', 'fades'), word, round(moved, 1),
+                           f'the section is planned to {"build" if word == "builds" else "fade"}; the mean velocity written is '
+                           f'{first:.0f} in its first quarter and {last:.0f} in its last (a move of {VELOCITY_STEP} counts; levels '
+                           'and automation of the mix are not read)')
+            elif before is None:
                 row['unread'].append({'what': what, 'why': 'the first section has none before it'})
             else:
                 here, earlier = _velocity(p, lo, hi), _velocity(p, span[before][1], span[before][2])
@@ -167,6 +317,41 @@ def compare(p, clock=None):
                            f'the section is planned {word} than {before}; the mean velocity written is {earlier:.0f} there and '
                            f'{here:.0f} here (a move of {VELOCITY_STEP} counts; levels and automation of the mix are not read)')
     return out
+
+
+ARC_MARGIN_DB = 1.0   # ours: a section planned lower that measures this much louder than the quietest high point is named
+
+
+def arc(p, report):
+    """The planned arc beside the render's levels (0.12, D4; a description, never a question), or None where no section of
+    the plan gives an `intensity` (or the project is a passage, whose plan is the piece's).  {'sections': [{'section',
+    'intensity', 'rms_dbfs'}], 'high_point': [every section with the largest intensity], 'louder_than_high_point':
+    [{'section', 'intensity', 'rms_dbfs', 'above_db'}: planned lower and measured at least ARC_MARGIN_DB louder than the
+    quietest high point], 'not_measured': [...], 'not_in_piece': [planned sections the piece does not have yet], 'margin_db',
+    'kind': 'description'}; with no render, {'note': 'no render'}.  A section the plan gives no intensity is left out; one
+    the piece does not have yet (a staged piece's unwritten coda) is ranked with the rest and not measured, so a high
+    point still to be written is never replaced by the loudest section written so far (Astra's review b012c 14)."""
+    plan = p.get('plan') if isinstance(p.get('plan'), dict) else {}
+    if plan.get('passage'):
+        return None
+    planned = {e['section']: float(e['intensity']) for e in plan.get('sections') or [] if isinstance(e, dict) and 'intensity' in e}
+    present = [s['id'] for s in p['sections']]
+    rows = [sid for sid in present if sid in planned] + [sid for sid in planned if sid not in present]
+    if not rows:
+        return None
+    if report is None:
+        return {'note': 'no render', 'kind': 'description'}
+    level = {s.get('id'): s.get('rms_dbfs') for s in report.get('sections') or [] if isinstance(s, dict)}
+    rows = [{'section': sid, 'intensity': planned[sid], 'rms_dbfs': level.get(sid) if sid in present else None} for sid in rows]
+    top = max(r['intensity'] for r in rows)
+    high = [r for r in rows if r['intensity'] == top]
+    heard = [r['rms_dbfs'] for r in high if r['rms_dbfs'] is not None]
+    quietest = min(heard) if heard else None
+    louder = [{**r, 'above_db': round(r['rms_dbfs'] - quietest, 1)} for r in rows
+              if r['intensity'] < top and r['rms_dbfs'] is not None and quietest is not None and r['rms_dbfs'] - quietest >= ARC_MARGIN_DB - EPS]
+    return {'sections': rows, 'high_point': [r['section'] for r in high], 'louder_than_high_point': louder,
+            'not_measured': [r['section'] for r in rows if r['rms_dbfs'] is None],
+            'not_in_piece': [r['section'] for r in rows if r['section'] not in present], 'margin_db': ARC_MARGIN_DB, 'kind': 'description'}
 
 
 def questions(compared):

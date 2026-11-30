@@ -100,6 +100,10 @@ electric, steel and resonator. `folk/country`
   steel guitar's slides as `bend` on a clean guitar (this skill's approximation).
 - **Neighbours**: Bluegrass; `rock/classic-hard`; `pop/ballad`.
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists what this family's sources document so far: for klezmer, the freygish mode, the paths out of it and back, major to the raised fourth and the fanfare before a section (Malin and Shanahan 2025); for bluegrass and country, the guitar's oom-pah, the crooked tune and the fiddle's give-and-take with the line (Mitchell 2024); each with what it does, when it fits, ways to turn it and the paragraphs it rests on. Record a device the piece uses as `vocab:<id>` in a decision. Celtic tune types, modes and drones are not in it yet (its gaps say so). A baseline, not a limit.
+
 ## Sources
 
 - Nieto, O., McCallum, M., Davies, M. E. P., Robertson, A., Stark, A. and Egozy, E. (2019). [The Harmonix Set: Beats,

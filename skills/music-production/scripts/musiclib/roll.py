@@ -94,7 +94,8 @@ class Roll:
         self.Image, self.ImageDraw = Image, ImageDraw
         from .model import load_project
         p = load_project(project)
-        clock = Clock(p)
+        from .perform import played_clock
+        clock = played_clock(render, p)   # the render's own clock, a version-2 render's as it played (C1)
         if not (320 <= width <= 3840 and 240 <= height <= 2160 and width % 2 == 0 and height % 2 == 0):
             raise ValueError(f'a picture of {width}x{height}: from 320x240 to 3840x2160, even numbers (video codecs halve the colour)')
         self.W, self.H, self.fps = width, height, fps
@@ -115,9 +116,9 @@ class Roll:
                                'longest': max([LANE_HIT_S] + [e - s for s, e, _ in notes])})
         self.length = clock.seconds(clock.total_beats)   # the score's end
         self.total = clock.end + clock.tail              # the master's: the score and its tail, as render makes it
-        self.bars = [clock.seconds(b * clock.beats_per_bar) for b in range(p['clock']['bars'] + 1)]
-        self.sections = [(s['id'].replace('_', ' '), clock.seconds(s['start_bar'] * clock.beats_per_bar),
-                          clock.seconds((s['start_bar'] + s['bars']) * clock.beats_per_bar)) for s in p['sections']]
+        self.bars = [clock.seconds(clock.bar_beat(b)) for b in range(p['clock']['bars'] + 1)]
+        self.sections = [(s['id'].replace('_', ' '), clock.seconds(clock.bar_beat(s['start_bar'])),
+                          clock.seconds(clock.bar_beat(s['start_bar'] + s['bars']))) for s in p['sections']]
         size = lambda k: max(10, int(round(height * k)))
         try:
             self.font = {k: ImageFont.load_default(size(v)) for k, v in (('title', .042), ('body', .024), ('small', .02))}

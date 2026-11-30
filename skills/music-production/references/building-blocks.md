@@ -235,6 +235,12 @@ keys, a pluck, a guitar or an organ. A slow pad never reaches its level on a sta
 and backbeat steps, `typical`. Keep it in the project's decisions. `musiclib.expression` (with `drift='time'`) adds
 the player's drift afterwards, and `review` reads the result as it reads every part.
 
+Under meters that change by bar (`clock.meters`), pass them to the block, `meters=project['clock']['meters']`, with
+`meter` the first bar's: it is made run by run, each run of one meter with that meter and laid from its first bar,
+so that every bar is as long as its meter. Each run is a block of its own: its phrases and fills count from its
+first bar, and a fill may end a run as it ends a section; the record lists the runs. `candidates` draws in one
+meter: choose for the run that matters most, then make the block with `meters`.
+
 ## Where the numbers come from
 
 Every number a block uses is one of these:

@@ -145,6 +145,10 @@ Sources for the table: Solberg (2014) for the drop, Flint (2007) and Senior (201
 | Harsh highs | a bright lead with resonance, open hats too loud, too much saturation | the lead's `cutoff_hz` or `resonance`, the hat level |
 | Chiptune sounds like a synth demo | chords held as chords, reverb, many parts, too much velocity variation | `chip_arp`, a dry mix, four parts, steady velocities |
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists devices, textures and rhythms that this family's sources document (the build-up's uplifters, drum roll, frequency sweep and the bass taken out and brought back, the breakdown, continuous processes, loops added and taken away, four on the floor, a tresillo ostinato carried past its cycle), each with what it does, when it fits, ways to turn it and the source it rests on, in an order the seed draws and spread over what they do. Record a device the piece uses as `vocab:<id>` in a decision. Harmony and sound design are not in it yet (its gaps say so). A baseline, not a limit.
+
 ## Sources
 
 - Solberg, R. T. (2014). ["Waiting for the Bass to Drop": Correlations between Intense Emotional Experiences and Production Techniques in Build-up and Drop Sections of Electronic Dance Music](https://dj.dancecult.net/index.php/dancecult/article/view/451). *Dancecult* 6(1).

@@ -82,9 +82,11 @@ def validate(track):
     from .played import number
     from . import synth
     spec = track.get('surge')
-    if not isinstance(spec, dict) or set(spec) - {'preset', 'macros', 'fallback', 'glide_ms', 'velocity_to_cutoff', 'swell'}:
+    if not isinstance(spec, dict) or set(spec) - {'preset', 'macros', 'fallback', 'glide_ms', 'velocity_to_cutoff', 'swell', 'tempo_bpm'}:
         raise ValueError(f'{track["id"]}: a surge part needs a "surge" object: preset, and optionally macros, fallback, '
-                         'glide_ms, velocity_to_cutoff and swell')
+                         'glide_ms, velocity_to_cutoff, swell and tempo_bpm')
+    if 'tempo_bpm' in spec:
+        number(spec['tempo_bpm'], 30, 300, 'surge tempo_bpm')   # 0.12 (C0.1): the tempo its synced parameters follow
     if entry(spec.get('preset')) is None:
         raise ValueError(f'{track["id"]}: surge preset must be a curated patch (references/surge-presets.json) or a '
                          'catalog id (references/surge-catalog.json; studio.py sounds searches it)')
@@ -449,6 +451,9 @@ def part_tempo(project, track):
     """The one tempo a part's synced parameters follow: the written tempo (`clock.tempo`, before rubato) that most of
     its notes start under, the earliest of equals.  A pickup into a section, a phrase's ritardando or the final one
     does not set it."""
+    if (track.get('surge') or {}).get('tempo_bpm'):
+        # 0.12 (C0.1): set by excerpt.py and audition in a passage to the whole part's tempo, or by its author
+        return float(track['surge']['tempo_bpm'])
     written = sorted((float(b), float(v)) for b, v in project['clock']['tempo'])
     at = lambda beat: next((v for b, v in reversed(written) if b <= beat + 1e-9), written[0][1])
     tempos = [at(n['on']) for n in sorted(track['notes'], key=lambda n: n['on'])] or [written[0][1]]

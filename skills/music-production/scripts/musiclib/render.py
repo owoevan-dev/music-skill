@@ -30,7 +30,7 @@ import shutil
 import threading
 import time
 import numpy as np
-from . import bankcheck, audio, drums, files, layered, midi, production, stage, surge, surgefx, synth, variation
+from . import bankcheck, audio, drums, files, layered, midi, perform, production, stage, surge, surgefx, synth, variation
 from .model import Clock, load_project, validate, save_json, sounded, digest, file_hash
 
 def retrigger_trims(t,clock):
@@ -183,13 +183,23 @@ class MemoryBudget:
             with self.ready:
                 self.used-=amount;self.ready.notify_all()
 
-def synthesis_identity(p,clock,t,deps,renderer):
+def synthesis_identity(p,clock,t,deps,renderer,performance=None):
     """What a part's raw synthesis depends on, hashed into its cache key: the clock and the tempo as played (phrase
     rubato slows into section boundaries, so moving a section changes it), the part without its mix, the configured
     dependencies and the synthesis code and preset files.  A mix edit leaves it unchanged and reuses the part."""
     identity={'cache':2,'clock':p['clock'],'played_tempo':clock.tempo,'track':{k:v for k,v in t.items() if k!='mix'},'dependencies':deps,'renderer':renderer,'sample_rate':audio.RATE}
     # a part played by string is synthesized for the loop it is in: a string's last note is ended by the loop's first
     if t.get('strings') and 'loop' in p:identity['loop_start_bar']=p['loop'].get('start_bar',0)
+    # version 2's namespace (perform.identity): 0.11's layout is kept for version 1
+    if performance:identity['performance']=performance
+    # a prepared passage's round-robin draws read where it starts in the piece, the part's attacks before it and its notes
+    # re-attacked at the cut (midi.passage_draws): a part that draws is another take where they differ (Astra's review
+    # b012d 5: a revised pickup left the passage's notes alike and its history not, and the cache gave the old take)
+    from .midi import passage_draws
+    offset,history,again,ticks=passage_draws(p,t['id'])
+    draws=t['performance'].get('round_robin') or (t.get('drums') and t['performance'].get('round_robin',True) is not False)
+    if draws and (offset or history or again or ticks):
+        identity['passage_draws']={'offset':offset,'history':history,'again':list(again),'ticks':ticks}
     return identity
 
 def process_seconds(logs):
@@ -393,7 +403,7 @@ def tail_state(data):
 def highest_sample(frame,clock):
     """Where a master's highest sample lies: its second, with the bar of the score, or `in_tail` past the last bar."""
     at=frame/audio.RATE
-    return {'seconds':round(at,3),**({'bar':int(clock.beat(at)//clock.beats_per_bar)+1} if at<clock.end else {'in_tail':True})}
+    return {'seconds':round(at,3),**({'bar':clock.split(clock.beat(at))[0]+1} if at<clock.end else {'in_tail':True})}
 
 def peak_frames(data,quiet=.001):
     """The frame of a master's highest sample, and of its last sample at `quiet` (-60 dBFS, as tail_quiet reads it) or over,
@@ -414,12 +424,14 @@ def tail_advice(state):
     if more is None:return 'its level is not falling at the end: look for a note or an effect that does not stop, then give clock.tail_seconds the time it needs'
     return (f'by the fall of its last second, about {more:g} more second{"s" if more!=1 else ""} of clock.tail_seconds would bring it under (an estimate: leave a second more, as a ring slows while it fades; alone it fell short on 15 of 93 tails cut from finished pieces, with the second on 5)')
 
-def render(project_file,output,config_file,cache=None,resume=False,jobs=None,draft=False,quiet=(),tail_fails=None):
+def render(project_file,output,config_file,cache=None,resume=False,jobs=None,draft=False,quiet=(),tail_fails=None,replace_delivery=False,config=None):
     """Render a project into the new folder `output` (or take up an unfinished render of the same project there with
     `resume`, stopped at any moment, killed even).  Whatever happens, what it wrote is recorded in the folder's
     files.json, and while it works its journal proves each file it is writing (musiclib.files): all clean ever removes of
     it, and all a resume writes over.  `quiet`: parts that may barely sound (the other parts of an audition's passage, where
-    a held note's last moment is all a part plays): they keep their own level instead of stopping the render."""
+    a held note's last moment is all a part plays): they keep their own level instead of stopping the render.  `config`:
+    the configuration already loaded from `config_file` (a round's snapshot, read once at its start: 0.12, B5), used in
+    place of reading the file again."""
     if files.linked(Path(output)):
         # Resolving it first would follow the link (a dangling one included) and write wherever it leads.
         raise ValueError(f'{output} is a link; give a new folder (a render never writes through a link)')
@@ -427,11 +439,11 @@ def render(project_file,output,config_file,cache=None,resume=False,jobs=None,dra
         # Likewise the cache: it was resolved first, and the check after it then saw the folder the link led to, where
         # the render made its entries (GPT's security audit of 0.5, S03).
         raise ValueError(f'The cache {cache} is a link; give the folder itself')
-    output=Path(output).resolve();claim={};started=time.monotonic()
+    output=Path(output).resolve();claim={'replace_delivery':replace_delivery};started=time.monotonic()
     with contextlib.ExitStack() as held:  # the folder's work lock (files.working), let go after its record is written
         claim['hold']=held.enter_context
         try:
-            return _render(project_file,output,config_file,cache,resume,jobs,draft,claim,set(quiet),tail_fails)
+            return _render(project_file,output,config_file,cache,resume,jobs,draft,claim,set(quiet),tail_fails,config)
         except BaseException as e:
             # A render stopped before its report: report.json says so, after which stage, in which part and why, as a
             # round's record does for its steps.  (A failed delivery check has written its full report already.)
@@ -448,8 +460,8 @@ def render(project_file,output,config_file,cache=None,resume=False,jobs=None,dra
                     files.register_tree(output,keep=claim.get('kept'))
                     files.drop_journal(output)  # the record lists everything the journal proved
 
-def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,tail_fails=None):
-    started=time.monotonic();p=load_project(project_file);clock=Clock(p);cfg=audio.load_config(config_file)
+def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,tail_fails=None,config=None):
+    started=time.monotonic();authored=p=load_project(project_file);cfg=config if config is not None else audio.load_config(config_file)
     # Seconds per stage, each from the end of the one before, so they add up to the runtime (profiling the stages
     # before any is optimized: what a change saves shows here).
     stages={};mark=[started];claim.update(stages=stages,title=p['title'])
@@ -466,11 +478,20 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     for path in {font['path'] for font in fonts.values()}:bankcheck.refuse_unsafe(path)   # every FluidSynth launch of a render plays one of these
     problems=[m for t in p['tracks'] if t['id'] in fonts for m in [layered.unsupported(t,fonts[t['id']]['path'])] if m]
     if problems:raise ValueError('Parts the banks cannot play as written (review --config lists them too): '+' '.join(problems))
+    # Version 2 plays an effective copy made from the whole authored piece (perform.py); the authored project keeps the
+    # identity, the snapshot and the written MIDI.  The copy is validated before anything is synthesized.  Version 1, and a
+    # passage already prepared from its piece, play as they are.
+    p,performed=perform.effective(authored,fonts,cfg)
+    if performed:validate(p,effective=True)   # the conductor's pushes reach 1.02 (C1)
+    # what the render says it played: the copy's record, or a prepared passage's, its whole piece's (b012c 11); the parts'
+    # cache keys keep `performed`'s namespace, so a passage reuses what it rendered before
+    said=performed or perform.passage_record(authored)
+    clock=Clock(p)
     # And no part needs more memory at once than the machine has.  (Whether Surge XT plays each Surge part is read
     # once here, and is part of that part's cache key.)
     surge_deps={t['id']:surge.dependencies(cfg,t) for t in p['tracks'] if t['engine']=='surge'}
     too_large(p,clock,round((clock.end+clock.tail)*audio.RATE),fonts,total_memory(),surge_deps)
-    project_key=digest(p);marker=output/'render_input.json'
+    project_key=digest(authored);marker=output/'render_input.json'
     code_hash=engine_hash()
     # A cached part depends on the code its synthesis runs and on the preset files the built-in synth and Surge parts read.
     synthesis_hash=digest({**{n:file_hash(Path(__file__).with_name(n)) for n in module_closure(SYNTHESIS)},
@@ -527,6 +548,12 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
         # any work, so that one that cannot be removed (read-only: left so, it may be meant) stops it with the folder as it was.
         named=[output/name for name in earlier_delivery(earlier)]
         there=[x for x in named if files.regular_file(x) and files.relative(output,x) in claim['kept']]
+        if there and not claim.get('replace_delivery'):
+            # 0.12 (B5, 0.11.0's #3): a finished full render's delivery goes only when asked; --resume is for a render that
+            # stopped (commands.md), and a draft taken up here by mistake removed a delivered master.flac.
+            raise ValueError(f'{output} holds a finished full render, and a draft taken up there would remove its delivery files '
+                             f'({", ".join(files.relative(output,x) for x in there)}): render the draft into a new folder, or pass '
+                             '--replace-delivery to remove them and make the draft')
         gone=[]
         for x in there:
             try:x.unlink()
@@ -548,10 +575,12 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     # The render's first file, which names the piece too: clean tells a render killed before its project.json for the piece's.
     save_json(marker,{'project_sha256':project_key,'renderer_sha256':code_hash,'title':p['title']})
     claim.update(folder=True,resumed=resumed)
-    save_json(output/'project.json',p)
+    save_json(output/'project.json',authored)
+    if said:save_json(output/'effective.json',perform.index(p,clock,said))   # version 2: the notes as played, by id
     lap('prepare')
     route=midi.write(p,output/'composition.mid')
-    midi.write(p,output/'score.mid',expressive=False)
+    # a prepared passage's written score is its authored passage (0.12, C0.1)
+    midi.write(((authored.get('performance') or {}).get('prepared') or {}).get('authored') or authored,output/'score.mid',expressive=False)
     save_json(output/'midi_routing.json',route)
     parsed=midi.read_own(output/'composition.mid')
     if any(t['unclosed'] or t['stray_offs'] for t in parsed['tracks']):raise ValueError('Exported MIDI lifecycle failed')
@@ -566,7 +595,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
         font_name,font=audio.soundfont_for(cfg,t) if t['engine']=='soundfont' else (None,None)
         deps={'fluidsynth':cfg['fluidsynth']['sha256'],'soundfont':font['sha256'] if font else None}
         if t['engine']=='surge':deps['surge']=surge_deps[t['id']]
-        identity=synthesis_identity(p,clock,t,deps,synthesis_hash)
+        identity=synthesis_identity(p,clock,t,deps,synthesis_hash,perform.identity(performed,t['id']))
         whole=digest(identity);key=whole[:ENTRY_KEY];folder=cache/key
         if files.linked(folder):raise ValueError(f'Cache entry {folder} is a link; remove it and render again')
         raw=folder/'raw.wav';receipt=folder/'receipt.json'
@@ -597,7 +626,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
           # next one to hold the entry removes those half written and keeps the rest as renders' (files.adopt).
           entry_keep=files.adopt(folder) if held else None
           try:
-            cached=False;raw_sha=None;old=read_json(receipt) if files.regular_file(raw) else {};rejected={}
+            cached=False;raw_sha=None;old=read_json(receipt) if files.regular_file(raw) else {};rejected={};fell_back=False
             if old:
                 # 0.8 step 1.4: the take's header and length checked from the file before it is hashed: exactly the
                 # render's frames from an empty part, a reversed one, the built-in engines and Surge's fallback where
@@ -643,6 +672,12 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                         except surge.Unavailable as e:
                             fallback=surge.fallback_track(t);synth.render(p,fallback,fresh,clock)
                             played.update(rendered_with='built-in synth',fallback=fallback['synth']['preset'],reason=str(e))
+                            # 0.12 (B5, 0.11.0's #2): Surge XT was there to play it and failed this time: the fallback's
+                            # take serves this render and is not kept under the plugin's key (no receipt), so the next
+                            # render tries the plugin again; the receipt says what was expected and what played.
+                            if deps['surge'].get('plays')=='Surge XT':
+                                fell_back=True
+                                played.update(expected='Surge XT',not_kept='the plugin failed for the moment; the next render tries it again')
                         save_json(folder/'surge.json',played)
                     elif t['engine']=='drum_synth':drums.render(p,t,fresh,clock)
                     else:audio.noise_fx(p,t,fresh)
@@ -651,7 +686,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                     with contextlib.suppress(OSError):fresh.unlink()
                     raise
                 raw_sha=audio.audio_hash(raw)
-                save_json(receipt,{'key':key,'identity':whole,'sha256':raw_sha,'track':t['id']})
+                if not fell_back:save_json(receipt,{'key':key,'identity':whole,'sha256':raw_sha,'track':t['id']})
             synthesized=time.monotonic()
             audio.check_cancel(t['id'])  # between synthesis and processing, which runs no program to stop
             stem=output/'stems'/(t['id']+'.wav')
@@ -798,8 +833,11 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     # The files made from the master do not depend on each other and are made at once: the MP3 (and in a full bus
     # render the check that it decodes to the master's loudness), master.flac and a game loop.
     def preview():
-        audio.ffmpeg(cfg,['-i',master,'-c:a','libmp3lame','-b:a','256k',output/'preview.mp3'],output/'logs','mp3')
-        return mixbus.mp3_check(cfg,output,after['integrated_lufs']) if chain_name=='bus' and not draft else None
+        if draft:
+            audio.ffmpeg(cfg,['-i',master,'-c:a','libmp3lame','-b:a','256k',output/'preview.mp3'],output/'logs','mp3')
+            return None
+        from . import mixbus   # (the room chain does not import it before)
+        return mixbus.deliver_mp3(cfg,master,output,after['integrated_lufs'],tp_max)   # 0.12, B3.6: staged, measured, lower while over
     def lossless():
         audio.ffmpeg(cfg,['-i',master,'-c:a','flac',output/'master.flac'],output/'logs','flac')
     def looping():
@@ -834,21 +872,25 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     lap('outputs')
     data,_=audio.read_wav(master);sections=[]
     for s in p['sections']:
-        start=clock.seconds(s['start_bar']*clock.beats_per_bar);end=clock.seconds((s['start_bar']+s['bars'])*clock.beats_per_bar)
+        start=clock.seconds(clock.bar_beat(s['start_bar']));end=clock.seconds(clock.bar_beat(s['start_bar']+s['bars']))
         a=data[round(start*audio.RATE):round(end*audio.RATE)]
         mid=(a[:,0]+a[:,1])/2;side=(a[:,0]-a[:,1])/2
-        active=[t['id'] for t in p['tracks'] if any(s['start_bar']*clock.beats_per_bar<=n['on']<(s['start_bar']+s['bars'])*clock.beats_per_bar for n in t['notes'])]
+        active=[t['id'] for t in p['tracks'] if any(clock.bar_beat(s['start_bar'])<=n['on']<clock.bar_beat(s['start_bar']+s['bars']) for n in t['notes'])]
         sections.append({**s,'start_seconds':round(start,3),'end_seconds':round(end,3),'rms_dbfs':round(20*math.log10(max(1e-12,audio.rms(a))),3),'side_mid_db':round(20*math.log10(max(1e-12,audio.rms(side)/max(audio.rms(mid),1e-12))),3),'active_tracks':active})
     checks={'finite':bool(np.isfinite(data).all()),'no_clipping':after['clipped_samples']==0,'true_peak_ceiling':after['true_peak_dbtp']<=tp_max,'duration_exact':after['frames']==frames,'stereo_48k_24bit':after['channels']==2 and after['sample_rate']==48000 and after['bits']==24,'tail_quiet':float(np.max(np.abs(data[-2400:])))<.001,'midi_note_count':note_count==expected,'midi_no_stuck_notes':True,'dependency_hashes_verified':True}
-    if mp3:checks['mp3_loudness_matches_master']=mp3['matches']
+    # the decoded loudness: a check of the bus chain's as in 0.11; said, not failed, for the room chain, which 0.11 did not
+    # check (an MP3 of very bright material loses its top above 16 kHz: 0.7 LU from white noise in 0.12's tests)
+    if mp3 and chain_name=='bus':checks['mp3_loudness_matches_master']=mp3['matches']
     if buses:checks['buses_and_returns_add_up_to_premix']=buses['adds_up_to_premix']
     if looped:checks.update(looped.pop('checks'))
     lap('sections_and_checks')
     passed,needs=delivered(checks,draft,tail_fails)
-    report={'status':('DRAFT_PASS' if draft else 'TECHNICAL_PASS_AUDITION_PENDING') if passed else 'FAIL','title':p['title'],'version':p.get('version'),'draft':draft,'runtime_seconds':round(time.monotonic()-started,2),'stage_seconds':stages,'process_seconds':process_seconds(output/'logs'),'jobs':jobs,'project_sha256':project_key,'renderer_sha256':code_hash,'validation':validate(p),'checks':checks,'chain':chain_name,'premaster':before,'master':after,'sections':sections,'mastering':mastering,'buses':buses,'mp3':mp3,'cache_hits':sum(r['cache_hit'] for r in receipts),'stems_reused':sum(r['stem_reused'] for r in receipts),'stem_count':len(receipts),'direct_audio_listening_performed':False,'perceptual_quality':'Not certified by numeric checks; user audition pending','dependencies':{**{k:{x:v for x,v in cfg[k].items() if x!='path'} for k in ('fluidsynth','ffmpeg')},'soundfonts':{n:{x:v for x,v in f.items() if x!='path'} for n,f in used_fonts.items()}}}
+    if mp3 and not mp3.get('ceiling_met',True):needs=needs+['mp3_true_peak_ceiling']   # said, not failed (0.12, B3.6)
+    if mp3 and chain_name!='bus' and not mp3.get('matches',True):needs=needs+['mp3_loudness']
+    report={'status':('DRAFT_PASS' if draft else 'TECHNICAL_PASS_AUDITION_PENDING') if passed else 'FAIL','title':p['title'],'version':p.get('version'),'draft':draft,'runtime_seconds':round(time.monotonic()-started,2),'stage_seconds':stages,'process_seconds':process_seconds(output/'logs'),'jobs':jobs,'project_sha256':project_key,'renderer_sha256':code_hash,'validation':validate(authored),**({'performance':said} if said else {}),'checks':checks,'chain':chain_name,'premaster':before,'master':after,'sections':sections,'mastering':mastering,'buses':buses,'mp3':mp3,'cache_hits':sum(r['cache_hit'] for r in receipts),'stems_reused':sum(r['stem_reused'] for r in receipts),'stem_count':len(receipts),'direct_audio_listening_performed':False,'perceptual_quality':'Not certified by numeric checks; user audition pending','dependencies':{**{k:{x:v for x,v in cfg[k].items() if x!='path'} for k in ('fluidsynth','ffmpeg')},'soundfonts':{n:{x:v for x,v in f.items() if x!='path'} for n,f in used_fonts.items()}}}
     if draft:
         # The same audio as a full render; what only delivery needs is left out. Deliver a full render.
-        report['left_out']=['master.flac']+(['the check that preview.mp3 decodes to the master\'s loudness'] if chain_name=='bus' else [])+(['loop.ogg and the loop layers'] if 'loop' in p else [])
+        report['left_out']=['master.flac','the check that preview.mp3 decodes to the master\'s loudness under its ceiling']+(['loop.ogg and the loop layers'] if 'loop' in p else [])
         # A draft taken up in a full render's folder: that render's files of this kind are of an earlier master, in a
         # folder whose report now says they are left out.  They are the folder's own (the resume was let in on that),
         # so they go, and the report says which; a full render makes them again.
@@ -878,6 +920,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
         # the master still sounds at its end: how loud, how fast it falls, and how much longer the tail would have to be
         report['tail']=tail_state(data)
         if needs:report['delivery_needs']=needs
+    if {'mp3_true_peak_ceiling','mp3_loudness'}&set(needs):report['delivery_needs']=needs
     if heard:
         report['headphones']=heard
         # the headphone version's own FFmpeg runs (its parts before their places, its mix and master), in one figure

@@ -35,16 +35,31 @@ def remap(notes,key_map):
             kept.append(n);prev=n
     return sorted(kept,key=lambda n:(n['tick'],n['pitch']))
 
-def synthesis_notes(t,clock,expressive=True,cycles=None,ends=None):
+def passage_draws(project,track_id):
+    """(offset, history, again) for the round-robin draws of a passage prepared from a version-2 piece: where it starts on
+    the piece's tick grid, the part's last attacks before it and its notes re-attacked at the cut, which count as no
+    attack for the notes after them (performance.prepared's start_tick, repeats and again; variation's take_of and
+    round_robin_shifts), so that its notes draw their recordings as the piece's do (Astra's reviews b012c 7, b012d 6).
+    The fourth, {note id: tick}, gives the piece's tick of a note the cut moved (performance.prepared.ticks, b012g 6).
+    (0, None, (), {}) for anything else, which draws as before."""
+    prep=(project.get('performance') or {}).get('prepared')
+    if not isinstance(prep,dict):return 0,None,(),{}
+    return (int(prep.get('start_tick',0)),(prep.get('repeats') or {}).get(track_id),tuple((prep.get('again') or {}).get(track_id,())),
+            dict((prep.get('ticks') or {}).get(track_id) or {}))
+
+def synthesis_notes(t,clock,expressive=True,cycles=None,ends=None,offset=0,ticks=None):
     """The notes a part's synthesis MIDI plays (write with render=True), and the wheel curve of its slurs or None:
     the performed notes after the part's `key_map` (remap), with each drum hit's take where `cycles` is given, and
     with slurred notes joined into the one note they sound as (model.legato_notes, synthesis only).  The mix reads
     the same notes for the time a part sounds (mixbus.held_spans), so what is written here is what is counted there."""
     notes=performed(t,clock,expressive,ends)
+    if ticks:
+        for n in notes:
+            if n['id'] in ticks:n['draw_tick']=ticks[n['id']]   # the draws only: the note plays at its own tick
     if t.get('key_map'):notes=remap(notes,t['key_map'])
     if cycles:
         notes=sorted(notes,key=lambda n:(n['tick'],n['pitch']))
-        notes=[{**n,'velocity':v} for n,v in zip(notes,variation.take_velocities(notes,cycles))]
+        notes=[{**n,'velocity':v} for n,v in zip(notes,variation.take_velocities(notes,cycles,offset))]
     if expressive and t['performance'].get('legato'):
         # Synthesis only: slurred notes sound as one sample with the pitch carried by the wheel.
         return legato_notes(t,notes,clock)
@@ -62,10 +77,12 @@ def write(project,path,tracks=None,expressive=True,single_stem=False,render=Fals
     conductor=[]
     for beat,bpm in clock.tempo:
         conductor.append((round(beat*TPQ),0,meta(81,round(60_000_000/bpm).to_bytes(3,'big'))))
-    num,den=project['clock']['meter']
-    conductor.append((0,1,meta(88,bytes([num,den.bit_length()-1,36 if den==8 and num%3==0 else 24,8]))))
+    signature=lambda num,den:meta(88,bytes([num,den.bit_length()-1,36 if den==8 and num%3==0 else 24,8]))
+    conductor.append((0,1,signature(*project['clock']['meter'])))
+    for bar,meter in project['clock'].get('meters') or ():   # 0.12: each change of meter by bar, on its bar line
+        if bar>1:conductor.append((round(clock.bar_beat(bar-1)*TPQ),1,signature(*meter)))
     for s in project['sections']:
-        conductor.append((round(s['start_bar']*clock.beats_per_bar*TPQ),2,meta(6,s['id'].encode('ascii','replace'))))
+        conductor.append((round(clock.bar_beat(s['start_bar'])*TPQ),2,meta(6,s['id'].encode('ascii','replace'))))
     chunks=[chunk(conductor)];routing=[];melodic=0;kits=0
     for t in tracks:
         patch=t.get('patch') if render else None
@@ -86,7 +103,8 @@ def write(project,path,tracks=None,expressive=True,single_stem=False,render=Fals
         for cc,value in [(7,100),(10,64),(11,100),(64,0)]:
             e.append((0,3,bytes([176+channel,cc,value])))
         # `ends` (id -> tick, synthesis only): a pass of a part played by string, whose notes end where the whole part has them end
-        notes,slurs=synthesis_notes(t,clock,expressive,cycles,ends) if render else (performed(t,clock,expressive),None)
+        offset,history,again,ticks=passage_draws(project,t['id']) if render else (0,None,(),{})
+        notes,slurs=synthesis_notes(t,clock,expressive,cycles,ends,offset,ticks) if render else (performed(t,clock,expressive),None)
         if slurs is not None:
             bends=wheel_events([bend_curve(t['performance'].get('bend',[])),slurs],t['performance'].get('bend_range',2),clock.total_beats)
         else:
@@ -107,7 +125,7 @@ def write(project,path,tracks=None,expressive=True,single_stem=False,render=Fals
                 e.append((round(beat*TPQ),4,bytes([224+channel,value&127,value>>7])))
         shifts=[0]*len(notes)
         if render and keys and t['performance'].get('round_robin') and not bends and not drum_channel and single_stem:
-            shifts=variation.round_robin_shifts(notes,keys)
+            shifts=variation.round_robin_shifts(notes,keys,offset=offset,history=history,again=again)
             for s in sorted(set(shifts)-{0}):
                 ch=variation.channel_for(s,channel)
                 e.extend([(0,1,bytes([176+ch,0,bank//128])),(0,1,bytes([176+ch,32,bank%128])),(0,2,bytes([192+ch,program]))])

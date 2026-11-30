@@ -145,6 +145,10 @@ A recording holds one note at one dynamic, so a sampled orchestra loses three th
 - **Connecting notes.** Crossfade legato (above) joins a line on the sustained presets of the dynamic-layer banks; the slur mode joins steps on other single-line parts. `performance.bow_change_s` re-enters long notes as a bow change does (above).
 - **Divisi.** Split a section into two tracks on the same preset.
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists harmony, voicing, texture and devices that this family's sources document (mixture, the Neapolitan and augmented sixths, common-tone chords, chromatic mediants and common-tone triadic moves, the omnibus, each section voiced as a chord of its own, the orchestral crescendo by scoring, a timbre held back, antiphony, the ground bass), each with what it does, when it fits, ways to turn it and the source and sections it rests on, in an order the seed draws and spread over what they do. Record a device the piece uses as `vocab:<id>` in a decision. A baseline, not a limit.
+
 ## Sources
 
 - Rimsky-Korsakov, N. (1922). [Principles of Orchestration](https://www.gutenberg.org/ebooks/33900), ed. M. Steinberg, trans. E. Agate. Project Gutenberg #33900, public domain in the USA. Chapters II and III: the relative strength of the groups, the distribution of chords, the natural order of the woodwinds, strings doubling in octaves, combinations of timbres.

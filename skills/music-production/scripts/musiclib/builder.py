@@ -28,7 +28,7 @@ import re
 from pathlib import Path
 
 from . import files
-from .model import TPQ, check_meter, key_map_pitches, save_json, validate
+from .model import TPQ, bar_starts, check_meter, key_map_pitches, kit_patch, save_json, validate
 
 START_SAVE = 'MUSIC_SKILL_START_SAVE'   # a save that replaces nothing (studio.py start set it for its run of compose.py before 0.10)
 NAMES =('C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B')
@@ -60,8 +60,9 @@ def pitch_of(value, where='pitch'):
 class Song:
     """A project being written: `song.project` is the dictionary saved."""
 
-    def __init__(self, title, bars, tempo=120, meter=(4, 4), tail_seconds=4, config=None, **fields):
+    def __init__(self, title, bars, tempo=120, meter=(4, 4), tail_seconds=4, config=None, meters=None, **fields):
         self.config = config
+        self.merged_hits = 0   # second hits merged into the first on a drum part's key (Part.note; 0.12, B3.3)
         # a script that writes a song prints what it likes of it: a name its console cannot encode comes out as an
         # escape and does not stop the script (a chord quality's sign on a Traditional Chinese Windows console)
         files.escape_unprintable()
@@ -70,7 +71,37 @@ class Song:
                         'clock': {'bars': bars, 'meter': list(meter), 'tail_seconds': tail_seconds,
                                   'tempo': [[0, tempo]] if isinstance(tempo, (int, float)) else [list(x) for x in tempo]},
                         'sections': [], 'tracks': [], 'mix': {'chain': 'bus', 'rules': 2, 'target_lufs': -14}, **fields}
-        self.beats_per_bar = meter[0] * 4 / meter[1]
+        self.beats_per_bar = meter[0] * 4 / meter[1]   # bar 1's; with meters each bar has its own (`_bar`)
+        if meters:
+            # 0.12: meter changes by bar, as (bar, (beats, unit)) pairs; bar 1 takes `meter` unless a pair names it
+            # in whole numbers: a bar of 2.5 was taken as bar 2 (Astra's review b012a)
+            whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
+            items = list(meters.items() if isinstance(meters, dict) else meters)
+            for item in items:
+                if (not isinstance(item, (list, tuple)) or len(item) != 2 or not whole(item[0])
+                        or not isinstance(item[1], (list, tuple)) or len(item[1]) != 2 or not all(whole(x) for x in item[1])):
+                    raise ValueError(f'meters: each is (bar, (beats, unit)) in whole numbers, e.g. (9, (7, 8)); got {item!r}')
+            pairs = sorted((b, list(m)) for b, m in items)
+            if not pairs or pairs[0][0] != 1:
+                pairs.insert(0, (1, list(meter)))
+            for _, m in pairs:
+                check_meter(m)
+            self.project['clock']['meter'] = list(pairs[0][1])
+            self.project['clock']['meters'] = [[b, m] for b, m in pairs]
+            self.beats_per_bar = pairs[0][1][0] * 4 / pairs[0][1][1]
+
+    def _bar(self, bar):
+        """(the beat bar `bar`, counted from 1, starts on; its length in beats): from the meter map where the song has
+        meters by section (played.bar_starts), else bar - 1 bars of beats_per_bar, as before 0.12."""
+        if not self.project['clock'].get('meters'):
+            return (bar - 1) * self.beats_per_bar, self.beats_per_bar
+        starts = bar_starts(self.project)
+        return starts[bar - 1], starts[bar] - starts[bar - 1]
+
+    def _meter(self, bar):
+        """The written meter [beats, unit] of bar `bar` (from 1)."""
+        pairs = self.project['clock'].get('meters') or [[1, self.project['clock']['meter']]]
+        return [m for b, m in pairs if b <= bar][-1]
 
     def section(self, ident, bars, intent=None):
         """The next section, from where the one before it ends."""
@@ -83,11 +114,12 @@ class Song:
             raise ValueError(f'bar {bar!r}: the piece has bars 1 to {self.project["clock"]["bars"]}')
         # a chord is written to within a tick of the next bar, as validate takes its place; a place asked for is any
         # a note may be written on
-        if isinstance(beat, bool) or not isinstance(beat, (int, float)) or not 1 <= beat < 1 + self.beats_per_bar or (
-                writing and beat - 1 > self.beats_per_bar - 1 / TPQ + 1e-9):   # (as a note's beat is taken; a chord's also by validate's bound, a rounding allowed)
-            raise ValueError(f'beat {beat!r}: a bar has beats 1 up to, not including, {1 + self.beats_per_bar:g} '
+        start, per = self._bar(bar)
+        if isinstance(beat, bool) or not isinstance(beat, (int, float)) or not 1 <= beat < 1 + per or (
+                writing and beat - 1 > per - 1 / TPQ + 1e-9):   # (as a note's beat is taken; a chord's also by validate's bound, a rounding allowed)
+            raise ValueError(f'beat {beat!r}: bar {bar} has beats 1 up to, not including, {1 + per:g} '
                              '(a beat is a quarter note; 1.5 is its second eighth)')
-        return (bar - 1) * self.beats_per_bar + beat - 1
+        return start + beat - 1
 
     def _chords(self):
         """The project's chords in order, each (beat from the piece's start, entry): the list `song.harmony` writes,
@@ -105,13 +137,13 @@ class Song:
                     and isinstance(h.get('beat', 0), (int, float)) and not isinstance(h.get('beat', 0), bool) and isinstance(h.get('symbol'), str)):
                 raise ValueError(f"the project's harmony holds {h!r}, which is no chord entry: each is "
                                  "{'bar': 1-based, 'beat': offset in quarters (optional), 'symbol': text}, as song.harmony writes them")
-            if not (1 <= h['bar'] <= self.project['clock']['bars'] and 0 <= h.get('beat', 0) < self.beats_per_bar):
+            if not (1 <= h['bar'] <= self.project['clock']['bars'] and 0 <= h.get('beat', 0) < self._bar(h['bar'])[1]):
                 raise ValueError(f"the project's harmony holds a chord at bar {h['bar']}, beat offset {h.get('beat', 0):g}, outside the piece "
-                                 f"(bars 1 to {self.project['clock']['bars']}, offsets from 0 to under {self.beats_per_bar:g})")
+                                 f"(bars 1 to {self.project['clock']['bars']}, offsets from 0 to under the bar's length)")
             if h.get('transpose_semitones'):
                 raise ValueError(f"the project's harmony holds {h['symbol']!r} with transpose_semitones, so the chord that sounds is not "
                                  'its symbol: write the sounding chord, and song.changes and song.chord_at can give it')
-            out.append(((h['bar'] - 1) * self.beats_per_bar + h.get('beat', 0), h))
+            out.append((self._bar(h['bar'])[0] + h.get('beat', 0), h))
         return sorted(out, key=lambda x: x[0])
 
     def harmony(self, bar, beat, symbol):
@@ -134,7 +166,7 @@ class Song:
         if self.project.get('harmony') is None:   # none yet, or written as null
             self.project['harmony'] = []
         entries = self.project['harmony']
-        entries.append({'bar': bar, **({'beat': min(beat - 1, self.beats_per_bar - 1 / TPQ)} if beat != 1 else {}), 'symbol': symbol})
+        entries.append({'bar': bar, **({'beat': min(beat - 1, self._bar(bar)[1] - 1 / TPQ)} if beat != 1 else {}), 'symbol': symbol})
         entries.sort(key=lambda h: (h['bar'], h.get('beat', 0)))
         return self
 
@@ -143,7 +175,7 @@ class Song:
         beats it lasts, to the next chord or to the piece's end.  What a part's own loop reads; the symbols alone
         ([s for _, _, s, _ in song.changes()]) are what musiclib.voicing.voice_lead takes."""
         written = self._chords() or []
-        end = self.project['clock']['bars'] * self.beats_per_bar
+        end = sum(self._bar(self.project['clock']['bars']))   # the last bar's start and length: the piece's end
         return [(h['bar'], h.get('beat', 0) + 1, h['symbol'], (written[k + 1][0] if k + 1 < len(written) else end) - at)
                 for k, (at, h) in enumerate(written)]
 
@@ -224,6 +256,48 @@ class Song:
                                                            if rows else 'finds no preset in that bank: studio.py instruments lists them'))
         return rows[0]
 
+    def decisions_from(self, path='decisions.md'):
+        """Add the decisions written in a plain-text file (0.12, B3.1): each paragraph, the lines between blank lines
+        joined by spaces, is one decision, its text kept as written (quotes, apostrophes and backslashes need no escaping,
+        which a decision written into the script's source did: a test piece lost three runs to an apostrophe).  A
+        paragraph that begins with a review question's identifier, a colon and a space answers that question.  A path
+        that is not absolute is read beside the script that calls this, else in the working folder.  Returns how many
+        were added."""
+        import inspect
+        path = Path(path)
+        if not path.is_absolute():
+            beside = Path(inspect.stack()[1].filename).resolve().parent / path
+            path = beside if beside.is_file() else Path.cwd() / path
+        if path.stat().st_size > 1_000_000:
+            raise ValueError(f'{path}: decisions are read from a text file of at most 1 MB')
+        raw = path.read_text(encoding='utf-8-sig')
+        # a paragraph ends at a line that is empty or holds only spaces or tabs (b012b: a separator of three spaces joined
+        # six decisions into one and left five questions open)
+        paragraphs, block = [], []
+        for line in raw.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff').split('\n'):
+            if line.strip():
+                block.append(line.strip())
+            elif block:
+                paragraphs.append(' '.join(block))
+                block = []
+        if block:
+            paragraphs.append(' '.join(block))
+        found = [x for x in paragraphs if x]
+        if not isinstance(self.project.get('decisions'), list):
+            self.project['decisions'] = []
+        self.project['decisions'].extend(found)
+        return len(found)
+
+    def answer(self, question_id, text):
+        """Answer a review question (its identifier as review lists it) with a decision, written from Python without
+        building source text: "<question_id>: <text>"."""
+        if not isinstance(question_id, str) or not question_id or ': ' in question_id or not isinstance(text, str) or not text.strip():
+            raise ValueError('answer(question_id, text): the identifier as review lists it (no colon and space in it) and the reason as text')
+        if not isinstance(self.project.get('decisions'), list):
+            self.project['decisions'] = []
+        self.project['decisions'].append(f'{question_id}: {text.strip()}')
+        return self
+
     def save(self, path):
         """Validate the project and write it (over an earlier one of the same script); returns validate's summary.  Where
         no file is there yet, it is made only while the name stays free: a file put there meanwhile is never replaced
@@ -258,6 +332,13 @@ class Part:
         self._moved = key_map_pitches(track['id'], track['key_map']) if preset is not None and 'key_map' in track else {}
         self._ids = set()
 
+    @property
+    def playable(self):
+        """The keys this part can sound (0.12, B3.2): inside its `range` and reaching a sample (through its key_map) where
+        the preset's samples are known; what `note` checks each note against.  voice_lead(..., playable=part.playable)."""
+        lo, hi = self.track.get('range', [0, 127])
+        return [k for k in range(lo, hi + 1) if self.keys is None or k in self._covered]
+
     def note(self, bar, beat, pitch, beats, velocity=80, gate=None, timing_ms=None, id=None, **fields):
         """One note at `bar` and `beat` (from 1), `beats` long; its id is returned: `id` where given (a revision keeps
         a moved note's id so), else one made from the part, bar, beat and pitch.  Its performance entry is made with it;
@@ -268,11 +349,12 @@ class Part:
         where = f'{t["id"]} bar {bar} beat {beat:g}'
         if set(fields) & {'on', 'duration'}:   # (pitch and id are parameters)
             raise ValueError(f'{where}: a note\'s on and duration come from bar, beat and beats, not from its fields')
-        bars, per = song.project['clock']['bars'], song.beats_per_bar
+        bars = song.project['clock']['bars']
         if isinstance(bar, bool) or not isinstance(bar, int) or not 1 <= bar <= bars:
             raise ValueError(f'{where}: the song has bars 1 to {bars} (counted from 1)')
+        start, per = song._bar(bar)
         if not 1 <= beat < 1 + per:
-            raise ValueError(f'{where}: a bar of {song.project["clock"]["meter"][0]}/{song.project["clock"]["meter"][1]} holds beats 1 to under {1 + per:g} (quarter notes, from 1)')
+            raise ValueError(f'{where}: a bar of {song._meter(bar)[0]}/{song._meter(bar)[1]} holds beats 1 to under {1 + per:g} (quarter notes, from 1)')
         k = pitch_of(pitch, where)
         lo, hi = t.get('range', [0, 127])
         if self.keys is not None and k not in self._covered:
@@ -286,7 +368,23 @@ class Part:
         if not lo <= k <= hi:
             raise ValueError(f'{where}: {name(k)} (MIDI {k}) is outside {name(lo)}-{name(hi)}, the part\'s keys; move it into them, '
                              'or give it to a part that has it')
-        on = round((bar - 1) * per + beat - 1, 6)
+        on = round(start + beat - 1, 6)
+        if t.get('drums') or t.get('engine') in ('drums', 'drum_synth') or kit_patch(t):   # a drum machine too (b012b)
+            # 0.12, B3.3: a second hit on a key a drum part already strikes at this moment is merged into the first,
+            # which keeps its id (an id the script holds stays valid) and takes the louder hit's velocity, length and
+            # timing, the first's on a tie; validate refused the pair, and two of 0.11's test pieces lost a round to it.
+            twin = next((n for n in t['notes'] if n['pitch'] == k and abs(n['on'] - on) < 1e-6), None)
+            if twin is not None:
+                kept = t['performance']['notes'][twin['id']]
+                if velocity > kept['velocity']:
+                    kept['velocity'], twin['duration'] = velocity, beats
+                    for key, value in (('gate', gate), ('timing_ms', timing_ms)):
+                        if value is None:
+                            kept.pop(key, None)
+                        else:
+                            kept[key] = value
+                song.merged_hits += 1
+                return twin['id']
         if id is not None:   # each cause in its own words (one message for both left a test piece guessing which)
             if not isinstance(id, str) or not id:
                 raise ValueError(f'{where}: note id {id!r} is no text; an id is a word of its own, or leave it out for one made from the place')

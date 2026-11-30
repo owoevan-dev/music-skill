@@ -485,14 +485,17 @@ def define(S):
         # in every bar.)  The comparison's own figures have known answers in the_code_review_of_0_7_stays_fixed, below.
         from musiclib import summary
         from musiclib.plan import changed
-        from musiclib.review import review
+        from musiclib.review import answer_fields, review
         from musiclib.revision import keep_plan
         ids=lambda r:[q['id'] for q in r['questions']]
         p=example();r=review(p,work/'plan_none')
         assert r['plan'] is None and 'plan.missing' in ids(r) and r['answered']==[],ids(r)
         p['decisions']=p['decisions']+['plan.missing: a fixture of the tools, not a piece','plan.missing:no space after the colon','vertical']
         r=review(p,work/'plan_answered')
-        assert 'plan.missing' not in ids(r) and r['answered']==[{'id':'plan.missing','text':r['answered'][0]['text'],'reason':'a fixture of the tools, not a piece'}],r['answered']
+        # an answer keeps what its question counted as fields beside the text (0.12, B5: 0.11.0's #10); this one counts nothing
+        assert 'plan.missing' not in ids(r) and r['answered']==[{'id':'plan.missing','text':r['answered'][0]['text'],'reason':'a fixture of the tools, not a piece',
+                                                               **answer_fields(r['answered'][0]['text'])}],r['answered']
+        assert r['answered'][0]['rule']=='0.12' and r['answered'][0]['count'] is None,r['answered'][0]
         assert r['answered'][0]['text'].startswith('The project has no plan.')
         assert 'Answered in decisions, not asked again (1): plan.missing (a fixture of the tools, not a piece)' in summary.review(r,work/'plan_answered')
         # A plan that states what the score holds raises no question.  The lead plays in both sections and the noise
@@ -538,6 +541,207 @@ def define(S):
         told=summary.review(review(later,work/'plan_later'),work/'plan_later',None,moved)
         assert 'The plan no longer says what it first said of: identity, section answer. The plan as first written is kept in round.json (plan_first).' in told,told
         return {'commitments':c['commitments'],'differences':c['differences'],'changed':moved}
+    def plan_builds_fades_and_top_line():
+        """0.12, B2.1 and B2.2: a section planned to build or fade is read within itself, its last quarter's mean written
+        velocity against its first quarter's (3 counts; a first section too; a quarter without notes leaves it unread),
+        and the part that leads is described by its top line, notes begun within 1/96 beat of each other counting as
+        their highest; no question changes for a plan that writes neither word."""
+        from musiclib import plan
+        from musiclib.builder import Song
+
+        def piece(velocities, word):
+            s = Song('Plan words', bars=4, tempo=120, tail_seconds=2)
+            s.section('rise', 4)
+            lead = s.part('lead', role='melody', engine='soundfont', program=0)
+            for bar, v in enumerate(velocities, 1):
+                if v:
+                    lead.note(bar, 1, 60, 1, v)
+                    lead.note(bar, 1, 67, 1, v)
+                    lead.note(bar, 1 + 1 / 200, 72 + bar, 1, v)   # the same attack, a 200th of a beat late
+            s.project['plan'] = {'identity': 'a rise', 'high_point': {'section': 'rise', 'means': 'the top line climbs'},
+                                 'sections': [{'section': 'rise', 'leads': 'lead', 'dynamics': word}]}
+            validate(s.project)
+            return plan.compare(s.project)['sections'][0]
+        up = piece([70, 72, 74, 76], 'builds')
+        assert up['kept'] == ['leads lead', 'dynamics builds'] and up['lead_top_line'] == {'part': 'lead', 'median_pitch': 74.5, 'kind': 'description'}, up
+        down = piece([70, 72, 74, 76], 'fades')
+        assert [d['what'] for d in down['differs']] == ['dynamics fades'] and down['differs'][0]['found'] == 6, down
+        assert piece([76, 74, 72, 70], 'fades')['kept'] == ['leads lead', 'dynamics fades']
+        assert [d['what'] for d in piece([70, 72, 72, 72], 'builds')['differs']] == ['dynamics builds']   # 2 is short of 3
+        empty = piece([70, 72, 74, None], 'builds')
+        assert empty['unread'] == [{'what': 'dynamics builds', 'why': 'a quarter of the section without notes has no written dynamics'}], empty
+        return {'top_line_median': up['lead_top_line']['median_pitch'], 'fades_found': down['differs'][0]['found']}
+    def plan_lead_spans():
+        """0.12, B3.8: a plan section's `leads` as spans its parts carry in turn.  Each span is a commitment read in its own
+        bars (an attack, or a note held into it, keeps it) and described by its attacks and top-line median (unread where
+        the part only holds a note); a span outside its section, at a beat its bar does not have, or naming a part silent
+        there or not written yet is a difference; validation refuses spans out of order, overlapping or malformed.
+        leads_over, the conductor's phrases and the piano's melody voice follow the carrier where it carries the lead; a
+        passage reads the piece's spans in its own bars; a `leads` string reads as 0.11 read it."""
+        from musiclib import analysis, conductor, piano, plan
+        from musiclib.builder import Song
+        from excerpt import extract
+        spans = [{'part': 'flute', 'from': [3, 1], 'to': [5, 1]}, {'part': 'fiddle', 'from': [5, 1], 'to': [7, 1]}]
+
+        def piece(leads, pn=False):
+            s = Song('Hand-off', bars=8, tempo=120, tail_seconds=2)
+            for name, bars in (('intro', 2), ('orchard', 4), ('coda', 2)):
+                s.section(name, bars)
+            flute = s.part('flute', role='countermelody', engine='soundfont', program=73)
+            fiddle = s.part('fiddle', role='melody', engine='soundfont', program=40)
+            harp = s.part('harp', role='rhythm', engine='soundfont', program=46)
+            for bar in range(1, 9):
+                harp.note(bar, 1, 48, 4, 70)
+            for bar in (3, 4):
+                for beat in (1, 2, 3, 4):
+                    flute.note(bar, beat, 76 + beat, 1, 80)
+            for bar in (5, 6):
+                for beat in (1, 3):
+                    fiddle.note(bar, beat, 69 + beat, 2, 80)
+            if pn:
+                keys = s.part('pn', role='harmony', engine='soundfont', program=0)
+                for bar in (3, 5):
+                    keys.note(bar, 1, 60, 2, 70)
+                    keys.note(bar, 1, 67, 2, 70)
+            s.project['plan'] = {'identity': 'a hand-off', 'high_point': {'section': 'orchard', 'means': 'the tune passes on'},
+                                 'sections': [{'section': 'orchard', 'leads': leads}]}
+            validate(s.project)
+            return s.project
+
+        def orchard(p):
+            return next(r for r in plan.compare(p)['sections'] if r['section'] == 'orchard')
+        p = piece(spans)
+        row = orchard(p)
+        assert row['kept'] == ['leads flute orchard.1', 'leads fiddle orchard.2'] and not row['differs'], row
+        assert row['lead_spans'] == [
+            {'id': 'orchard.1', 'part': 'flute', 'from': [3, 1], 'to': [5, 1], 'kind': 'description', 'attacks': 8, 'median_pitch': 78.5},
+            {'id': 'orchard.2', 'part': 'fiddle', 'from': [5, 1], 'to': [7, 1], 'kind': 'description', 'attacks': 4, 'median_pitch': 71.0}], row
+        assert not [q for q in plan.questions(plan.compare(p)) if q[0].startswith('plan:')], plan.questions(plan.compare(p))
+        held = orchard(piece([{'part': 'flute', 'from': [4, 2.5], 'to': [4, 3]}]))['lead_spans'][0]   # the beat-2 note rings on
+        assert held['attacks'] == 0 and held['median_pitch'] is None and 'only holds' in held['median_unread'], held
+        for change, said in (({'to': [8, 1]}, 'runs outside orchard (bars 3 to 6)'), ({'to': [6, 6]}, 'the piece has no bar 6 beat 6'),
+                             ({'part': 'flute'}, 'flute is planned to lead orchard.2 (bar 5 beat 1 to bar 7 beat 1) and is silent there')):
+            bad = orchard(piece([spans[0], {**spans[1], **change}]))
+            assert [d['what'] for d in bad['differs']] == [f'leads {change.get("part", "fiddle")} orchard.2'] and said in bad['differs'][0]['text'], bad
+        unwritten = plan.compare(piece([spans[0], {**spans[1], 'part': 'oboe'}]))
+        assert [q[0] for q in plan.questions(unwritten)] == ['plan.unwritten:oboe'], plan.questions(unwritten)
+        for wrong, said in (([spans[1], spans[0]], 'do not overlap'), ([spans[0], {**spans[1], 'from': [4, 4]}], 'do not overlap'),
+                            ([{**spans[0], 'from': [5, 1]}], 'is not before'), ([{'part': 'flute', 'from': [3], 'to': [5, 1]}], '[bar, beat]'),
+                            ([], '1 to 64 spans'), (7, 'a part id (text), or a list of spans')):
+            try:
+                piece(wrong)
+            except ValueError as e:
+                assert said in str(e), (wrong, e)
+            else:
+                raise AssertionError(f'{wrong} validated')
+        typo = piece([{**spans[0], 'form': [3, 1]}])
+        assert any("span 1: unknown field 'form' (did you mean 'from'?)" in w for w in validate(typo)['warnings']), validate(typo)['warnings']
+        # Who leads where, for analysis' melody groups and the defaults: the carrier inside its span, the melody parts where
+        # no span reaches (bars 5-6 here), and a string as 0.11 read it (the released code, kept here to compare).
+        assert analysis.leads_over(p, 8, 16) == {'flute'} and analysis.leads_over(p, 16, 24) == {'fiddle'} and analysis.leads_over(p, 8, 24) == {'flute', 'fiddle'}
+        half = piece(spans[:1])
+        assert analysis.leads_over(half, 8, 16) == {'flute'} and analysis.leads_over(half, 12, 20) == {'flute', 'fiddle'}
+
+        def released(q, lo, hi):
+            named = {e.get('section'): e['leads'] for e in q['plan'].get('sections') or [] if isinstance(e.get('leads'), str) and e['leads']}
+            c = Clock(q)
+            over = [s['id'] for s in q['sections'] if c.bar_beat(s['start_bar']) < hi - 1e-9 and c.bar_beat(s['start_bar'] + s['bars']) > lo + 1e-9]
+            melody = {t['id'] for t in q['tracks'] if t.get('role') == 'melody'}
+            return {named[s] for s in over if s in named} | (melody if not over or any(s not in named for s in over) else set())
+        for lead in ('flute', 'harp', 'nobody'):
+            q = piece(lead)
+            q['plan']['sections'].append({'section': 'coda', 'leads': 'harp'})
+            for lo, hi in ((0, 8), (4, 12), (8, 24), (0, 32), (20, 28), (30, 40)):
+                assert analysis.leads_over(q, lo, hi) == released(q, lo, hi), (lead, lo, hi)
+        lead_at, leaders = conductor._leads(p)
+        assert leaders == ['fiddle', 'flute'] and [lead_at(b) for b in (0, 8, 15.5, 16, 28)] == ['fiddle', 'flute', 'flute', 'fiddle', 'fiddle']
+        keys = piece([{'part': 'pn', 'from': [3, 1], 'to': [5, 1]}, spans[1]], pn=True)
+        t = next(x for x in keys['tracks'] if x['id'] == 'pn')
+        assert piano.melody_voice(keys, t) == 1, 'the chord of bar 3 only'
+        assert sorted((n['on'], n['pitch'], t['performance']['notes'][n['id']]['velocity']) for n in t['notes']) == [
+            (8.0, 60, 70), (8.0, 67, 78), (16.0, 60, 70), (16.0, 67, 70)]
+        cut = extract(p, 4, 3)                     # the piece's bars 4 to 6
+        assert {k: [(x['id'], x['beats']) for x in v] for k, v in plan.spans_of(cut).items()} == {'orchard': [('orchard.1', (0.0, 4.0)), ('orchard.2', (4.0, 12.0))]}
+        assert analysis.leads_over(cut, 0, 4) == {'flute'} and analysis.leads_over(cut, 4, 12) == {'fiddle'} and plan.compare(cut)['commitments'] == 0
+        return {'spans': [x['id'] for x in row['lead_spans']], 'attacks': [x['attacks'] for x in row['lead_spans']]}
+    def chordal_voices_read_twice():
+        """0.12, B2.5: in a chordal part a pitch repeated across a rest of up to a beat is one held voice to the released
+        finder, so a neighbour figure around it (C4-Bb3-C4) read as approached from a rest; a second reading splits the
+        repeat at a rest of half a beat or more, and a note is reported as not resolved by step only where both find it
+        so: the neighbour leaves the list and is counted as a neighbour, while a note left by a leap into a rest stays."""
+        from musiclib.builder import Song
+        from musiclib.review import outside_chord
+        s = Song('Two readings', bars=1, tempo=120, tail_seconds=2)
+        s.section('a', 1)
+        s.harmony(1, 1, 'C')
+        pad = s.part('pad', 'harmony', engine='soundfont', program=48)
+        keys = s.part('keys', 'harmony', engine='soundfont', program=0)
+        for part in (pad, keys):
+            part.note(1, 1, 64, 3)
+            part.note(1, 1, 67, 3)
+            part.note(1, 1, 60, 1)
+        pad.note(1, 2, 58, 1)                 # Bb3 between two C4s: a neighbour
+        pad.note(1, 3, 60, 1)
+        keys.note(1, 2, 54, 1)                # F#3 after C4, then nothing: unresolved in both readings
+        validate(s.project)
+        r = outside_chord(s.project, Clock(s.project))
+        assert [(x['track'], x['note']) for x in r['examples']] == [('keys', 'F#3')] and r['count'] == 1, r['examples']
+        assert r['tracks']['pad']['outside_chord'] == {'neighbour': 1}, r['tracks']
+        assert r['tracks']['keys']['outside_chord'] == {'not resolved by step': 1}, r['tracks']
+        return {'kept': [x['note'] for x in r['examples']], 'pad': r['tracks']['pad']['outside_chord']}
+    def riff_rock_witnesses():
+        """0.12, B2.3: in riff-based rock (the styles the rock family's check names) a riff part that repeats from the verse
+        into the chorus is not asked about where the bass or the kit changes between the two; it is with both unchanged,
+        and where the kit changes only from the intro into the verse; the pop family is asked as before.  The kit's
+        roles come from the key that plays, on a drum machine or a trusted General MIDI kit (kits.py); any other kit,
+        and a key mapped outside the map, abstains."""
+        from musiclib import kits
+        from musiclib.builder import Song
+        from musiclib.review import review
+
+        def piece(style, bass_moves, kit_moves, intro=False):
+            sections = ([('intro', 2)] if intro else []) + [('verse', 4), ('chorus', 4)]
+            s = Song('Riffs', bars=sum(n for _, n in sections), tempo=160, tail_seconds=2, style=style)
+            for name, n in sections:
+                s.section(name, n)
+            gtr = s.part('gtr', 'rhythm', engine='soundfont', program=30)
+            bass = s.part('bass', 'bass', engine='soundfont', program=33)
+            kit = s.part('kit', 'drums', engine='drum_synth')
+            first = 3 if intro else 1
+            for bar in range(first, first + 8):
+                chorus = bar >= first + 4
+                for beat in (1, 1.5, 2.5, 3, 4):
+                    gtr.note(bar, beat, 55 if beat == 2.5 else 52, .4)
+                for beat in ((1, 2.5, 3.5) if chorus and bass_moves else (1, 2, 3, 4)):
+                    bass.note(bar, beat, 40, .4)
+                for key, beats in (((36, (1,)), (38, (3,))) if chorus and kit_moves else ((36, (1, 3)), (38, (2, 4)))):
+                    for beat in beats:
+                        kit.note(bar, beat, key, .25)
+                for beat in (1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5):
+                    kit.note(bar, beat, 42, .25)
+            for bar in range(1, first):
+                kit.note(bar, 1, 36, .25)
+                kit.note(bar, 2.5, 38, .25)
+            return s.project
+        asked = []
+        for n, case in enumerate([('rock/progressive', True, True), ('rock/progressive', True, False), ('rock/progressive', False, True),
+                                  ('rock/progressive', False, False), ('rock/progressive', False, False, True), ('pop/ballad', True, True)]):
+            r = review(piece(*case), work / f'riff_rock_{n}')
+            asked.append([q['id'] for q in r['questions'] if q['id'].startswith('unchanging')])
+        assert asked == [[], [], [], ['unchanging:gtr'], ['unchanging:gtr'], ['unchanging:gtr']], asked
+        kit = {'id': 'kit', 'engine': 'soundfont', 'bank': 128, 'program': 0, 'notes': [{'pitch': 42}, {'pitch': 44}]}
+        basic = {'sha256': kits.MS_BASIC}
+        assert kits.roles(kit, basic) == {42: 'hat_closed', 44: 'hat_pedal'} and kits.roles(kit) is None
+        assert kits.roles({**kit, 'program': 48}, basic) is None and kits.roles(kit, {'sha256': '0' * 64}) is None
+        assert kits.roles({**kit, 'key_map': {'42': 51, '44': 52}}, basic) == {42: 'ride'}   # 52 is outside the map
+        assert kits.roles({**kit, 'patch': {'bank': 128, 'program': 56}}, basic) is None
+        # The rock kit this skill builds (rusty, its Big Rusty Kit at 0:0, played with `drums`) follows the map; a part at
+        # 0:0 of another bank is no kit, nor a part at 0:0 of rusty that does not say `drums`.
+        rusty = {'id': 'kit', 'engine': 'soundfont', 'soundfont': 'rusty', 'patch': {'bank': 0, 'program': 0}, 'drums': True,
+                 'notes': [{'pitch': 38}, {'pitch': 42}, {'pitch': 49}]}
+        assert kits.roles(rusty, {'sha256': kits.RUSTY}) == {38: 'snare', 42: 'hat_closed', 49: 'crash'}, kits.roles(rusty, {'sha256': kits.RUSTY})
+        assert kits.roles(rusty, basic) is None and kits.roles({**rusty, 'drums': False}, {'sha256': kits.RUSTY}) is None
+        return {'asked': asked, 'trusted_programs': len(kits.GM_KITS[kits.MS_BASIC])}
     def association_drawn_once():
         # A piece draws twelve words once and keeps them: the same seed gives the same words, a second call draws
         # nothing, the user's own words or their wish for none are recorded in a draw's place, and review asks for
@@ -1887,5 +2091,5 @@ def define(S):
         finally:
             check['ask']=saved
         return {'asked_where_enabled':1,'not_asked':n[0]-2}
-    found = {'review_counts_seconds_and_ninths_and_asks_about_the_exposed': clashes_by_distance_and_place, 'review_asks_about_a_kit_levelled_by_its_peak': peak_levelled_kit, 'review_sets_apart_runs_of_doubling_and_pitchless_patches': doubling_runs_and_pitchless_patches, 'review_flags_sustained_minor_ninth': review_vertical, 'review_vertical_counts_as_0_7_0_did': vertical_as_released, 'review_vertical_matches_0_7_0_at_its_edges_and_scale': vertical_edges_and_scale, 'review_names_embellishing_tones_parallels_and_low_intervals': review_smoothness, 'review_asks_about_loops_returns_arrivals_and_blocks': review_development, 'review_summary_keeps_every_question': review_summary, 'review_views_and_identifiers': review_views_and_identifiers, 'plan_read_against_score': plan_read_against_score, 'association_drawn_once': association_drawn_once, 'score_profile_matches_a_hand_counted_line': score_profile, 'the_code_review_of_0_7_stays_fixed': code_review_of_0_7, 'style_maps_set_reviews_limits_by_axis': style_limits, 'dance_styles_ask_about_loops_only_where_nothing_moves': dance_processes, 'a_rhythm_part_that_plays_the_chorus_as_the_verse_is_asked_about': unchanging_parts, 'a_parts_treatment_is_described_and_asked_only_where_calibrated': treatment_view_and_question, 'brightness_prompts_follow_the_genre_and_the_low_passes': brightness_prompts, 'style_tempo_ranges_ask_outside_their_sources': tempo_ranges, 'review_flags_far_transposed_samples_and_missing_keys': transposed_samples, 'a_piano_part_on_another_piano_is_asked_about': piano_on_another_piano, 'review_asks_when_the_sound_and_the_notes_disagree': review_asks_when_the_sound_and_the_notes_disagree}
+    found = {'review_counts_seconds_and_ninths_and_asks_about_the_exposed': clashes_by_distance_and_place, 'review_asks_about_a_kit_levelled_by_its_peak': peak_levelled_kit, 'review_sets_apart_runs_of_doubling_and_pitchless_patches': doubling_runs_and_pitchless_patches, 'review_flags_sustained_minor_ninth': review_vertical, 'review_vertical_counts_as_0_7_0_did': vertical_as_released, 'review_vertical_matches_0_7_0_at_its_edges_and_scale': vertical_edges_and_scale, 'review_names_embellishing_tones_parallels_and_low_intervals': review_smoothness, 'review_asks_about_loops_returns_arrivals_and_blocks': review_development, 'review_summary_keeps_every_question': review_summary, 'review_views_and_identifiers': review_views_and_identifiers, 'plan_read_against_score': plan_read_against_score, 'plan_reads_builds_fades_and_describes_the_top_line': plan_builds_fades_and_top_line, 'plan_reads_lead_spans_carried_in_turn': plan_lead_spans,'chordal_voices_read_twice_report_only_what_both_find': chordal_voices_read_twice, 'riff_rock_asks_no_unchanging_part_where_the_bass_or_kit_changes': riff_rock_witnesses, 'association_drawn_once': association_drawn_once, 'score_profile_matches_a_hand_counted_line': score_profile, 'the_code_review_of_0_7_stays_fixed': code_review_of_0_7, 'style_maps_set_reviews_limits_by_axis': style_limits, 'dance_styles_ask_about_loops_only_where_nothing_moves': dance_processes, 'a_rhythm_part_that_plays_the_chorus_as_the_verse_is_asked_about': unchanging_parts, 'a_parts_treatment_is_described_and_asked_only_where_calibrated': treatment_view_and_question, 'brightness_prompts_follow_the_genre_and_the_low_passes': brightness_prompts, 'style_tempo_ranges_ask_outside_their_sources': tempo_ranges, 'review_flags_far_transposed_samples_and_missing_keys': transposed_samples, 'a_piano_part_on_another_piano_is_asked_about': piano_on_another_piano, 'review_asks_when_the_sound_and_the_notes_disagree': review_asks_when_the_sound_and_the_notes_disagree}
     return found

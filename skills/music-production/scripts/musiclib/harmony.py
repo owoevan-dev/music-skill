@@ -43,12 +43,19 @@ def parse(symbol, transpose=0):
     return {'symbol': symbol, 'sounding': sounding, 'root': root, 'bass': bass, 'quality': m.group(2),
             'pcs': {(root + i) % 12 for i in QUALITIES[m.group(2)]} | {bass}}
 
-def timeline(project, beats_per_bar):
-    """Sorted [(beat, chord or None)] from project['harmony'] entries {bar, beat?, symbol}."""
+def timeline(project, bars=None, beats_per_bar=None):
+    """Sorted [(beat, chord or None)] from project['harmony'] entries {bar, beat?, symbol}.  `bars` is the project's clock
+    (its bar lookups read `clock.meters`) or, as before 0.12, a number of beats to a bar; 0.11's keyword
+    `beats_per_bar=` is taken as well (Astra's review b012a)."""
+    if bars is None:
+        if beats_per_bar is None:
+            raise TypeError('timeline() takes the clock, or the beats to a bar')
+        bars = beats_per_bar
     entries = project.get('harmony')
     if not isinstance(entries, list):
         return []
-    out = [((h['bar'] - 1) * beats_per_bar + h.get('beat', 0), parse(h['symbol'], h.get('transpose_semitones', 0)))
+    start = bars.bar_beat if hasattr(bars, 'bar_beat') else (lambda b: b * bars)
+    out = [(start(h['bar'] - 1) + h.get('beat', 0), parse(h['symbol'], h.get('transpose_semitones', 0)))
            for h in entries]
     return sorted(out, key=lambda x: x[0])
 

@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - unreleased
+
+### Added
+
+- **The performance by default** (`"performance": {"version": 2}`, which `studio.py start` writes for a new piece): the render plays a copy of the project with one tempo line for every part (slowing into the ends of the lead's phrases, before each section and into the close, leaning a little toward a phrase's highest note; not in grid styles, loops or where `clock.rubato` is written), swells on sustained presets with two or more recorded dynamics, a piano preset pedalled from the harmony with its melody voiced, guitar chords strummed, and on General MIDI kits and drum machines the backbeat a hair late in rock, pop and funk, and the off-beat closed hi-hats a step softer in rock and pop. Each is bounded on the played grid, switched off for the piece (`performance.off`) or a part (`performance.defaults`), scaled by a depth drawn from the piece and by a plan section's `feel` (`"grid"`, `"free"`), and recorded, applied or skipped with the reason, in `effective.json` beside the render; the render's summary says what was applied and where a part was left as written. The project file keeps what was written; a project without the field plays as before.
+- **Meters by section** (`clock.meters`): bars of different meters in one piece, through the clock, the review, the plan, `blocks`, loops, passages and every MIDI file's time signatures.
+- **A passage plays as those bars of the whole piece do**: `excerpt.py --config` and `audition` cut a version-2 piece from the copy it plays; `export-midi --config` writes the performance the render plays. Near its cut a passage may still differ a little from those bars in the whole render, in cases the tests do not reach: a known limit ([commands.md](skills/music-production/references/commands.md)).
+- **Keeping a revision's performance**: `expression.apply(..., keep='song.json')` keeps the velocity, timing and gate of every note outside an edited phrase, releasing (and naming) any pair that would meet.
+- **Decisions from a text file**: `song.decisions_from('decisions.md')` and `song.answer(id, text)`; the `compose.py` that `studio.py start` writes reads `decisions.md` where it is there.
+- **`voice_lead(..., playable=part.playable, relax=True)`**: voicings on the keys a part can sound, the floor lowered where nothing fits, or an error that names the chord.
+- **The plan reads more**: `builds` and `fades` within a section; the top line of the part that leads, described; the lead carried in turn (`leads` as spans, each read and measured as its own, `lead_spans` in `analyze`); a section's `intensity`, set beside the measured level in a round (`arc`). All but `builds` and `fades` describe and ask nothing.
+- **A writing vocabulary by style** (`studio.py vocabulary --style S --seed N`): progressions, cadences, voicings, textures and devices documented by its sources, with the sections read, in an order the seed draws and spread over what they do; a first pass for all twelve families (pop, rock, jazz, orchestral, Latin, electronic, horror, beats, J-pop, folk, game and Chinese, the last four thin), the gaps of each said.
+- **The change clip starts both renders at one written place** (`compare --clip`), from the earliest changed note's bar and beat.
+- SKILL.md gains "Making it sound played and written". Step 6 checks every part before the first round: which parts carry the low end, a high-pass about an octave under each other part's lowest sounding note, which part keeps a crowded range, and each part's place; character (colour, modulation, lo-fi, Surge XT's and the Airwindows effects) goes where a part carries the piece, where the style's sound calls for it (on as many parts as it does: a lo-fi piece's tape, dub's delays) or where the analysis finds a part masked or harsh, and one decision records the shared choices and the exceptions.
+- `review --config` describes a sustained part on a preset with one recorded dynamic where its bank records several (`one_recorded_dynamic`).
+
+### Changed
+
+- **Surge XT parts and effects that vary are synthesized again once** after the upgrade (the clock, the round robin and a Surge part's tempo moved in the code a take is made from): their random detail is new; every repeatable part renders sample for sample as before.
+- **A part with pitched round robin** (`performance.round_robin`) draws each repeated note's key from the note itself, the same on every render, as the drums' recorded takes are drawn: it sounds a little different from 0.11.0.
+- **The MP3 is encoded again**, at most three times, while its decoded true peak is over the master's ceiling; the report gives `encodes` and `gain_db`. An MP3 already under the ceiling is encoded once, as before.
+- **Fewer questions in two places, never more**: in riff-based rock and metal styles the `unchanging` question is not asked of a part where the bass or the kit marks the arrival; a chordal part's voice finder keeps a finding only where a second reading, split at rests of half a beat, finds it too.
+- **Two hits on one key at one moment** on a drum part (a drum machine included) are merged into the first, which keeps its id (`song.merged_hits` counts them); the pair was refused.
+- The rock kit this project builds (`rusty`) is read as following the General MIDI drum map.
+- **A passage keeps what a held pedal sounds**: on a part that takes the sustain pedal (a SoundFont part played forward, a Surge XT part), a note the pedal holds across the cut (its key released before it, or a gate carrying it over) is re-attacked at the cut, as a note still held there always was; a passage of a piece with a written pedal sounds a little different from 0.11.0's.
+- **A Surge sound auditioned on bars of a piece follows the whole piece's tempo**, as the passage's own Surge parts do; on a saved passage of a version-1 piece, which keeps only its bars, it follows the passage's.
+
+### Fixed
+
+- A round reads the project once and renders that snapshot (an edit saved during a round was rendered unreviewed), and records its pass only after its last stage.
+- A Surge part whose plugin failed for a moment is never cached under the plugin's key.
+- A folder holding a finished render is resumed as a draft only with `--replace-delivery`, after naming what would go.
+- `validate` and `review` warn where two tempo points fall within one MIDI tick; nested effect and compressor fields are checked against their tables; `validate` warns where a part's role is none of the nine the skill reads, naming the one meant ("lead": melody), since the performance, the mix and the analysis read such a part as a texture.
+- A decision keeps what it answered as fields, so a round can tell an answered question that moved.
+- `expression.apply` no longer leaves two strikes of one key (or one string) on one tick or a tick apart, which validation refused: both take the timing they had before the shaping (`written_timing` in its report).
+
 ## [0.11.0] - 2026-11-29
 
 ### Added

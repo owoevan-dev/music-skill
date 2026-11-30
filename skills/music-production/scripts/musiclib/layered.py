@@ -593,7 +593,13 @@ def render(project, track, clock, cfg, font, folder, raw):
         bends = wheel_events([bend_curve(track['performance'].get('bend', [])), slurs], track['performance'].get('bend_range', 2), clock.total_beats)
     if track['performance'].get('round_robin') and not bends and not bend_events(track):
         attacks = [n for n in notes if not n['legato']]
-        for n, s in zip(attacks, variation.round_robin_shifts(attacks, variation.key_samples(font['path'], layers[0], program))):
+        from .midi import passage_draws
+        offset, history, again, ticks = passage_draws(project, track['id'])
+        for n in attacks:
+            if n['id'] in ticks:
+                n['draw_tick'] = ticks[n['id']]
+        for n, s in zip(attacks, variation.round_robin_shifts(attacks, variation.key_samples(font['path'], layers[0], program),
+                                                             offset=offset, history=history, again=again)):
             n['rr_shift'] = s
     if track['performance'].get('dynamics_mode', 'take') == 'take':
         return render_takes(project, track, clock, cfg, font, folder, raw, layers, legato, crossfade, notes, bends, program)

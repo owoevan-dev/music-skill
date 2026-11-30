@@ -144,6 +144,10 @@ Huron (2006) explains the jump: an unexpected event triggers a fast, defensive r
 | Horror that is not scary | everything loud; no silence before the shock; consonant drones; clusters only in the bass | contrast of 20 dB or more; 1–2 s of silence; high rough clusters for the hit |
 | A weak stinger | slow string attacks on the hit; small level jump; no low end | brass, metal and piano on the hit; strings sustain after it |
 
+## Vocabulary
+
+`studio.py vocabulary --style horror/<entry> --seed <the piece's seed>` lists the tension devices Ireland (2023) documents (a short figure repeated and escalated, tremolo, dissonance left unresolved, a dissonant chord built up string by string, a drone and the void above it, the stinger, sudden silence before an entry, the innocent set against the dark, scream-like strings) and Moreira (2025) on two triads a semitone or a tritone apart and a low tritone held under them, and `--style orchestral/cinematic` the orchestral family's entries, each with what it does, when it fits and where it is read, in an order the seed draws. Record a device the piece uses as `vocab:<id>` in a decision. A baseline, not a limit.
+
 ## Sources
 
 - Lehman, F. (2018). *Hollywood Harmony: Musical Wonder and the Sound of Cinema*. Oxford University Press.

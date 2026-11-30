@@ -2146,6 +2146,38 @@ def define(S):
             assert 'no lead' not in sm.analysis(r,work/'a.json',bare),'still says no lead'
             assert analyze(work/'render_bus')['lead_source']=='buses'   # a render with a lead bus reads it, as before
             return {'lead_stems':len(melody)}
+        def analysis_reads_each_lead_span():
+            # 0.12 (B3.8): where the plan hands the lead from one part to another inside a section, each span is read as
+            # its carrier's stem against the sum of every other stem there, under its own id, in the file and on the
+            # summary; the sections keep their rows (the lead bus against the rest) and a span that cannot be read says why.
+            import shutil
+            from musiclib import audio,summary as sm
+            from musiclib.analysis import RATE,analyze,lead_presence
+            from musiclib.perform import played_clock
+            src=work/'render_bus';sp=work/'render_bus_lead_spans';shutil.copytree(src,sp,dirs_exist_ok=True)
+            q=json.loads((src/'project.json').read_text(encoding='utf-8'));first,second=[s['id'] for s in q['sections']]
+            hand=[{'part':'lead','from':[1,1],'to':[2,1]},{'part':'piano','from':[2,1],'to':[3,1]}]
+            q['plan']={'identity':'x','sections':[{'section':first,'leads':hand},{'section':second,'leads':[{'part':'oboe','from':[3,1],'to':[4,1]}]}]}
+            save_json(sp/'project.json',q)
+            r=analyze(sp);rows=r['lead_spans']
+            assert [(x['id'],x['section'],x['carrier'],x['from'],x['to']) for x in rows]==[(f'{first}.1',first,'lead',[1,1],[2,1]),(f'{first}.2',first,'piano',[2,1],[3,1]),
+                                                                                            (f'{second}.1',second,'oboe',[3,1],[4,1])],rows
+            assert rows[2]['unread']=='oboe is not a part of the project' and 'lead_spans' not in analyze(src),rows[2]
+            assert r['lead_presence']==analyze(src)['lead_presence'],'the sections keep their rows'
+            clock=played_clock(sp,q);stems={t['id']:np.asarray(audio.read_wav(sp/'stems'/f'{t["id"]}.wav')[0],dtype=np.float64) for t in q['tracks']}
+            for row,(part,b0,b1) in zip(rows,(('lead',0,4),('piano',4,8))):
+                a,b=round(clock.seconds(b0)*RATE),round(clock.seconds(b1)*RATE)
+                want=lead_presence(stems[part][a:b],sum(v[a:b] for k,v in stems.items() if k!=part),[(row['id'],0,b-a)])[0]
+                assert 'lead_minus_accompaniment_level_db' in want and all(row[k]==want[k] for k in want if k!='section'),(row,want)
+            q['plan']['sections'][0]['leads']=[{**hand[0],'part':'piano'},{**hand[1],'part':'lead'}];save_json(sp/'project.json',q)
+            swapped=analyze(sp)['lead_spans']
+            assert all(swapped[i]['lead_minus_accompaniment_level_db']!=rows[i]['lead_minus_accompaniment_level_db'] for i in (0,1)),(swapped,rows)
+            told=sm.analysis(r,sp/'analysis.json',sp).splitlines()
+            for x in rows[:2]:
+                line=next(l for l in told if l.startswith(f'  {x["id"]} ({x["carrier"]} in {first}, bar {x["from"][0]} beat 1 to bar {x["to"][0]} beat 1): '))
+                assert f'{x["lead_minus_accompaniment_level_db"]:+g}' in line,line
+            assert f'  {second}.1 (oboe in {second}, bar 3 beat 1 to bar 4 beat 1): not measured: oboe is not a part of the project' in told,told
+            return {x['id']:x.get('lead_minus_accompaniment_level_db') for x in rows}
         def mix_fields_of_0_11_render():
             # 0.11's FFmpeg fields as filters: the noise gate as agate, first among the processors; an EQ object as
             # equalizer, a shelf or bandreject; tremolo and flanger in the effects' place; the compressor's knee, make-up,
@@ -2362,7 +2394,7 @@ def define(S):
                 dry[name]=audio.read_wav(here/f'dry_{name}.wav')[0]
             assert np.array_equal(dry['exciter'],dry['fracture']),float(np.max(np.abs(dry['exciter']-dry['fracture'])))
             return {'effects':len(effects),'runs':runs,'an_end_is_the_end':True}
-        found.update({'analysis_names_the_lead_the_span_and_the_peak': analysis_names_the_lead_the_span_and_the_peak, 'bus_chain_render_and_delivery_checks': bus_render, 'a_chorus_pass_never_shares_another_parts_log': chorus_pass_logs, 'effects_apply_in_the_order_listed': effects_in_listed_order, 'the_mix_fields_of_0_11_render_as_their_filters': mix_fields_of_0_11_render, 'a_surge_fx_chain_applies_or_is_named_left_out': surge_fx_chain, 'every_surge_effect_and_algorithm_reads_back_as_the_table_says': effects_table_matches_the_plugin, 'analysis_reports_sections_stems_and_lead': analysis, 'mix_rules_2_render_limiter_saturation_and_clarity': rules_2_render, 'wide_dynamics_master_keeps_the_mix_range': wide_render, 'stage_depth_and_range_control_render': stage_and_range, 'long_automation_renders': long_automation_renders})
+        found.update({'analysis_names_the_lead_the_span_and_the_peak': analysis_names_the_lead_the_span_and_the_peak, 'analysis_reads_each_lead_span_against_the_rest': analysis_reads_each_lead_span,'bus_chain_render_and_delivery_checks': bus_render, 'a_chorus_pass_never_shares_another_parts_log': chorus_pass_logs, 'effects_apply_in_the_order_listed': effects_in_listed_order, 'the_mix_fields_of_0_11_render_as_their_filters': mix_fields_of_0_11_render, 'a_surge_fx_chain_applies_or_is_named_left_out': surge_fx_chain, 'every_surge_effect_and_algorithm_reads_back_as_the_table_says': effects_table_matches_the_plugin, 'analysis_reports_sections_stems_and_lead': analysis, 'mix_rules_2_render_limiter_saturation_and_clarity': rules_2_render, 'wide_dynamics_master_keeps_the_mix_range': wide_render, 'stage_depth_and_range_control_render': stage_and_range, 'long_automation_renders': long_automation_renders})
         found['a_moving_part_renders_and_the_others_stay'] = a_moving_part_renders_and_the_others_stay
         found['a_part_through_an_amplifier_renders_and_the_others_stay'] = a_part_through_an_amplifier_renders_and_the_others_stay
         found['a_part_played_by_string_renders_string_by_string'] = a_part_played_by_string_renders_string_by_string

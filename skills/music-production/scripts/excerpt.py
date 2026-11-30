@@ -75,12 +75,19 @@ def crop_cc(track,start,end):
             out.append([end-start,control,at(end)])
     return sorted(out)
 
-def extract(p,first_bar,bars):
+def extract(p,first_bar,bars,effective=False,held_out=None,pedal_out=None):
+    # `held_out` (a dict) receives {part: [ids]} of the notes held at the cut and re-attacked there (0.12, b012d 6),
+    # `pedal_out` those of them the sustain pedal held (b012f 1)
     if first_bar<1 or bars<1 or first_bar-1+bars>p['clock']['bars']:  # 0.8 step 2.1: the lengths
         raise ValueError(f'Bars {first_bar} to {first_bar+bars-1} are outside the piece, which has bars 1 to {p["clock"]["bars"]} '
                          '(--first-bar counts from 1, --bars is how many)')
-    q=copy.deepcopy(p);clock=Clock(p);start=(first_bar-1)*clock.beats_per_bar;end=start+bars*clock.beats_per_bar
+    piece=p   # (the name p is reused for a tick below)
+    q=copy.deepcopy(p);clock=Clock(p);start=clock.bar_beat(first_bar-1);end=clock.bar_beat(first_bar-1+bars)
     q['clock']['bars']=bars
+    if p['clock'].get('meters'):
+        # 0.12: the passage's own meters, its first bar's meter at its bar 1 and the changes inside it after
+        q['clock']['meter']=list(clock.meter_of(first_bar-1))
+        q['clock']['meters']=[[1,list(clock.meter_of(first_bar-1))]]+[[b-first_bar+1,list(m)] for b,m in p['clock']['meters'] if first_bar<b<first_bar+bars]
     bpm=next(bpm for beat,bpm in reversed(p['clock']['tempo']) if beat<=start)
     # a tempo point at the passage's end is kept: its tail runs at the tempo the piece goes on at
     q['clock']['tempo']=[[0,bpm]]+[[beat-start,bpm] for beat,bpm in p['clock']['tempo'] if start<beat<=end]
@@ -105,7 +112,7 @@ def extract(p,first_bar,bars):
         spans=[[round(a-start,6),round(b-start,6),w] for a,b,w in rubato_spans(p) if a<=end and b>start]   # (one that begins on the passage's last beat sets its tail's tempo where a point is written there)
         if spans:q['clock']['rubato']={'spans':spans,**({'q':rubato['q']} if 'q' in rubato else {})}
     excerpt_clock=Clock(q)
-    held={};moved={};struck={};cut=round(start*TPQ);stop=round(end*TPQ)
+    held={};moved={};struck={};pedal_held={};cut=round(start*TPQ);stop=round(end*TPQ)
     for t,source in zip(q['tracks'],p['tracks']):
         # A note belongs to the passage when it is written before its end (a note of the next bar that the part's
         # offset or its timing plays early is the next passage's) and the piece plays it there, on the tick grid it
@@ -146,8 +153,25 @@ def extract(p,first_bar,bars):
                 d=min(room,lo/TPQ);gate=min(1.6,max(.05,(s1-begin)/(at(o+d)-at(o))))
             return d,gate
         inside={}  # a note of the passage's own: where it plays in the excerpt, (start, end) in seconds
+        # A note whose key was released before the cut while the sustain pedal (CC64 at 64 or more) held it sounds on
+        # to the pedal's release: where that comes after the cut, the note is held at the cut like any other and is
+        # re-attacked there (Astra's review b012c 6: a piano's default pedal held four keys across the cut, and the
+        # passage, which begins with the pedal down, sounded none of them).
+        # (FluidSynth and Surge XT hold a key the pedal holds; the built-in synth and the others take no CC64, nor does a
+        # part played backwards, whose renderer leaves its controllers out: b012f 1, b012g 1 and 2)
+        takes_pedal=(source.get('engine')=='soundfont' and not source.get('reverse')) or source.get('engine')=='surge'
+        pedal=sorted((tick_of(b),v) for b,c,v in source['performance'].get('cc',[]) if c==64) if takes_pedal else []
+        def released(tick):
+            """Where the pedal lets a note released at `tick` stop sounding: the next pedal-up, or `tick` with the pedal up."""
+            down=next((v for x,v in reversed(pedal) if x<=tick),0)>=64
+            return next((x for x,v in pedal if x>tick and v<64),round(clock.total_beats*TPQ)) if down else tick
+        pedalled=set()
         for n in t['notes']:
             a0,a1=played[n['id']]['tick'],played[n['id']]['end_tick'];w=written[n['id']]
+            # (held by the pedal past its key-up and past the cut: released before the cut, or written to end by it with a
+            # gate that carries the key over it, which without the pedal is a legato overlap left out: b012e 3)
+            if pedal and w['tick']<cut and released(a1)>max(a1,cut) and (a1<=cut or w['end_tick']<=cut):
+                a1=released(a1);pedalled.add(n['id'])
             on=w['tick'];off=max(on+1,tick_of(clock.beat(clock.seconds(n['on']+n['duration']))))
             # Written in the passage and played wholly before its first beat (a note shorter than the timing or offset
             # that plays it early): it sounds at the excerpt's start, as the passage's other notes played before the
@@ -155,7 +179,7 @@ def extract(p,first_bar,bars):
             early_whole=cut<=on<stop and a1<=cut
             if early_whole:a0,a1=cut,cut+(a1-a0)
             if on>=stop or min(stop,a1)-max(cut,a0)<1:continue
-            if on<cut and w['end_tick']<=cut and a0<cut:continue
+            if on<cut and w['end_tick']<=cut and a0<cut and n['id'] not in pedalled:continue
             # (A note a later strike of its key cut short in the piece takes the boundary's way too, so it ends where it
             # ended even where that strike is not in the passage.)
             if (start<=n['on'] and n['on']+n['duration']<=end and cut<=a0 and a1<=stop and not played[n['id']].get('retrigger_trimmed') and not played[n['id']].get('string_ended')
@@ -374,7 +398,7 @@ def extract(p,first_bar,bars):
                 else:
                     a['duration']=max(1/TPQ,room)
             notes=[n for n in notes if n['id'] not in dropped];again-=dropped;shifted-=dropped
-        held[t['id']]=again;moved[t['id']]=shifted
+        held[t['id']]=again;moved[t['id']]=shifted;pedal_held[t['id']]=pedalled&again
         t['notes']=notes;ids={n['id'] for n in notes}
         t['performance']['notes']={k:v for k,v in t['performance']['notes'].items() if k in ids}
         t['performance']['cc']=crop_cc(source,start,end)
@@ -452,13 +476,173 @@ def extract(p,first_bar,bars):
             t['notes']=[n for n in t['notes'] if n['id'] not in drop]
             t['performance']['notes']={k:v for k,v in t['performance']['notes'].items() if k not in drop}
     q.setdefault('decisions',[]).append(f'Excerpt from source bars {first_bar}–{first_bar+bars-1}; notes already held at the cut are re-attacked for independent rendering.')
+    whole_piece_surge(q,piece)
+    if held_out is not None:held_out.update({k:sorted(v) for k,v in held.items() if v})
+    if pedal_out is not None:pedal_out.update({k:sorted(v) for k,v in pedal_held.items() if v})
+    validate(q,effective=effective);return q
+
+def whole_piece_surge(q,p):
+    """Every passage keeps its Surge parts' whole-piece context (0.12, C0.1): each takes `tempo_bpm` from the whole part's
+    surge.part_tempo (a passage had recomputed a synced part's tempo from its own bars: 80, not the piece's 140), and a
+    swell note the cut shortens is left out (a swell plays its whole note), named in the passage's decisions."""
+    from musiclib import surge
+    gone=[]
+    for t,source in zip(q['tracks'],p['tracks']):
+        if t.get('engine')!='surge':continue
+        t['surge']={**t['surge'],'tempo_bpm':t['surge'].get('tempo_bpm',surge.part_tempo(p,source))}
+        if t['surge'].get('swell'):
+            length={n['id']:n['duration'] for n in source['notes']}
+            cut=[n['id'] for n in t['notes'] if abs(n['duration']-length.get(n['id'],n['duration']))>1e-9]
+            if cut:
+                t['notes']=[n for n in t['notes'] if n['id'] not in cut]
+                t['performance']['notes']={k:v for k,v in t['performance']['notes'].items() if k not in cut}
+                gone.append(f'{t["id"]}: {", ".join(cut)}')
+    if gone:
+        q.setdefault('decisions',[]).append('Left out of the passage, Surge swell notes the cut shortens (a swell plays its whole note): '+'; '.join(gone)+'.')
+
+def fonts_of(p,cfg):
+    """Each SoundFont part's configured bank (audio.soundfont_for), the preset metadata version 2's defaults read."""
+    from musiclib import audio
+    return {t['id']:audio.soundfont_for(cfg,t)[1] for t in p['tracks'] if t.get('engine')=='soundfont'}
+
+def extract_played(p,first_bar,bars,fonts=None,cfg=None):
+    """A passage as the piece plays it (0.12, C0.1): a version-2 piece's whole effective copy is made (perform.effective)
+    and cut, and the passage carries performance.prepared with the authored passage cut on its own, from which the written
+    outputs come; a render of it applies no default again, so it plays as those bars of the piece do, the conductor's line
+    included.  A version-1 piece, or a passage already prepared, is cut as it is."""
+    from musiclib import perform
+    from musiclib.played import digest
+    if perform.prepared(p):
+        return recut(p,first_bar,bars)
+    if perform.version(p)!=2:
+        return extract(p,first_bar,bars)
+    played,record=perform.effective(p,fonts,cfg)
+    held={};pedalled={}
+    q=extract(played,first_bar,bars,effective=True,held_out=held)
+    authored=extract(p,first_bar,bars,pedal_out=pedalled)
+    clock=Clock(played);start=clock.bar_beat(first_bar-1);end=clock.bar_beat(first_bar-1+bars)
+    q['performance']={**(q.get('performance') or {}),'prepared':{'source':digest(p),'first_bar':first_bar,'bars':bars,
+                      'depth':record['depth'],'authored':authored,'record':record,'start_tick':round(start*TPQ),
+                      'repeats':repeats(played,start),'again':held,'pedal_held':pedalled,'tempos':tempos(played),
+                      'piece_bars':p['clock']['bars'],'continues':continues(p,end),
+                      'ticks':draw_ticks(played,q,round(start*TPQ))}}
+    validate(q);return q
+
+def repeats(p,start,prior=None,again=None):
+    """{part: {pitch: seconds}}: for each pitched part with performance.round_robin, where each pitch was last struck
+    before beat `start` of `p` (a version-2 piece's effective copy, or a prepared passage's outer copy whose own `prior`
+    repeats count what came before it), as seconds before that moment, those within the round robin's window
+    (variation.WINDOW_S): a passage's first repeats are then repeats as in the piece (Astra's review b012c 7).  `again`
+    ({part: [ids]}, a prepared passage's own) names notes its cut re-attacked, which were struck before it in the piece and
+    so count by their place in `prior`, not as strikes at its start (b012e 4)."""
+    from musiclib import variation
+    from musiclib.midi import remap
+    clock=Clock(p);cut=round(start*TPQ);at=clock.seconds(start);out={}
+    for t in p['tracks']:
+        if t.get('engine')!='soundfont' or t.get('drums') or not t['performance'].get('round_robin'):continue
+        last={int(k):float(v)-at for k,v in ((prior or {}).get(t['id']) or {}).items()}
+        notes=performed(t,clock)
+        if t.get('key_map'):notes=remap(notes,t['key_map'])
+        skip=set((again or {}).get(t['id'],()))
+        # struck before the cut and written before it: a note written on the passage's first beat that its timing plays a
+        # hair early is the passage's own first attack, not one before it (b012f 3)
+        written={x['id']:x['on'] for x in t['notes']}
+        for n in notes:
+            if n['tick']<cut and written.get(n['id'],start)<start-1e-9 and n['id'] not in skip:
+                last[n['pitch']]=max(last.get(n['pitch'],-1e9),n['start_seconds']-at)
+        kept={str(k):round(v,6) for k,v in sorted(last.items()) if -variation.WINDOW_S<v<0}
+        if kept:out[t['id']]=kept
+    return out
+
+def continues(p,end,prior=()):
+    """The parts of `p` that sound after beat `end` (a note ending past it), with `prior`'s: where a passage cut there
+    ends, the piece goes on for them, and a default drawn on the passage alone (a substitute's pedal) keeps going to its
+    end rather than closing as at the part's last note (Astra's review b012g 5)."""
+    return sorted({t['id'] for t in p['tracks'] if any(n['on']+n['duration']>end+1e-9 for n in t['notes'])}|set(prior))
+
+def draws_recordings(t):
+    """Whether a part draws its recordings per note (variation: a pitched part's round robin, a kit's recorded takes)."""
+    if t.get('engine')!='soundfont':return False
+    return t['performance'].get('round_robin',True) is not False if t.get('drums') else bool(t['performance'].get('round_robin'))
+
+def draw_ticks(whole,q,start_tick,prior=None,prior_start=0):
+    """{part: {note id: tick}}: for each part of passage `q` that draws its recordings, the notes whose place on the piece's
+    tick grid is not their place in the passage plus where it starts (re-attacked at the cut, moved onto it because their
+    timing played them before it): their piece's tick, so that they draw as the piece's do (b012g 6: a chord played 10 ms
+    before the downbeat drew all six recordings again).  `whole` is the piece's copy, or a prepared passage's copy with its
+    own `prior` ticks and `prior_start`."""
+    out={};wc=Clock(whole);qc=Clock(q)
+    for t in q['tracks']:
+        if not draws_recordings(t):continue
+        src=next((x for x in whole['tracks'] if x['id']==t['id']),None)
+        if src is None:continue
+        old=(prior or {}).get(t['id']) or {}
+        piece={n['id']:int(old.get(n['id'],n['tick']+prior_start)) for n in performed(src,wc)}
+        moved={n['id']:piece[n['id']] for n in performed(t,qc) if n['id'] in piece and piece[n['id']]!=n['tick']+start_tick}
+        if moved:out[t['id']]=moved
+    return out
+
+def tempos(p):
+    """{part: BPM}: the tempo each pitched part's synced Surge parameters would follow in the whole piece (surge.part_tempo),
+    which a Surge sound auditioned on a saved passage takes (Astra's review b012c 8: it took the passage's own 80, not
+    the piece's 140)."""
+    from musiclib import surge
+    return {t['id']:float(surge.part_tempo(p,t)) for t in p['tracks'] if t['notes'] and not t.get('drums') and t.get('engine') not in ('drum_synth','noise')}
+
+def recut(p,first_bar,bars):
+    """A passage of a prepared passage (0.12, C0.1): its copy cut as it is, and performance.prepared follows the cut: the
+    authored passage cut the same, the place counted in the piece's bars, the round robin's start and last attacks
+    carried (Astra's review b012c 9: a recut kept the earlier passage's written score, three bars for a one-bar cut)."""
+    prep=p['performance']['prepared']
+    held={}
+    q=extract(p,first_bar,bars,effective=True,held_out=held)
+    clock=Clock(p);start=clock.bar_beat(first_bar-1);end=clock.bar_beat(first_bar-1+bars)
+    pedalled={};held_written={}
+    new={'source':prep['source'],'first_bar':prep['first_bar']+first_bar-1,'bars':bars,'depth':prep['depth'],
+         'authored':extract(prep['authored'],first_bar,bars,held_out=held_written,pedal_out=pedalled)}
+    for key in ('record','tempos','piece_bars'):
+        if key in prep:new[key]=prep[key]
+    if 'continues' in prep:
+        # the parts that sound after this cut's end in the passage, and those the piece goes on with after the passage's
+        new['continues']=continues(prep['authored'],end,prep['continues'])
+    if 'pedal_held' in prep:
+        # the authored notes the pedal holds into this cut, and those the first cut's pedal held that still sound at this one
+        # (held there by the key their re-attack gave them: b012g 4), or that this one begins with
+        both={tid:set(ids) for tid,ids in pedalled.items()}
+        starts={tr['id']:{n['id'] for n in tr['notes'] if n['on']<1e-9} for tr in new['authored']['tracks']}
+        for tid,ids in prep['pedal_held'].items():
+            keep=set(held_written.get(tid,()))|(starts.get(tid,set()) if start<1e-9 else set())
+            both.setdefault(tid,set()).update(i for i in ids if i in keep)
+        new['pedal_held']={tid:sorted(ids) for tid,ids in both.items() if ids}
+    if 'ticks' in prep and 'start_tick' in prep:
+        new['ticks']=draw_ticks(p,q,int(prep['start_tick'])+round(start*TPQ),prep['ticks'],int(prep['start_tick']))
+    if 'start_tick' in prep:   # (a passage cut before the start was kept draws from its own first tick, as it did)
+        new['start_tick']=int(prep['start_tick'])+round(start*TPQ);new['repeats']=repeats(p,start,prep.get('repeats'),prep.get('again'))
+        # re-attacked at this cut, or at the first one where this cut begins with it and keeps them on its first beat
+        kept={tid:{n['id'] for n in tr['notes'] if n['on']<1e-9} for tid,tr in ((x['id'],x) for x in q['tracks'])}
+        again={tid:set(ids) for tid,ids in held.items()}
+        if start<1e-9:
+            for tid,ids in (prep.get('again') or {}).items():again.setdefault(tid,set()).update(i for i in ids if i in kept.get(tid,()))
+        new['again']={tid:sorted(ids) for tid,ids in again.items() if ids}
+    q['performance']['prepared']=new
     validate(q);return q
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('project',type=Path);p.add_argument('--first-bar',type=int,required=True);p.add_argument('--bars',type=int,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    from musiclib import files
+    p=argparse.ArgumentParser();p.add_argument('project',type=Path);p.add_argument('--first-bar',type=int,required=True);p.add_argument('--bars',type=int,required=True);p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--config',type=Path,help='the configuration: needed for a piece with performance version 2, which is cut from the copy it plays');a=p.parse_args()
+    from musiclib import files, perform
     files.fresh(a.output,'preserve prior output; use a new path')
-    save_json(a.output,extract(load_project(a.project),a.first_bar,a.bars),new=True);print(a.output,flush=True)
+    whole=load_project(a.project)
+    if perform.version(whole)==2 and not perform.prepared(whole) and not a.config:
+        raise ValueError('a piece with performance version 2 is cut from the copy it plays, whose defaults read the sounds the configuration resolves: give --config')
+    if perform.prepared(whole):
+        q=recut(whole,a.first_bar,a.bars)
+    elif a.config:
+        from musiclib import audio
+        cfg=audio.load_config(a.config);q=extract_played(whole,a.first_bar,a.bars,fonts_of(whole,cfg),cfg)
+    else:
+        q=extract(whole,a.first_bar,a.bars)
+    save_json(a.output,q,new=True);print(a.output,flush=True)
     from musiclib.starter import behind_script
     note=behind_script(a.project)
     if note:print(note,file=sys.stderr)   # stdout stays the path

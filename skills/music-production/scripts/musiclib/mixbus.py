@@ -714,7 +714,7 @@ def section_limiting(p, mixed, master, gain_db):
     y, _ = audio.read_wav(master)
     out = {}
     for s in p['sections']:
-        a, b = (int(round(clock.seconds(bar * clock.beats_per_bar) * RATE)) for bar in (s['start_bar'], s['start_bar'] + s['bars']))
+        a, b = (int(round(clock.seconds(clock.bar_beat(bar)) * RATE)) for bar in (s['start_bar'], s['start_bar'] + s['bars']))
         rx = float(np.sqrt(np.mean(np.asarray(x[a:b], dtype=np.float64) ** 2)))
         ry = float(np.sqrt(np.mean(np.asarray(y[a:b], dtype=np.float64) ** 2)))
         if rx > 1e-6 and ry > 1e-6:
@@ -795,6 +795,55 @@ def linear_master(mastering):
     played together add up to the mix before the master's dynamics."""
     return (f'volume={mastering["mix_gain_db"]:.6f}dB,{MASTER_EQ},'
             f'volume={mastering["passes"][-1]["gain_db"]:.6f}dB')
+
+
+def _decoded(cfg, mp3, output, label):
+    """The loudness and true peak of an MP3 decoded again, its decoded copy a scratch file the journal names first and
+    removed once measured (as mp3_check's)."""
+    decoded = files.stage_name(output / 'logs' / 'preview_decoded.wav', '.wav')
+    try:
+        audio.run([cfg['ffmpeg']['path'], '-hide_banner', '-nostdin', '-y', '-i', mp3, '-ar', str(RATE),
+                   '-c:a', 'pcm_f32le', decoded], output / 'logs', f'decode_{label}')
+        return audio.measure(cfg, decoded, output / 'logs', f'measure_{label}')
+    finally:
+        try:
+            decoded.unlink()
+        except OSError:
+            pass
+
+
+def deliver_mp3(cfg, master, output, master_lufs, ceiling):
+    """preview.mp3 of a full render, of either chain (0.12, B3.6).  Encoding raises the peaks between samples, and 0.11 left
+    an MP3 over the master's true-peak ceiling (-0.54 dBTP in a test piece of 0.12's baseline): each encode is written
+    under a staging name, decoded and measured, and published only then.  While its true peak is over the ceiling the
+    master is encoded again with its gain lowered by the overshoot and 0.1 dB, three encodes in all at most; the first
+    under the ceiling is published, or, when all three are over, the one with the lowest peak, which the report names as
+    a need (the render still passes, as 0.11's room chain did with no check at all).  Its decoded loudness is compared
+    with the master's plus the gain.  A master whose first encode is under the ceiling is encoded once, as before."""
+    tried, gain, best = [], 0.0, None
+    for k in range(3):
+        staged = files.stage_name(output / f'preview.{k + 1}.mp3', '.mp3')
+        audio.ffmpeg(cfg, ['-i', master] + (['-af', f'volume={gain:.3f}dB'] if gain else []) + ['-c:a', 'libmp3lame', '-b:a', '256k', staged],
+                     output / 'logs', 'mp3' if k == 0 else f'mp3_{k + 1}')
+        d = _decoded(cfg, staged, output, 'mp3' if k == 0 else f'mp3_{k + 1}')
+        tried.append((staged, gain, d))
+        if d['true_peak_dbtp'] <= ceiling:
+            best = tried[-1]
+            break
+        if best is None or d['true_peak_dbtp'] < best[2]['true_peak_dbtp']:
+            best = tried[-1]
+        gain -= d['true_peak_dbtp'] - ceiling + .1
+    staged, gain, d = best
+    files.replace(staged, output / 'preview.mp3')
+    for other, _, _ in tried:
+        if other != staged:
+            try:
+                other.unlink()
+            except OSError:
+                pass
+    return {'mp3_lufs': d['integrated_lufs'], 'mp3_true_peak_dbtp': d['true_peak_dbtp'], 'encodes': len(tried),
+            'gain_db': round(gain, 3), 'ceiling_dbtp': ceiling, 'ceiling_met': d['true_peak_dbtp'] <= ceiling,
+            'matches': abs(d['integrated_lufs'] - (master_lufs + gain)) <= .2, 'over_full_scale': d['true_peak_dbtp'] > 0}
 
 
 def mp3_check(cfg, output, master_lufs):

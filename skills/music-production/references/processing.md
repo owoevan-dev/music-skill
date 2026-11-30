@@ -18,6 +18,8 @@ measurement (`analyze`, a receipt) or the user's listening asks for it.
 
 ## Choosing a part's treatment
 
+Every part is checked before the first round, and one decision records the shared choices and the exceptions, with their reasons. Name first the parts that carry the low end: the bass and the kick in a band, the left hand of a solo piano, the bass line or a drone in folk. Every other part takes a high-pass about an octave under its lowest sounding note ([Correcting first](#correcting-first)). Where parts crowd one range (a bass and two frame drums, say), keep one in front and lower the others' level, cut their lows or move them in register; a cut answers a particular clash, and a doubling meant as one may share a register. A part's place is its pan, its send and, in the bus chain, its `space` or `depth_m` ([performance-and-mix.md](performance-and-mix.md)); its send alone, a recorded room or a patch's own reverb may already give it. Character (colour, modulation, lo-fi, strong compression, Surge XT's and the Airwindows effects) goes where a part carries the piece; where the style's sound calls for it, on as many parts as it does (a lo-fi piece's tape wobble on the keys or guitar, or a little on the whole mix: [beats.md](beats.md); synthwave's chorus on its polysynths and dub's delay and reverb on percussion and melody alike: [style-map-electronic.md](style-map-electronic.md)); and where `analyze` finds a part masked or harsh. Each takes a tool the search below lists for its role and style, its references (a `duck.by`, a bus) set to this piece's parts and the project validated before the decision is written. Acoustic styles leave most of the work to the room and the correction.
+
 The tools a part can take are many (the skill's own mix fields and effects, nineteen Surge XT Effects types and 75 Airwindows
 algorithms, 115 in all), and most are named so that the name does not say what they do. `studio.py effects` searches the
 processing catalog ([processing-catalog.json](processing-catalog.json)) for one part, so that the whole table is never read:
@@ -89,6 +91,13 @@ before a reverb gives a shimmer, after it the whole tail sweeps; a chorus usuall
 
 Correction makes a part sit in the mix; it is the same in every style.
 
+- **High-pass under the part's range.** Every stem passes a 30 Hz two-pole high-pass (12 dB per octave); a part's own
+  `highpass` replaces it, so a bass that reaches E1 keeps more of its lows at 20 Hz. About an octave under a part's lowest
+  sounding note keeps that note's fundamental within 0.3 dB, and `review` names a part whose high-pass takes 1.5 dB from it
+  ([noise.md](noise.md), [performance-and-mix.md](performance-and-mix.md)). Take the pitch that sounds, not the one written:
+  a patch that sounds an octave under its notes, a drum's body and a drone belong to the decision on what carries the low end.
+  The spaces' returns are high-passed already (room 220 Hz, plate 320, hall 260, church 100), and `depth_m`'s reflections at
+  250 Hz.
 - **Cut before boosting where the move is narrow.** Broad moves are interchangeable, brighter by raising the highs or by cutting
   the low mids, but a narrow boost sounds unnatural, while a narrow cut can take out a resonance the source already has (Mynett
   2018). Distortion's harmonics make such resonances in a guitar, more with fast subdivisions and low tunings; the regions he

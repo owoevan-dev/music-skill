@@ -169,17 +169,22 @@ def define(S):
     def variation_tools():
         from musiclib import variation,layered,midi as mid
         dense={k:frozenset([k]) for k in range(48,80)};zoned={k:frozenset([k//5]) for k in range(48,80)};single={k:frozenset([0]) for k in range(48,80)}
-        notes=[{'pitch':60,'start_seconds':x} for x in (0,.2,.4,.6,3.0)]
-        # Keys 60-64 share a recording in `zoned`: the repeat goes down to 59, the first key with another one.
-        assert variation.round_robin_shifts(notes,dense)==[0,1,0,1,0] and variation.round_robin_shifts(notes,zoned)==[0,-1,0,-1,0]
-        assert variation.round_robin_shifts(notes,single)==[0]*5
+        notes=[{'id':f'n{k}','pitch':60,'tick':k*192,'start_seconds':x} for k,x in enumerate((0,.2,.4,.6,3.0))]
+        # 0.12 (C7): a repeat within 1.2 s draws its key from itself (its id, key and tick), the same on every render and
+        # whatever came before it; a first note and one after the window keep their key; keys 60-64 share a recording in
+        # `zoned`, so a repeat there can go only below 60, to a key with another one.
+        a=variation.round_robin_shifts(notes,dense)
+        assert a==variation.round_robin_shifts(copy.deepcopy(notes),dense) and a[0]==0 and a[4]==0 and set(a)<={0,1,-1,2,-2},a
+        assert variation.round_robin_shifts([notes[0],notes[2],notes[3]],dense)[1:]==a[2:4]
+        assert set(variation.round_robin_shifts(notes,zoned))<={0,-1,-2} and variation.round_robin_shifts(notes,single)==[0]*5
         # A repeated note leaves for a key whose zone holds another recording and the wheel brings it back.
         p=example();t=p['tracks'][0];t['engine']='soundfont';t['drums']=False;t['performance']['round_robin']=True
         t['performance'].pop('bend',None);t['performance'].pop('legato',None)
         t['notes']=[{'id':f'r{k}','on':k*.5,'duration':.4,'pitch':62} for k in range(4)];t['performance']['notes']={f'r{k}':{'velocity':90} for k in range(4)}
         validate(p);mid.write(p,work/'rr.mid',[t],single_stem=True,render=True,keys=dense);parsed=mid.read(work/'rr.mid')
         on=[(e['channel'],e['pitch']) for tr in parsed['tracks'] for e in tr['notes']]
-        assert sorted(on)==[(0,62),(0,62),(1,63),(1,63)],on
+        drawn=variation.round_robin_shifts(performed(t,Clock(p)),dense)
+        assert any(drawn) and sorted(on)==sorted((variation.channel_for(s,0) if s else 0,62+s) for s in drawn),(on,drawn)
         # Bow changes cut a long held note into even stretches entering from the legato preset; a leap of a fifth in a
         # slur gets a slide into its pitch.
         clock=Clock(p);t['performance'].update(legato={'mode':'crossfade','crossfade_ms':100,'portamento_ms':120},bow_change_s=3)

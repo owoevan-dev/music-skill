@@ -181,12 +181,15 @@ def define(S):
                 return real_unlink(self,*a,**k)
             Path.unlink=refuses
             try:
-                try:render(work/'layers.json',out,config,cache,resume=True,draft=True);raise AssertionError('a draft made beside a master.flac it could not remove')
+                try:render(work/'layers.json',out,config,cache,resume=True,draft=True,replace_delivery=True);raise AssertionError('a draft made beside a master.flac it could not remove')
                 except ValueError as e:assert 'master.flac' in str(e) and 'could not be removed' in str(e),str(e)
             finally:Path.unlink=real_unlink
             assert flac.is_file() and (out/'layers'/'base.wav').is_file(),'stopped before anything was removed or written'
             before=[x for x in delivery() if x!='layers/levels.json'];assert before and 'layers/levels.json' in delivery()
-            d=render(work/'layers.json',out,config,cache,resume=True,draft=True)
+            # without --replace-delivery a finished full render's delivery stays, and the draft stops naming it (0.12, B5)
+            try:render(work/'layers.json',out,config,cache,resume=True,draft=True);raise AssertionError('a draft removed a delivery unasked')
+            except ValueError as e:assert 'master.flac' in str(e) and '--replace-delivery' in str(e),str(e)
+            d=render(work/'layers.json',out,config,cache,resume=True,draft=True,replace_delivery=True)
             assert d['status']=='DRAFT_PASS' and delivery()==['layers/levels.json'] and json.loads(kept.read_text(encoding='utf-8'))=={'mine':True},delivery()
             real_unlink(kept);(out/'layers').rmdir()
             assert sorted(d['earlier_delivery_removed'])==before and 'layers' not in json.loads((out/'loop.json').read_text(encoding='utf-8')),d.get('earlier_delivery_removed')
@@ -195,7 +198,7 @@ def define(S):
             again=render(work/'layers.json',out,config,cache,resume=True)
             assert again['status']=='TECHNICAL_PASS_AUDITION_PENDING' and delivery()==before and 'earlier_delivery_removed' not in again,delivery()
             # with nothing else in it, the layers' folder goes with them
-            d2=render(work/'layers.json',out,config,cache,resume=True,draft=True);assert d2['status']=='DRAFT_PASS' and delivery()==[] and not (out/'layers').exists(),delivery()
+            d2=render(work/'layers.json',out,config,cache,resume=True,draft=True,replace_delivery=True);assert d2['status']=='DRAFT_PASS' and delivery()==[] and not (out/'layers').exists(),delivery()
             # the second review: the files that go are a full render's.  Over an earlier draft nothing was delivered,
             # so a file a tool wrote into layers/ under a layer's name (compare's differences, say) is none of them.
             (out/'layers').mkdir();theirs=out/'layers'/'base.wav';theirs.write_bytes(b'RIFFdifferences');fs.register_output(theirs)

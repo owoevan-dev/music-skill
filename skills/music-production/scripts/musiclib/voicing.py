@@ -63,7 +63,8 @@ def chord_tones(symbol, voices, rotation=0, omit=0, exclude=(), keep_root=False,
     doublings further down their order (the fifth instead of the root, say), `omit` leaves out that many more tones in
     the same order, `exclude` leaves out the tones with these pitch classes first, and `keep_root` never leaves out the
     root (where no bass part plays it).  With too few voices for the tones the chord cannot do without, it is refused
-    unless `thin`: then those that name it come first."""
+    unless `thin`: then those that name it come first.  The pitch classes come in the order the omissions rank them, not
+    root first: parse(symbol)['root'] gives the root (a checkpoint piece of 0.12 took the first for it)."""
     c = parse(symbol)
     if c is None:
         raise ValueError(f'Unknown chord symbol: {symbol}')
@@ -150,15 +151,27 @@ def _parallels(a, b, d):
 
 
 def voice_lead(symbols, voices=4, low=48, high=79, start=None, ceilings=None, avoid_parallels=False, max_gap=12,
-               against=None, keep_root=False, thin=False):
+               against=None, keep_root=False, thin=False, playable=None, relax=False, notes=None):
     """One voicing per chord symbol (a list of MIDI pitches, low to high), chosen across the whole progression to move
     as little as possible.  `start` is a voicing to begin near; `ceilings` gives, per chord, a highest pitch the voices
     may reach (under a melody, say) or None; `against` gives, per chord, the pitches other parts sound with it;
     `keep_root` (True, or one value per chord) keeps the root where no bass part plays it; `thin` takes fewer voices than a
     chord's essential tones (chord_tones).  See the module notes for the
-    spacing, omissions and costs."""
+    spacing, omissions and costs.
+
+    `playable` (0.12; part.playable from the builder) keeps every candidate on keys the part can sound, inside both bounds
+    and each chord's ceiling, so a voicing never holds a key the builder refuses.  `relax` (it needs `playable`) lowers
+    the floor a semitone at a time, down to the lowest playable key, where no voicing fits; what it lowered goes to
+    `notes` (a list) where one is given.  When nothing fits, a ValueError names the chord, the voices, the range tried
+    and the keys.  Without them, 0.11's results."""
     if not symbols:
         return []
+    if relax and playable is None:
+        raise ValueError('voice_lead: relax=True needs playable=part.playable, the keys it may lower the floor to')
+    keys = None if playable is None else {int(k) for k in playable}
+    if keys is not None and not keys:
+        raise ValueError('voice_lead: playable holds no key')
+    on_keys = lambda found: found if keys is None else [v for v in found if all(int(x) in keys for x in v)]
     cands = []
     for k, symbol in enumerate(symbols):
         top = min(high, ceilings[k]) if ceilings is not None and ceilings[k] is not None else high
@@ -182,13 +195,39 @@ def voice_lead(symbols, voices=4, low=48, high=79, start=None, ceilings=None, av
                                   keep_root=root, thin=thin)
                 if sorted(pcs) not in [sorted(x) for x in sets]:
                     sets.append(pcs)
-        c = None
-        for rules in ({'against': others, 'unisons': False}, {'against': others}, {}, {'limits': False}):
-            c = next((found for pcs in sets if (found := candidates(pcs, low, top, max_gap, **rules))), None)
-            if c:
-                break
+        def search(floor):
+            for rules in ({'against': others, 'unisons': False}, {'against': others}, {}, {'limits': False}):
+                c = next((found for pcs in sets if (found := on_keys(candidates(pcs, floor, top, max_gap, **rules)))), None)
+                if c:
+                    return c, rules
+            return None, rules
+        floor = low
+        if relax and low >= top:   # design B3.2: a floor at or above the ceiling is refused, not relaxed (Astra, b012b)
+            raise ValueError(f'No voicing of {symbol} (chord {k + 1}) in {voices} voices: the floor {low} is at or above the ceiling {top}; '
+                             'relax lowers a floor that lies under its ceiling')
+        c, rules = search(floor)
+        if not c and relax:
+            while not c and floor > min(keys):
+                floor -= 1
+                c, rules = search(floor)
+            if c and notes is not None:
+                notes.append(f'chord {k + 1} ({symbol}): the floor lowered from {low} to {floor}')
         if not c:
-            raise ValueError(f'No voicing of {symbol} in {voices} voices between {low} and {top}; widen the range')
+            if keys is not None:
+                runs, first = [], None
+                for x in sorted(keys):
+                    if first is None or x != runs[-1][1] + 1:
+                        runs.append([x, x])
+                        first = x
+                    else:
+                        runs[-1][1] = x
+                where = ', '.join(f'{a}' if a == b else f'{a}-{b}' for a, b in runs)
+                raise ValueError(f'No voicing of {symbol} (chord {k + 1}) in {voices} voices between {floor} and {top} on the keys the part '
+                                 f'can sound ({where})' + ('' if relax else '; relax=True lowers the floor to the lowest of them'))
+            # (the chord's place and what to change: three checkpoint pieces of 0.12 met this line with no more than "widen")
+            hint = (f"its ceiling {top} is at or under the floor {low}: raise that chord's ceiling or lower `low`" if top <= low else
+                    "widen the range (a lower `low`, a higher `high` or that chord's ceiling), give fewer voices, or thin=True")
+            raise ValueError(f'No voicing of {symbol} (chord {k + 1}) in {voices} voices between {low} and {top}; {hint}')
         if rules.get('limits') is False:
             # Said, not silent: a session of the 0.7 baseline gave four voices fourteen semitones, got a cluster for
             # its ninth chord and dropped the function for voicings written by hand.

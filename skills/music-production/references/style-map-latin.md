@@ -203,6 +203,10 @@ the Andalusian cadence, twelve-beat cycles, handclaps. `latin/flamenco`
   footwork recordings.
 - **Neighbours**: Tango; `rock/heavy-metal` (the Phrygian ♭II).
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists rhythms, devices, a texture and a cadence that this family's sources document (tango's marcato with arrastre, its instrumental narrative, rítmico and cantando, the variaciones and the chan-chan; samba's weight on beat 2, the fluid meter and anacrustic phrases of samba and bossa nova, bossa nova's narrow, speech-like melody; reggaeton's dembow), each with what it does, when it fits, ways to turn it and the source and sections it rests on, in an order the seed draws and spread over what they do. Record a device the piece uses as `vocab:<id>` in a decision. The clave patterns, the montuno and the bossa nova guitar's comping are not in it yet (its gaps say so). A baseline, not a limit.
+
 ## Sources
 
 - Ableton. *Learning Music*, [Tempo and genre](https://learningmusic.ableton.com/make-beats/tempo-and-genre.html),

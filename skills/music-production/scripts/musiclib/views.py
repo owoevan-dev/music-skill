@@ -43,8 +43,7 @@ KIND_OF = {quality: kind for kind, qualities in KINDS.items() for quality in qua
 
 def spans(p, clock):
     """[(section id, first beat, beat after the last, bars)] of the project's sections."""
-    bpb = clock.beats_per_bar
-    return [(s['id'], s['start_bar'] * bpb, (s['start_bar'] + s['bars']) * bpb, s['bars']) for s in p.get('sections', [])]
+    return [(s['id'], clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars']), s['bars']) for s in p.get('sections', [])]
 
 
 def parts_by_section(p, clock=None):
@@ -97,10 +96,9 @@ def harmony_pace(p, clock=None):
     entries = p.get('harmony')
     if not isinstance(entries, list) or not entries:
         return None
-    bpb = clock.beats_per_bar
     # Sorted by beat and symbol and no further: two entries at one beat with one symbol and different transpositions
     # pass validate, and sorting the parsed chords themselves compared two dicts (the review of 0.7's code, F06).
-    line = sorted((((h['bar'] - 1) * bpb + h.get('beat', 0), h['symbol'],
+    line = sorted(((clock.bar_beat(h['bar'] - 1) + h.get('beat', 0), h['symbol'],
                     harmony.parse(h['symbol'], h.get('transpose_semitones', 0))) for h in entries), key=lambda e: e[:2])
     events, before = [], None
     for beat, symbol, chord in line:
@@ -152,26 +150,31 @@ def melody_rhythm(p, clock=None):
     Per section: its attacks there, how many are syncopated and pushes, the rests that begin in it, and the phrases
     `profile` guesses (a phrase ends at a rest of half a beat or at a note held a beat and a half)."""
     clock = clock or Clock(p)
-    bpb, meter, end = clock.beats_per_bar, _meter(p), p['clock']['bars'] * clock.beats_per_bar
+    bpb, meter = clock.beats_per_bar, _meter(p)
+    end = p['clock']['bars'] * clock.beats_per_bar if clock.uniform else clock.total_beats
     out = []
     for t in p['tracks']:
         if t.get('role') != 'melody' or not t['notes'] or unpitched(t):
             continue
         onsets = sorted({round(n['on'], 4) for n in t['notes']})
-        kinds = attack_kinds(onsets, bpb, meter, end)
+        kinds = attack_kinds(onsets, bpb, meter, end, clock)
         stretches = runs(t['notes'])
         # The longest in time: with a change of tempo the run of most beats is not the one that lasts longest, and
         # its seconds were shown as the longest (the review of 0.7's code, F12).
         a, b = max(stretches, key=lambda r: (clock.seconds(r[1]) - clock.seconds(r[0]), r[1] - r[0]))
         patterns = {}
         for on in onsets:
-            patterns.setdefault(int(on // bpb + 1e-9), set()).add(tick(on % bpb))
+            if clock.uniform:
+                patterns.setdefault(int(on // bpb + 1e-9), set()).add(tick(on % bpb))
+            else:   # a bar's rhythm is told apart from another meter's, 3/4 from 6/8 too (0.12, B4; Astra's review b012a)
+                bar, off = clock.split(on)   # (not `b`, the longest run's end)
+                patterns.setdefault(bar, {('meter', tuple(clock.meter_of(bar)))}).add(tick(off))
         line = top_line(t['notes'])
         row = {'part': t['id'], 'attacks': len(onsets),
                'syncopated_pct': round(100 * sum(1 for _, s, _ in kinds if s) / len(onsets), 1),
                'pushes_pct': round(100 * sum(1 for _, _, q in kinds if q) / len(onsets), 1),
                'longest_run': {'beats': round(b - a, 3), 'seconds': round(clock.seconds(b) - clock.seconds(a), 2),
-                               'from_bar': int(a // bpb + 1e-9) + 1, 'to_bar': int((b - EPS) // bpb) + 1},
+                               'from_bar': clock.split(a)[0] + 1, 'to_bar': clock.split(b - EPS)[0] + 1},
                'bar_rhythms': len({frozenset(v) for v in patterns.values()}), 'sections': []}
         for name, lo, hi, n in spans(p, clock):
             inside = [k for k in kinds if lo - EPS <= k[0] < hi - EPS]
@@ -249,20 +252,27 @@ def accompaniment(p, clock=None, min_bars=4, presence=.75):
             at.setdefault(round(n['on'], 4), []).append((n['pitch'], n['duration']))
         bars, chords = {}, {}
         for on, played in at.items():
-            b = int(on // bpb + 1e-9)
-            bars.setdefault(b, set()).add(tick(on - b * bpb))
+            if clock.uniform:
+                b = int(on // bpb + 1e-9)
+                bars.setdefault(b, set()).add(tick(on - b * bpb))
+            else:
+                b, off = clock.split(on)
+                bars.setdefault(b, set()).add(tick(off))
             pitches = [q for q, _ in played]
             if len(pitches) >= 2:
                 low = min(pitches)
                 chords[on] = tuple(sorted({q - low for q in pitches}))
 
         def described(bar_ids, onsets, out_of=None):
-            rhythms = Counter(frozenset(bars[b]) for b in bar_ids)
+            # under clock.meters a rhythm is a meter's: bars of two meters never count as one rhythm (0.12, B4)
+            meter_of = (lambda b: None) if clock.uniform else (lambda b: tuple(clock.meter_of(b)))
+            rhythms = Counter((frozenset(bars[b]), meter_of(b)) for b in bar_ids)
             shapes = Counter(chords[o] for o in onsets if o in chords)
             row = {'bars': len(bar_ids), 'rhythms': len(rhythms)}
             if rhythms:
-                top, n = max(rhythms.items(), key=lambda kv: (kv[1], sorted(kv[0])))
-                row.update(rhythm=_beats(top), rhythm_share=round(n / (out_of or len(bar_ids)), 3))
+                (top, top_meter), n = max(rhythms.items(), key=lambda kv: (kv[1], sorted(kv[0][0]), kv[0][1] or ()))
+                row.update(rhythm=(f'{top_meter[0]}/{top_meter[1]}: ' if top_meter else '') + _beats(top),
+                           rhythm_share=round(n / (out_of or len(bar_ids)), 3))
             row.update(attacks=len(onsets), chords=sum(shapes.values()), shapes=len(shapes))
             if shapes:
                 top, n = max(shapes.items(), key=lambda kv: (kv[1], kv[0]))
@@ -278,7 +288,7 @@ def accompaniment(p, clock=None, min_bars=4, presence=.75):
         row = {'part': t['id'], 'role': t.get('role'), **described(sorted(bars), list(at)), 'sections': [], 'short': [],
                'absent': []}
         for name, lo, hi, n in sections:
-            first, last = int(lo // bpb + 1e-9), int((hi - EPS) // bpb)
+            first, last = clock.split(lo)[0], clock.split(hi - EPS)[0]
             inside = [b for b in sorted(bars) if first <= b <= last]
             if n < min_bars:
                 if inside:
@@ -437,7 +447,7 @@ def treatment_lines(t):
     if stand:
         lines.append("The skill's own tools that stand in where Surge XT Effects is missing (each one's catalog entry names the plugin's): "
                      + '; '.join(f'{one_line(p)} {i.split(".", 1)[1]} ({", ".join(plugins)})' for p, i, plugins in stand)
-                     + ". Where it is installed, SKILL.md's step 6 prefers the plugin for a part's character.")
+                     + ". Where it is installed, processing.md (step 6's guide) prefers the plugin for a part's character.")
     heavy = [r['part'] for r in t['parts'] if r['character_tools'] >= 3]
     if heavy:
         lines.append(f'Parts with three tools or more that change their character (colour, modulation, lo-fi, noise, sound design): '

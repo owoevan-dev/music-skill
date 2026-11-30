@@ -2,7 +2,8 @@
 
 The music of the places a role-playing game moves between: the town, the overworld, the dungeon and the battle. In
 early Japanese role-playing games the form of each sets it apart (Elkins 2020); for other games these entries are the
-nearest description read. Read [style-maps.md](style-maps.md) first for the axes and for combining entries; the craft
+nearest description read. A title screen or a menu is none of these places: take the entry nearest the mood asked for
+(this skill's suggestion: a calm title, the town; a grand one, the overworld) and say so in `decisions`. Read [style-maps.md](style-maps.md) first for the axes and for combining entries; the craft
 of loops, seams, layers and delivery is in [game-music.md](game-music.md), music under text and voices in
 [scene-music.md](scene-music.md).
 

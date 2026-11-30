@@ -14,6 +14,10 @@ verdict on how the music sounds.
     accompaniment, and the share of lead energy in bands where the accompaniment is at least 3 dB louder ("masked
     share").  Bass and cymbals are left out, so these read several dB higher than the full-band level difference.
   Both are proxies, not a model of masking.
+- Lead spans (0.12, B3.8): where the plan says parts carry the lead in turn (a section's `leads` as a list of spans),
+  each span as its carrier's stem against the sum of every other stem in the span, by the same two measures, its
+  frames read against the carrier's loudest frame in the span (`lead_spans`, each with its id `<section>.<n>`, its
+  section, written bounds and carrier).  The sections keep their own rows as above.
 - The melody group: in each section (and each requested bar span), the melody parts and every part whose onsets fall
   on theirs, at the same pitch class in any octave, at least 60% of the time. An orchestral tune is played by many
   parts at once, most of them on the ensemble bus, so the group's stems against all other stems
@@ -54,8 +58,8 @@ def db(x):
 
 
 def section_spans(p, clock):
-    return [(s['id'], round(clock.seconds(s['start_bar'] * clock.beats_per_bar) * RATE),
-             round(clock.seconds((s['start_bar'] + s['bars']) * clock.beats_per_bar) * RATE)) for s in p['sections']]
+    return [(s['id'], round(clock.seconds(clock.bar_beat(s['start_bar'])) * RATE),
+             round(clock.seconds(clock.bar_beat(s['start_bar'] + s['bars'])) * RATE)) for s in p['sections']]
 
 
 def band_powers(x, edges):
@@ -400,7 +404,8 @@ def mix_measures(render_dir, report, p=None):
         except (OSError, ValueError):
             p = None
     if p is not None and spaces and all((returns / f'{s}_ir.wav').is_file() for s in spaces):
-        clock = Clock(p)
+        from .perform import played_clock
+        clock = played_clock(render_dir, p)
         responses = {s: read(returns / f'{s}_ir.wav') for s in spaces}
         sent = written_energies(p, clock)[1]
         dry, rooms = clarity_rooms(p, clock, responses)
@@ -436,16 +441,33 @@ def doublings(p, lo, hi, share=.6, leads=(), clock=None):
     return sorted(group)
 
 
+def _covered(regions, a, b):
+    """Whether lead regions (from, to, part), in time order, cover beats [a, b) without a gap."""
+    at = a
+    for x, y, _ in regions:
+        if y <= at + 1e-9:
+            continue
+        if x > at + 1e-9:
+            return False
+        at = y
+        if at >= b - 1e-9:
+            return True
+    return at >= b - 1e-9
+
+
 def leads_over(p, lo, hi):
-    """The parts the plan names as lead of the sections that beats [lo, hi) lie in, with the parts of role melody where
-    one of those sections names none: a span is read by its sections, across a change of lead too (a span of one
+    """The parts the plan names as lead over beats [lo, hi) (plan.lead_regions: a section's part over the section, or
+    the parts that carry the lead in turn over their spans, 0.12 B3.8), with the parts of role melody where some of
+    [lo, hi) inside a section has none named: a span is read by its sections, across a change of lead too (a span of one
     section's bar, read by the span's own name, chose the flute and advised cutting the guitar the plan leads with)."""
-    plan = p.get('plan') if isinstance(p.get('plan'), dict) else {}
-    named = {e.get('section'): e['leads'] for e in plan.get('sections') or [] if isinstance(e, dict) and isinstance(e.get('leads'), str) and e['leads']}
-    bar = p['clock']['meter'][0] * 4 / p['clock']['meter'][1]
-    over = [s['id'] for s in p['sections'] if s['start_bar'] * bar < hi - 1e-9 and (s['start_bar'] + s['bars']) * bar > lo + 1e-9]
+    from .plan import lead_regions
+    clock = Clock(p)
+    regions = lead_regions(p, clock)
+    over = [(max(lo, a), min(hi, b)) for a, b in ((clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars']))
+                                                    for s in p['sections']) if a < hi - 1e-9 and b > lo + 1e-9]
+    named = {part for a, b, part in regions if a < hi - 1e-9 and b > lo + 1e-9}
     melody = {t['id'] for t in p['tracks'] if t.get('role') == 'melody'}
-    return {named[s] for s in over if s in named} | (melody if not over or any(s not in named for s in over) else set())
+    return named | (melody if not over or any(not _covered(regions, a, b) for a, b in over) else set())
 
 
 MARGIN_DB = {'bass': 3, 'countermelody': 3}
@@ -495,20 +517,29 @@ def analyze(render_dir, bar_spans=(), reference=None):
     # elsewhere cannot name stems outside it or ask for an unbounded length, nor reach one through a link.
     no_links_in(render_dir)
     p = load_project(render_dir / 'project.json')
-    clock = Clock(p)
+    from .perform import played_clock
+    clock = played_clock(render_dir, p)   # the render's own clock, a version-2 render's as it played (C1)
     spans = section_spans(p, clock)
-    bpb = clock.beats_per_bar
     for name, first, last in bar_spans:
         if last > p['clock']['bars']:
             raise ValueError(f'--span {name}:{first}-{last}: the piece has {p["clock"]["bars"]} bars')
-    extra = [(f'span:{name}', round(clock.seconds((first - 1) * bpb) * RATE), round(clock.seconds(last * bpb) * RATE))
+    extra = [(f'span:{name}', round(clock.seconds(clock.bar_beat(first - 1)) * RATE), round(clock.seconds(clock.bar_beat(last)) * RATE))
              for name, first, last in bar_spans]
     regions = spans + extra
     region_names([s['id'] for s in p['sections']], bar_spans)
-    beats = {sid: ((s['start_bar']) * bpb, (s['start_bar'] + s['bars']) * bpb) for sid, s in zip([x[0] for x in spans], p['sections'])}
-    beats.update({f'span:{name}': ((first - 1) * bpb, last * bpb) for name, first, last in bar_spans})
+    beats = {sid: (clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])) for sid, s in zip([x[0] for x in spans], p['sections'])}
+    beats.update({f'span:{name}': (clock.bar_beat(first - 1), clock.bar_beat(last)) for name, first, last in bar_spans})
     groups = {sid: doublings(p, *beats[sid], leads=leads_over(p, *beats[sid]), clock=clock) for sid, _, _ in regions}
     sums = {sid: [np.zeros((b - a, 2)), np.zeros((b - a, 2))] for sid, a, b in regions}
+    # 0.12 (B3.8): the parts the plan says carry the lead in turn, each span read as its carrier's stem against the sum
+    # of every other stem there; the sections and --span regions keep their own rows as before.
+    from .plan import spans_of
+    lead_spans = [x for rows_ in spans_of(p, clock).values() for x in rows_]
+    parts = {t['id'] for t in p['tracks']}
+    cuts = {x['id']: (round(clock.seconds(x['beats'][0]) * RATE), round(clock.seconds(x['beats'][1]) * RATE))
+            for x in lead_spans if x['beats'] and x['part'] in parts}
+    carried = {k: [np.zeros((b - a, 2)), np.zeros((b - a, 2))] for k, (a, b) in cuts.items()}   # the carrier, the rest
+    carrier = {x['id']: x['part'] for x in lead_spans}
     master, _ = audio.read_wav(render_dir / 'master.wav')
     measured_regions = master_sections(master, regions)
     named_spans = {sid for sid, _, _ in extra}
@@ -541,6 +572,9 @@ def analyze(render_dir, bar_spans=(), reference=None):
         for sid, a, b in regions:
             seg = np.asarray(y[a:b], dtype=np.float64)
             sums[sid][0 if t['id'] in groups[sid] else 1][:len(seg)] += seg
+        for k, (a, b) in cuts.items():
+            seg = np.asarray(y[a:b], dtype=np.float64)
+            carried[k][0 if t['id'] == carrier[k] else 1][:len(seg)] += seg
         if not lead_bus:
             y = np.asarray(y, dtype=np.float64)
             if t.get('role') == 'melody':
@@ -557,6 +591,21 @@ def analyze(render_dir, bar_spans=(), reference=None):
                 accompaniment = y if accompaniment is None else accompaniment + y
     else:
         lead_tracks = [t['id'] for t in p['tracks'] if t.get('role') == 'melody']
+    carried_rows = []
+    for x in lead_spans:
+        row = {'id': x['id'], 'section': x['section'], 'from': x['from'], 'to': x['to'], 'carrier': x['part']}
+        if x['id'] not in carried:
+            row['unread'] = x['problem'] or f'{x["part"]} is not a part of the project'
+        else:
+            g, r = carried[x['id']]
+            if not np.any(g):
+                row['unread'] = f'{x["part"]} is silent there on its stem'
+            elif not np.any(r):
+                row['unread'] = 'nothing but its carrier sounds there'
+            else:
+                row.update({k: v for k, v in lead_presence(g, r, [(x['id'], 0, len(g))])[0].items() if k != 'section'})
+        carried_rows.append(row)
+    del carried
     melody = []
     for sid, a, b in regions:
         g, r = sums[sid]
@@ -620,6 +669,7 @@ def analyze(render_dir, bar_spans=(), reference=None):
                 'top_end': top_end(p, tops),
                 'lead_tracks': lead_tracks, 'lead_source': 'buses' if lead_bus else 'stems',
                 'lead_presence': lead_presence(lead, accompaniment, regions) if lead is not None and accompaniment is not None else [],
+                **({'lead_spans': carried_rows} if carried_rows else {}),
                 'melody_groups': melody, 'reverb': mixed['reverb'],
                 'warnings': warnings,
                 'master': here['loudness'],

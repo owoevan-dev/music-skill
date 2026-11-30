@@ -112,18 +112,22 @@ def cycle_layers(row):
     return cells
 
 
-def take_of(note, period):
+def take_of(note, period, offset=0):
     """Which of `period` recorded takes a hit plays: a draw from the hit itself, its id (where it has one), the key it
     plays and its tick together, the same on every render and independent of every other hit.  A hit that keeps its
-    id and is moved or played on another key draws again."""
-    key = f"{note.get('id')}:{note['pitch']}:{note.get('tick')}"
+    id and is moved or played on another key draws again.  `offset` is a passage's first tick on its whole piece's grid
+    (performance.prepared.start_tick), so that a hit of a passage draws as it does in the piece (Astra's review b012c 7)."""
+    tick = note.get('draw_tick')   # a passage's note the cut moved: its tick in the piece (performance.prepared.ticks, b012g 6)
+    if tick is None:
+        tick = note.get('tick') + offset if note.get('tick') is not None else None
+    key = f"{note.get('id')}:{note['pitch']}:{tick}"
     return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) % period
 
 
-def take_velocities(notes, cycles):
+def take_velocities(notes, cycles, offset=0):
     """A velocity for each performed note that gives the hit one of its layer's recorded takes: the take is take_of's
     draw, played at the nearest velocity inside the layer that holds it.  A key with one take per velocity keeps its
-    velocities.  `cycles` is velocity_cycles' map."""
+    velocities.  `cycles` is velocity_cycles' map; `offset` take_of's."""
     out = []
     for n in notes:
         v = n['velocity']
@@ -132,29 +136,38 @@ def take_velocities(notes, cycles):
             out.append(v)
             continue
         first, final, period, index = info
-        up = (take_of(n, period) - index) % period
+        up = (take_of(n, period, offset) - index) % period
         options = [v + d for d in (up, up - period) if first <= v + d <= final]
         out.append(min(options, key=lambda x: abs(x - v)) if options else v)
     return out
 
 
-def round_robin_shifts(notes, keys, window=1.2):
+WINDOW_S = 1.2
+
+
+def round_robin_shifts(notes, keys, window=WINDOW_S, offset=0, history=None, again=()):
     """A key shift for each performed note (0 for most): a note that repeats the pitch of one started less than `window`
-    seconds before moves to the nearest key, up to two semitones away, whose recordings differ from those the previous
-    note of that pitch used; the next repeat may come back.  `notes` are performed notes in time order."""
-    last = {}
+    seconds before plays the key a draw from the note itself gives (take_of: its id, key and tick), among its own key and
+    the keys up to two semitones away whose recordings differ from its own key's; the same on every render and independent
+    of every other note, as the drums' recorded takes have been drawn per hit since 0.6.  (0.12, C7, at the owner's word:
+    it was a count kept per pitch, each repeat leaving the key the one before it used, so a note's key depended on how
+    many came before it.)  `notes` are performed notes in time order.  For a passage, `offset` is take_of's and `history`
+    {pitch: seconds} the start, before the passage's first moment (so under 0), of each pitch's last attack in the piece
+    before it (performance.prepared.repeats), so that its first repeats are repeats as in the piece (b012c 7); `again`
+    names its notes re-attacked at the cut, which the notes after them do not count as their key's last attack, as in the
+    piece they were struck before it (b012d 6)."""
+    last = {int(k): float(v) for k, v in (history or {}).items()}
     shifts = []
     for n in notes:
         pitch, start = n['pitch'], n['start_seconds']
         prev = last.get(pitch)
         shift = 0
-        if prev is not None and start - prev[0] < window and pitch in keys:
-            used = keys.get(pitch + prev[1])
-            for s in (0,) + SHIFTS:
-                if s != prev[1] and keys.get(pitch + s) and keys.get(pitch + s) != used:
-                    shift = s
-                    break
-        last[pitch] = (start, shift)
+        if prev is not None and start - prev < window and pitch in keys:
+            own = keys.get(pitch)
+            options = [0] + [s for s in SHIFTS if keys.get(pitch + s) and keys.get(pitch + s) != own]
+            shift = options[take_of(n, len(options), offset)]
+        if n.get('id') not in again:
+            last[pitch] = start
         shifts.append(shift)
     return shifts
 

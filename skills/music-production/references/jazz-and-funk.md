@@ -133,6 +133,10 @@ A relaxed kind of samba born in late-1950s Rio de Janeiro, bossa nova is played 
 - **Melody.** Long notes against the guitar's syncopation, mostly stepwise, at a speaking volume: a flute (`vsco` 0:73, or the `iowa_winds` alto flute), a tenor sax with vibrato (`vcsl_winds` 1:66), a muted trumpet (`vsco_colors` 0:59), or the piano. The `vsco` flute was recorded with spaced microphones: give it `width` 0.3 or so, or the tune spreads across the room instead of sitting in front.
 - **The mix.** Intimate and dry: a short room, the guitar and the bass close; `target_lufs` −16 suits it.
 
+## Vocabulary
+
+`studio.py vocabulary --style <the project's style> --seed <the piece's seed>` lists progressions, voicings and devices that this family's sources document (ii-V-I and its applied forms, the tritone substitution, borrowed iiø7 and V7♭9, voicing by the harmonic series, guide-tone lines, the common-tone diminished seventh, the blues forms, the dorian shuttle of funk, the extended tresillo of swing riffs), each with what it does, when it fits, ways to turn it and the source and sections it rests on, in an order the seed draws and spread over what they do. Record a device the piece uses as `vocab:<id>` in a decision. A baseline, not a limit.
+
 ## Symptoms and causes
 
 | Symptom | Likely causes | What to check or change |

@@ -27,6 +27,7 @@ NEEDS={
     'bus_chain_render_and_delivery_checks':('actual_render_repeat_is_sample_identical',),  # its cache entries
     'analysis_reports_sections_stems_and_lead':('bus_chain_render_and_delivery_checks',),  # render_bus
     'analysis_names_the_lead_the_span_and_the_peak':('bus_chain_render_and_delivery_checks',),  # render_bus
+    'analysis_reads_each_lead_span_against_the_rest':('bus_chain_render_and_delivery_checks',),  # render_bus
     'compare_reports_what_changed_and_where':('bus_chain_render_and_delivery_checks',),  # bus.json, render_bus
     'mix_rules_2_render_limiter_saturation_and_clarity':('bus_chain_render_and_delivery_checks',),  # render_bus
 }
@@ -44,6 +45,23 @@ def needed(only):
 AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll'))
 ROSTER = (
     'shared_tempo_clock_and_compound_meter',
+    'meters_by_section_place_bars_and_signatures',
+    'meters_read_in_their_own_bars_and_blocks_by_runs',
+    'performance_version_2_plays_a_copy_with_its_record',
+    'conductor_draws_one_tempo_line_from_the_score',
+    'swells_by_default_follow_the_performed_velocities',
+    'piano_pedalled_from_its_harmony_and_its_melody_voiced',
+    'drums_backbeat_and_hats_by_style',
+    'strum_default_is_bounded_and_skipped_where_baked',
+    'tools_of_0_12_decisions_voicing_hits_and_warnings',
+    'vocabulary_checked_and_short_listed_by_seed_and_function',
+    'planned_arc_beside_the_measured_levels',
+    'fixes_of_review_b012b_hold',
+    'fixes_of_review_b012c_hold',
+    'fixes_of_review_b012d_hold',
+    'fixes_of_review_b012e_hold',
+    'fixes_of_review_b012f_hold',
+    'fixes_of_review_b012g_hold',
     'malformed_projects_rejected',
     'performed_midi_roundtrip_and_pedal_release',
     'more_than_15_melodic_parts_have_distinct_ports',
@@ -66,6 +84,10 @@ ROSTER = (
     'review_summary_keeps_every_question',
     'review_views_and_identifiers',
     'plan_read_against_score',
+    'plan_reads_builds_fades_and_describes_the_top_line',
+    'plan_reads_lead_spans_carried_in_turn',
+    'chordal_voices_read_twice_report_only_what_both_find',
+    'riff_rock_asks_no_unchanging_part_where_the_bass_or_kit_changes',
     'faults_a_run_could_not_see_are_said',
     'chords_few_voices_and_parts_not_written_yet',
     'association_drawn_once',
@@ -158,6 +180,9 @@ ROSTER = (
     'a_config_written_elsewhere_keeps_relative_banks',
     'a_short_or_damaged_download_is_never_kept',
     'compare_finds_level_and_local_changes',
+    'change_clip_starts_both_renders_at_one_written_place',
+    'passages_are_cut_from_the_piece_as_it_plays',
+    'velocities_kept_across_a_revision_where_nothing_shaped_them_changed',
     'compare_reports_no_level_for_a_rewritten_file',
     'cache_entry_locked_across_renders',
     'clean_removes_only_what_the_tools_made',
@@ -231,6 +256,7 @@ ROSTER = (
     'a_video_over_its_size_is_encoded_again_lower',
 )
 ROSTER_CONFIG = (
+    'mp3_staged_below_its_ceiling',
     'render_cache_checks_each_take_before_using_it',
     'preset_list_keys_match_the_banks',
     'actual_render_repeat_is_sample_identical',
@@ -254,6 +280,7 @@ ROSTER_CONFIG = (
     'a_reversed_note_swells_into_its_end',
     'analysis_reports_sections_stems_and_lead',
     'analysis_names_the_lead_the_span_and_the_peak',
+    'analysis_reads_each_lead_span_against_the_rest',
     'compare_reports_what_changed_and_where',
     'loop_render_folds_the_tail_into_wav_and_ogg',
     'loop_layers_render_and_add_up_to_the_mix',

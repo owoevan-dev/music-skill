@@ -1196,21 +1196,21 @@ def define(S):
                 assert b.get('surge')==a['surge'],(a['surge'],b.get('surge'))  # the kept take keeps its record, as above
                 assert first['master']['sha256']==again['master']['sha256'] and float(np.sqrt(np.mean(np.asarray(x,dtype=float)**2)))>1e-4
                 out['with_surge']='Surge XT, take kept by the cache'
-                # Surge XT configured but its host failing at render time: the part plays its fallback under the same key,
-                # its take bounded by the ceiling as Surge XT's would be (one frame longer, its receipt matched: a hit), and
-                # the next render keeps the record of how it was played (the Astra review of step 2)
+                # Surge XT configured but its host failing at render time: the part plays its fallback for that render only;
+                # its take is not kept under the plugin's key (no receipt), the stem receipt says what was expected and what
+                # played, and the next render plays Surge XT again (0.12, B5: 0.11.0's #2, where the fallback was kept)
                 real_render=surge.render
                 surge.render=lambda *a,**k:(_ for _ in ()).throw(surge.Unavailable("the host stopped (the check's)"))
                 try:render(work/'surge.json',work/'render_surge_down',config,work/'cache_surge_down')
                 finally:surge.render=real_render
                 down=json.loads((work/'render_surge_down'/'stem_receipts.json').read_text(encoding='utf-8'))[0]
                 assert down['surge']['rendered_with']=='built-in synth' and "the check's" in down['surge']['reason'],down['surge']
-                e=work/'cache_surge_down'/down['cache_key'];y=np.array(audio.read_wav(e/'raw.wav')[0])
-                audio.write_wav(e/'raw.wav',np.vstack([y,np.zeros((1,2),np.float32)]))
-                r=json.loads((e/'receipt.json').read_text(encoding='utf-8'));r['sha256']=audio.audio_hash(e/'raw.wav');save_json(e/'receipt.json',r)
+                assert down['surge'].get('expected')=='Surge XT' and down['surge'].get('not_kept'),down['surge']
+                e=work/'cache_surge_down'/down['cache_key']
+                assert not (e/'receipt.json').exists(),"a fallback of a moment was kept under the plugin's key"
                 render(work/'surge.json',work/'render_surge_down_again',config,work/'cache_surge_down')
                 again=json.loads((work/'render_surge_down_again'/'stem_receipts.json').read_text(encoding='utf-8'))[0]
-                assert again['cache_hit'] and 'cache_rejected' not in again and again.get('surge')==down['surge'],again
+                assert not again['cache_hit'] and again['surge']['rendered_with']=='Surge XT',again
                 # A release longer than four seconds rings into the piece's tail (tail_seconds), as far as it asks: the
                 # host stopped four seconds after the last note, and the rest was silence, which passed the quiet-tail
                 # check (GPT Pro's seventh review of 0.4.0).
@@ -1347,5 +1347,28 @@ def define(S):
             longest=max(seen,key=len)
             assert len(seen)>50 and len(longest)<=62,(len(seen),len(longest),longest)
             return {'longest_below_the_piece':len(longest),'ceiling':62}
+        def mp3_staged_below_its_ceiling():
+            """0.12, B3.6: a full render's MP3 is encoded under a staging name, decoded and measured, and encoded again with
+            its gain lowered while over the master's true-peak ceiling; the published file is under it, its loudness that of
+            the master plus the gain, and no staged file is left."""
+            from musiclib import mixbus
+            cfg = audio.load_config(config)
+            out = work / 'mp3_staged'
+            (out / 'logs').mkdir(parents=True, exist_ok=True)
+            t = np.arange(48000 * 6) / 48000
+            x = sum(np.sin(2 * np.pi * 220 * k * t) / k for k in range(1, 70, 2) if 220 * k < 18000)
+            x = np.stack([x, np.roll(x, 37)], axis=1)
+            master = out / 'master.wav'
+            for k in range(4):
+                audio.write_wav(master, x)
+                m = audio.measure(cfg, master, out / 'logs', f'level{k}')
+                x = x * 10 ** ((-1.02 - m['true_peak_dbtp']) / 20)
+            audio.write_wav(master, x)
+            m = audio.measure(cfg, master, out / 'logs', 'level')
+            r = mixbus.deliver_mp3(cfg, master, out, m['integrated_lufs'], -1.0)
+            assert r['ceiling_met'] and r['mp3_true_peak_dbtp'] <= -1.0 and r['matches'] and 1 <= r['encodes'] <= 3, r
+            assert sorted(q.name for q in out.iterdir() if q.suffix == '.mp3') == ['preview.mp3']
+            return r
+        found['mp3_staged_below_its_ceiling'] = mp3_staged_below_its_ceiling
         found.update({'the_paths_below_a_piece_stay_short': short_paths_below_a_piece, 'cache_entries_have_short_names_and_whole_keys': short_cache_names, 'a_render_in_a_deep_folder_gives_the_same_master': deep_folder_render, 'render_cache_checks_each_take_before_using_it': cache_takes_checked, 'actual_render_repeat_is_sample_identical': integration, 'render_folder_is_its_own_run': render_folder_is_its_own_run, 'a_killed_render_resumes': killed_render_resumes, 'kept_stems_follow_what_they_read': kept_stem_dependencies, 'bank_lsb_selects_bank_on_default_soundfont': bank_select, 'named_soundfont_selected_per_track': named_soundfont, 'named_bank_verified_at_first_use': named_bank_first_use, 'pitch_bend_moves_soundfont_pitch': bend_render, 'legato_slurs_and_width_render': width_and_legato_render, 'a_reversed_note_swells_into_its_end': reversed_crash, 'layered_render_slurs_and_crossfades_dynamics': layered_render, 'take_dynamics_play_one_recorded_dynamic_per_note': take_dynamics, 'surge_part_plays_the_patch_or_its_fallback': surge_part, 'outputs_carry_no_input_metadata': outputs_carry_no_input_metadata, 'a_silent_part_is_named': a_silent_part_is_named})
     return found

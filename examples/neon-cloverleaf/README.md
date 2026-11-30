@@ -18,7 +18,7 @@ The agent drew twelve words at random with `studio.py words`, *pillar*, *gauze*,
 
 ## Files and running it
 
-`compose.py` is the agent's script, which writes every note (edited here only where it named folders of the machine it ran on). Beside it are `song.json`, `association.json` (the words), `decisions.md` (its answers to `review`) and `presets.json` (what the sound banks gave for its instruments, for the tests). With `MUSIC_SKILL_CONFIG` naming the configuration from the [install steps](../../README.md#install):
+`compose.py` is the agent's script, which writes every note (edited here only in the lines on how it finds the skill's scripts and its configuration). Beside it are `song.json`, `association.json` (the words), `decisions.md` (its answers to `review`) and `presets.json` (what the sound banks gave for its instruments, for the tests). With `MUSIC_SKILL_CONFIG` naming the configuration from the [install steps](../../README.md#install):
 
 ```
 python compose.py

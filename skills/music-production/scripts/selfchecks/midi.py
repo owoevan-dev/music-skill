@@ -118,5 +118,63 @@ def define(S):
         for v,want in ((7102.5,7102),(7103.5,7104),(7102.5+1e-9,7102),(7102.5-1e-9,7102),(1342.5000000000005,1342),(10.4,10),(10.6,11)):
             assert tick_of(v/TPQ)==want,(v,tick_of(v/TPQ))
         return {'values':7}
-    found = {'performed_midi_roundtrip_and_pedal_release': midi_roundtrip, 'more_than_15_melodic_parts_have_distinct_ports': ports, 'bounded_untrusted_midi_reader': malformed_midi, 'render_patch_and_key_map_leave_export_authored': render_patch_and_key_map, 'cc_mode_linear_ramps_continuous_controllers_only': cc_modes, 'pitch_bend_exports_rpn_and_wheel': bend_export, 'slow_rubato_reads_back_from_its_midi': slow_rubato_midi, 'drum_parts_get_their_own_ports': drum_ports, 'inspect_midi_keeps_its_input': no_overwrite, 'tick_rounding_is_stable': tick_rounding_is_stable}
+    def one_tempo():
+        # FluidSynth leaves a small rounding behind at each tempo event, so a synthesis file with tempo changes is played
+        # from its copy at one tempo (steady.py): the same messages in the same order, each at the time the file's own
+        # tempo map gives it.  A file at one tempo is played as it is, also where it names that tempo twice (found by the
+        # review b0121a), and what is no MIDI file is left to FluidSynth.
+        from musiclib import steady
+        from musiclib.surge import _seconds
+        p=example();t=p['tracks'][0];beats=int(Clock(p).total_beats)
+        t['performance'].update(cc_mode='linear',cc=[[0,11,20],[beats-1,11,100],[2,64,127],[3.9,64,0]],bend_range=12,bend=[[0,0],[1,0],[1.25,2],[2,2],[2,-1]])
+        p['clock']['tempo']=[[round(k*.125,3),round(58+(k*7)%31+.37,2)] for k in range(beats*8)];validate(p)
+        path=work/'tempo_line.mid';midi.write(p,path,[t],single_stem=True,render=True);data=path.read_bytes();moved=steady.one_tempo(data)
+        out=work/'one_tempo.mid';out.write_bytes(moved);a,b=midi.read(path),midi.read(out)
+        assert len(a['tempos'])==beats*8 and b['tempos']==[(0,500000)] and b['division']==steady.DIVISION==48000*500000//1000000,(len(a['tempos']),b['tempos'],b['division'])
+        worst=0;events=0
+        assert len(a['tracks'])==len(b['tracks'])
+        for x,y in zip(a['tracks'],b['tracks']):
+            assert [e[1:] for e in x['events']]==[e[1:] for e in y['events']] and x['name']==y['name'],x['name']
+            worst=max([worst]+[abs(_seconds(e[0],a['tempos'],a['division'])-f[0]/48000) for e,f in zip(x['events'],y['events'])]);events+=len(x['events'])
+        assert events>100 and worst<=.5/48000+1e-7,(events,worst)
+        one=example();one['clock']['tempo']=[[0,108]];midi.write(one,work/'steady.mid',[one['tracks'][0]],single_stem=True,render=True)
+        same=(work/'steady.mid').read_bytes();assert steady.one_tempo(same) is same and steady.one_tempo(b'not a MIDI file')==b'not a MIDI file'
+        rejects(lambda:steady.one_tempo(data[:-40]))
+        # A file written byte by byte and what its copy must be: running status, messages of one data byte, a system
+        # exclusive, a first tempo event after the start (120 until it), two tempo events on one tick (the second
+        # counts), lengths of one to four bytes; at 24,000 ticks a quarter note and 120 a tick of the file is one of the copy.
+        head=lambda n,division:b'MThd'+(6).to_bytes(4,'big')+(1).to_bytes(2,'big')+n.to_bytes(2,'big')+division.to_bytes(2,'big')
+        chunk=lambda *rows:b'MTrk'+sum(map(len,rows)).to_bytes(4,'big')+b''.join(rows)
+        made=head(2,24000)+chunk(b'\x00\xff\x01\x02hi',b'\x7f\xff\x51\x03\x03\xd0\x90',b'\x00\xff\x51\x03\x07\xa1\x20',b'\x81\x80\x80\x00\xff\x51\x03\x0f\x42\x40',b'\x00\xff\x2f\x00')+chunk(
+            b'\x00\xc0\x05',b'\x00\xd0\x40',b'\x7f\x90\x3c\x64',b'\x81\x00\x3e\x64',b'\x81\x7f\x3c\x00',b'\xff\x7f\x3e\x00',b'\x81\x80\x00\xf0\x03\x01\x02\xf7',
+            b'\x81\xff\x7f\x90\x40\x64',b'\xff\xff\x7f\xef\x00\x40',b'\x81\x80\x80\x00\x80\x40\x00',b'\x00\xff\x2f\x00')
+        moved_file=head(2,24000)+chunk(b'\x00\xff\x51\x03\x07\xa1\x20',b'\x00\xff\x01\x02hi',b'\x81\x80\x80\x7f\xff\x2f\x00')+chunk(
+            b'\x00\xc0\x05',b'\x00\xd0\x40',b'\x7f\x90\x3c\x64',b'\x81\x00\x90\x3e\x64',b'\x81\x7f\x90\x3c\x00',b'\xff\x7f\x90\x3e\x00',b'\x81\x80\x00\xf0\x03\x01\x02\xf7',
+            b'\x81\xff\x7f\x90\x40\x64',b'\x81\x84\x82\x7b\xef\x00\x40',b'\x82\x80\x80\x00\x80\x40\x00',b'\x00\xff\x2f\x00')
+        assert steady.one_tempo(made)==moved_file
+        for tracks in ((b'\x81\x80\x80\x80\x00\x90\x3c\x64',),(b'\x00\x3c\x64',),(b'\x00\x90\x3c',b'\x00\xff\x2f\x00')):
+            rejects(lambda:steady.one_tempo(head(len(tracks),480)+b''.join(map(chunk,tracks))))
+        two=example();midi.write(two,work/'two_tempos.mid',[two['tracks'][0]],single_stem=True,render=True);both=(work/'two_tempos.mid').read_bytes()
+        assert len(midi.read(work/'two_tempos.mid')['tempos'])==2 and steady.one_tempo(both) is not both
+        twice=example();twice['clock']['tempo']=[[0,108],[8,108]];midi.write(twice,work/'one_tempo_twice.mid',[twice['tracks'][0]],single_stem=True,render=True);named=(work/'one_tempo_twice.mid').read_bytes()
+        assert [v for _,v in midi.read(work/'one_tempo_twice.mid')['tempos']]==[555556]*2 and steady.one_tempo(named) is named
+        patterns=made[:9]+b'\x02'+made[10:];assert steady.one_tempo(patterns) is patterns   # format 2: patterns of their own times
+        with steady.played(work/'no_such_file.mid') as given:assert given==work/'no_such_file.mid'
+        # What FluidSynth is given: the copy, gone afterwards whether the run ends well or not; a file at one tempo itself.
+        real=audio.run;seen=[]
+        def fake(argv,folder,label,timeout=600):
+            given=Path(argv[-1]);seen.append((given,midi.read_own(given)['tempos']));Path(argv[argv.index('-F')+1]).write_bytes(b'RIFF')
+            if label=='stopped':raise RuntimeError('stopped')
+            return ''
+        audio.run=fake
+        try:
+            for source,label in ((path,'changes'),(path,'stopped'),(work/'steady.mid','one')):
+                try:audio.fluidsynth({'fluidsynth':{'path':'x'}},'f.sf2',source,work/f'steady_{label}.wav',work,label)
+                except RuntimeError:assert label=='stopped'
+        finally:audio.run=real
+        # by name: past 247 characters FluidSynth is given the same file in another spelling (files.for_program)
+        assert [len(x[1]) for x in seen]==[1,1,1] and seen[0][0].name!=path.name!=seen[1][0].name and seen[2][0].name=='steady.mid',seen
+        assert not seen[0][0].exists() and not seen[1][0].exists() and path.read_bytes()==data and len(midi.read(path)['tempos'])==beats*8
+        return {'tempo_events':beats*8,'messages':events,'worst_move_us':round(worst*1e6,2)}
+    found = {'performed_midi_roundtrip_and_pedal_release': midi_roundtrip, 'a_synthesis_file_with_tempo_changes_is_played_at_one_tempo': one_tempo, 'more_than_15_melodic_parts_have_distinct_ports': ports, 'bounded_untrusted_midi_reader': malformed_midi, 'render_patch_and_key_map_leave_export_authored': render_patch_and_key_map, 'cc_mode_linear_ramps_continuous_controllers_only': cc_modes, 'pitch_bend_exports_rpn_and_wheel': bend_export, 'slow_rubato_reads_back_from_its_midi': slow_rubato_midi, 'drum_parts_get_their_own_ports': drum_ports, 'inspect_midi_keeps_its_input': no_overwrite, 'tick_rounding_is_stable': tick_rounding_is_stable}
     return found

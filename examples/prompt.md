@@ -19,7 +19,7 @@ Every brief was run once, and all nine pieces are here.
 > Brief
 
 The message ended with the brief. Four folders of the machine the sessions ran on are written here as `<the piece's folder>`,
-`<skill folder>` (a copy of this version of the skill), `<config>` (the renderer's configuration file) and `<temp folder>`; nothing else is changed.
+`<skill folder>` (a copy of version 0.12.0 of the skill), `<config>` (the renderer's configuration file) and `<temp folder>`; nothing else is changed.
 That machine had an earlier version of the skill installed, which its own instructions named; hence the line about the copy to use.
 
 ## The pieces
@@ -40,6 +40,6 @@ Each piece's page gives its brief word for word.
 
 The sessions were started by another agent session, which sent each the message and nothing else.
 
-The pieces were made with a copy of this version taken before its release. Each recording is the agent's project rendered with the skill and the
-sound banks of this version; the notes and the mix are the agent's. (The six examples of 0.7.0, by six models, are on the release
+The pieces were made with a copy of 0.12.0 taken before its release. Each recording is the agent's project rendered with the skill and the
+sound banks of that version; the notes and the mix are the agent's. (The six examples of 0.7.0, by six models, are on the release
 [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5).)

@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.1] - 2026-12-01
+
+### Changed
+
+- **Every part is synthesized again once** after the upgrade (the code a take is made from changed): Surge XT parts and effects that vary take new random detail.
+
+### Fixed
+
+- **A sampled part keeps the clock under a tempo line.** FluidSynth's player leaves a small rounding behind at each tempo event, and under the hundreds of points of a tempo line (the default of a version-2 piece outside the grid styles, `clock.rubato`, many written tempo points) they add up: in four pieces measured, a sampled part ended 18 to 35 ms ahead of the clock, or 11 ms behind it, where the parts the skill places itself (Surge XT, the synthesizers, the drum machine, noise) keep it, so the two kinds came slowly apart, and a ducking, a legato crossfade or a reversed note timed by the clock met the sampled sound at the wrong moment (a reversed drum could lose its stroke). A synthesis file with tempo changes is now played from a copy at one tempo, each event at the time its tempo map gives it, and the same parts stay within 3 ms of where they start, from first to last. The MIDI files delivered are as they were. In a piece with tempo changes the sampled parts move by up to what they had drifted, and where notes of one key overlap (under a pedal) they add up a little differently: in the six examples with tempo changes a part's level moved by 0.6 dB at most, and a master's loudness by 0.1 LU at most but in *Halftime at Dusk*, whose loudness its peaks decide (0.65 LU quieter). A piece at one tempo sounds as it did. The example recordings are 0.12.0's, and their pages say so.
+
 ## [0.12.0] - 2026-12-01
 
 ### Added

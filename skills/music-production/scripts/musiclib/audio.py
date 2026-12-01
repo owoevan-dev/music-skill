@@ -12,7 +12,7 @@ import subprocess
 import threading
 import time
 import numpy as np
-from . import files
+from . import files, steady
 from .played import Clock, performed, save_json, file_hash
 from .played import bend_curve as wheel_curve
 
@@ -206,17 +206,18 @@ def written_whole(run_it,outputs):
                 with contextlib.suppress(OSError):os.unlink(n)
 
 def fluidsynth(config,font_path,midi_path,wav_path,folder,label='fluidsynth'):
-    """Render a MIDI file on one SoundFont: dry (no chorus or reverb), 48 kHz float, sample-accurate timing.  A run
-    whose log reports a problem publishes nothing (written_whole).  FluidSynth opens its three files by Windows' plain
-    calls, which stop at 260 characters: each goes in the form those calls open (files.for_program; 0.9 step 1: a
-    render in a deep folder stopped on "not a SoundFont or MIDI file")."""
+    """Render a MIDI file on one SoundFont: dry (no chorus or reverb), 48 kHz float, its player timed by the samples it
+    makes.  A file with tempo changes is played from its copy at one tempo (steady.py), so a part keeps the clock from
+    first to last.  A run whose log reports a problem publishes nothing (written_whole).  FluidSynth opens its three
+    files by Windows' plain calls, which stop at 260 characters: each goes in the form those calls open
+    (files.for_program; 0.9 step 1: a render in a deep folder stopped on "not a SoundFont or MIDI file")."""
     def run_it(names):
-        log=run([config['fluidsynth']['path'],'-n','-i','-C','0','-R','0','-g','.55','-r',str(RATE),'-T','wav','-O','float','-o','synth.cpu-cores=1','-o','synth.polyphony=256','-o','synth.midi-bank-select=mma','-o','player.timing-source=sample','-F',*map(files.for_program,(names[0],font_path,midi_path))],folder,label)
+        log=run([config['fluidsynth']['path'],'-n','-i','-C','0','-R','0','-g','.55','-r',str(RATE),'-T','wav','-O','float','-o','synth.cpu-cores=1','-o','synth.polyphony=256','-o','synth.midi-bank-select=mma','-o','player.timing-source=sample','-F',*map(files.for_program,(names[0],font_path,given))],folder,label)
         # Only FluidSynth's own messages ("fluidsynth: error: ...", a preset "not found"), not paths it echoes.
         problems=[line for line in log.splitlines() if line.lower().startswith('fluidsynth:') and any(w in line.lower() for w in ('error','panic','failed','not found'))]
         if problems:raise ValueError('Instrument rendering diagnostic: '+' | '.join(problems)[-2000:])
         return log
-    return written_whole(run_it,[wav_path])
+    with steady.played(midi_path) as given:return written_whole(run_it,[wav_path])
 
 def ffmpeg(config,args,folder,label):
     """Run FFmpeg on the skill's own WAVs.  Every option the scripts pass takes one value, so any other argument is an

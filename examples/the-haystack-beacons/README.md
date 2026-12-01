@@ -25,7 +25,7 @@ python compose.py
 python ../../skills/music-production/scripts/studio.py render song.json --config <folder>/local-config.studio.json --output render
 ```
 
-The render needs the sound banks `cello_bigcat`, `iowa_brass`, `iowa_perc`, `vcsl`, `vcsl_world`, `vsco`, `vsco_colors`, `vsco_extra`, `vsco_strings` (`fetch_soundbanks.py --only examples` installs them with the other examples' banks). Parts on Surge XT, which the setup installs, are a slightly different take each time; without it they play built-in sounds. Rendered again from scratch with the skill as published, all but its Surge XT parts came out identical, sample for sample.
+The render needs the sound banks `cello_bigcat`, `iowa_brass`, `iowa_perc`, `vcsl`, `vcsl_world`, `vsco`, `vsco_colors`, `vsco_extra`, `vsco_strings` (`fetch_soundbanks.py --only examples` installs them with the other examples' banks). Parts on Surge XT, which the setup installs, are a slightly different take each time; without it they play built-in sounds. Rendered again from scratch with 0.12.0, all but its Surge XT parts came out identical, sample for sample. From 0.12.1 its sampled parts keep the clock more closely, so a render differs a little from the recording ([changelog](../../CHANGELOG.md)).
 
 ## Licence
 

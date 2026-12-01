@@ -25,7 +25,7 @@ python compose.py
 python ../../skills/music-production/scripts/studio.py render song.json --config <folder>/local-config.studio.json --output render
 ```
 
-The render needs the sound banks `bass_sneaky`, `vcsl`, `vcsl_winds` (`fetch_soundbanks.py --only examples` installs them with the other examples' banks). Rendered again from scratch with the skill as published, it came out identical, sample for sample.
+The render needs the sound banks `bass_sneaky`, `vcsl`, `vcsl_winds` (`fetch_soundbanks.py --only examples` installs them with the other examples' banks). Rendered again from scratch with 0.12.0, it came out identical, sample for sample. From 0.12.1 its sampled parts keep the clock more closely, so a render differs a little from the recording ([changelog](../../CHANGELOG.md)).
 
 ## Licence
 

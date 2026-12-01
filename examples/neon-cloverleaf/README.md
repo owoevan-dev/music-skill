@@ -25,7 +25,7 @@ python compose.py
 python ../../skills/music-production/scripts/studio.py render song.json --config <folder>/local-config.studio.json --output render
 ```
 
-The render needs only the default bank, which the setup installs. Parts on Surge XT, which the setup installs, are a slightly different take each time; without it they play built-in sounds. Rendered again from scratch with the skill as published, all but its Surge XT parts came out identical, sample for sample.
+The render needs only the default bank, which the setup installs. Parts on Surge XT, which the setup installs, are a slightly different take each time; without it they play built-in sounds. Rendered again from scratch with 0.12.0, all but its Surge XT parts came out identical, sample for sample.
 
 ## Licence
 

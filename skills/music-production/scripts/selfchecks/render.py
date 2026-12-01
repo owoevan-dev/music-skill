@@ -1037,6 +1037,26 @@ def define(S):
             moved=float(12*np.log2(f2/f1))
             assert abs(moved-2)<.12,moved
             return {'before_hz':round(f1,2),'after_hz':round(f2,2),'semitones':round(moved,3)}
+        def sampled_part_keeps_the_clock():
+            # FluidSynth leaves a rounding behind at each tempo event: under a tempo line of hundreds of points a sampled
+            # part ended up to 40 ms from the clock, which the parts the skill places itself keep to a sample.  Side
+            # sticks every four beats through two minutes of a line of 864 points: each is heard as long after its place
+            # on the clock at the end as at the start (the kit's attack and FluidSynth's blocks of 64 samples: our limits
+            # of 1.5 ms between the ends and 5 ms in all; 0.12.0 ended 25 ms away here).
+            q=copy.deepcopy(p);q['clock']={'bars':36,'meter':[4,4],'tempo':[[round(k/6,4),round(64+7*np.sin(k/41),3)] for k in range(864)],'tail_seconds':2}
+            q['sections']=[{'id':'line','start_bar':0,'bars':36,'intent':'A tempo line'}]
+            t=copy.deepcopy(next(x for x in p['tracks'] if x.get('drums') and x['engine']=='soundfont'));t['id']='stick'
+            t['notes']=[{'id':f'stick_n{k}','on':2+4*k,'duration':.25,'pitch':37} for k in range(35)]
+            t['performance']={'notes':{n['id']:{'velocity':100} for n in t['notes']},'cc':[]};q['tracks']=[t];validate(q)
+            cfg=audio.load_config(config);mid,wav=work/'tempo_line_part.mid',work/'tempo_line_part.wav'
+            midi.write(q,mid,[t],single_stem=True,render=True);audio.fluidsynth(cfg,cfg['soundfont']['path'],mid,wav,work,'tempo_line_part')
+            x=np.abs(np.asarray(audio.read_wav(wav)[0],dtype=np.float64)).max(axis=1);clock=Clock(q);late=[]
+            for n in t['notes']:
+                at=clock.seconds(n['on']);a=round((at-.15)*audio.RATE);seg=x[a:round((at+.15)*audio.RATE)]
+                assert seg.max()>1e-3,n['id'];late.append(1000*((a+int(np.argmax(seg>.1*seg.max())))/audio.RATE-at))
+            late=np.array(late);ends=float(np.median(late[-8:])-np.median(late[:8]))
+            assert abs(ends)<1.5 and np.ptp(late)<5,(round(ends,2),[round(float(v),1) for v in late])
+            return {'hits':len(late),'between_the_ends_ms':round(ends,2),'widest_ms':round(float(np.ptp(late)),2)}
         def width_and_legato_render():
             q=copy.deepcopy(p);q['clock']={'bars':2,'meter':[4,4],'tempo':[[0,120]],'tail_seconds':1}
             q['sections']=[{'id':'slur','start_bar':0,'bars':2,'intent':'Legato and width check'}]
@@ -1370,5 +1390,5 @@ def define(S):
             assert sorted(q.name for q in out.iterdir() if q.suffix == '.mp3') == ['preview.mp3']
             return r
         found['mp3_staged_below_its_ceiling'] = mp3_staged_below_its_ceiling
-        found.update({'the_paths_below_a_piece_stay_short': short_paths_below_a_piece, 'cache_entries_have_short_names_and_whole_keys': short_cache_names, 'a_render_in_a_deep_folder_gives_the_same_master': deep_folder_render, 'render_cache_checks_each_take_before_using_it': cache_takes_checked, 'actual_render_repeat_is_sample_identical': integration, 'render_folder_is_its_own_run': render_folder_is_its_own_run, 'a_killed_render_resumes': killed_render_resumes, 'kept_stems_follow_what_they_read': kept_stem_dependencies, 'bank_lsb_selects_bank_on_default_soundfont': bank_select, 'named_soundfont_selected_per_track': named_soundfont, 'named_bank_verified_at_first_use': named_bank_first_use, 'pitch_bend_moves_soundfont_pitch': bend_render, 'legato_slurs_and_width_render': width_and_legato_render, 'a_reversed_note_swells_into_its_end': reversed_crash, 'layered_render_slurs_and_crossfades_dynamics': layered_render, 'take_dynamics_play_one_recorded_dynamic_per_note': take_dynamics, 'surge_part_plays_the_patch_or_its_fallback': surge_part, 'outputs_carry_no_input_metadata': outputs_carry_no_input_metadata, 'a_silent_part_is_named': a_silent_part_is_named})
+        found.update({'the_paths_below_a_piece_stay_short': short_paths_below_a_piece, 'cache_entries_have_short_names_and_whole_keys': short_cache_names, 'a_render_in_a_deep_folder_gives_the_same_master': deep_folder_render, 'render_cache_checks_each_take_before_using_it': cache_takes_checked, 'actual_render_repeat_is_sample_identical': integration, 'render_folder_is_its_own_run': render_folder_is_its_own_run, 'a_killed_render_resumes': killed_render_resumes, 'kept_stems_follow_what_they_read': kept_stem_dependencies, 'bank_lsb_selects_bank_on_default_soundfont': bank_select, 'named_soundfont_selected_per_track': named_soundfont, 'named_bank_verified_at_first_use': named_bank_first_use, 'pitch_bend_moves_soundfont_pitch': bend_render, 'a_sampled_part_keeps_the_clock_under_a_tempo_line': sampled_part_keeps_the_clock, 'legato_slurs_and_width_render': width_and_legato_render, 'a_reversed_note_swells_into_its_end': reversed_crash, 'layered_render_slurs_and_crossfades_dynamics': layered_render, 'take_dynamics_play_one_recorded_dynamic_per_note': take_dynamics, 'surge_part_plays_the_patch_or_its_fallback': surge_part, 'outputs_carry_no_input_metadata': outputs_carry_no_input_metadata, 'a_silent_part_is_named': a_silent_part_is_named})
     return found

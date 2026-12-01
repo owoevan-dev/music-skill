@@ -25,7 +25,7 @@ python compose.py --keep
 python ../../skills/music-production/scripts/studio.py render song.json --config <folder>/local-config.studio.json --output render
 ```
 
-The render needs the sound banks `bass_pick`, `cello_bigcat`, `fsbs_clean`, `fsbs_direct`, `guitar_shiny`, `rusty`, `vcsl`, `vcsl_world`, `vocal_ah`, `vsco` (`fetch_soundbanks.py --only examples` installs them with the other examples' banks). Its Surge XT Effects chains, which the setup installs, are left out where the plugin is missing. Rendered again from scratch with the skill as published, it came out identical, sample for sample. The script runs beside the published `song.json` and keeps its performance.
+The render needs the sound banks `bass_pick`, `cello_bigcat`, `fsbs_clean`, `fsbs_direct`, `guitar_shiny`, `rusty`, `vcsl`, `vcsl_world`, `vocal_ah`, `vsco` (`fetch_soundbanks.py --only examples` installs them with the other examples' banks). Its Surge XT Effects chains, which the setup installs, are left out where the plugin is missing. Rendered again from scratch with 0.12.0, it came out identical, sample for sample. From 0.12.1 its sampled parts keep the clock more closely, so a render differs a little from the recording ([changelog](../../CHANGELOG.md)). The script runs beside the published `song.json` and keeps its performance.
 
 ## Licence
 

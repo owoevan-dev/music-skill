@@ -52,9 +52,11 @@ A vibrato set by one of its two controls (`vibrato_hz` or `vibrato_cents`) takes
 explicit 0 turns it off. `validate` refuses a word or parameter the table does not know and a value past the accepted
 range, as the render does.
 
-`start`'s script (its song built with `characters='auto'`) writes `{"seed": "<the title>"}` on a new piece's sustained
-solo parts on a listed preset, so every new piece has its own players. Give the part `character=None`, or delete the
-field, to keep the recording as it is; a script without `characters='auto'`, any older one run again, writes none.
+No part takes a character by default: nothing measured shows that a rebuilt take sounds as good as the recording (the
+takes are checked for level, seam and pitch, not for how they sound). Where the piece wants an instrument of its own,
+give the part `{"seed": "<the title>"}`, so each piece has its own player; `character=None`, or no field, keeps the
+recording as it is. (`start`'s script builds its song with `characters='auto'`, which writes seed characters only
+while characters.json's `default_on` is true; it is false.)
 
 ## The words
 

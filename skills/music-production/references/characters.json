@@ -1,8 +1,8 @@
 {
   "version": 1,
   "about": "The character table (0.13, B3-B5): which sampled presets take a `character`, each family's analysis settings, the parameters with their ranges, and the words an agent can use. musiclib/characters.py reads it; references/instrument-characters.md explains it. A parameter's `measured` ranges are what was measured on real players for a family (`measured_from` gives the source; a family's `measured` names its group), the only ranges a seed draws; its `makeover` range is what the code accepts. A word's deltas are the skill's choice unless `documented` says what was read; each band's meaning is Dunnwald's (1991).",
-  "default_on": true,
-  "default_on_note": "True: `studio.py start` and Song(..., characters='auto') write a seed character on new projects' sustained solo parts on a listed preset. A script without characters='auto', any older one run again, writes none.",
+  "default_on": false,
+  "default_on_note": "False (0.13): nothing measured shows that a rebuilt take sounds as good as the recording (the takes are checked for level, seam and pitch, not for how they sound), so new pieces keep the recordings and a part takes a character only where it asks for one. Were it true, `studio.py start` and Song(..., characters='auto') would write a seed character on new projects' sustained solo parts on a listed preset.",
   "families": {
     "strings": {
       "periods": 6.0,

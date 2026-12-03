@@ -3127,7 +3127,8 @@
      "denoise": {
       "reduce_db": 12,
       "keep_partials_below": 300
-     }
+     },
+     "onset": "stroke"
     }
    ]
   },
@@ -3250,7 +3251,8 @@
      "denoise": {
       "reduce_db": 12,
       "keep_partials_below": 300
-     }
+     },
+     "onset": "stroke"
     }
    ]
   }

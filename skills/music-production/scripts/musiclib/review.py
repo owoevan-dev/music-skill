@@ -1590,6 +1590,29 @@ def review(p,out,config=None):
         from . import swells
         one=swells.single_dynamic(p,{t['id']:audio.soundfont_for(config,t)[1] for t in p['tracks'] if t['engine']=='soundfont'})
         if one:summary['one_recorded_dynamic']=one
+    # 0.13 (B4.3): a part whose character is set past the range listening has passed: described, never asked.  Its
+    # family is its listed preset's where a configuration names the bank, else one that draws no vibrato: the words and
+    # parameters decide it either way (b013b: the score-only review left the line out)
+    from . import characters as chars
+    past={}
+    for t in p['tracks']:
+        if t['engine']!='soundfont' or not isinstance(t.get('character'),dict):continue
+        if t['character'].get('makeover'):continue   # a part made over has its own line (character_makeovers)
+        family={'vibrato':'none'}
+        entry=chars.listed_by_patch(t)   # without a configuration the table's entry by bank, bank number and program (b013c)
+        if entry and entry['family'] in chars.table()['families']:family=chars.table()['families'][entry['family']]
+        if config is not None:
+            from . import audio,sf2 as banks
+            try:entry=chars.listed(t,banks.read(audio.soundfont_for(config,t)[1]['path']))
+            except ValueError:entry=None
+            if entry and entry['family'] in chars.table()['families']:family=chars.table()['families'][entry['family']]
+        beyond=chars.past_measured(chars.resolve(t['character'],family,t['id']),family)
+        if beyond:past[t['id']]=beyond
+    if past:summary['character_past_measured']=past
+    # 0.13 (B6): a part made over is described with the purpose it states, never asked
+    made={t['id']:{'makeover':t['character']['makeover'],'purpose':t['character'].get('purpose','')} for t in p['tracks']
+          if t['engine']=='soundfont' and isinstance(t.get('character'),dict) and t['character'].get('makeover')}
+    if made:summary['character_makeovers']=made
     if 'loop' in p:
         from . import loop
         s=summary['loop_seam']=loop.seam(p,clock)

@@ -84,6 +84,14 @@ def review(r, folder, since=None, plan_changed=None):
         lines.append('One recorded dynamic: ' + '; '.join(f'{x["part"]} ({x["preset"]})' for x in r['one_recorded_dynamic'])
                      + '. Their presets have one recorded dynamic where their banks record several for other instruments: a '
                        'crescendo written for them changes their level, not their tone, and the swells of version 2 pass them by.')
+    if r.get('character_makeovers'):
+        # 0.13 (B6): a description, never a question
+        lines.append('Made over: ' + '; '.join(f'{k} ({v["makeover"]}: {v["purpose"]})' for k, v in r['character_makeovers'].items())
+                     + '. Each is meant for the purpose it states (instrument-characters.md).')
+    if r.get('character_past_measured'):
+        # 0.13 (B4.3, Part G): a description, never a question
+        lines.append('Characters past what is measured: ' + '; '.join(f'{k} ({", ".join(v)})' for k, v in r['character_past_measured'].items())
+                     + '. The parameters named lie outside what was measured on real players for the family, or have no measurement behind them (instrument-characters.md).')
     if r.get('plan'):
         from .plan import describe as plan_line
         lines.append(plan_line(r['plan']))

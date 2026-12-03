@@ -199,8 +199,9 @@ def as_played(track):
 
 def dependencies(cfg, track):
     """What a Surge part's sound depends on, for the render cache: the plugin, pedalboard, patch and host, the fallback,
-    and whether the patch plays here or why not, so that a fallback rendered before Surge XT or its full patch set was
-    installed is not reused once it is."""
+    whether the patch plays here or why not, so that a fallback rendered before Surge XT or its full patch set was
+    installed is not reused once it is, and the catalog's transpose, so that a take played at an octave the catalog has
+    since corrected is not reused either (0.13, D3)."""
     found = entry(track['surge']['preset'])
     from .played import file_hash
     try:
@@ -209,7 +210,8 @@ def dependencies(cfg, track):
     except Unavailable as why:
         plays = 'fallback: ' + str(why)
     return {'plays': plays, 'surge': (cfg.get('surge') or {}).get('sha256'), 'pedalboard': (cfg.get('pedalboard') or {}).get('sha256'),
-            'patch': found['sha256'], 'fallback': fallback_track(track)['synth']['preset'], 'host': file_hash(SCRIPTS / 'surge_host.py')}
+            'patch': found['sha256'], 'fallback': fallback_track(track)['synth']['preset'], 'host': file_hash(SCRIPTS / 'surge_host.py'),
+            'transpose': found.get('transpose', 0)}
 
 
 def _decode(text):

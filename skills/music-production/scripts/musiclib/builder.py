@@ -60,8 +60,14 @@ def pitch_of(value, where='pitch'):
 class Song:
     """A project being written: `song.project` is the dictionary saved."""
 
-    def __init__(self, title, bars, tempo=120, meter=(4, 4), tail_seconds=4, config=None, meters=None, **fields):
+    def __init__(self, title, bars, tempo=120, meter=(4, 4), tail_seconds=4, config=None, meters=None, characters=None, **fields):
         self.config = config
+        # 0.13 (B3.4): characters='auto', which the script `studio.py start` writes carries, gives a new piece's sustained
+        # solo parts a seed character once the skill turns characters on (references/characters.json, default_on); a script
+        # without it, any older one run again, writes none
+        if characters not in (None, 'auto'):
+            raise ValueError("characters is 'auto' (a new piece's sustained solo parts take a seed character where the skill gives them one) or None")
+        self.characters = characters
         self.merged_hits = 0   # second hits merged into the first on a drum part's key (Part.note; 0.12, B3.3)
         # a script that writes a song prints what it likes of it: a name its console cannot encode comes out as an
         # escape and does not stop the script (a chord quality's sign on a Traditional Chinese Windows console)
@@ -187,13 +193,17 @@ class Song:
                 found = h['symbol']
         return found
 
-    def part(self, ident, role, instrument=None, engine=None, keys=None, mix=None, performance=None, **fields):
+    def part(self, ident, role, instrument=None, engine=None, keys=None, mix=None, performance=None, vary=None, **fields):
         """A part.  `instrument`, for a SoundFont part: "<bank> <bank number>:<program>" or words that find one preset in
         the configured banks (studio.py instruments): the part plays it (`soundfont`, `patch`), exports its program
         (`program`, the authored General MIDI one: an export leaves `patch` out, schema.md), and its notes must fall on
         keys it gives a sample (for a part with a `key_map`, a kit not on General MIDI's keys, the keys they are moved to).  Another engine is named with its own fields (engine='surge', surge={'preset': ...}), its
         keys given as (lowest, highest) where they matter.  `mix` adds to a level of -24 dBFS and a reverb send of
-        -20 dB, so the project renders as it stands."""
+        -20 dB, so the project renders as it stands.  `vary` (0.13, D1: 'bass', 'guitar_distorted', 'guitar_clean', 'kit',
+        'piano'): where the part names no preset (`instrument`, or the fields `soundfont` or `patch`), the piece's own among
+        the presets the guides give as equivalents for the style that governs the project's timbre (musiclib/variety.py),
+        drawn from the title and this id, and with or without one a small colour (`mix.eq` on three bands) unless `mix`
+        gives an EQ; a non-Steinway piano records the decision review asks for."""
         if any(t['id'] == ident for t in self.project['tracks']):
             raise ValueError(f'a part {ident!r} exists already: each part has an id of its own')
         t = {'id': ident, 'role': role, 'engine': engine or 'soundfont', 'notes': [],
@@ -203,6 +213,23 @@ class Song:
             # open strings by number or by name, as pitches are written everywhere else here (the project holds numbers)
             t['strings'] = [pitch_of(s, f'{ident} strings') for s in t['strings']]
         found = covered = None
+        if vary is not None:
+            from . import variety
+            if engine not in (None, 'soundfont'):
+                raise ValueError(f'{ident}: vary picks a SoundFont preset; engine {engine!r} takes its own fields')
+            # A preset the part names through `soundfont` or `patch` stays as named, as one named through `instrument`
+            # does (b013d: vcsl's Steinway named so was replaced by an upright in a lo-fi piece)
+            if instrument is None and not {'soundfont', 'patch'} & set(fields):
+                picked = variety.choose(self._config_dict(), vary, self.project.get('style'), [self.project['title'], ident])
+                if picked is None:
+                    raise ValueError(f'{ident}: vary={vary!r} finds no configured preset the guides give for the style '
+                                     f'{self.project.get("style")!r}: name the instrument (studio.py instruments)')
+                instrument, decision = picked
+                if decision:
+                    from .review import identifier
+                    self.answer(identifier(decision[0], ident), decision[1])
+            if 'eq' not in (mix or {}):
+                t['mix']['eq'] = variety.colour([self.project['title'], ident])
         if engine == 'additive' and isinstance(instrument, dict):   # the additive engine's own field of that name (schema.md)
             t['instrument'], instrument = instrument, None
         if instrument is not None:
@@ -232,8 +259,33 @@ class Song:
                 covered = {k for k in covered if t['range'][0] <= k <= t['range'][1]}
         if role == 'drums' or (found and found['patch']['bank'] >= 128):
             t.setdefault('drums', True)   # a kit's notes go to MIDI channel 10 (schema.md)
+        if (self.characters == 'auto' and 'character' not in fields and role in ('melody', 'countermelody') and found is None
+                and t['engine'] == 'soundfont' and t.get('soundfont') and isinstance(t.get('patch'), dict) and self.config):
+            # a preset given as fields (soundfont=, patch=) is looked up as a named one is (b013c: it kept the recording)
+            try:
+                looked = self._preset(ident, f"{t['soundfont']} {t['patch'].get('bank', 0)}:{t['patch'].get('program', 0)}")
+            except (OSError, ValueError):
+                looked = None
+        else:
+            looked = found
+        if self.characters == 'auto' and 'character' not in fields and role in ('melody', 'countermelody') and looked is not None:
+            from . import characters
+            if characters.default_on() and characters.listed_found(looked):
+                t['character'] = {'seed': self.project['title']}   # the part's own instrument (instrument-characters.md); remove it to opt out
         self.project['tracks'].append(t)
         return Part(self, t, found, covered)
+
+    def _config_dict(self):
+        """The configuration as written, unverified: variety asks only which banks it names (0.13, D1)."""
+        if not self.config:
+            return {}
+        if isinstance(self.config, dict):
+            return self.config
+        try:
+            found = files.read_json(Path(self.config))
+        except (OSError, ValueError):
+            return {}
+        return found if isinstance(found, dict) else {}
 
     def _preset(self, ident, instrument):
         if not self.config:

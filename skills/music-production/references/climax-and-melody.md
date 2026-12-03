@@ -78,6 +78,8 @@ McAdams, Goodchild and Soden (2022) classify orchestral effects by the auditory 
 - **Streams and layers (sequential grouping).** Successive notes of similar timbre and register join into one line; differences in timbre and register split them into separate streams; and layers of different prominence form a foreground and a background. For counterpoint to be heard as counterpoint, give each line its own timbre or register; for a melody to sit in front, keep its timbre apart from the accompaniment's.
 - **Contrast and progression (segmental grouping).** A change of instrumentation divides the music into units: phrases answered by another section (antiphony), a figure echoed in another colour. Over a longer span a planned progression of timbres, adding or changing instruments section by section, gives a form its dramatic shape.
 
+Two sounds on one line in a mix, a struck or plucked one for the attack and a held one for the tone: [sound-selection.md](sound-selection.md#one-line-on-two-sounds).
+
 ## Sources
 
 - Sloboda, J. A. (1991). Music structure and emotional response: some empirical findings. *Psychology of Music* 19(2), 110–120.

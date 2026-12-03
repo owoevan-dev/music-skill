@@ -75,6 +75,117 @@ def onset(x, rate, threshold_db=-45.0, preroll_ms=3.0):
     idx = int(np.argmax(env > peak * 10 ** (threshold_db / 20)))
     return max(0, idx - int(rate * preroll_ms / 1000))
 
+def _rms_db(seg):
+    return 20 * np.log10(np.sqrt(np.mean(np.asarray(seg, dtype=np.float64) ** 2)) + 1e-12) if len(seg) else -240.0
+
+def quiet_before(mono, start, rate, back_ms=300.0):
+    """`start` moved back to the latest point where the 5 ms before it lie 12 dB under the loudest 2 ms of the 40 ms
+    after `start`, within `back_ms`; 0 (no cut) where there is none: a cut never falls inside the sound it keeps (b013e:
+    the first pass cut 38 cello and 68 double-bass pizzicato recordings, 12 struck kit recordings and 4 gongs inside
+    their sound, a tam-tam 490 ms in)."""
+    if start <= 0:
+        return 0
+    w5, w2, step = int(.005 * rate), max(1, int(.002 * rate)), max(1, int(.001 * rate))
+    after = [_rms_db(mono[i:i + w2]) for i in range(start, min(len(mono) - w2, start + int(.04 * rate)), w2)]
+    if not after:
+        return 0
+    loud = max(after)
+    for s in range(start, max(w5, start - int(back_ms * rate / 1000)) - 1, -step):
+        if _rms_db(mono[s - w5:s]) <= loud - 12:
+            return s
+    return 0
+
+def _last_rise(under, k, gap):
+    """The first frame after the latest run of at least `gap` frames of `under` before frame `k`: where the sound last
+    rose out of a quiet stretch before its loudest; 0 where none lies before it (the sound holds from the start).  (The
+    first frame over the threshold was taken before: an early sound far ahead of the stroke, or one the denoising left at
+    a take's head, stood for the stroke and the take kept its lead-in, a soft G5 bell 6 s of it and a loud gong 280 ms.)"""
+    run = 0
+    for i in range(k - 1, -1, -1):
+        run = run + 1 if under[i] else 0
+        if run >= gap:
+            return i + run
+    return 0
+
+def stroke(x, rate, preroll_ms=4.0):
+    """0.13, D2 (`"onset": "stroke"`): where a struck or plucked take's stroke begins, for recordings that keep the
+    room's sound between notes, 25 to 40 dB under them (the Iowa pizzicati, gongs and kit), which the -45 dB trim keeps
+    whole; kept from `preroll_ms` before it and never from inside a sound (quiet_before).
+    - The room: the median 10 ms level from the take's start to 50 ms before its loudest 1 ms in its first 4.5 s (the
+      latest stroke measured was the cello's at 3.9 s; a later louder sound in a long take is not the note); where it lies
+      at least 20 dB under that loudest, the stroke is where the 1 ms level last rose out of 30 ms under the room + 25 dB
+      (or halfway to the loudest, where that is nearer) before the loudest (_last_rise).
+    - The climb, only where the room is not that far under and holds steady (its 10 ms levels within 10 dB, 5th to 95th
+      percentile; a note sounding from the start falls through it and is kept whole, b013e): the loudest 10 ms (read every
+      1 ms) in the first 3 s reached from 12 dB under it within 30 ms, after more than 10 ms of the room.  Read on 10 ms,
+      not 1 ms: on 1 ms a low note's zero crossings dip more than 12 dB, and the first pass, which also kept the later
+      of the two readings, found a "climb" inside the pluck.
+    A take that sounds from its start is kept as it is.  (The design measured the room over the 300 ms before the
+    loudest frame, which a gong's bloom fills: its stroke, 15 dB under the bloom's top, would have been cut.)"""
+    mono = np.asarray(x.mean(axis=1) if x.ndim == 2 else x, dtype=np.float64)
+    ms = max(1, int(rate / 1000))
+    n = len(mono) // ms
+    ten = max(1, int(.01 * rate))
+    if n < 2 or len(mono) < 5 * ten:
+        return 0
+    lev = 20 * np.log10(np.sqrt(np.mean(mono[:n * ms].reshape(n, ms) ** 2, axis=1)) + 1e-12)
+    k = int(np.argmax(lev[:min(n, 4500)]))
+    head = mono[:max(5 * ten, k * ms - int(.05 * rate))]
+    m = len(head) // ten
+    room = float(np.median(20 * np.log10(np.sqrt(np.mean(head[:m * ten].reshape(m, ten) ** 2, axis=1)) + 1e-12)))
+    found = 0
+    if lev[k] - room >= 20:
+        found = _last_rise(lev[:k + 1] < room + min(25.0, .5 * (lev[k] - room)), k, max(1, int(.03 * rate / ms)))
+    elif n > 40:
+        power = np.concatenate([[0.0], np.cumsum(mono[:n * ms] ** 2)])
+        at = np.arange(0, n * ms - ten, ms)
+        env = 10 * np.log10((power[at + ten] - power[at]) / ten + 1e-24)
+        top = int(np.argmax(env[:3000]))
+        below = np.flatnonzero(env[:top] < env[top] - 12)
+        if len(below) and top - below[-1] <= 30 and below[-1] > 10:
+            before = env[:int(below[-1]) + 1]
+            if float(np.percentile(before, 95) - np.percentile(before, 5)) <= 10:
+                found = int(below[-1]) + 1
+    return quiet_before(mono, max(0, found * ms - int(rate * preroll_ms / 1000)), rate) if found else 0
+
+def tone_stroke(x, rate, pitch, preroll_ms=4.0):
+    """0.13, D2 (`"onset": "tone"`): where a struck take's own pitch strikes, for pitched struck metal recorded so
+    softly that the room between notes stands as loud as the stroke across the band (the Iowa bells and crotales at pp,
+    where a cut can hold seconds of the run before its note, and noise there as loud as the stroke: stroke() finds no
+    stroke in 38 of their 163 takes).  The take is read in a band of +-3% around its pitch (`pitch`, MIDI: the measured
+    one where the split measured it), a window of 2048 frames under 1 kHz and 1024 above, hop 64, the way stroke() reads
+    the room: the band's floor is its 10th percentile before its loudest window, and the take is kept from the start of
+    the window where the band last rose out of 30 ms under that floor + 20 dB (or half the band's range, where that is
+    nearer) before its loudest (_last_rise), which lies before the stroke by up to the window's length (46 or 23 ms at
+    44.1 kHz): `preroll_ms` is not needed.  Nothing places the cut within the window: the first pass placed it by the
+    loudest millisecond there and, with the first window within 12 dB of the band's loudest, cut into crotales whose
+    partial grows after the stroke and into a bell followed by a knock (b013e).  None where the band stands less than
+    25 dB over its floor (a short take that rings throughout, read by stroke() instead)."""
+    mono = np.asarray(x.mean(axis=1) if x.ndim == 2 else x, dtype=np.float64)
+    f0 = 440.0 * 2 ** ((pitch - 69) / 12)
+    size, hop = (2048 if f0 < 1000 else 1024), 64
+    freqs = np.fft.rfftfreq(size, 1 / rate)
+    band = (freqs > .97 * f0) & (freqs < 1.03 * f0)
+    if len(mono) < 2 * size or not band.any():
+        return None
+    frames = 1 + (len(mono) - size) // hop
+    window = np.hanning(size)
+    tone = np.empty(frames)
+    for a in range(0, frames, 1024):
+        b = min(frames, a + 1024)
+        spectrum = np.abs(np.fft.rfft(mono[np.arange(size)[None, :] + hop * np.arange(a, b)[:, None]] * window, axis=1))
+        tone[a:b] = 10 * np.log10((spectrum[:, band] ** 2).sum(axis=1) + 1e-24)
+    k = int(np.argmax(tone))
+    # (the 10th percentile, not the median: a soft crotale's band grows for 300 to 500 ms after its stroke, and the
+    # median of the windows before its loudest fell among them, which left it unread and 160 ms late)
+    floor = float(np.percentile(tone[:k], 10)) if k > 10 else float(np.percentile(tone, 10))
+    if tone[k] - floor < 25:
+        return None
+    # (a click before the stroke reaches the band for one window's length and falls back: the quiet stretch after it is
+    # the last one, and the rise out of it the stroke)
+    return _last_rise(tone[:k + 1] < floor + min(20.0, .5 * (tone[k] - floor)), k, max(1, int(.03 * rate / hop))) * hop
+
+
 def inspect(path):
     bank = sf2.read(path)
     return {'path': str(path), 'sha256': file_hash(path), 'info': {k: v for k, v in bank['info'].items()},
@@ -607,6 +718,15 @@ def step3_fields(layer, where):
         raise ValueError(f'{where}: `tune_cents` is a number of cents from -100 to 100 (whole semitones go into `root`)')
     if layer.get('onset_db') is not None and not (real(layer['onset_db']) and layer['onset_db'] < 0):
         raise ValueError(f'{where}: `onset_db` is a level below 0 dB, or null to keep each take from its first frame')
+    if layer.get('onset', 'level') not in ('level', 'stroke', 'tone'):
+        raise ValueError(f'{where}: `onset` is "stroke" (each take kept from just before its stroke, over the room between notes), "tone" (from just before its own pitch strikes: soft struck metal), or absent')
+    sw = layer.get('swell', False)
+    if not (isinstance(sw, bool) or (isinstance(sw, list) and all(isinstance(d, str) and d for d in sw))):
+        raise ValueError(f'{where}: `swell` is true (every take of the layer swells in: a bloom, not a late stroke) or a list of its dynamics')
+    dyns = layer.get('dynamics')
+    if isinstance(sw, list) and isinstance(dyns, list) and all(isinstance(d, str) for d in dyns) and set(sw) - set(dyns):
+        # (b013e: a dynamic the layer does not have matched nothing, silently)
+        raise ValueError(f'{where}: `swell` names {sorted(set(sw) - set(layer["dynamics"]))}, which are not among the layer\'s dynamics {layer["dynamics"]}')
     if layer.get('loop_mode', 'sustain') != 'sustain':
         raise ValueError(f'{where}: `loop_mode` is "sustain" (the loop plays while the key is held), or absent')
     env = layer.get('envelope')
@@ -1794,11 +1914,13 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                         hashlib.sha256(np.ascontiguousarray(noise[e['dyn']]).tobytes()).hexdigest() if dn and e['dyn'] in noise else None)
         # (onset_db as written: absent apart from -45 written out, as 0.7 kept them apart, and from null, step 3's "keep
         # the take from its first frame")
-        key = json.dumps([[str(f) for f in e['files']], mics, layer.get('onset_db', 'unset'), layer.get('max_seconds'), layer.get('ring_db'),
+        key = json.dumps([[str(f) for f in e['files']], mics, layer.get('onset_db', 'unset'), layer.get('onset', 'level'), layer.get('max_seconds'), layer.get('ring_db'),
                           layer.get('level'), layer.get('loop'), layer.get('loop_window'), layer.get('loop_repair'), dn, cleaned_with, dc, hpf,
                           e['named'] if looped or hpf else None,
                           e['measured'] if dn and dn.get('keep_partials_below') else None] + ([['close_hiss', close]] if close is not None else [])
-                         + ([['span', layer.get('span'), layer.get('loop_points')]] if 'span' in layer or 'loop_points' in layer else []))
+                         + ([['span', layer.get('span'), layer.get('loop_points')]] if 'span' in layer or 'loop_points' in layer else [])
+                         # the pitch the tone reading listens for (b013e: one file at two roots shared the first one's cut)
+                         + ([['tone', e['measured'] if e['measured'] is not None else e['named']]] if layer.get('onset') == 'tone' else []))
         if key not in loaded:
             x, info = mic_mix(e['files'], mics, ffmpeg) if mics else read_audio(e['file'], ffmpeg)
             cut = 0
@@ -1829,7 +1951,21 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             # Short articulations use a higher threshold so pre-attack bow/breath noise is cut.
             threshold = layer.get('onset_db', -45.0)
             start = onset(x, info['rate'], threshold) if threshold is not None else 0   # None: kept as cut (an SFZ region's offset)
-            x = x[start:]
+            trimmed = 0
+            if layer.get('onset') == 'stroke':   # 0.13, D2: from just before the stroke, over the room's sound
+                trimmed = stroke(x, info['rate'])
+            elif layer.get('onset') == 'tone':   # from just before its own pitch strikes (stroke() where that reads too weak)
+                found = tone_stroke(x, info['rate'], e['measured'] if e['measured'] is not None else e['named'])
+                trimmed = found if found is not None else stroke(x, info['rate'])
+            if trimmed > start:
+                # a take kept from inside the room or the ring of the run's note before fades in over 4 ms, ahead of its
+                # stroke, so its first frame does not click
+                start = trimmed
+                x = np.array(x[start:])
+                fade = min(len(x), int(.004 * info['rate']))
+                x[:fade] *= (.5 - .5 * np.cos(np.pi * np.arange(fade) / max(1, fade))).reshape(-1, *([1] * (x.ndim - 1)))
+            else:
+                x = x[start:]
             # `declick` (options of find_clicks, {} for its defaults): a take that rings on while the action knocks
             # (a key let go under the sustain pedal) has the knock repaired before the ring cut is measured.
             clicks = find_clicks(x, info['rate'], **dc) if dc is not None else []
@@ -2652,6 +2788,11 @@ def main():
     ct.add_argument('manifest', type=Path)
     ct.add_argument('--root', type=Path, required=True)
     ct.add_argument('--output', type=Path, required=True)
+    lt = sub.add_parser('lite', help='write a built SF2 again as an SF3 of the same presets, each take encoded alone as Ogg Vorbis (the lite banks)')
+    lt.add_argument('bank', type=Path, help='the built bank (.sf2)')
+    lt.add_argument('--output', type=Path, required=True, help='the new bank (.sf3)')
+    lt.add_argument('--ffmpeg', type=Path, required=True, help='FFmpeg with the libvorbis encoder (the bytes are locked for one FFmpeg build)')
+    lt.add_argument('--quality', type=int, default=6, help='Ogg Vorbis quality, 0-10 (6: the setting of the lite banks)')
     sp = sub.add_parser('split', help="cut a spec's `split` sources into one WAV per note (manifest: split.json)")
     sp.add_argument('spec', type=Path)
     sp.add_argument('--root', type=Path, required=True)
@@ -2739,6 +2880,16 @@ def main():
             shutil.rmtree(staging, ignore_errors=True)
             raise
         print(count, 'notes cut and verified')
+        return
+    if args.command == 'lite':
+        from musiclib import sf3
+        if files.occupied(args.output):
+            raise ValueError('Choose a new output path')
+        if not 0 <= args.quality <= 10:
+            raise ValueError(f'--quality {args.quality}: Ogg Vorbis quality is 0-10')
+        if not sf3.has_encoder(args.ffmpeg):
+            raise ValueError(f'{args.ffmpeg} has no libvorbis encoder; give an FFmpeg built with it (setup.md)')
+        print(json.dumps(sf3.convert(args.bank, args.output, args.ffmpeg, args.quality), ensure_ascii=True, indent=1))
         return
     if args.command == 'split':
         # As cut: made in a private folder that becomes the output only when every note and the manifest are written.

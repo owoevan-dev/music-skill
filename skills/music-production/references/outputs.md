@@ -61,7 +61,7 @@ margin, above the quietest high point, with `above_db`), `not_measured` and `not
 | `surge_fx` | parts with `mix.surge_fx`: `applied` (part to `level_change_db`) and `bypassed` (part to the reason); a headphone version whose chain did otherwise than its part's is in either as "<part> (headphone version)", from the receipts, also where a stem came from the cache; `varies` (part to the effects and controls set to vary, where any is) and `headphones_own_take` (parts whose headphone version ran such a chain again, the stem's take not kept) |
 | `cache_hits`, `stems_reused`, `stem_count` | parts whose raw synthesis, and whose processed stem, came from the cache |
 | `stage_seconds`, `process_seconds`, `runtime_seconds` | seconds per stage (they add up to the runtime) and in FFmpeg by kind |
-| `validation`, `dependencies`, `project_sha256`, `renderer_sha256` | the project's validation, the tools and banks with their hashes |
+| `validation`, `dependencies`, `project_sha256`, `renderer_sha256` | the project's validation, the tools and banks with their hashes; `dependencies.character_banks` names, by part, the small bank a part with a `character` played (its cache entry's `key`, its `sha256` and the configured bank it was `derived_from`) |
 
 ## stem_receipts.json (render)
 
@@ -160,7 +160,11 @@ the A/B clip (`levels_lufs`: the two excerpts' loudness as cut, before the loude
 `cut_lufs` (the cut the MP3 plays, before the versions are matched), `part_rms_dbfs`, `part_brightness` (`centroid_hz`,
 `above_2k_pct`, `above_5k_pct`), and where they apply `surge_character`, `surge_controls` (what the mod wheel and
 macros move), `rendered_with`, `fallback` and `reason`, `performance_left_out` (what the sound cannot take, and with
-`--solo` a duck on a part left out). Also `kind`, `title`, `project` (relative to the audition's folder), `track`,
+`--solo` a duck on a part left out), and `character_figures` (0.13), read on the part's longest held note that sounds
+through its middle, in its raw take: `note` (the key played), `held_s`, `noise_db_vs_tone`, `vibrato_cents_spread` and
+`vibrato_hz` (none for a swing under 5 cents), `distance_db_from_recording` (the mean absolute third-octave difference from
+the version with no character), and for a part with a character its `params` and `past_measured` (what lies outside the ranges measured for its family, or has no measurement behind it); they describe,
+and the note's figures are left out where no note holds a quarter second. Also `kind`, `title`, `project` (relative to the audition's folder), `track`,
 `bars`, `solo`, `status` (`RUNNING` from the start, then `PASS`, or `FAIL` with `failed`: the `version` that stopped it
 and its `error`), `each_seconds`, `gap_seconds`, `loudness_lufs` (the level every cut plays at: the quietest cut's,
 lower where the peak guard turned them all down) and `fallbacks`. Each version's render and its `cut.wav` are in its

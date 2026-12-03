@@ -42,7 +42,7 @@ def needed(only):
 
 # The checks in the order they run (0.8 step 1.8): each is defined by area in selfchecks/, and this is the order they
 # had in one function.  ROSTER always; ROSTER_CONFIG with a configuration, after it.
-AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll'))
+AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll', 'characters'))
 ROSTER = (
     'shared_tempo_clock_and_compound_meter',
     'meters_by_section_place_bars_and_signatures',
@@ -100,6 +100,9 @@ ROSTER = (
     'score_profile_matches_a_hand_counted_line',
     'soundbank_lock_hosts_hashes_and_member_paths',
     'prebuilt_banks_unpack_only_when_they_match_the_lock',
+    'lite_banks_install_only_by_their_locked_hash',
+    'lite_editions_are_read_as_their_full_banks',
+    'setup_states_the_locked_sizes',
     'bus_assignment_and_validation',
     'church_space_decays_as_specified_and_dynamics_validate',
     'k_weighting_matches_bs1770',
@@ -236,6 +239,7 @@ ROSTER = (
     'sf2_tables_are_refused_by_their_size',
     'sf2_tables_may_end_without_their_terminal_records',
     'sf2_reader_refuses_early_and_keeps_its_forms',
+    'a_stroke_is_kept_from_just_before_it',
     'parts_wait_for_memory',
     'selfcheck_work_must_be_new_or_empty',
     'source_listing_must_name_the_pinned_samples',
@@ -255,6 +259,12 @@ ROSTER = (
     'review_counts_seconds_and_ninths_and_asks_about_the_exposed',
     'review_sets_apart_runs_of_doubling_and_pitchless_patches',
     'a_video_over_its_size_is_encoded_again_lower',
+    'sf3_samples_count_their_streams',
+    'a_character_is_checked_and_its_bank_copied_whole',
+    'sms_rebuilds_keep_seams_levels_and_vibratos',
+    'makeovers_are_checked_and_keep_seams_levels_and_pitch',
+    'variety_draws_equivalents_and_colour',
+    'audition_names_hears_and_leaves_out_characters',
 )
 ROSTER_CONFIG = (
     'mp3_staged_below_its_ceiling',
@@ -296,6 +306,7 @@ ROSTER_CONFIG = (
     'revision_rounds_and_clean',
     'outputs_carry_no_input_metadata',
     'flac_sources_decode_within_a_limit',
+    'struck_and_plucked_iowa_takes_sound_at_their_stroke',
     'a_silent_part_is_named',
     'long_automation_renders',
     'piano_roll_video_carries_the_master',
@@ -309,7 +320,15 @@ ROSTER_CONFIG = (
     'a_headphone_version_renders_beside_the_master',
     'a_draft_render_notes_its_tail_and_a_full_render_fails',
     'another_skill_reads_the_configuration_and_doctor',
+    'a_lite_edition_made_here_gives_the_locked_hash_or_none',
     'a_failed_pass_leaves_no_scratch_file',
+    'sf3_banks_decode_whole_and_play_as_sf2',
+    'a_part_with_a_character_plays_its_own_bank',
+    'new_pieces_auditions_and_review_meet_characters',
+    'every_listed_preset_rebuilds_its_takes_cleanly',
+    'every_makeover_rebuilds_its_takes_cleanly',
+    'a_made_over_part_renders_and_review_names_it',
+    'a_varied_part_writes_its_preset_colour_and_decision',
 )
 
 def checks(work,config=None,only=None,keep_going=False):

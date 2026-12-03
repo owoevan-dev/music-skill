@@ -200,6 +200,19 @@ def define(S):
         origin=json.loads((Path(surge.__file__).resolve().parents[2]/'references'/'surge-catalog.json').read_text(encoding='utf-8'))['origin']['license']
         assert len(own)==78 and all('CC0' in text for text in own.values()) and cat['factory/templates/init_square']['license']=='Licensed under the maximally permissive CC0 license'
         assert 'GPL-3.0-or-later' in origin and f'{len(own)} of the {len(cat):,}' in origin and 'each CC0' in origin,origin
+        # The octave read an octave low (0.13, D3; research/surge-octave-0.12): the 38 patches two readings put at the
+        # written pitch in all six playings play with no transpose and say why; the 10 read so in five of six keep their
+        # +12 and carry a flag the search shows; a part's cache key holds the transpose, so a take played at the old
+        # octave is not reused.
+        fixed=[k for k,v in cat.items() if v.get('transpose_note')];flag='may sound an octave over what is written'
+        maybe=[k for k,v in cat.items() if flag in v['flags']]
+        assert len(fixed)==38 and all(cat[k]['transpose']==0 and 'Hermes 1988' in cat[k]['transpose_note'] for k in fixed),len(fixed)
+        assert len(maybe)==10 and all(cat[k]['transpose']==12 and k not in fixed for k in maybe),len(maybe)
+        assert 'factory/templates/init_modern' in fixed and 'factory/pads/legacy' in fixed
+        shown={r['id']:r['flags'] for r in search(cat[maybe[0]]['role'],limit=100000,everything=True)['shown']}
+        assert flag in shown[maybe[0]] and flag not in {'silent on a plain note','did not render','MPE','microtonal','off its written pitch'}
+        assert surge.dependencies({},{'id':'p','surge':{'preset':fixed[0]}})['transpose']==0
+        assert surge.dependencies({},{'id':'p','surge':{'preset':maybe[0]}})['transpose']==12
         key=rows[0]['id'];found=surge.entry(key)
         assert found['folder']=='catalog' and found['fallback']=='warm_pad' and describe(key)['measured']['centroid_hz']==rows[0]['centroid_hz']
         dark=next(k for k,v in cat.items() if v['role']=='bass' and v.get('measured',{}).get('centroid_hz',999)<120)
@@ -711,7 +724,134 @@ def define(S):
         said=run('audition',w/'plays_default.json','--track',sampled['id'],'--sounds','soundfont:unsafe:0:0','--bars','1-2','--output',w/'aud','--config',w/'as_named.json')
         assert said.returncode==2 and 'CVE-2026-111123' in said.stderr and not list((w/'aud').glob('[0-9]*')),said.stderr[-300:]
         return {'destinations_refused':14,'routes':6}
-    found = {'a_bank_fluidsynth_is_not_safe_with_is_refused': a_bank_fluidsynth_is_not_safe_with_is_refused, 'archive_cannot_escape_destination': zip_traversal, 'surge_catalog_patch_by_id_search_and_install': surge_catalog, 'soundbank_lock_hosts_hashes_and_member_paths': soundbank_lock, 'prebuilt_banks_unpack_only_when_they_match_the_lock': prebuilt_bank, 'a_config_written_elsewhere_keeps_relative_banks': relative_banks, 'a_short_or_damaged_download_is_never_kept': short_downloads, 'bootstrap_receipts_set_aside_what_it_did_not_write': bootstrap_receipts_set_aside_what_it_did_not_write, 'delete_sources_takes_only_the_installers_files': delete_sources_takes_only_the_installers_files, 'pedalboard_checked_against_its_record': pedalboard_checked_against_its_record, 'source_listing_must_name_the_pinned_samples': source_listing_must_name_the_pinned_samples, 'pedalboard_wheel_fetched_by_its_lock': pedalboard_wheel_fetched_by_its_lock, 'surge_xt_effects_come_from_the_pinned_archive': surge_xt_effects_come_from_the_pinned_archive}
+    def lite_banks_install_only_by_their_locked_hash():
+        import fetch_soundbanks as fs
+        hashlib=__import__('hashlib')
+        # 0.13, C3: a lite asset (the SF3 itself) takes its place beside the builds only with its locked size and SHA-256,
+        # never half-written; a lite edition in place is found by its hash (a later run fetches and makes nothing); an archive
+        # bank's lite edition lies beside its member; --delete-sources counts a downloaded lite asset as the installer's
+        data=b'SF3 '+bytes(range(256))*512;assets=work/'lite_assets';assets.mkdir(exist_ok=True)
+        (assets/'demo_bank-b3-lite.sf3').write_bytes(data)
+        item={'name':'demo_bank','version':'build b3','license':'CC0 1.0','repository':'x/y','commit':'c'*40,'paths':[]}
+        lite={'file':'demo_bank-b3-lite.sf3','bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),'from_sha256':'1'*64}
+        runtime=work/'lite_runtime'
+        out=fs.install_lite_asset(item,lite,'',runtime,work,True,assets)
+        assert out==runtime/'build'/'demo_bank-b3-lite.sf3' and out.read_bytes()==data and fs.have_lite(out,lite)==out
+        for wrong in ({**lite,'sha256':'0'*64},{**lite,'bytes':len(data)-1}):
+            rejects(lambda:fs.install_lite_asset(item,wrong,'',work/'lite_runtime_wrong',work,True,assets))
+        assert not (work/'lite_runtime_wrong'/'build').exists(),list((work/'lite_runtime_wrong'/'build').iterdir())
+        font=fs.lite_font(item,out,lite,6,'here')
+        assert font['sha256']==lite['sha256'] and font['tier']=='lite' and 'quality 6' in font['version'] and font['path']==str(out)
+        assert fs.lite_path({'name':'fsbs_clean','member':'FSBS-EGuitar Clean Br.sf2'},runtime,True)==runtime/'fsbs_clean'/'FSBS-EGuitar Clean Br-lite.sf3'
+        lock={'archives':[],'builds':[item],'prebuilt':{'lite':{'builds':{'demo_bank':lite}}}}
+        archives,_=fs.source_files(lock,None,runtime,assets)
+        assert any(path==assets/lite['file'] and check(path) for path,check in archives),archives
+        # b013d, findings 1, 2, 3, 8 and 9: fetch_soundbanks._install on fixture banks, offline, its FFmpeg's libvorbis
+        # decoder stated and the conversion replaced by one that writes the locked lite bytes
+        import types,io,contextlib,lzma
+        from musiclib import sf2
+        sha=lambda b:hashlib.sha256(b).hexdigest()
+        full=b'full bank '+bytes(range(256))*64;small=b'lite bank '+bytes(range(256))*16;packed=lzma.compress(full)
+        given=work/'b013d_assets';given.mkdir(exist_ok=True);(given/'demo-b1.sf2.xz').write_bytes(packed);(given/'demo-b1-lite.sf3').write_bytes(small)
+        nolite=work/'b013d_assets_nolite';nolite.mkdir(exist_ok=True);(nolite/'demo-b1.sf2.xz').write_bytes(packed)
+        build={'name':'demo','version':'build b1','license':'CC0 1.0','repository':'x/y','commit':'c'*40,'paths':[],'spec':'none.json','output_sha256':sha(full)}
+        arch={'name':'arch','version':'v1','license':'CC0 1.0','url':'https://example.invalid/arch.7z','format':'7z','bytes':1,'sha256':'0'*64,
+              'member':'Bank/arch.sf2','notices':['Bank/LICENSE'],'member_sha256':sha(full)}
+        made={'bytes':len(small),'sha256':sha(small),'from_sha256':sha(full)}
+        flock={'archives':[arch],'builds':[build],'groups':{},
+               'prebuilt':{'release':'https://example.invalid/','archives':{},
+                           'assets':{'demo':{'file':'demo-b1.sf2.xz','bytes':len(packed),'sha256':sha(packed),'sf2_bytes':len(full)}},
+                           'lite':{'release':'https://example.invalid/','quality':6,'builds':{'demo':{**made,'file':'demo-b1-lite.sf3'}},'archives':{'arch':made}}}}
+        ffmpeg=str(work/'fixture_ffmpeg')
+        def converted(source,target,lite,quality,ff):
+            target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(small);return target
+        def run(tier,rt,where,decoder=True,delete=False,only=None,out='out.json',fonts0=None):
+            sf2._decoders[ffmpeg]=decoder
+            args=types.SimpleNamespace(tier=tier,from_source=False,offline=True,prebuilt_from=where,archive_cache=None,vsco_source=None,output=rt/out,delete_sources=delete)
+            cfg={'ffmpeg':{'path':ffmpeg},'soundfonts':dict(fonts0 or {})};said=io.StringIO();saved=fs.convert_lite;fs.convert_lite=converted
+            try:
+                with contextlib.redirect_stdout(said):fs._install(args,flock,only,flock['prebuilt']['assets'],cfg,rt)
+            finally:fs.convert_lite=saved
+            return cfg['soundfonts'],said.getvalue()
+        # 1: an FFmpeg that cannot read a lite bank gets the full banks
+        fonts,said=run('lite',work/'b013d_rt1',given,decoder=False,only={'demo'})
+        assert fonts['demo'].get('tier')!='lite' and fonts['demo']['path'].endswith('demo-b1.sf2') and 'no libvorbis decoder' in said,(fonts,said)
+        # 9: a full bank this run made to convert is removed once its lite edition is in place; one there before stays
+        fonts,said=run('lite',work/'b013d_rt2',nolite,only={'demo'})
+        assert fonts['demo']['tier']=='lite' and not (work/'b013d_rt2'/'build'/'demo-b1.sf2').exists() and 'is removed' in said,(fonts,said)
+        run('full',work/'b013d_rt3',nolite,only={'demo'});fonts,said=run('lite',work/'b013d_rt3',nolite,only={'demo'},out='out_lite.json')
+        assert fonts['demo']['tier']=='lite' and (work/'b013d_rt3'/'build'/'demo-b1.sf2').is_file() and 'is removed' not in said,(fonts,said)
+        # 2: an archive bank's member verified in place is made lite offline, its archive deleted since; the member stays
+        rt4=work/'b013d_rt4';(rt4/'arch'/'Bank').mkdir(parents=True,exist_ok=True)
+        (rt4/'arch'/'Bank'/'arch.sf2').write_bytes(full);(rt4/'arch'/'Bank'/'LICENSE').write_bytes(b'CC0')
+        fonts,said=run('lite',rt4,None,only={'arch'})
+        assert fonts['arch']['tier']=='lite' and (rt4/'arch'/'Bank'/'arch.sf2').is_file() and 'already installed' in said,(fonts,said)
+        # b013e: a repeat full install of that member names no archive it did not open; where the configuration still
+        # holds what the install that unpacked it recorded (the release's repack), that stays
+        fonts,said=run('full',rt4,None,only={'arch'},out='out_full.json')
+        assert 'archive sha256' not in fonts['arch']['version'] and fonts['arch']['source']!=arch['url'] and 'already installed' in fonts['arch']['source'],fonts
+        kept={'path':str(rt4/'arch'/'Bank'/'arch.sf2'),'sha256':sha(full),'source':'https://example.invalid/repack.tar.xz','version':'v1 (archive sha256 '+'1'*64+')'}
+        fonts,said=run('full',rt4,None,only={'arch'},out='out_full2.json',fonts0={'arch':kept})
+        assert fonts['arch']['source']==kept['source'] and fonts['arch']['version']==kept['version'],fonts
+        # 3: --delete-sources keeps what --prebuilt-from gave, staged in the cache folder itself
+        staged=work/'b013d_rt5'/'archives';staged.mkdir(parents=True,exist_ok=True);(staged/'demo-b1-lite.sf3').write_bytes(small)
+        fonts,said=run('lite',work/'b013d_rt5',staged,delete=True,only={'demo'})
+        assert fonts['demo']['tier']=='lite' and (staged/'demo-b1-lite.sf3').read_bytes()==small and 'your copy' in said,(fonts,said)
+        # 8: --tier minimal says what it does: the banks configured stay, none is installed
+        fonts,said=run('minimal',work/'b013d_rt6',None)
+        assert fonts=={} and 'stay in it' in said and 'plays every part' not in said,said
+        return {'bytes':len(data)}
+    def lite_editions_are_read_as_their_full_banks():
+        # 0.13, C3: every lite edition in the lock names the full bank it was made from (a build's output hash, an archive
+        # member's), a build's asset is named for the build, and the tables that pick behaviour by a bank's hash read a lite
+        # edition as its full bank: the amp's measured levels (amp.BANK_FILES) and the General MIDI kits (kits.GM_KITS)
+        from musiclib import amp,editions,kits
+        lock=json.loads((SCRIPTS.parent/'references'/'soundbank-lock.json').read_text(encoding='utf-8'))
+        lite=lock['prebuilt']['lite']
+        full={i['name']:i['output_sha256'] for i in lock['builds']}|{i['name']:i['member_sha256'] for i in lock['archives']}
+        assert set(lite['builds'])=={i['name'] for i in lock['builds']} and set(lite['archives'])=={i['name'] for i in lock['archives']}
+        assert lite['quality']==6 and lite['release'].startswith('https://github.com/') and lite['release'].endswith('/soundbanks-2/')
+        for group in ('builds','archives'):
+            for name,e in lite[group].items():
+                if e is None:continue   # a bank with no lite edition (none since 0.13: every one has its own)
+                assert e['from_sha256']==full[name] and len(e['sha256'])==64 and e['sha256']!=e['from_sha256'],(name,e)
+                assert editions.full_of(e['sha256'])==full[name] and editions.full_of(full[name])==full[name]
+        for i in lock['builds']:
+            e=lite['builds'][i['name']]
+            assert e is None or e['file']==f'{i["name"]}-{i["version"].split()[-1]}-lite.sf3',e
+        measured=0
+        for (name,preset),level in amp.BANKS.items():
+            e=lite['builds'].get(name) or lite['archives'].get(name)
+            if e:
+                bank,program=(int(x) for x in preset.split(':'))
+                part={'engine':'soundfont','soundfont':'x','patch':{'bank':bank,'program':program}}
+                assert amp.bank_gain_db(part,{'sha256':e['sha256']})==level==amp.bank_gain_db(part,{'sha256':amp.BANK_FILES[name]}),(name,preset)
+                assert 'another file' not in amp.described({**part,'id':'p','soundfont':name},{'sha256':e['sha256']})
+                measured+=1
+        rusty=lite['builds'].get('rusty')
+        if rusty:
+            kit={'id':'k','engine':'soundfont','drums':True,'patch':{'bank':0,'program':0}}
+            assert kits.kit_program(kit,{'sha256':rusty['sha256']})==kits.kit_program(kit,{'sha256':kits.RUSTY})==(0,0)
+        return {'builds':len(lite['builds']),'archives':len(lite['archives']),'measured_banks':measured}
+    def setup_states_the_locked_sizes():
+        # 0.13, C3: the download and install sizes setup.md states for the full and lite tiers are the lock's (the
+        # prebuilt assets, the FreePats mirrors, the lite editions, the groups), rounded as written
+        lock=json.loads((SCRIPTS.parent/'references'/'soundbank-lock.json').read_text(encoding='utf-8'))
+        text=(SCRIPTS.parent/'references'/'setup.md').read_text(encoding='utf-8')
+        pb=lock['prebuilt'];lite=pb['lite'];gb=lambda b:f'{b/1e9:.1f} GB'
+        xz=sum(a['bytes'] for a in pb['assets'].values());mirrors=sum(a['bytes'] for a in pb['archives'].values())
+        lb=sum(e['bytes'] for e in lite['builds'].values() if e);la=sum(e['bytes'] for e in lite['archives'].values() if e)
+        def group(name):
+            names=set(lock['groups'][name])
+            return sum(pb['assets'][n]['bytes'] for n in names if n in pb['assets'])+sum(pb['archives'][n]['bytes'] for n in names if n in pb['archives'])
+        stated=[f'release `soundbanks-1`, {gb(xz)} in all',f'repacked unchanged as tar.xz ({gb(mirrors)})',f'about {gb(xz+mirrors)} to download',
+                f'`orchestra` ({gb(group("orchestra"))} to download)',f'`band` ({gb(group("band"))})',f'`world` ({gb(group("world"))})',
+                f'published examples use ({gb(group("examples"))})',f'`soundbanks-2` ({gb(lb)} in all)',f'made lite here ({la/1e9:.2f} GB)',
+                f'about {gb(lb+mirrors)} to download and {gb(lb+la)} installed']
+        missing=[x for x in stated if x not in text]
+        assert not missing,missing
+        return {'full_download_gb':round((xz+mirrors)/1e9,2),'lite_download_gb':round((lb+mirrors)/1e9,2),'lite_installed_gb':round((lb+la)/1e9,3)}
+    found = {'a_bank_fluidsynth_is_not_safe_with_is_refused': a_bank_fluidsynth_is_not_safe_with_is_refused, 'archive_cannot_escape_destination': zip_traversal, 'surge_catalog_patch_by_id_search_and_install': surge_catalog, 'soundbank_lock_hosts_hashes_and_member_paths': soundbank_lock, 'prebuilt_banks_unpack_only_when_they_match_the_lock': prebuilt_bank, 'a_config_written_elsewhere_keeps_relative_banks': relative_banks, 'a_short_or_damaged_download_is_never_kept': short_downloads, 'bootstrap_receipts_set_aside_what_it_did_not_write': bootstrap_receipts_set_aside_what_it_did_not_write, 'delete_sources_takes_only_the_installers_files': delete_sources_takes_only_the_installers_files, 'pedalboard_checked_against_its_record': pedalboard_checked_against_its_record, 'source_listing_must_name_the_pinned_samples': source_listing_must_name_the_pinned_samples, 'pedalboard_wheel_fetched_by_its_lock': pedalboard_wheel_fetched_by_its_lock, 'surge_xt_effects_come_from_the_pinned_archive': surge_xt_effects_come_from_the_pinned_archive, 'lite_banks_install_only_by_their_locked_hash': lite_banks_install_only_by_their_locked_hash, 'lite_editions_are_read_as_their_full_banks': lite_editions_are_read_as_their_full_banks, 'setup_states_the_locked_sizes': setup_states_the_locked_sizes}
     if config:
         def bad_hash():
             cfg=json.loads(Path(config).read_text(encoding='utf-8'))
@@ -763,5 +903,31 @@ def define(S):
             other={k:v[:40] for k,v in first.items() if not v.startswith(('CC0','University of Iowa','Unlicense','MIT'))}
             assert first and not other,other
             return {'entries':len(entries),'locked_banks':len(first),'libvorbis':bool(vorbis)}
-        found.update({'dependency_hash_mismatch_stops_before_render': bad_hash, 'another_skill_reads_the_configuration_and_doctor': read_by_another_skill})
+        def a_lite_edition_made_here_gives_the_locked_hash_or_none():
+            # 0.13, C3: where its asset cannot be had, a bank's lite edition is made here from the verified full bank
+            # (convert_lite: soundbank.py lite with the configured FFmpeg) and takes its place only with the locked lite
+            # hash; another hash (another FFmpeg's bytes) is refused and leaves nothing in its place.  The lite bank holds
+            # every preset of the full one, compressed, with its copyright notice.
+            import fetch_soundbanks as fs
+            from musiclib import sf2,sf3
+            cfg=audio.load_config(config)
+            if not sf3.has_encoder(cfg['ffmpeg']['path']):
+                return {'skipped':'the configured FFmpeg has no libvorbis encoder'}
+            made=sf3.convert(xf_bank(),work/'lite_made_ref.sf3',cfg['ffmpeg']['path'],6)
+            item={'name':'xf','version':'build b1','license':'CC0 1.0'}
+            lite={'file':'xf-b1-lite.sf3','bytes':made['output_bytes'],'sha256':made['output_sha256'],'from_sha256':made['source_sha256']}
+            out=fs.convert_lite(xf_bank(),fs.lite_path(item,work/'lite_made_rt'),lite,6,cfg['ffmpeg']['path'])
+            assert out.read_bytes()==(work/'lite_made_ref.sf3').read_bytes() and fs.have_lite(out,lite)==out
+            try:
+                fs.convert_lite(xf_bank(),fs.lite_path(item,work/'lite_made_other'),{**lite,'sha256':'0'*64},6,cfg['ffmpeg']['path'])
+                raise AssertionError('a lite edition with another hash took its place')
+            except ValueError as e:
+                assert 'locked lite bank' in str(e),e
+            left=[x.name for x in (work/'lite_made_other'/'build').iterdir()] if (work/'lite_made_other'/'build').exists() else []
+            assert not [x for x in left if x.endswith('.sf3')],left
+            a,b=sf2.read(xf_bank()),sf2.read(out)
+            assert [(q['bank'],q['program'],q['name']) for q in a['presets']]==[(q['bank'],q['program'],q['name']) for q in b['presets']]
+            assert b['samples'] and all(sf2.compressed(x) for x in b['samples']) and b['info'].get('ICOP','')==a['info'].get('ICOP','')
+            return {'bytes':made['output_bytes'],'from':made['source_bytes']}
+        found.update({'dependency_hash_mismatch_stops_before_render': bad_hash, 'another_skill_reads_the_configuration_and_doctor': read_by_another_skill, 'a_lite_edition_made_here_gives_the_locked_hash_or_none': a_lite_edition_made_here_gives_the_locked_hash_or_none})
     return found

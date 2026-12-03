@@ -19,9 +19,16 @@ Usage:
   python fetch_soundbanks.py --config local-config.json --runtime <dir> --output local-config.studio.json
          [--archive-cache <dir>] [--vsco-source <checkout or cache>] [--offline] [--only vcsl,rusty|orchestra,...]
          [--from-source] [--prebuilt-from <dir>] [--delete-sources]
+--tier lite installs each bank's lite edition instead (0.13: the same presets with every take encoded alone as Ogg
+Vorbis, about an eighth of the size; the lock's "prebuilt.lite"), from its own release asset, or made here from the
+verified full bank where that cannot be had; where neither gives the locked lite bank, the lock keeps a bank at full, or
+the configured FFmpeg has no libvorbis decoder to read a lite bank, the full bank is configured and the run says so.
+--tier minimal installs no optional bank (the configuration keeps the banks it already names; the default bank comes
+with the bootstrap); --tier full, the default, is the banks as above.
 --only takes bank names and the groups in the lock (orchestra, band, world, examples).  With --delete-sources, once
 every requested bank is verified, what was downloaded to make them (archives, prebuilt assets, samples, recordings
-and cut notes) is deleted; the banks stay, but installing one again downloads it again.
+and cut notes) is deleted; the banks stay, and a later install uses a bank in place with its locked hash as it is
+(only what is missing or changed is downloaded again).
 """
 import argparse
 import contextlib
@@ -355,6 +362,71 @@ def install_prebuilt(item, asset, runtime, cache, release, offline, local=None):
             os.unlink(partial)  # gone once published; left only by a failure
     return target
 
+def lite_path(item, runtime, archive=False):
+    """Where a bank's lite edition goes: beside the build (build/<name>-<version>-lite.sf3), or for an archive bank beside
+    its member, with its notices."""
+    if archive:
+        return runtime / item['name'] / (PurePosixPath(item['member']).stem + '-lite.sf3')
+    return runtime / 'build' / f'{item["name"]}-{item["version"].split()[-1]}-lite.sf3'
+
+def have_lite(path, lite):
+    """The lite edition already in place with its locked hash, if it is."""
+    return path if files.regular_file(path) and file_hash(path) == lite['sha256'] else None
+
+def lite_font(item, path, lite, quality, source):
+    """The configuration's entry for a bank's lite edition."""
+    return {'path': str(path), 'sha256': lite['sha256'], 'license': item['license'], 'source': source,
+            'version': f"{item['version']} lite (Ogg Vorbis quality {quality}, from the SF2 {lite['from_sha256'][:16]})", 'tier': 'lite'}
+
+def install_lite_asset(item, lite, release, runtime, cache, offline, local=None):
+    """A build's lite edition from its release asset (or `local`, a folder holding the assets): the asset is the SF3
+    itself, checked by its locked size and SHA-256 before it takes its place."""
+    target = lite_path(item, runtime)
+    packed = Path(local) / lite['file'] if local else cache / lite['file']
+    if local:
+        if not packed.exists():
+            raise ValueError('Missing lite asset ' + str(packed))
+    else:
+        cached(release + urllib.parse.quote(lite['file']), packed, offline, lite['bytes'], sha256_is(lite['sha256']))
+    if packed.stat().st_size != lite['bytes'] or file_hash(packed) != lite['sha256']:
+        raise ValueError('Lite asset does not match the lock: ' + lite['file'])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = files.stage_name(target, '.sf3')
+    try:
+        if local:
+            shutil.copyfile(packed, partial)   # a folder of the user's: copied, never moved
+        else:
+            try:
+                os.replace(packed, partial)   # the download is the bank: moved, so it is not on disk twice
+            except OSError:
+                shutil.copyfile(packed, partial)   # (a cache on another drive)
+        if file_hash(partial) != lite['sha256']:
+            raise ValueError('Lite bank changed while it was copied: ' + item['name'])
+        publish(partial, target)
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(partial)  # gone once published; left only by a failure
+    return target
+
+def convert_lite(full, target, lite, quality, ffmpeg):
+    """A bank's lite edition made here from its verified full bank (soundbank.py lite, with the configuration's
+    FFmpeg): it takes its place only with the locked lite hash, which another FFmpeg or libvorbis may not give."""
+    from musiclib import sf3
+    if not sf3.has_encoder(ffmpeg):
+        raise ValueError('the configured FFmpeg has no libvorbis encoder (setup.md)')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = files.stage_name(target, '.sf3')
+    os.unlink(partial)   # a name of its own, which the conversion writes whole (new) and the hash check then publishes
+    try:
+        sf3.convert(full, partial, ffmpeg, quality)
+        if file_hash(partial) != lite['sha256']:
+            raise ValueError('the conversion here does not give the locked lite bank (another FFmpeg or libvorbis encodes other bytes)')
+        publish(partial, target)
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(partial)
+    return target
+
 def publish(new, target):
     """A checked new file takes `target`'s place in the build folder, recorded there as the installer's
     (musiclib.files.place): what is at `target` and is not the installer's own unchanged file (a bank or receipt of the
@@ -495,6 +567,9 @@ def main():
     ap.add_argument('--from-source', action='store_true',
                     help="build every bank from its publishers' samples instead of downloading this project's build")
     ap.add_argument('--prebuilt-from', type=Path, help='take the prebuilt banks from this folder instead of the release')
+    ap.add_argument('--tier', choices=('full', 'lite', 'minimal'), default='full',
+                    help="full: the banks as built (about 8 GB installed); lite: each bank's lite edition, Ogg Vorbis inside "
+                         "the SoundFont (about 1 GB); minimal: no optional bank installed")
     ap.add_argument('--delete-sources', action='store_true',
                     help='after every requested bank is verified, delete the downloads they were made from')
     args = ap.parse_args()
@@ -531,22 +606,114 @@ def _install(args, lock, only, prebuilt, config, runtime):
     cache.mkdir(parents=True, exist_ok=True)
     fonts = config.setdefault('soundfonts', {})
     failed = {}
+    if args.tier == 'minimal':
+        files.save_config(args.output, config, '--output')
+        print('Saved', args.output.resolve(), '| --tier minimal: no optional bank installed (the banks the configuration '
+              'already names stay in it); a part that names a bank it lacks stops with the command that installs it', flush=True)
+        print(LATER_SESSIONS, flush=True)
+        return
+    lite_lock = lock.get('prebuilt', {}).get('lite', {}) if args.tier == 'lite' else {}
+    if lite_lock:
+        from musiclib import sf2
+        # A lite bank's takes are read through FFmpeg's libvorbis decoder (sf2.load_sample) wherever a part is rendered
+        # take by take; without it the full banks are installed, so every part the configuration names renders (b013d:
+        # lite banks were configured for an FFmpeg that could not read them, and the render stopped).
+        if not sf2.has_libvorbis(config['ffmpeg']['path']):
+            print('NOTE --tier lite | the configured FFmpeg has no libvorbis decoder, which reading a lite bank needs '
+                  '(setup.md): the full banks are installed instead', flush=True)
+            lite_lock = {}
+
+    def made_lite(item, archive=False, fresh=False):
+        """With --tier lite, the bank's lite edition in place of the full one just verified: made here from it (an
+        archive bank always; a build whose lite asset could not be had), or the full bank kept and the reason said.  The
+        full bank this run unpacked or built (`fresh`) is removed once its lite edition is in place: the downloads do not
+        shrink, the installed banks do (a full bank an earlier install put there stays; b013d: kept, the builds made here
+        from source held 7 GB beside their lite editions)."""
+        lite = lite_lock.get('archives' if archive else 'builds', {}).get(item['name'])
+        if not lite:
+            if lite_lock:
+                print(f'NOTE {item["name"]} | the lock keeps this bank at full (no lite edition): the full bank is configured', flush=True)
+            return
+        try:
+            target = have_lite(lite_path(item, runtime, archive), lite) or convert_lite(
+                fonts[item['name']]['path'], lite_path(item, runtime, archive), lite, lite_lock['quality'], config['ffmpeg']['path'])
+            full = fonts[item['name']]['path']
+            fonts[item['name']] = lite_font(item, target, lite, lite_lock['quality'], f'made here from {full}')
+            print('CONVERTED', item['name'], 'lite', flush=True)
+            if fresh:
+                with contextlib.suppress(OSError):
+                    os.unlink(full)
+                    print(f'NOTE {item["name"]} | the full bank this run {"unpacked" if archive else "made"} is removed; '
+                          f'--tier full {"unpacks" if archive else "installs"} it again', flush=True)
+        except (OSError, ValueError) as e:
+            print(f'NOTE {item["name"]} | its lite edition could not be made here ({files.one_line(str(e))}): the full bank is configured', flush=True)
+
     mirrors = {} if args.from_source else lock.get('prebuilt', {}).get('archives', {})
     for item in lock['archives']:
         if only is None or item['name'] in only:
             try:
+                lite = lite_lock.get('archives', {}).get(item['name'])
+                ready = have_lite(lite_path(item, runtime, True), lite) if lite else None
+                if ready:   # the lite edition in place: the archive is not fetched again
+                    fonts[item['name']] = lite_font(item, ready, lite, lite_lock['quality'], 'already installed')
+                    print('VERIFIED', item['name'], '(lite, already installed)', flush=True)
+                    continue
+                member = runtime / item['name'] / item['member']
+                if (files.regular_file(member) and all(files.regular_file(runtime / item['name'] / n) for n in item.get('notices', []))
+                        and file_hash(member) == item['member_sha256']):
+                    # The bank unpacked by an earlier install with its locked hash, its archive perhaps deleted since
+                    # (--delete-sources): used as it is (b013d: an offline switch to lite asked for the deleted archive).
+                    # Its source is what that install recorded where the configuration still holds it, else said to be
+                    # the bank in place: no archive is named that this run did not open (b013e: a repeat install wrote
+                    # the publisher's archive and hash for a bank unpacked from the release's repack)
+                    before = fonts.get(item['name']) or {}
+                    if (before.get('sha256') == item['member_sha256'] and before.get('source') and before.get('path')
+                            and Path(before['path']).resolve() == member.resolve()):
+                        source, version = before['source'], before.get('version', item['version'])
+                    else:
+                        source = f'already installed at {member}'
+                        version = f"{item['version']} (member sha256 {item['member_sha256']}, already installed)"
+                    fonts[item['name']] = {'path': str(member), 'sha256': item['member_sha256'], 'license': item['license'],
+                                           'source': source, 'version': version}
+                    print('VERIFIED', item['name'], '(already installed)', flush=True)
+                    if lite_lock:
+                        made_lite(item, archive=True, fresh=False)
+                    continue
+                fresh = not files.occupied(member)
                 mirror = mirrors.get(item['name'])
                 mirror = {**mirror, 'url': lock['prebuilt']['release'] + urllib.parse.quote(mirror['file'])} if mirror else None
                 fonts[item['name']] = install_archive(item, runtime, cache, args.offline, mirror, args.prebuilt_from)
                 if mirror and fonts[item['name']]['source'] == mirror['url']:
                     print('PREBUILT', item['name'], flush=True)
                 print('VERIFIED', item['name'], flush=True)
+                if lite_lock:
+                    made_lite(item, archive=True, fresh=fresh)
             except (OSError, ValueError, http.client.HTTPException) as e:
                 failed[item['name']] = str(e)
                 print('FAILED', item['name'], '|', files.one_line(str(e)), flush=True)
     for item in lock['builds']:
         if only is None or item['name'] in only:
             try:
+                lite = lite_lock.get('builds', {}).get(item['name'])
+                if lite:
+                    # The lite edition: already in place, else its own release asset (or --prebuilt-from's copy); only
+                    # where neither is had is the full bank installed, to make it here from (made_lite below).
+                    ready = have_lite(lite_path(item, runtime), lite)
+                    if ready:
+                        fonts[item['name']] = lite_font(item, ready, lite, lite_lock['quality'], 'already installed')
+                        print('VERIFIED', item['name'], '(lite, already installed)', flush=True)
+                        continue
+                    if not args.from_source:
+                        try:
+                            target = install_lite_asset(item, lite, lite_lock['release'], runtime, cache, args.offline, args.prebuilt_from)
+                            used = str(args.prebuilt_from.resolve() / lite['file']) if args.prebuilt_from else lite_lock['release'] + lite['file']
+                            fonts[item['name']] = {**lite_font(item, target, lite, lite_lock['quality'], used), 'prebuilt': used}
+                            print('PREBUILT', item['name'], 'lite', flush=True)
+                            print('VERIFIED', item['name'], '(the lite bank matches its lock)', flush=True)
+                            continue
+                        except (OSError, ValueError, http.client.HTTPException) as e:
+                            print(f'{item["name"]}: no lite asset ({files.one_line(str(e))}); making it here from the full bank', flush=True)
+                fresh = not files.occupied(runtime / 'build' / f'{item["name"]}-{item["version"].split()[-1]}.sf2')
                 used = None
                 if item['name'] in prebuilt and not built(item, runtime):
                     try:
@@ -566,6 +733,8 @@ def _install(args, lock, only, prebuilt, config, runtime):
                     fonts[item['name']]['prebuilt'] = used
                 count = fonts[item['name']]['verified_samples']
                 print('VERIFIED', item['name'], f'{count} samples' if count is not None else '(the built bank matches its lock)', flush=True)
+                if lite_lock:
+                    made_lite(item, fresh=fresh)
             except (OSError, ValueError, EOFError, lzma.LZMAError, http.client.HTTPException) as e:
                 failed[item['name']] = str(e)
                 print('FAILED', item['name'], '|', files.one_line(str(e)), flush=True)
@@ -577,7 +746,7 @@ def _install(args, lock, only, prebuilt, config, runtime):
         raise ValueError(f'{len(failed)} bank(s) failed: ' + '; '.join(f'{k}: {v}' for k, v in failed.items()) +
                          '.  The others are configured; run again with --only ' + ','.join(failed) + ' (and a new --output) to retry.')
     if args.delete_sources:
-        delete_sources(lock, only, runtime, cache)
+        delete_sources(lock, only, runtime, cache, args.prebuilt_from)
 
 
 def source_files(lock, only, runtime, cache):
@@ -601,6 +770,9 @@ def source_files(lock, only, runtime, cache):
         asset = lock.get('prebuilt', {}).get('assets', {}).get(item['name'])
         if asset:
             archives.append((cache / asset['file'], sha(asset['sha256'], asset['bytes'])))
+        lite = (lock.get('prebuilt', {}).get('lite', {}).get('builds') or {}).get(item['name'])
+        if lite:   # a lite asset downloaded (the lite bank itself stays in build/)
+            archives.append((cache / lite['file'], sha(lite['sha256'], lite['bytes'])))
         sources = runtime / 'sources'
         if item.get('kind') == 'split':
             folders.append((sources / item['source_folder'], {f['path']: sha(f['sha256'], f['bytes']) for f in item['files']}))
@@ -626,15 +798,21 @@ def source_files(lock, only, runtime, cache):
     return archives, folders
 
 
-def delete_sources(lock, only, runtime, cache):
+def delete_sources(lock, only, runtime, cache, given=None):
     """Delete what the installer downloaded or cut for the requested banks, and only that: a file goes when it is
     still the installer's (source_files: its locked or recorded hash), then the folders left empty.  Anything else in
-    those folders (a file put there, a changed one) stays and is named; nothing is reached through a link."""
+    those folders (a file put there, a changed one) stays and is named; nothing is reached through a link.  A file in
+    `given` (--prebuilt-from: the user's own copies, read or copied from there and never downloaded) stays whatever its
+    hash, the cache folder itself included (b013d: an asset staged in runtime/archives and given so was deleted)."""
     files.no_links(runtime / 'sources', below=runtime.parent)
     archives, folders = source_files(lock, only, runtime, cache)
+    given = Path(given).resolve() if given else None
     freed, kept = 0, []
     for path, check in archives:
         if not files.occupied(path):
+            continue
+        if given is not None and Path(path).resolve().parent == given:
+            print('Kept', path, '| given with --prebuilt-from: your copy', flush=True)
             continue
         if files.regular_file(path) and check(path):
             freed += path.stat().st_size

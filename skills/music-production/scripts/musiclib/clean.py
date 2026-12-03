@@ -208,7 +208,8 @@ def _kept(path):
 
 def keys_played(render_dir):
     """The cache key of every part a render plays, from its stem_receipts.json; None where that does not show them all (no
-    such file, a row lost, a file saved again in another shape), since a key not named is a take that would pass for unused."""
+    such file, a row lost, a file saved again in another shape), since a key not named is a take that would pass for unused.
+    A part with a character names its small bank's entry too (`character.key`, 0.13 B2): that entry is played as well."""
     render_dir = Path(render_dir)
     project = _record(render_dir / 'project.json', files.MAX_PROJECT)
     tracks = project.get('tracks') if project else None
@@ -221,8 +222,11 @@ def keys_played(render_dir):
     if not (isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get('track'), str) and isinstance(r.get('cache_key'), str)
                                            and ENTRY_NAME.fullmatch(r['cache_key']) for r in rows)):
         return None
+    banks = [r['character'].get('key') for r in rows if 'character' in r and isinstance(r['character'], dict)]
+    if any(not (isinstance(k, str) and ENTRY_NAME.fullmatch(k)) for k in banks) or any('character' in r and not isinstance(r['character'], dict) for r in rows):
+        return None
     named = {r['track'] for r in rows}
-    return {r['cache_key'] for r in rows} if all(isinstance(t, dict) and isinstance(t.get('id'), str) and t['id'] in named for t in tracks) else None
+    return {r['cache_key'] for r in rows} | set(banks) if all(isinstance(t, dict) and isinstance(t.get('id'), str) and t['id'] in named for t in tracks) else None
 
 
 def _plan(folder, kind, record, inner, entries=()):

@@ -256,7 +256,8 @@ def bank_gain_db(track, font=None):
         return None
     preset = preset_of(track)
     if font is not None:
-        name = next((n for n, digest in BANK_FILES.items() if digest == font.get('sha256')), None)
+        from .editions import full_of   # a lite edition plays at its full bank's levels (0.13, C3)
+        name = next((n for n, digest in BANK_FILES.items() if digest == full_of(font.get('sha256'))), None)
         return BANKS.get((name, preset))
     return BANKS.get((track.get('soundfont', 'default'), preset))
 
@@ -276,7 +277,8 @@ def described(track, font=None):
     if track.get('engine', 'soundfont') != 'soundfont':
         return track['engine']
     name, preset = track.get('soundfont', 'default'), preset_of(track)
-    other = font is not None and (name, preset) in BANKS and BANK_FILES.get(name) != font.get('sha256')
+    from .editions import full_of
+    other = font is not None and (name, preset) in BANKS and BANK_FILES.get(name) != full_of(font.get('sha256'))
     return f'{name} {preset}' + (', which the configuration gives another file than the bank measured under this name' if other else '')
 
 

@@ -67,6 +67,9 @@ def sound_form(ident, instrument):
         return 'surge', {'surge': {'preset': sound[1], **dict(sound[2] if len(sound) > 2 else ())}}
     if sound[0] == 'synth':
         return 'synth', {'synth': {'preset': sound[1]}}
+    if len(sound) > 4:   # b013b: a +character suffix was dropped without a word
+        return 'unknown', (f'part {ident}: {instrument!r}: start names the sound without its character; give the part its character in '
+                           "compose.py (song.part(..., character={'words': [...]}), instrument-characters.md)")
     if not sound[1]:   # "soundfont::0:41" read as the words " 0:41" took whichever bank had that preset
         return 'unknown', f'part {ident}: {instrument!r}: a SoundFont sound names its bank, soundfont:<bank>:<bank number>:<program>'
     return 'soundfont', f'{sound[1]} {sound[2]}:{sound[3]}'
@@ -171,7 +174,7 @@ def script(title, sections, parts, tempo, meter, config):
              'from musiclib.builder import Song  # noqa: E402',
              '',
              f'song = Song({q(title)}, bars={sum(b for _, b in sections)}, tempo={tempo!r}, meter=({meter[0]}, {meter[1]}), tail_seconds=4'
-             + ", performance={'version': 2}"
+             + ", performance={'version': 2}, characters='auto'"
              + (f', config={spelled(config)})' if config else ')'),
              '']
     lines += [f'song.section({q(s)}, {b}, intent={q("what this section does")})' for s, b in sections]
@@ -193,6 +196,8 @@ def script(title, sections, parts, tempo, meter, config):
               "# A synthesizer part: song.part('pad', 'harmony', engine='surge', surge={'preset': 'juno_60_strings'}), or engine='synth',",
               "# synth={'preset': 'warm_pad'} (studio.py sounds finds a Surge patch; references/synth-presets.json lists the built-in ones);",
               "# a drum machine: song.part('drums', 'drums', engine='drum_synth', kit={'style': '909'}) (schema.md: kit).",
+              "# A piece's own bass, guitar, kit or piano among the guides' equivalents: song.part('bass', 'bass', vary='bass'), the",
+              "# project's style given first (Song(..., style='rock/alternative')); vary also colours a part (commands.md: vary).",
               '# The notes: part.note(bar, beat, pitch, beats, velocity=80) and part.chord(bar, beat, [pitches], beats, velocity=80).',
               '# One placeholder note a part (a drum part\'s kick, 36, else the middle of its keys, at a velocity its preset sounds), so',
               '# that the project renders as it stands: replace them.  What else a part and a note take: the docstrings of musiclib/builder.py.']
@@ -237,7 +242,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None)
     from .builder import Song
     from .model import validate
     probe = Song(title, bars=sum(b for _, b in sections), tempo=tempo, meter=(beats, unit), tail_seconds=4, config=config,
-                 performance={'version': 2})
+                 performance={'version': 2}, characters='auto')
     for ident, bars in sections:
         probe.section(ident, bars, 'what this section does')
     placed, length = [], min(1, probe.beats_per_bar)   # a quarter note, or a bar of 1/8 or 3/16 whole

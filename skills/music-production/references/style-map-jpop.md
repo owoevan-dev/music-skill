@@ -101,7 +101,8 @@ Fast, dense electronic J-pop: many notes and chord changes a bar, rhythm to the 
   "electronic/drum-and-bass", "mix": "electronic/future-bass"}}`. Lau's figures were read in the abstract only, so
   only their direction is used.
 - **Variants**: *cute*: the kawaii variant of future bass, chiptune sounds and soft square waves
-  (`electronic/future-bass`).
+  (`electronic/future-bass`); a lead layered from two sounds, the pairing chosen by the piece's words
+  ([sound-selection.md](sound-selection.md#one-line-on-two-sounds)).
 - **Neighbours**: Anime opening; `electronic/future-bass`; `electronic/eurobeat`.
 
 ## Idol pop

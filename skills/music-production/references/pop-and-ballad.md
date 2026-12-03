@@ -115,7 +115,7 @@ An example plan, built from the points above: build by addition from verse to ch
 | Drums | `rusty` (acoustic kit); `drum_synth` 808 or 909 for electronic pop |
 | Guitars | `fsbs_clean` (arpeggios and chords), `guitar_shiny` (archtop), `fsbs_dist1`/`fsbs_dist2` for a power ballad; or the direct guitar through its amplifier, played by string (`fsbs_direct` with `mix.amp`: [rock-and-metal.md](rock-and-metal.md)) |
 | Strings | `vsco_strings` sections ([orchestration.md](orchestration.md)) |
-| Lead | `cello_bigcat` 0:42 (a tenor voice, C2–C6); `iowa_strings` violin or cello; `vsco` solo violin 0:40; `sax_bear` (tenor sax); `vsco` flute 0:73; a Surge lead, warm or bright as the part needs (`sounds --role lead --character warm`, or `bright`); synth `supersaw_lead` or a square with `glide_ms` |
+| Lead | `cello_bigcat` 0:42 (a tenor voice, C2–C6); `iowa_strings` violin or cello; `vsco` solo violin 0:40; `sax_bear` (baritone sax); `vsco` flute 0:73; a Surge lead, warm or bright as the part needs (`sounds --role lead --character warm`, or `bright`); synth `supersaw_lead` or a square with `glide_ms` |
 | Pads | a Surge pad (`sounds --role pad`; string machines with `--name string`); synth `warm_pad`, `pwm_strings` with `effects` `chorus` |
 
 Probe a preset before building a part on it ([soundbank-measurements.md](soundbank-measurements.md) has what each bank measured); choose synth patches by the part's job ([sound-selection.md](sound-selection.md)): give each `sounds` query the piece's `--seed` and audition two to four on the part.

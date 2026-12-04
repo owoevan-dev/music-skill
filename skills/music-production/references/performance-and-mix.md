@@ -53,7 +53,7 @@ A player is never exactly on the beat, and the distance is not a fresh random nu
 - chord notes that are neither struck nor released together: the top note leads on keyboards, section players spread;
 - a two-bar accent cycle on hi-hat and ride, and CC11 swells inside held chords of sustained parts.
 
-Profiles come from the track role; `overrides` maps track ids to changed profile values (for example `{"bass": {"feel": 4}, "lead": {"lead": 18, "spread": 4}}`) or `None` to leave a part as written. Results are deterministic for a seed. Keep deviations small on tight drum grooves: listeners rated exaggerated microtiming worse than an expert's or a quantized version (Senn et al. 2016, in [development-and-groove.md](development-and-groove.md)). Keep chord spread: pianists do not sound a chord's notes together (Goebl 2001).
+Profiles come from the track role; `overrides` maps track ids to changed profile values (for example `{"bass": {"feel": 4}, "lead": {"lead": 18, "spread": 4}}`; the keys, `timing_sd` and `short_sd` in ms, `vel_pct`, `high_loud`, `arch`, `spread`, `lead`, `feel`, `gate_sd`, `contrast` and the others a role's profile holds, are described in the docstring of `scripts/musiclib/expression.py`) or `None` to leave a part as written. Results are deterministic for a seed. Keep deviations small on tight drum grooves: listeners rated exaggerated microtiming worse than an expert's or a quantized version (Senn et al. 2016, in [development-and-groove.md](development-and-groove.md)). Keep chord spread: pianists do not sound a chord's notes together (Goebl 2001).
 
 ## The performance by default (`performance.version: 2`)
 

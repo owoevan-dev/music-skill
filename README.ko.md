@@ -174,7 +174,7 @@ python skills/music-production/scripts/bootstrap.py --system --runtime <folder>/
 
 macOS의 Homebrew `ffmpeg`는 게임 루프의 Ogg 파일(`loop.ogg`)을 만들 수 없습니다. 필요하면 `brew install ffmpeg-full`을 실행하고 bootstrap에 `--ffmpeg "$(brew --prefix ffmpeg-full)/bin/ffmpeg"`를 추가하세요.
 
-이어서 음원을 받습니다(이 프로젝트에서 구성한 것). 31종 모두 내려받기는 약 3.6 GB, 설치 후 약 8 GB입니다. `--delete-sources`를 붙이지 않으면 내려받은 파일이 runtime 폴더에 남으므로 약 12 GB의 여유 공간을 확보하세요. `--only orchestra`, `band`, `world`, `examples`(예제 곡에 쓰인 음원)로 묶음별로, 또는 음원 이름(`--only vcsl,rusty`)으로 따로 설치할 수 있습니다. 설치하지 않은 음원을 쓰는 프로젝트는 그 음원을 설치하는 명령을 알려 주고 멈춥니다. `--from-source`를 붙이면 배포처의 원본 샘플로 직접 구성합니다. `--tier lite`를 붙이면 각 음원의 경량판을 대신 설치합니다. 샘플을 하나씩 Ogg Vorbis로 인코딩해 SoundFont 안에 담은 것으로, 31종 모두 내려받기는 약 1.6 GB, 설치 후 약 1 GB입니다. 공간을 아끼기 위한 손실 압축 사본이므로 기본값은 그대로 전체판입니다.
+이어서 음원을 받습니다(이 프로젝트에서 구성한 것). 31종 모두 내려받기는 약 3.6 GB, 설치 후 약 8 GB입니다. `--delete-sources`를 붙이지 않으면 내려받은 파일이 runtime 폴더에 남으므로 약 12 GB의 여유 공간을 확보하세요. `--only orchestra`, `band`, `world`, `examples`(예제 곡에 쓰인 음원)로 묶음별로, 또는 음원 이름(`--only vcsl,rusty`)으로 따로 설치할 수 있습니다. 설치하지 않은 음원을 쓰는 프로젝트는 그 음원을 설치하는 명령을 알려 주고 멈춥니다. `--from-source`를 붙이면 배포처의 원본 샘플로 직접 구성합니다. `--tier lite`를 붙이면 각 음원의 경량판을 대신 설치합니다. 샘플을 하나씩 Ogg Vorbis로 인코딩해 SoundFont 안에 담은 것으로, 31종 모두 내려받기는 약 1.6 GB, 설치 후 약 1 GB입니다. FreePats 음원 6종의 경량판은 설치할 때 그 자리에서 변환합니다. Windows 설정이 고정하는 FFmpeg로는 잠긴 해시와 일치하지만, Linux와 macOS 시스템의 FFmpeg로는 일치하지 않을 수 있고, 그때는 전체판을 그대로 씁니다(경량판이 잠긴 해시와 맞지 않는 음원은 모두 마찬가지입니다). 공간을 아끼기 위한 손실 압축 사본이므로 기본값은 그대로 전체판입니다.
 
 ```
 python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/local-config.json --runtime <folder>/.runtime --output <folder>/local-config.studio.json

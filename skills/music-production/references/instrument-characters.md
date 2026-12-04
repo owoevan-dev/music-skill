@@ -122,3 +122,8 @@ The first render of a part with a character builds its small bank: about 50 MB i
 and tens of seconds (its 137 takes, eight at a time). `bigger` and `toward_erhu` first read the preset's takes for a
 few seconds (`toward_erhu` the erhu's too), and `section` makes six voices of every take, about three times as long. Parts whose characters resolve
 alike share one bank, and later renders reuse it. `clean` removes it with the renders that played it.
+
+A character is rebuilt from the takes of the bank configured. Each take's own draws (the body's fine modes, the vibrato's
+phase) are seeded from its samples, so on a lite bank (`--tier lite`) the same seed gives the same parameters but another
+player of that kind: measured on one piece's violin, its third-octave bands came within 2.2 dB of the full bank's (1 dB
+on average), where the same notes without a character differ between the tiers by far less.

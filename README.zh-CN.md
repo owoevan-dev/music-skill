@@ -174,7 +174,7 @@ python skills/music-production/scripts/bootstrap.py --system --runtime <folder>/
 
 macOS 上 Homebrew 的 `ffmpeg` 无法输出游戏循环的 Ogg 版本（`loop.ogg`）。需要时请运行 `brew install ffmpeg-full`，并在 bootstrap 命令中加上 `--ffmpeg "$(brew --prefix ffmpeg-full)/bin/ffmpeg"`。
 
-然后下载音色库（本项目构建好的版本）：全部三十一个下载约 3.6 GB、安装后约 8 GB；除非加上 `--delete-sources`，下载的文件会留在 runtime 文件夹，所以请预留约 12 GB。`--only orchestra`、`band`、`world` 或 `examples`（示例曲用到的音色库）可以只装一组，也可以直接写音色库名称（`--only vcsl,rusty`）；项目用到尚未安装的音色库时，会停下来并给出安装命令。加上 `--from-source` 则改从各发布者的原始采样自行构建。加上 `--tier lite` 则改装各音色库的精简版：每个采样各自以 Ogg Vorbis 编码存放在 SoundFont 里，三十一个总共下载约 1.6 GB、安装后约 1 GB。精简版是有损的副本，用来节省空间；默认仍是完整版。
+然后下载音色库（本项目构建好的版本）：全部三十一个下载约 3.6 GB、安装后约 8 GB；除非加上 `--delete-sources`，下载的文件会留在 runtime 文件夹，所以请预留约 12 GB。`--only orchestra`、`band`、`world` 或 `examples`（示例曲用到的音色库）可以只装一组，也可以直接写音色库名称（`--only vcsl,rusty`）；项目用到尚未安装的音色库时，会停下来并给出安装命令。加上 `--from-source` 则改从各发布者的原始采样自行构建。加上 `--tier lite` 则改装各音色库的精简版：每个采样各自以 Ogg Vorbis 编码存放在 SoundFont 里，三十一个总共下载约 1.6 GB、安装后约 1 GB。六个 FreePats 音色库的精简版是在安装时现场转换：用 Windows 安装流程固定的 FFmpeg 会符合锁定的 hash；用 Linux、macOS 系统的 FFmpeg 可能不符，这时就保留完整版，任何精简版不符合锁定 hash 的音色库都一样。精简版是有损的副本，用来节省空间；默认仍是完整版。
 
 ```
 python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/local-config.json --runtime <folder>/.runtime --output <folder>/local-config.studio.json

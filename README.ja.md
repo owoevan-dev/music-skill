@@ -174,7 +174,7 @@ python skills/music-production/scripts/bootstrap.py --system --runtime <folder>/
 
 macOS の Homebrew 版 `ffmpeg` は、ゲーム用ループの Ogg 版（`loop.ogg`）を書き出せません。必要なら `brew install ffmpeg-full` を実行し、bootstrap に `--ffmpeg "$(brew --prefix ffmpeg-full)/bin/ffmpeg"` を加えてください。
 
-続いて音源を入れます（このプロジェクトで構築したもの）。31 種すべてでダウンロードは約 3.6 GB、インストール後は約 8 GB です。`--delete-sources` を付けない限りダウンロードしたファイルは runtime フォルダーに残るので、約 12 GB の空きを用意してください。`--only orchestra`、`band`、`world`、`examples`（サンプル曲で使う音源）でグループごとに、または音源名（`--only vcsl,rusty`）で個別に入れられます。入っていない音源を使うプロジェクトは、それを入れるコマンドを示して止まります。`--from-source` を付けると、配布元のサンプルから自分で構築します。`--tier lite` を付けると、各音源の軽量版を代わりに入れます。サンプルを一つずつ Ogg Vorbis で SoundFont の中に収めたもので、31 種すべてでダウンロードは約 1.6 GB、インストール後は約 1 GB です。容量を節約するための非可逆な複製なので、既定は今までどおりフル版です。
+続いて音源を入れます（このプロジェクトで構築したもの）。31 種すべてでダウンロードは約 3.6 GB、インストール後は約 8 GB です。`--delete-sources` を付けない限りダウンロードしたファイルは runtime フォルダーに残るので、約 12 GB の空きを用意してください。`--only orchestra`、`band`、`world`、`examples`（サンプル曲で使う音源）でグループごとに、または音源名（`--only vcsl,rusty`）で個別に入れられます。入っていない音源を使うプロジェクトは、それを入れるコマンドを示して止まります。`--from-source` を付けると、配布元のサンプルから自分で構築します。`--tier lite` を付けると、各音源の軽量版を代わりに入れます。サンプルを一つずつ Ogg Vorbis で SoundFont の中に収めたもので、31 種すべてでダウンロードは約 1.6 GB、インストール後は約 1 GB です。FreePats の 6 種の軽量版はインストール時にその場で変換します。Windows のセットアップが固定する FFmpeg ではロックされたハッシュと一致しますが、Linux や macOS のシステムの FFmpeg では一致しないことがあり、その場合はフル版のままになります（軽量版がロックと一致しない音源はすべて同じです）。容量を節約するための非可逆な複製なので、既定は今までどおりフル版です。
 
 ```
 python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/local-config.json --runtime <folder>/.runtime --output <folder>/local-config.studio.json

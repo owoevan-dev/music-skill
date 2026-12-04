@@ -822,12 +822,17 @@ def define(S):
         from musiclib import audio, characters, makeover, sms, sf2
         cfg = audio.load_config(config)
         T = characters.table()
-        rows = []
+        rows, skipped = [], []
         for name, mk in T['makeovers'].items():
             for sf, b0, prog in mk['presets']:
                 try:
                     entry = audio.soundfont_for(cfg, {'id': 'x', 'soundfont': sf})[1]
                 except ValueError:
+                    continue
+                # a makeover that reads another bank is skipped where that bank is not configured, as a preset is (the
+                # 0.13 fresh-environment test: a four-bank setup with iowa_strings and no erhu stopped here)
+                if mk.get('needs') and mk['needs']['soundfont'] not in cfg.get('soundfonts', {}):
+                    skipped.append(f'{name} on {sf} {b0}:{prog}: {mk["needs"]["soundfont"]} is not configured')
                     continue
                 bank = sf2.read(entry['path'])
                 pi = next((i for i, x in enumerate(bank['presets']) if (x['bank'], x['program']) == (b0, prog)), None)
@@ -892,7 +897,7 @@ def define(S):
                 raise AssertionError('toward_erhu was taken without the erhu configured')
             except ValueError as e:
                 assert 'erhu' in str(e), e
-        return {'takes': len(rows), 'rows': rows}
+        return {'takes': len(rows), 'rows': rows, 'skipped': skipped}
 
     def a_made_over_part_renders_and_review_names_it():
         # 0.13, B6: a melody on the Iowa violin made over as glass renders from its own small bank (the receipt's parameters

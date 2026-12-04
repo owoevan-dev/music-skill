@@ -51,7 +51,7 @@ def build_parser():
                'python studio.py start harbour --title "Harbour Lights" --tempo 96 --section verse:8 --section chorus:8 --part "piano harmony vcsl 0:0" --part "lead melody iowa_winds 0:73" --config ~/.music-skill/local-config.json')
     st.add_argument('folder',type=Path,help="the piece's folder: a new one, or one with its brief and words but no compose.py or song.json");st.add_argument('--title',required=True,help="the piece's title")
     st.add_argument('--section',action='append',required=True,metavar='ID:BARS',help='a section and its bars, in order (repeatable)')
-    st.add_argument('--part',action='append',required=True,metavar='"ID ROLE [INSTRUMENT]"',help='a part: its id, its role (melody, harmony, bass, drums, ...) and words that find its preset in the configured banks, as studio.py instruments takes them, or a sound as audition --sounds names one: surge:<id> (studio.py sounds), synth:<preset>, soundfont:<bank>:<bank number>:<program>; a drum machine: drum_synth, drum_synth:808 or drum_synth:909 (repeatable)')
+    st.add_argument('--part',action='append',required=True,metavar='"ID ROLE [INSTRUMENT]"',help='a part: its id (lower-case letters, digits and underscores), its role (melody, harmony, bass, drums, ...) and words that find its preset in the configured banks, as studio.py instruments takes them, or a sound as audition --sounds names one: surge:<id> (studio.py sounds), synth:<preset>, soundfont:<bank>:<bank number>:<program>; a drum machine: drum_synth, drum_synth:808 or drum_synth:909 (repeatable)')
     st.add_argument('--tempo',type=float,default=100,help='quarter-note BPM (default 100)');st.add_argument('--meter',default='4/4',help='beats/beat unit (default 4/4)')
     st.add_argument('--config',type=Path,help="the renderer configuration bootstrap.py wrote: needed to find the parts' presets (default: the file MUSIC_SKILL_CONFIG names)")
     cmd=command('validate','Check a project against the schema; print its size and any unknown field with the nearest known name','python studio.py validate song.json');project(cmd)
@@ -99,7 +99,7 @@ def build_parser():
     aud=command('audition',"Play one part's passage on several sounds in turn: the same notes in the same mix, at one loudness, with each sound's measured brightness",
                 'python studio.py audition song.json --track lead --sounds surge:juno_60_strings,synth:warm_pad --bars 9-12 --output aud_lead --config ~/.music-skill/local-config.json')
     aud.add_argument('project',type=Path,help='the project file (JSON)');aud.add_argument('--track',required=True,help='the part to audition, by its id')
-    aud.add_argument('--sounds',required=True,help='comma-separated: surge:<preset>, synth:<preset>, soundfont:<bank>:<bank number>:<program>; the part as written plays first')
+    aud.add_argument('--sounds',required=True,help='comma-separated: surge:<preset>, synth:<preset>, soundfont:<bank>:<bank number>:<program> (after it +character=<words joined by /> or +character_file=<a .json file in the project folder>), or character:<words joined by /> (the same preset with that character in place of the one the part had); the part as written plays first')
     aud.add_argument('--bars',required=True,metavar='FIRST-LAST',help='the passage, 1-based, at most 16 bars')
     aud.add_argument('--output',type=Path,required=True,help='a new folder for the audition');aud.add_argument('--config',type=Path,help=CONFIG_HELP)
     aud.add_argument('--cache',type=Path,help="the parts' synthesis cache (as render --cache)")
@@ -139,8 +139,9 @@ def build_parser():
     voc.add_argument('--json',action='store_true',help='print the full JSON instead of one line an entry')
     ins=command('instruments','Find presets in the configured banks by words of their name, family or bank: the bank and program a part takes, the keys their samples cover, their velocity layers',
                 'python studio.py instruments violin --config ~/.music-skill/local-config.json')
-    ins.add_argument('words',nargs='+',help='words of the preset name (violin), a General MIDI family (strings, brass, reed) or a bank (vsco), or a bank number and program (0:41); where no preset has them all, those that have the most are listed; a word that no preset has is refused, with the nearest word where one is near')
+    ins.add_argument('words',nargs='*',help='words of the preset name (violin), a General MIDI family (strings, brass, reed) or a bank (vsco), or a bank number and program (0:41); where no preset has them all, those that have the most are listed; a word that no preset has is refused, with the nearest word where one is near')
     ins.add_argument('--config',type=Path,help=CONFIG_HELP);ins.add_argument('--json',action='store_true',help='print the full JSON instead of the summary')
+    ins.add_argument('--characters',action='store_true',help='list the presets that take a character (references/instrument-characters.md) and whether the configuration has each')
     stl=command('still',"Draw a render's piano roll at one moment as a PNG: the notes as played, coloured by what the part does, every part named in the legend (needs Pillow)",
                 'python studio.py still render_final --at 42 --output roll_42.png')
     stl.add_argument('render',type=Path,help='a render folder (the --output of studio.py render)');stl.add_argument('--at',type=float,required=True,help='the moment, in seconds from the start')
@@ -388,6 +389,11 @@ def main(args):
         print(start(args.folder,args.title,args.section,args.part,args.tempo,args.meter,args.config));return
     if args.command=='instruments':
         from musiclib import instruments
+        if args.characters:
+            from musiclib import characters
+            rows=characters.listing(args.config)
+            print(json.dumps(rows,ensure_ascii=True,indent=1) if args.json else characters.listing_summary(rows));return
+        if not args.words:raise ValueError('studio.py instruments: give words of a preset name, family or bank (or --characters)')
         found=instruments.search(args.config,args.words)
         print(json.dumps(found,ensure_ascii=True,indent=1) if args.json else instruments.summary(found));return
     if args.command in ('still','video'):

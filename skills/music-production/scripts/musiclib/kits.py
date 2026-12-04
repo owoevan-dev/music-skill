@@ -37,7 +37,8 @@ def kit_program(track, font=None):
     (128) program, as FluidSynth selects it whatever `bank` the part writes (Astra's reviews b012e 6 and b012f 4: a kit
     written with no bank, or with the `bank: 0` the example writes, was not read as the Standard kit it plays, and a
     question was asked and the drum default skipped)."""
-    kits = GM_KITS.get((font or {}).get('sha256'), ())
+    from .editions import full_of   # a lite edition is read as its full bank (0.13, C3)
+    kits = GM_KITS.get(full_of((font or {}).get('sha256')), ())
     own = program_of(track)
     if own in kits:
         return own
@@ -61,7 +62,8 @@ def roles(track, font=None):
     if not trusted(track, font):
         return None
     mapped = {int(k): v for k, v in (track.get('key_map') or {}).items()}
-    over = ROLE_OVERRIDES.get(((font or {}).get('sha256'), kit_program(track, font)), {}) if track.get('engine') != 'drum_synth' else {}
+    from .editions import full_of
+    over = ROLE_OVERRIDES.get((full_of((font or {}).get('sha256')), kit_program(track, font)), {}) if track.get('engine') != 'drum_synth' else {}
     out = {}
     for n in track['notes']:
         key = mapped.get(n['pitch'], n['pitch'])

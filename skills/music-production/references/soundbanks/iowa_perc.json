@@ -1105,7 +1105,8 @@
      },
      "denoise": {
       "reduce_db": 10
-     }
+     },
+     "onset": "tone"
     }
    ]
   },
@@ -1150,7 +1151,8 @@
      },
      "denoise": {
       "reduce_db": 10
-     }
+     },
+     "onset": "tone"
     }
    ]
   },
@@ -1201,7 +1203,9 @@
      },
      "denoise": {
       "reduce_db": 10
-     }
+     },
+     "onset": "stroke",
+     "swell": true
     }
    ]
   },
@@ -1248,7 +1252,9 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke",
+     "swell": true
     },
     {
      "name": "clash cymbals, 18-inch German pair",
@@ -1287,7 +1293,9 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke",
+     "swell": true
     },
     {
      "name": "suspended 18-inch crash, soft mallet",
@@ -1326,7 +1334,8 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke"
     },
     {
      "name": "suspended 20-inch crash, soft mallet",
@@ -1365,7 +1374,8 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke"
     },
     {
      "name": "40-inch tam-tam",
@@ -1404,7 +1414,9 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke",
+     "swell": true
     },
     {
      "name": "28-inch tam-tam",
@@ -1443,7 +1455,9 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke",
+     "swell": true
     },
     {
      "name": "22-inch tam-tam",
@@ -1482,7 +1496,9 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke",
+     "swell": true
     },
     {
      "name": "20-inch wind gong",
@@ -1521,7 +1537,9 @@
       "release": 100
      },
      "velocity_attenuation_cb": 60,
-     "velocity_filter_cents": 0
+     "velocity_filter_cents": 0,
+     "onset": "stroke",
+     "swell": true
     },
     {
      "name": "suspended 18-inch crash, mallet roll",
@@ -1548,7 +1566,8 @@
      "ring_db": -60,
      "envelope": {
       "release": 100
-     }
+     },
+     "swell": true
     },
     {
      "name": "suspended 20-inch crash, mallet roll",
@@ -1575,7 +1594,8 @@
      "ring_db": -60,
      "envelope": {
       "release": 100
-     }
+     },
+     "swell": true
     },
     {
      "name": "suspended 18-inch crash, choked",
@@ -1602,7 +1622,8 @@
      "ring_db": -60,
      "envelope": {
       "release": 0.2
-     }
+     },
+     "onset": "stroke"
     },
     {
      "name": "40-inch tam-tam, bowed",
@@ -1629,7 +1650,8 @@
      "ring_db": -60,
      "envelope": {
       "release": 100
-     }
+     },
+     "swell": true
     },
     {
      "name": "28-inch tam-tam, bowed",
@@ -1656,7 +1678,8 @@
      "ring_db": -60,
      "envelope": {
       "release": 100
-     }
+     },
+     "swell": true
     },
     {
      "name": "suspended 18-inch crash, bowed",
@@ -1683,7 +1706,8 @@
      "ring_db": -60,
      "envelope": {
       "release": 100
-     }
+     },
+     "swell": true
     },
     {
      "name": "20-inch Chinese cymbal, bowed",
@@ -1710,7 +1734,8 @@
      "ring_db": -60,
      "envelope": {
       "release": 100
-     }
+     },
+     "swell": true
     }
    ]
   }

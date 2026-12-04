@@ -289,7 +289,8 @@ abrasive. `electronic/future-bass`
   - *Kawaii future bass*: a happy, cute timbre with strong Japanese pop-culture influence; soft square waves and
     chiptune sounds, percussion, the squeaks of doors and beds, samples from anime or games (WP Future bass). Here:
     `chip_square` and the other chip presets, glockenspiel and toy-like patches (`sounds --name music_box`, `--name
-    bell`). No squeak samples, and never a sample of a work.
+    bell`); a lead can be layered from a struck sound and a held one, the pairing chosen by the piece's words
+    ([sound-selection.md](sound-selection.md#one-line-on-two-sounds)). No squeak samples, and never a sample of a work.
 - **Neighbours**: Dubstep; EDM trap; fast electro J-pop (`jpop/fast-electro`).
 
 ## EDM trap

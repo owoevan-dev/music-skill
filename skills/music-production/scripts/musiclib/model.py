@@ -80,7 +80,9 @@ KNOWN = {
     'mix': {'chain', 'dynamics', 'loudness', 'target_lufs', 'peak_ceiling_db', 'max_limit_db', 'room_seconds', 'range_lu',
             'mono_below_hz', 'wow_flutter', 'rules', 'c80_db', 'headphones'},
     'track': {'id', 'engine', 'notes', 'performance', 'mix', 'program', 'bank', 'drums', 'range', 'soundfont', 'patch', 'key_map',
-              'instrument', 'synth', 'surge', 'kit', 'role', 'name', 'description', 'comment', 'reverse', 'strings'},
+              'instrument', 'synth', 'surge', 'kit', 'role', 'name', 'description', 'comment', 'reverse', 'strings', 'character'},
+    'character': {'words', 'params', 'toward', 'makeover', 'purpose', 'seed', 'comment'},   # 0.13, B3 and B6 (characters.py)
+    'character toward': {'soundfont', 'patch', 'share', 'comment'},
     'performance': {'notes', 'cc', 'cc_mode', 'offset_ms', 'bend', 'bend_range', 'legato', 'bow_change_s', 'bow_ms', 'round_robin',
                     'swing', 'dynamics', 'dynamics_mode', 'defaults', 'shaped'},
     'played note': {'velocity', 'timing_ms', 'gate', 'in'},
@@ -539,6 +541,38 @@ def _validate(p, effective=False):
     number(p['mix'].get('room_seconds',1.1),.2,4,'room decay')
     return {'tracks':len(ids),'notes':events,'bars':c['bars'],'seconds':round(clock.end+clock.tail,3),'sections':len(section_ids),'warnings':warnings}
 
+def character_shape(tid,t):
+    """A part's `character` (0.13, B3): the fields' types, on a soundfont part.  What the names mean and the ranges of the
+    values are checked against the character table where it is read (characters.py); `null` means none."""
+    c=t['character'];shape(c,dict,f'{tid}.character')
+    if t['engine']!='soundfont':raise ValueError(f'{tid}: character changes a sampled instrument (soundfont engine only)')
+    words=c.get('words',[])
+    words=[words] if isinstance(words,str) else words
+    if not isinstance(words,list) or len(words)>6 or not all(isinstance(w,str) and re.fullmatch(r'[a-z][a-z_]{0,31}(:(0(\.\d+)?|1(\.0+)?))?',w) for w in words):
+        raise ValueError(f'{tid}: character.words takes up to six words of the table, each optionally with a strength from 0 to 1 ("warm" or "warm:0.5")')
+    params=c.get('params',{})
+    def finite(v):
+        try:return math.isfinite(v)
+        except OverflowError:return False   # an integer too large for a float
+    def value(v):
+        return (isinstance(v,(int,float)) and not isinstance(v,bool) and finite(v)) or (isinstance(v,list) and 0<len(v)<=8 and all(value(x) for x in v if not isinstance(x,list)) and not any(isinstance(x,list) for x in v))
+    if not isinstance(params,dict) or not all(isinstance(k,str) and value(v) for k,v in params.items()):
+        raise ValueError(f'{tid}: character.params maps parameter names to numbers (body_db to its five gains)')
+    if 'comment' in c and not isinstance(c['comment'],str):raise ValueError(f'{tid}: character.comment is text')
+    if 'purpose' in c and not isinstance(c['purpose'],str):raise ValueError(f'{tid}: character.purpose is text: what the makeover is for in this piece')
+    if 'toward' in c:
+        tw=shape(c['toward'],dict,f'{tid}.character.toward')
+        if not isinstance(tw.get('soundfont'),str) or not isinstance(tw.get('patch'),list) or len(tw['patch'])!=2 or not all(isinstance(x,int) and not isinstance(x,bool) for x in tw['patch']):
+            raise ValueError(f'{tid}: character.toward takes a configured soundfont, a patch [bank, program] and a share from 0 to 1')
+        number(tw['patch'][0],0,16383,f'{tid} character.toward patch bank',True);number(tw['patch'][1],0,127,f'{tid} character.toward patch program',True)
+        number(tw.get('share',1),0,1,f'{tid} character.toward share')
+    if 'makeover' in c and not (isinstance(c['makeover'],str) and re.fullmatch(r'[a-z][a-z_]{0,31}',c['makeover'])):
+        raise ValueError(f'{tid}: character.makeover names a makeover of the table')
+    if 'seed' in c and not (isinstance(c['seed'],str) or (isinstance(c['seed'],int) and not isinstance(c['seed'],bool))):
+        raise ValueError(f'{tid}: character.seed is a string or an integer')
+    from . import characters   # the words, parameters and ranges the table knows (b013b: they were read at render only)
+    characters.fields(tid,c)
+
 def _track(p,t,c,total,clock,warnings):
     """One track's checks (validate); returns its note count."""
     tid=t['id'];shape(t['performance'],dict,f'{tid}.performance');shape(t['mix'],dict,f'{tid}.mix')
@@ -574,6 +608,7 @@ def _track(p,t,c,total,clock,warnings):
     if 'key_map' in t:
         if t['engine']!='soundfont':raise ValueError(f'{t["id"]}: key_map maps MIDI pitches (soundfont engine only)')
         key_map_pitches(tid,t['key_map'])
+    if t.get('character') is not None:character_shape(tid,t)
     if t['performance'].get('cc_mode','linear' if t['engine']=='additive' else 'step') not in ('step','linear'):
         raise ValueError(f'{t["id"]}: cc_mode must be step or linear')
     number(t['performance'].get('offset_ms',0),-300,300,'track offset ms')
@@ -592,6 +627,9 @@ def _track(p,t,c,total,clock,warnings):
     local_ids=set();events=0;tid=t['id'];missing=[]
     unknown_fields(t,'track',tid,warnings);unknown_fields(t['performance'],'performance',f'{tid}.performance',warnings)
     unknown_fields(t['mix'],'track mix',f'{tid}.mix',warnings);unknown_fields(t['performance'].get('legato'),'legato',f'{tid}.performance.legato',warnings)
+    if isinstance(t.get('character'),dict):
+        unknown_fields(t['character'],'character',f'{tid}.character',warnings)
+        if isinstance(t['character'].get('toward'),dict):unknown_fields(t['character']['toward'],'character toward',f'{tid}.character.toward',warnings)
     if t['engine']=='synth':unknown_fields(t.get('synth'),'synth',f'{tid}.synth',warnings)
     unknown_note_fields(t['notes'],'note',f'{tid} notes',warnings)
     unknown_note_fields(list(t['performance']['notes'].values()),'played note',f'{tid} performance.notes',warnings)

@@ -233,7 +233,7 @@ def test_readmes_offer_every_language():
 ALLOWED = ("'C:/x.sf2'",)
 PERSONAL = [re.compile(p) for p in (
     r'(?<![A-Za-z])[A-Za-z]:[\\/](?!/)', r'[\\/]Users[\\/]', r'[\\/]home[\\/]\w', r'\bsk-[A-Za-z0-9_-]{16,}',
-    r'[\w.+-]+@[\w-]+\.[\w.]+', r'(?i)api[_-]?key\s*[:=]\s*[\'"]?\w{12,}')]
+    r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b', r'(?i)api[_-]?key\s*[:=]\s*[\'"]?\w{12,}')]
 
 
 def repository_files():
@@ -433,4 +433,4 @@ def test_selfcheck(tmp_path):
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     report = load(work / 'selfcheck_report.json')
     assert report['status'] == 'PASS' and all(c['passed'] for c in report['checks'])
-    assert len(report['checks']) == (264 if CONFIG else 211), [c['name'] for c in report['checks']]
+    assert len(report['checks']) == (283 if CONFIG else 221), [c['name'] for c in report['checks']]

@@ -1242,6 +1242,36 @@ def define(S):
                 raw,info=audio.read_wav(work/'cache_surge'/key/'raw.wav');late=np.asarray(raw[6*audio.RATE:7*audio.RATE],dtype=float)
                 assert info['seconds']>=11.9 and late.size and float(np.sqrt(np.mean(late**2)))>1e-6,(info['seconds'],late.size)
                 out['release_past_four_seconds']=True
+                # The catalog patches whose octave was read an octave low (0.13, D3; research/surge-octave-0.12): played as a
+                # part plays them, they sound at the written pitch, read as that study read them, by the A-weighted share of
+                # the harmonic power on the written pitch's odd harmonics and by a subharmonic summation (Hermes 1988).
+                # Played an octave over, as the catalog's +12 had them, the summation reads +12 and the odd share is near 0.
+                N=1<<16;F=np.fft.rfftfreq(N,1/audio.RATE);f2=np.maximum(F,1e-6)**2
+                AW=12194**2*f2**2/((f2+20.6**2)*np.sqrt((f2+107.7**2)*(f2+737.9**2))*(f2+12194**2))
+                def octave(m,pitch):
+                    seg=m[int(.35*audio.RATE):int(1.25*audio.RATE)][:N];mag=np.abs(np.fft.rfft(seg*np.hanning(len(seg)),N));pw=(mag*AW)**2
+                    f0=440*2**((pitch-69)/12);odd=even=0.0
+                    for k in range(1,33):
+                        fk=f0*k
+                        if fk>15000:break
+                        v=float(pw[np.abs(F-fk)<max(5.0,fk*.012)].sum());odd,even=(odd+v,even) if k%2 else (odd,even+v)
+                    amp=mag*AW;bin_hz=audio.RATE/N;best=None
+                    for st in np.arange(-24,25,.25):
+                        c=f0*2**(st/12)
+                        if not 40<=c<=4000:continue
+                        s=sum(.84**(k-1)*float(amp[max(0,int(round(c*k/bin_hz))-3):int(round(c*k/bin_hz))+4].max()) for k in range(1,16) if c*k<=12000)
+                        if best is None or s>best[0]:best=(s,float(st))
+                    return odd/(odd+even+1e-30),best[1]
+                heard={}
+                for preset in ('factory/templates/init_modern','factory/pads/legacy'):
+                    o=copy.deepcopy(q);o['clock']={'bars':1,'meter':[4,4],'tempo':[[0,120]],'tail_seconds':2};o['sections']=[{'id':'one','start_bar':0,'bars':1}]
+                    t1=o['tracks'][0];t1.update(surge={'preset':preset},notes=[{'id':'n','on':0,'duration':3,'pitch':60}])
+                    t1['performance']={'notes':{'n':{'velocity':100,'gate':1.0}}};name=preset.rsplit('/',1)[1]
+                    save_json(work/f'surge_octave_{name}.json',o);render(work/f'surge_octave_{name}.json',work/f'render_octave_{name}',config,work/'cache_surge')
+                    y,_=audio.read_wav(work/f'render_octave_{name}'/'stems'/'pad.wav');odd,shs=octave(np.asarray(y,dtype=float).mean(axis=1),60)
+                    heard[preset]=(round(odd,4),shs)
+                    assert odd>=.05 and abs(shs)<=.6,(preset,round(odd,4),shs)
+                out['octave_corrected']=heard
                 # The slide the score sets: a bass held into an overlapping note a fourth up glides there over about
                 # glide_ms (Surge's portamento curve settles a little later), and a note that does not overlap starts at
                 # its own pitch; the receipt says what was set.

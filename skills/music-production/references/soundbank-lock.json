@@ -839,10 +839,10 @@
       "license": "University of Iowa Electronic Music Studios, Musical Instrument Samples: \"Since 1997, these recordings have been freely available on this website and may be downloaded and used for any projects, without restrictions.\" (https://theremin.music.uiowa.edu/MIS.html, retrieved 2026-11-02)",
       "checksum_evidence": "Size and SHA-256 of each file recorded at retrieval on 2026-11-03 (the publisher lists none); every cut note is checked against the hash in the notes manifest",
       "spec": "soundbanks/iowa_strings.json",
-      "spec_digest": "4336ab70ae788853495a336feff367756d867b9003dec1b411cfb9c78630a3c0",
+      "spec_digest": "876f73455f31752e8ca33a6edff129ae2fa22d9be8d6011e2d1923c5ce08f440",
       "notes": "soundbanks/iowa_strings.notes.json",
-      "version": "Iowa MIS (1997-2013 recordings) build b4",
-      "output_sha256": "be8e992a1e92c21d4ee367b18f5b7f287091eab3bf30c6c89dc9e178b3971f43",
+      "version": "Iowa MIS (1997-2013 recordings) build b5",
+      "output_sha256": "4a2abe25aee64892c72375101be476745cdfb2a22c5d67a9d9477f6ab5b78a45",
       "files": [
         {
           "path": "sound files/MIS/Strings/cello/Cello.arco.ff.sulA.A3B3.aiff",
@@ -2554,10 +2554,10 @@
       "license": "University of Iowa Electronic Music Studios, Musical Instrument Samples: \"Since 1997, these recordings have been freely available on this website and may be downloaded and used for any projects, without restrictions.\" (https://theremin.music.uiowa.edu/MIS.html, retrieved 2026-11-02)",
       "checksum_evidence": "Size and SHA-256 of each file recorded at retrieval on 2026-11-03 (the publisher lists none); every cut note is checked against the hash in the notes manifest",
       "spec": "soundbanks/iowa_perc.json",
-      "spec_digest": "f5402811206d102de4c1ff402d5ffa53b19bb240ddde0dfd7b77fb04dabf1228",
+      "spec_digest": "66a6c0bada9706a8dd742693b57d4a50abe614c949a653c2af134d116afc0092",
       "notes": "soundbanks/iowa_perc.notes.json",
-      "version": "Iowa MIS (1997-2013 recordings) build b3",
-      "output_sha256": "3a8779ec4c8fe89233a27bd51a8b53ce5df339e5518db798722fd03d697bc8be",
+      "version": "Iowa MIS (1997-2013 recordings) build b4",
+      "output_sha256": "106c4e6ecf28966ec8381fe02432dbf4b9514a02700c4ff25d50efb35ca71ac2",
       "files": [
         {
           "path": "sound files/MIS/Percussion/Bells/bells.plastic.ff.C5B5.aif",
@@ -4059,16 +4059,16 @@
         "sf2_bytes": 72748772
       },
       "iowa_strings": {
-        "file": "iowa_strings-b4.sf2.xz",
-        "bytes": 101240156,
-        "sha256": "ea3a0fae7ad2aa5192c10666a003e75274c099e2e1ad5acb7b6644b009e1dff8",
-        "sf2_bytes": 171586396
+        "file": "iowa_strings-b5.sf2.xz",
+        "bytes": 97382856,
+        "sha256": "9e6289e757c7836ff5af41ff70e6ed5b21af06e17a82a62b50a46ce7d96d8609",
+        "sf2_bytes": 163265858
       },
       "iowa_perc": {
-        "file": "iowa_perc-b3.sf2.xz",
-        "bytes": 131961776,
-        "sha256": "a1fa1554971d16339a03cb0b7c0beefd3e3ab04f87c0067e35bd88322e150dbb",
-        "sf2_bytes": 465159782
+        "file": "iowa_perc-b4.sf2.xz",
+        "bytes": 125570436,
+        "sha256": "4fed88ac77dc171d6b1e1e2053eb00af1d37b4b83135bd7d06f70bf92d656c48",
+        "sf2_bytes": 448721030
       },
       "vsco_colors": {
         "file": "vsco_colors-b3.sf2.xz",
@@ -4173,6 +4173,196 @@
         "file": "FingerBassYR-SF2-20190930.tar.xz",
         "bytes": 2613204,
         "sha256": "1a8fba4a5a55f37572698d1fd27b14c97a980cf8b5494901c1de872a70c06a19"
+      }
+    },
+    "lite": {
+      "note": "0.13's lite editions: each bank's presets with every take encoded alone as Ogg Vorbis at quality 6 by soundbank.py lite (bit-exact output). A build's lite edition is a release asset (the SF3 itself); an archive bank's is made at install from its verified member. Either is used only with the SHA-256 here; made with another FFmpeg or libvorbis it can differ, and the full bank is configured. The default tier is full; --tier lite chooses these.",
+      "release": "https://github.com/owoevan-dev/music-skill/releases/download/soundbanks-2/",
+      "quality": 6,
+      "encoder": "ffmpeg version 9.0.2-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+      "builds": {
+        "vsco": {
+          "file": "vsco-b5-lite.sf3",
+          "bytes": 85823772,
+          "sha256": "0c9e38fb46cdbba7df6ed81179992de3d8aed3ef6e8e39f074bf25d24585c4c8",
+          "from_sha256": "7655c55d631a587c6086ca75508bca2b50ccd54534c6745347fe04218643c290"
+        },
+        "vcsl": {
+          "file": "vcsl-b14-lite.sf3",
+          "bytes": 84979446,
+          "sha256": "9b80ff269c8c574ee6ddccc6499b1087fe1f2d1d53269514b98f3c14cb0e1c9f",
+          "from_sha256": "5e404702352c2fe6c966bd7bb335dce231bf67fab619f6ead47ea69d5b2ab728"
+        },
+        "rusty": {
+          "file": "rusty-b1-lite.sf3",
+          "bytes": 67704588,
+          "sha256": "27d521a07e7ed3bb88bfaeaab9ddfb577009dd161879897f0b23b86bd610d1dd",
+          "from_sha256": "e362ab09bdf5be216e07d196c936b10049170594250690c9f5a7df5b1f5f2183"
+        },
+        "bass_darkblack": {
+          "file": "bass_darkblack-b1-lite.sf3",
+          "bytes": 43570842,
+          "sha256": "59a4f20e187ce7aacc55f9393b3fafbc95730aeb7d567139d3be61713374d797",
+          "from_sha256": "b01cf1f928e000168d49fbda507692e5431057b5c35450fe8e20e39cae62eb63"
+        },
+        "piano_osiris": {
+          "file": "piano_osiris-b10-lite.sf3",
+          "bytes": 39664406,
+          "sha256": "b6d423a174468914093a17323ee01152a3a1fa0046e0acbcd2f4832c8bbdaa8c",
+          "from_sha256": "0fec2017db775d86bb288f324e6c6f5e720fe280f5f4efdc27395ff50d32df32"
+        },
+        "cello_bigcat": {
+          "file": "cello_bigcat-b2-lite.sf3",
+          "bytes": 13518098,
+          "sha256": "0a07d7997acab16ece0aa179d6979759258e77c996393c97dd4919cced2f332d",
+          "from_sha256": "45dea8e79128b0a7670d34254edff690053814124f15d49a9211c8fcb26f5664"
+        },
+        "organ_vcsl": {
+          "file": "organ_vcsl-b2-lite.sf3",
+          "bytes": 10908770,
+          "sha256": "b61c8856147a44b5f3b44f50e9efaaca643c0a65497b437d4b2992609a6d45bf",
+          "from_sha256": "9e2a05a49ab8031ce05ae4ebc91ef13e0db8ec32eb926f1015c384136b904dd4"
+        },
+        "vsco_extra": {
+          "file": "vsco_extra-b2-lite.sf3",
+          "bytes": 43970180,
+          "sha256": "1ec3470f0f3687077ce77ddfd57fc5df0a82ed24f9f1faca71be509478d373bf",
+          "from_sha256": "224cec66d13e1ac72f3613cf9a837871a0666ce718e9995c0ef37d69b903c528"
+        },
+        "vsco_strings": {
+          "file": "vsco_strings-b1-lite.sf3",
+          "bytes": 47024172,
+          "sha256": "3dbf61ba1c432319dc59df1493675be9786e3feaeb4eb8b648b61b6c0beb9b23",
+          "from_sha256": "9a00b0926820f32de068daf20720898731c53739c6667cf799f660e96271ff70"
+        },
+        "iowa_brass": {
+          "file": "iowa_brass-b2-lite.sf3",
+          "bytes": 7663278,
+          "sha256": "0bee5dfa1f2c969640d87bf5fc75295ae604fbc50451794c52d0f483aeb484bf",
+          "from_sha256": "19fba7b2497fcd7302127b687560ea61ced2638e91b9ae26060c7ef46a6abed0"
+        },
+        "iowa_winds": {
+          "file": "iowa_winds-b4-lite.sf3",
+          "bytes": 11786458,
+          "sha256": "1dec00bb19dedf6172b1c6181d950696843d003351b66660f33e4453cff18a6f",
+          "from_sha256": "567a4a14ec91899e8fbcef45a459794928f58aba5f85521327f78e3b7713fa29"
+        },
+        "iowa_strings": {
+          "file": "iowa_strings-b5-lite.sf3",
+          "bytes": 26905590,
+          "sha256": "43912bb8940120c2f1912c2127c295cb9c1c3422ed3e351f02fd0a0f1ed2f868",
+          "from_sha256": "4a2abe25aee64892c72375101be476745cdfb2a22c5d67a9d9477f6ab5b78a45"
+        },
+        "iowa_perc": {
+          "file": "iowa_perc-b4-lite.sf3",
+          "bytes": 52927398,
+          "sha256": "45ba07c229e990b69adbeb161efe03203344c34e5f24ad56674bd7f5a98ea9f2",
+          "from_sha256": "106c4e6ecf28966ec8381fe02432dbf4b9514a02700c4ff25d50efb35ca71ac2"
+        },
+        "iowa_guitar": {
+          "file": "iowa_guitar-b8-lite.sf3",
+          "bytes": 9130272,
+          "sha256": "e74f553a1d4e52627be57f03c877cc715be855010664989665e5fc5a8f8985f1",
+          "from_sha256": "abe638869b662095c2bd820096dda5046eff34edd8115ce235108444df1f153d"
+        },
+        "vsco_colors": {
+          "file": "vsco_colors-b3-lite.sf3",
+          "bytes": 50961134,
+          "sha256": "ce4b3203848af01fd2e33537f49a652297a4071d76b5741c8b53da19a6123c0b",
+          "from_sha256": "6e49973421231132638b4c2e059470ad728a6c2e57ee88dea606ab629c4aa111"
+        },
+        "vcsl_keys": {
+          "file": "vcsl_keys-b2-lite.sf3",
+          "bytes": 99560278,
+          "sha256": "1c8cf4d37b3a11e928d32592de1ae4f997b73c97fe2ee42450156d8cf057b2e1",
+          "from_sha256": "bb69f1a6edac9e597038da8e3e7da7ee486ee3c194ba027c8b406edf57b91b80"
+        },
+        "vcsl_winds": {
+          "file": "vcsl_winds-b2-lite.sf3",
+          "bytes": 50009698,
+          "sha256": "0fd88725a418a88791026655aad2f888a6d9e42d26156656ff6f743c26f86a76",
+          "from_sha256": "f88a7137b11baa0903f380e9d84526f9881be761ea8470ef418019ceff8d5d00"
+        },
+        "vcsl_world": {
+          "file": "vcsl_world-b7-lite.sf3",
+          "bytes": 37316406,
+          "sha256": "2f88d27ca76890ef28cd12461fd01d0b8549b833ba8ec11220b7c08dd6fce5e4",
+          "from_sha256": "1d66543001ae6c6c562c8dbb3dc6f2a4807d26768252e0bc20d8b5cc1dc8532e"
+        },
+        "bass_sneaky": {
+          "file": "bass_sneaky-b1-lite.sf3",
+          "bytes": 32406406,
+          "sha256": "75c897b1a70f127d1b4e1e5d2769590b4b191a26dc526e298550fcb0c5ef5a0c",
+          "from_sha256": "aea1bc3414dd5bc8ddc6b2e0ab13e1dbf2760fa54e1d931291ef855f26368d55"
+        },
+        "guitar_shiny": {
+          "file": "guitar_shiny-b1-lite.sf3",
+          "bytes": 33446644,
+          "sha256": "fb0a18226110f1bd004d5c2aafbaaf985a5f98038d85f7be2226e92ef011fb5a",
+          "from_sha256": "8d3da400f3d716970528dbb47a97661c778db11a5b300131bf70880067bade4b"
+        },
+        "erhu": {
+          "file": "erhu-b1-lite.sf3",
+          "bytes": 7989734,
+          "sha256": "275730c8c514d4adcbe187dd59f1108742796ffa46bcb3596c9ec0bf70678bea",
+          "from_sha256": "8540a5e39c61053a207a3ff213dc72bbdc44e1f4066101c15c82dc10bdf82fd5"
+        },
+        "steel_drum": {
+          "file": "steel_drum-b1-lite.sf3",
+          "bytes": 17284734,
+          "sha256": "f9e494ad9743a1fa1a588a551abf52eb5971b0fd67712cd21e21f3802cf6b1af",
+          "from_sha256": "113f2b98470317dd7491c83900244bbfa2521d87d352e359dfd1af3e0d3edc5a"
+        },
+        "tuba_war": {
+          "file": "tuba_war-b2-lite.sf3",
+          "bytes": 16533970,
+          "sha256": "c662b4cd5ad087ee4c285dd282acef48656f83c910b319081c11ba7527a2a5d9",
+          "from_sha256": "5a5771d7ef28a5cb95dd4a4793fec47d2dbd4a839bf5f0165c97181e89117682"
+        },
+        "sax_bear": {
+          "file": "sax_bear-b1-lite.sf3",
+          "bytes": 12162576,
+          "sha256": "08d2890f01ff0a093465b6ccd4d84cf5f004cb6baab0c774669ba4bfc8184c7a",
+          "from_sha256": "9d0e92016c5b2ec5af5754c985962599796a7c0b997a0bb408cbc2485d89f367"
+        },
+        "vocal_ah": {
+          "file": "vocal_ah-b1-lite.sf3",
+          "bytes": 4035206,
+          "sha256": "7a03265c7b14c08caa4efe948ec82e203999de68f98d0ef82ed20e63dba9343a",
+          "from_sha256": "cc2d7025119cccf5524ab3e8b48b4018b9e45c044fe95f0015d7ee2c223b2b5d"
+        }
+      },
+      "archives": {
+        "fsbs_dist1": {
+          "bytes": 36850392,
+          "sha256": "fd9b3e15ec1d71cd840ced60fd65390bc70dd2b040181f261694e656ea5a9009",
+          "from_sha256": "136e953143a5c52b0526ccc7963c9e1fc0bf6002e8b6712f7278aff7bf9d3d10"
+        },
+        "fsbs_dist2": {
+          "bytes": 39529310,
+          "sha256": "50953860dc84941cb516b65854c0667862dc5ddb56c24d37004c2ace22581b3a",
+          "from_sha256": "2859f619d97de590fe94bf57102b741eacefd2782de22a88b7e26a4de512d488"
+        },
+        "fsbs_clean": {
+          "bytes": 35702282,
+          "sha256": "f0567b150d1d5bcd4b3e909127a7db4a4f1805ef90cfb8495c896b2faf52a30d",
+          "from_sha256": "e66351135ff7c06ca0fee799688e767c917a085988ff29691c02f72c0a4ddabe"
+        },
+        "fsbs_direct": {
+          "bytes": 18084966,
+          "sha256": "e2957b87a2c12dba1ed9af9dab4093c9841545e82b7d7c86c86e319cd7ae15c3",
+          "from_sha256": "cd0b9d1e239148c3ad29acc43090b463c6d887f7d3cecb05b4b292be84a86fd8"
+        },
+        "bass_pick": {
+          "bytes": 410690,
+          "sha256": "72d7226f76d9a6e40d481127f8c3e95fa81cabcd68f3775b517d62f177ec526c",
+          "from_sha256": "b16f6666486f42c6c4bde19a62462f0cda8b0f1d0ce72ad8ec51a557118d03ae"
+        },
+        "bass_finger": {
+          "bytes": 445916,
+          "sha256": "89d4a16a11d32229114abad2a74e1778200ee802cb22084c69453400c7c7162a",
+          "from_sha256": "bd1332696f61c0cb254ce7f202fb6b945ff46ccb1dcdd62e345a50bde3afb165"
+        }
       }
     }
   },

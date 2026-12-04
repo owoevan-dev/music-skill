@@ -30,7 +30,7 @@ import shutil
 import threading
 import time
 import numpy as np
-from . import bankcheck, audio, drums, files, layered, midi, perform, production, stage, surge, surgefx, synth, variation
+from . import bankcheck, audio, characters, drums, files, layered, midi, perform, production, stage, surge, surgefx, synth, variation
 from .model import Clock, load_project, validate, save_json, sounded, digest, file_hash
 
 def retrigger_trims(t,clock):
@@ -135,7 +135,8 @@ def part_memory(t,clock,frames,font,surge_plays=False):
     held=max((clock.seconds(n['on']+n['duration'])-clock.seconds(n['on']) for n in t['notes']),default=0.0)
     engine=t['engine']
     if engine=='soundfont':
-        bank=Path(font['path']).stat().st_size*(10 if Path(font['path']).suffix.lower()=='.sf3' else 1)+5e7
+        # a part with a character plays its own small bank (characters.py), judged before it is built by its estimate
+        bank=(font['bytes'] if font.get('bytes') else Path(font['path']).stat().st_size*(10 if Path(font['path']).suffix.lower()=='.sf3' else 1))+5e7
         made=max(bank,ENGINE_COPIES['layered']*copy if layered.wanted(t) else 0,STRUNG_COPIES*copy if t.get('strings') else 0)
     elif engine=='additive':made=(ADDITIVE_COPIES+ADDITIVE_HELD_COPIES*min(1.0,held/song))*copy
     elif engine=='surge' and surge_plays:
@@ -187,7 +188,12 @@ def synthesis_identity(p,clock,t,deps,renderer,performance=None):
     """What a part's raw synthesis depends on, hashed into its cache key: the clock and the tempo as played (phrase
     rubato slows into section boundaries, so moving a section changes it), the part without its mix, the configured
     dependencies and the synthesis code and preset files.  A mix edit leaves it unchanged and reuses the part."""
-    identity={'cache':2,'clock':p['clock'],'played_tempo':clock.tempo,'track':{k:v for k,v in t.items() if k!='mix'},'dependencies':deps,'renderer':renderer,'sample_rate':audio.RATE}
+    track={k:v for k,v in t.items() if k!='mix'}
+    # a character's purpose and comment are words, not sound (b013c: editing the purpose sent a varying effect's take off
+    # to be made again); every other field of it is in the key as before
+    if isinstance(track.get('character'),dict) and ({'purpose','comment'}&set(track['character'])):
+        track['character']={k:v for k,v in track['character'].items() if k not in ('purpose','comment')}
+    identity={'cache':2,'clock':p['clock'],'played_tempo':clock.tempo,'track':track,'dependencies':deps,'renderer':renderer,'sample_rate':audio.RATE}
     # a part played by string is synthesized for the loop it is in: a string's last note is ended by the loop's first
     if t.get('strings') and 'loop' in p:identity['loop_start_bar']=p['loop'].get('start_bar',0)
     # version 2's namespace (perform.identity): 0.11's layout is kept for version 1
@@ -490,7 +496,10 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     # And no part needs more memory at once than the machine has.  (Whether Surge XT plays each Surge part is read
     # once here, and is part of that part's cache key.)
     surge_deps={t['id']:surge.dependencies(cfg,t) for t in p['tracks'] if t['engine']=='surge'}
-    too_large(p,clock,round((clock.end+clock.tail)*audio.RATE),fonts,total_memory(),surge_deps)
+    with_character=any(t.get('character') is not None for t in p['tracks'] if t['id'] in fonts)
+    if with_character:characters.check(p,fonts,cfg)   # a part that cannot have its character stops the render before anything is written
+    # a part with a character is judged by its small bank's size (0.13, B2.3; the source's 908 MB against the subset's 333 MB, d013b)
+    too_large(p,clock,round((clock.end+clock.tail)*audio.RATE),characters.sized_fonts(p,fonts) if with_character else fonts,total_memory(),surge_deps)
     project_key=digest(authored);marker=output/'render_input.json'
     code_hash=engine_hash()
     # A cached part depends on the code its synthesis runs and on the preset files the built-in synth and Surge parts read.
@@ -575,6 +584,10 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     # The render's first file, which names the piece too: clean tells a render killed before its project.json for the piece's.
     save_json(marker,{'project_sha256':project_key,'renderer_sha256':code_hash,'title':p['title']})
     claim.update(folder=True,resumed=resumed)
+    # 0.13 (B2.3): the small banks of the parts with a character, made (or found in the cache) once the output is claimed
+    # and its record written (a build that fails leaves a render folder clean and --resume know: b013a), before any part is
+    # synthesized; each bank's cache entry is held to the render's end, so clean leaves it alone while parts play it
+    derived=characters.build(p,fonts,cfg,cache,output,jobs or default_jobs(),hold=claim['hold']) if with_character else {}
     save_json(output/'project.json',authored)
     if said:save_json(output/'effective.json',perform.index(p,clock,said))   # version 2: the notes as played, by id
     lap('prepare')
@@ -593,6 +606,8 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     def make_stem(t):
         began=time.monotonic()
         font_name,font=audio.soundfont_for(cfg,t) if t['engine']=='soundfont' else (None,None)
+        configured=font
+        if t['id'] in derived:font=derived[t['id']]   # its own small bank: what it plays, and what its take depends on
         deps={'fluidsynth':cfg['fluidsynth']['sha256'],'soundfont':font['sha256'] if font else None}
         if t['engine']=='surge':deps['surge']=surge_deps[t['id']]
         identity=synthesis_identity(p,clock,t,deps,synthesis_hash,perform.identity(performed,t['id']))
@@ -736,6 +751,11 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                     files.drop_journal(folder)
         receipt_data={'track':t['id'],'soundfont':font_name,'cache_key':key,'cache_hit':cached,'stem_key':stem_key,'stem_reused':reused,'raw_sha256':raw_sha,'stem_sha256':stem_sha,'reference_level_dbfs':done['reference_level_dbfs'],'gain_db':done['gain_db'],'processed_stem':str(stem.relative_to(output)),'filter_chain':done['filter_chain'],'same_pitch_retrigger_trims':retrigger_trims(t,clock)}
         if not held:receipt_data['unlocked_cache']=True  # made in the render's own folder: nothing cached (C04)
+        if t['id'] in derived:
+            # the bank this part played (0.13, B2.3: two parts on one bank name, one with a character, reported one hash, d013b),
+            # and the cache entry clean keeps for it while this render stays (clean.keys_played)
+            d=derived[t['id']];receipt_data['character']={'key':d['key'],'sha256':d['sha256'],'derived_from':d['derived_from'],'presets':d['presets'],
+                                                          'params':d['params'],'past_measured':d['past_measured'],'peak_cuts':d['peak_cuts'],'reused':d['reused'],**({'unlocked_cache':True} if d.get('unlocked_cache') else {})}
         if rejected:receipt_data['cache_rejected']=rejected  # a cached take or stem found unfit and made again (1.4)
         if expressive:receipt_data['expressive']=expressive
         if heard:receipt_data['surge']=heard
@@ -756,7 +776,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
             receipt_data['surge_fx_headphones_own_take']=True
         # Each part's own seconds (they overlap: parts run `jobs` at a time); synthesis includes the cache lookup.
         receipt_data['seconds']={'waiting':round(waited,3),'synthesis':round(synthesized-began-waited,3),'processing':round(time.monotonic()-synthesized,3)}
-        return receipt_data,font_name,font
+        return receipt_data,font_name,configured   # the report's banks are the configured ones; a small bank is in the part's receipt
     cancel=threading.Event();first_failure=[];failure_lock=threading.Lock()
     def stem_of(t):
         if cancel.is_set():raise audio.Cancelled(f'{t["id"]}: not started, another part failed')
@@ -793,6 +813,9 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     if first:raise first[0].exception()
     results=[f.result() for f in futures]
     receipts=[r for r,_,_ in results];used_fonts={name:font for _,name,font in results if font}
+    for d in derived.values():   # the bank a makeover reads beside the part's own (b013c: the erhu was left out)
+        reads=d.get('reads')
+        if reads and reads['soundfont'] in cfg.get('soundfonts',{}):used_fonts.setdefault(reads['soundfont'],cfg['soundfonts'][reads['soundfont']])
     save_json(output/'stem_receipts.json',receipts)
     lap('parts')
     chain_name=p['mix'].get('chain','room');buses=None;mp3=None
@@ -887,7 +910,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     passed,needs=delivered(checks,draft,tail_fails)
     if mp3 and not mp3.get('ceiling_met',True):needs=needs+['mp3_true_peak_ceiling']   # said, not failed (0.12, B3.6)
     if mp3 and chain_name!='bus' and not mp3.get('matches',True):needs=needs+['mp3_loudness']
-    report={'status':('DRAFT_PASS' if draft else 'TECHNICAL_PASS_AUDITION_PENDING') if passed else 'FAIL','title':p['title'],'version':p.get('version'),'draft':draft,'runtime_seconds':round(time.monotonic()-started,2),'stage_seconds':stages,'process_seconds':process_seconds(output/'logs'),'jobs':jobs,'project_sha256':project_key,'renderer_sha256':code_hash,'validation':validate(authored),**({'performance':said} if said else {}),'checks':checks,'chain':chain_name,'premaster':before,'master':after,'sections':sections,'mastering':mastering,'buses':buses,'mp3':mp3,'cache_hits':sum(r['cache_hit'] for r in receipts),'stems_reused':sum(r['stem_reused'] for r in receipts),'stem_count':len(receipts),'direct_audio_listening_performed':False,'perceptual_quality':'Not certified by numeric checks; user audition pending','dependencies':{**{k:{x:v for x,v in cfg[k].items() if x!='path'} for k in ('fluidsynth','ffmpeg')},'soundfonts':{n:{x:v for x,v in f.items() if x!='path'} for n,f in used_fonts.items()}}}
+    report={'status':('DRAFT_PASS' if draft else 'TECHNICAL_PASS_AUDITION_PENDING') if passed else 'FAIL','title':p['title'],'version':p.get('version'),'draft':draft,'runtime_seconds':round(time.monotonic()-started,2),'stage_seconds':stages,'process_seconds':process_seconds(output/'logs'),'jobs':jobs,'project_sha256':project_key,'renderer_sha256':code_hash,'validation':validate(authored),**({'performance':said} if said else {}),'checks':checks,'chain':chain_name,'premaster':before,'master':after,'sections':sections,'mastering':mastering,'buses':buses,'mp3':mp3,'cache_hits':sum(r['cache_hit'] for r in receipts),'stems_reused':sum(r['stem_reused'] for r in receipts),'stem_count':len(receipts),'direct_audio_listening_performed':False,'perceptual_quality':'Not certified by numeric checks; user audition pending','dependencies':{**{k:{x:v for x,v in cfg[k].items() if x!='path'} for k in ('fluidsynth','ffmpeg')},'soundfonts':{n:{x:v for x,v in f.items() if x!='path'} for n,f in used_fonts.items()},**({'character_banks':{tid:{k:d[k] for k in ('key','sha256','derived_from','reads') if k in d} for tid,d in derived.items()}} if derived else {})}}
     if draft:
         # The same audio as a full render; what only delivery needs is left out. Deliver a full render.
         report['left_out']=['master.flac','the check that preview.mp3 decodes to the master\'s loudness under its ceiling']+(['loop.ogg and the loop layers'] if 'loop' in p else [])

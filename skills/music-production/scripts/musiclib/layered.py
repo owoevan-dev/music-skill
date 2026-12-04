@@ -412,12 +412,14 @@ def _envelope(x, rate):
     return 10 * np.log10(np.maximum(band / max(total, 1e-30), 1e-12)), 20 * np.log10(rms)
 
 
-def layer_profile(font_path, program, layers):
+def layer_profile(font_path, program, layers, ffmpeg=None, bank_sha256=None):
     """What each recorded dynamic of `program` sounds like next to its neighbours, learned from the bank: for every root
     key sampled on two neighbouring layers with different takes, the difference of their 1/3-octave envelopes (at equal
     RMS), median over keys and smoothed across bands, clipped to +/-12 dB (`shape[k]`, from layer k to k + 1); and each
-    layer's median level against the loudest (`level_db`).  Cached per bank and program."""
-    key = (str(font_path), program, tuple(layers))
+    layer's median level against the loudest (`level_db`).  Cached per bank and program: by the bank's SHA-256 too
+    (0.13, C1), so a bank changed under the same path (a lite bank for a full one) is measured again.  The configuration's
+    FFmpeg (`ffmpeg`) decodes a compressed bank's takes."""
+    key = (str(font_path), bank_sha256, program, tuple(layers))
     with _profile_lock:
         if key in _profiles:
             return _profiles[key]
@@ -431,7 +433,8 @@ def layer_profile(font_path, program, layers):
                 continue
             for z in bank['instruments'][pz['target']]['zones']:
                 sid = z['target']
-                if sid is None or bank['samples'][sid]['type'] == 2:  # a stereo pair is measured on its left channel
+                # a stereo pair is measured on its left channel (the type without SF3's compression bit, C1)
+                if sid is None or sf2.stereo_type(bank['samples'][sid]) == 2:
                     continue
                 root = z['gens'].get(58, bank['samples'][sid]['root'])
                 roots.setdefault(root, (sid, z['gens'].get(48, 0) * sf2.EMU_ATTENUATION / 10))  # dB as FluidSynth plays it
@@ -440,7 +443,7 @@ def layer_profile(font_path, program, layers):
     def measure(sid):
         if sid not in measured:
             s = bank['samples'][sid]
-            measured[sid] = _envelope(sf2.load_sample(bank, sid), s['rate'])
+            measured[sid] = _envelope(sf2.load_sample(bank, sid, ffmpeg), s['rate'])
         return measured[sid]
     shape, counts = [], []
     for k in range(len(layers) - 1):
@@ -525,7 +528,7 @@ def render_takes(project, track, clock, cfg, font, folder, raw, layers, legato, 
     n = max(len(x) for x in renders.values())
     pad = lambda x: np.pad(x, ((0, n - len(x)), (0, 0))) if len(x) < n else x
     gains = legato_gains(notes, n) if crossfade else {0: np.ones(n, dtype=np.float32), 1: np.ones(n, dtype=np.float32)}
-    profile = layer_profile(font['path'], program, layers)
+    profile = layer_profile(font['path'], program, layers, cfg['ffmpeg']['path'], font.get('sha256'))
     frames = n // FRAME + 1
     x = np.clip([curve_at(points, clock.beat(i * FRAME / audio.RATE)) / 127 for i in range(frames)], 0, 1)
     nominal = np.linspace(0, 1, count) if count > 1 else np.array([1.0])

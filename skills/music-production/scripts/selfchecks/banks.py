@@ -2239,7 +2239,61 @@ def define(S):
         first,last=min(c['start'] for c in channels),max(c['start']+len(c['add'])-1 for c in channels)   # both of them words it changes
         assert (first,last)==(137,12671),(first,last)
         return {'takes':len(takes),'numbers':numbers,'words_changed':changed,'first_frame':first,'last_frame':last}
-    found = {'sf2_writer_reader_roundtrip': sf2_roundtrip, 'sf2_inventory_reports_keys_layers_seconds_and_loops': sf2_inventory, 'soundbank_builds_a_kit_with_microphones_and_choke': kit_build, 'soundbank_keeps_recorded_loops_and_evens_takes': loop_build, 'soundbank_levels_every_dynamic_of_a_note_together': across_levels, 'soundbank_builds_dynamic_layers_and_legato_presets': expressive_bank, 'soundbank_ring_db_keeps_each_take_to_its_own_decay': ring_cut, 'soundbank_denoise_keeps_each_layers_partials': denoise_keeps_each_layers_partials, 'split_finds_each_note_of_a_chromatic_run': split_run, 'split_reads_a_high_passed_copy_and_leaves_out_takes': split_highpass, 'a_soft_take_made_from_the_loud_one': soft_take_from_the_loud_one, 'settled_bands_are_closed_once': settled_bands_are_closed_once, 'full_scale_storage_keeps_the_level_heard': full_scale_keeps_the_level, 'stored_patch_changes_the_named_take_alone': stored_patch_changes_the_named_take_alone, 'the_steinway_patch_is_as_described': the_steinway_patch_is_as_described,'soundbank_tunes_split_notes_and_quiets_borrowed_dynamics': split_bank, 'noise_reduction_lowers_hiss_and_keeps_the_note': noise_reduction, 'click_repair_takes_out_a_knock_and_keeps_the_ring': click_repair, 'denoise_keeps_a_soft_low_note_out_of_the_rumble': denoise_keeps_low_partials, 'noise_profile_reads_gated_and_breathy_recordings': noise_profile, 'split_keeps_the_note_not_its_faint_ring': split_ignores_faint_rings, 'a_cut_manifest_writes_only_inside_its_folder': files_stay_inside, 'wav_readers_decode_each_encoding_and_keep_their_header_rules': wav_readers, 'wav_readers_keep_their_policies_on_the_same_bytes': wav_policies_side_by_side, 'bank_files_named_by_template': bank_files_named_by_template, 'bank_build_opens_no_link_below_its_root': bank_build_opens_no_link_below_its_root, 'bank_cut_checks_each_span_first': bank_cut_checks_each_span_first, 'aiff_reader_walks_headers_and_refuses_what_it_cannot_hold': aiff_reader_walks_headers_and_refuses_what_it_cannot_hold, 'sounds_search_names_what_it_does_not_know': sounds_search_names_what_it_does_not_know, 'instruments_reads_keys_and_layers_from_the_bank': instruments_reads_keys_and_layers_from_the_bank, 'config_taken_from_music_skill_config': config_taken_from_music_skill_config, 'motion_reads_what_a_held_note_does': motion_reads_what_a_held_note_does, 'sounds_without_leaves_out_whole_words': sounds_without_leaves_out_whole_words, 'own_folder_and_sfz_build_banks': own_folder_and_sfz_build_banks,'aiff_reader_decodes_each_kind_it_takes': aiff_reader, 'flac_source_must_be_flac': flac_source_must_be_flac, 'soundfont_tables_must_hold_together': soundfont_tables_must_hold_together, 'sf2_tables_are_refused_by_their_size': sf2_tables_by_their_size, 'sf2_tables_may_end_without_their_terminal_records': sf2_tables_without_terminal_records, 'sf2_reader_refuses_early_and_keeps_its_forms': sf2_reader_refuses_early_and_keeps_its_forms}
+    def a_stroke_is_kept_from_just_before_it():
+        # 0.13, D2: `"onset": "stroke"` keeps a take from 4 ms before its stroke where room sound lies 20 dB and more under
+        # it (a pluck after 1.5 s of room, 30 dB down: kept from the pluck), keeps a take that sounds from its start (a
+        # gong struck at once whose bloom peaks 400 ms later, its stroke 15 dB under the bloom: nothing cut), and the
+        # spec takes `onset` as "stroke" and `swell` as true or a list of dynamics, nothing else
+        import soundbank
+        rate=48000;rng=np.random.default_rng(3);t=np.arange(int(3*rate))/rate
+        room=10**(-30/20)*.5*rng.standard_normal(len(t))
+        at=int(1.5*rate);pluck=np.zeros(len(t));n=len(t)-at
+        pluck[at:]=.5*np.exp(-np.arange(n)/rate*4)*np.sin(2*np.pi*110*np.arange(n)/rate)
+        start=soundbank.stroke(room+pluck,rate)
+        assert abs(start-(at-int(.004*rate)))<=int(.002*rate),start/rate
+        bloom=.5*np.sin(2*np.pi*200*t)*np.minimum(1,(.18+t/.4))*np.exp(-np.maximum(0,t-.4)*2)   # the stroke at -15 dB, the top at 0.4 s
+        assert soundbank.stroke(bloom,rate)==0
+        # b013e: never from inside the stroke: a 41 Hz pluck that reaches its loudest over 25 ms, whose zero crossings on
+        # the way dip more than 12 dB on 1 ms, is kept from just before it (the first pass, 5d9fe25, kept it from 21 ms
+        # inside, and cut 38 cello and 68 double-bass pizzicato recordings so: a pluck peaking in its first half-cycle did
+        # not show it); a note sounding from the start with a louder knock at 450 ms is kept whole
+        tt=np.arange(n)/rate;low=np.zeros(len(t));low[at:]=.5*np.minimum(1,tt/.025)*np.exp(-tt*2)*np.sin(2*np.pi*41.2*tt)
+        s_low=soundbank.stroke(room+low,rate)
+        assert at-int(.006*rate)<=s_low<=at+int(.003*rate),s_low/rate
+        knock=.3*np.exp(-t*4)*np.sin(2*np.pi*220*t)+10**(-50/20)*rng.standard_normal(len(t))
+        knock[int(.45*rate):int(.47*rate)]+=.6*rng.standard_normal(int(.02*rate))
+        assert soundbank.stroke(knock,rate)==0
+        # nor kept from an early sound far ahead of the stroke (the denoising left one at a loud gong's head, and the take
+        # kept 280 ms of lead-in): the stroke is the last rise out of the room before the loudest
+        early=room+pluck;early[:int(.04*rate)]+=.15*rng.standard_normal(int(.04*rate))
+        s_early=soundbank.stroke(early,rate)
+        assert abs(s_early-(at-int(.004*rate)))<=int(.002*rate),s_early/rate
+        # `"onset": "tone"`: a soft bell struck at 1.5 s under room noise with louder clicks before it, which the
+        # broadband reading takes for the stroke; read in the band of the take's own pitch it is kept from before the
+        # strike (by up to the window's length), never after it, also with a louder off-pitch knock 14 ms after the
+        # strike (b013e); noise alone (no band 25 dB over its floor) reads None (stroke() then decides)
+        f0=1500.0;bell=np.zeros(len(t));bell[at:]=.2*np.exp(-np.arange(n)/rate*1.5)*np.sin(2*np.pi*f0*np.arange(n)/rate)
+        bell[at:at+30]+=.15*rng.standard_normal(30)
+        noisy=10**(-28/20)*rng.standard_normal(len(t))
+        for c in (.3,.9,1.2):noisy[int(c*rate):int(c*rate)+40]+=.3*rng.standard_normal(40)
+        pitch=69+12*np.log2(f0/440);found=soundbank.tone_stroke(noisy+bell,rate,pitch)
+        assert found is not None and at-int(.05*rate)<=found<=at,found
+        knocked=noisy+bell;knocked[at+int(.014*rate):at+int(.016*rate)]+=.8*rng.standard_normal(int(.016*rate)-int(.014*rate))
+        k_found=soundbank.tone_stroke(knocked,rate,pitch)
+        assert k_found is not None and k_found<=at,k_found
+        # and a weak sound at the bell's own pitch long before its strike (a soft G5 kept 6 s of lead-in so) is passed over
+        bump=noisy+bell;bump[int(.1*rate):int(.18*rate)]+=.02*np.sin(2*np.pi*f0*np.arange(int(.18*rate)-int(.1*rate))/rate)
+        b_found=soundbank.tone_stroke(bump,rate,pitch)
+        assert b_found is not None and at-int(.05*rate)<=b_found<=at,b_found
+        assert soundbank.stroke(noisy+bell,rate)<=at
+        assert soundbank.tone_stroke(noisy,rate,pitch) is None
+        for bad in ({'onset':'peak'},{'swell':'yes'},{'swell':[1]},{'swell':['']},{'swell':['mf'],'dynamics':['pp','ff']}):
+            try:soundbank.step3_fields(bad,'layer');raise AssertionError(bad)
+            except ValueError:pass
+        for good in ({'onset':'stroke'},{'onset':'tone'},{'swell':True},{'swell':['pp','mf']},{'swell':['pp'],'dynamics':['pp','ff']}):soundbank.step3_fields(good,'layer')
+        return {'kept_from_s':round(start/rate,3),'low_pluck_kept_from_s':round(s_low/rate,4),'tone_kept_from_s':round(found/rate,3)}
+
+    found = {'sf2_writer_reader_roundtrip': sf2_roundtrip, 'sf2_inventory_reports_keys_layers_seconds_and_loops': sf2_inventory, 'soundbank_builds_a_kit_with_microphones_and_choke': kit_build, 'soundbank_keeps_recorded_loops_and_evens_takes': loop_build, 'soundbank_levels_every_dynamic_of_a_note_together': across_levels, 'soundbank_builds_dynamic_layers_and_legato_presets': expressive_bank, 'soundbank_ring_db_keeps_each_take_to_its_own_decay': ring_cut, 'soundbank_denoise_keeps_each_layers_partials': denoise_keeps_each_layers_partials, 'split_finds_each_note_of_a_chromatic_run': split_run, 'split_reads_a_high_passed_copy_and_leaves_out_takes': split_highpass, 'a_soft_take_made_from_the_loud_one': soft_take_from_the_loud_one, 'settled_bands_are_closed_once': settled_bands_are_closed_once, 'full_scale_storage_keeps_the_level_heard': full_scale_keeps_the_level, 'stored_patch_changes_the_named_take_alone': stored_patch_changes_the_named_take_alone, 'the_steinway_patch_is_as_described': the_steinway_patch_is_as_described,'soundbank_tunes_split_notes_and_quiets_borrowed_dynamics': split_bank, 'noise_reduction_lowers_hiss_and_keeps_the_note': noise_reduction, 'click_repair_takes_out_a_knock_and_keeps_the_ring': click_repair, 'denoise_keeps_a_soft_low_note_out_of_the_rumble': denoise_keeps_low_partials, 'noise_profile_reads_gated_and_breathy_recordings': noise_profile, 'split_keeps_the_note_not_its_faint_ring': split_ignores_faint_rings, 'a_cut_manifest_writes_only_inside_its_folder': files_stay_inside, 'wav_readers_decode_each_encoding_and_keep_their_header_rules': wav_readers, 'wav_readers_keep_their_policies_on_the_same_bytes': wav_policies_side_by_side, 'bank_files_named_by_template': bank_files_named_by_template, 'bank_build_opens_no_link_below_its_root': bank_build_opens_no_link_below_its_root, 'bank_cut_checks_each_span_first': bank_cut_checks_each_span_first, 'aiff_reader_walks_headers_and_refuses_what_it_cannot_hold': aiff_reader_walks_headers_and_refuses_what_it_cannot_hold, 'sounds_search_names_what_it_does_not_know': sounds_search_names_what_it_does_not_know, 'instruments_reads_keys_and_layers_from_the_bank': instruments_reads_keys_and_layers_from_the_bank, 'config_taken_from_music_skill_config': config_taken_from_music_skill_config, 'motion_reads_what_a_held_note_does': motion_reads_what_a_held_note_does, 'sounds_without_leaves_out_whole_words': sounds_without_leaves_out_whole_words, 'own_folder_and_sfz_build_banks': own_folder_and_sfz_build_banks,'aiff_reader_decodes_each_kind_it_takes': aiff_reader, 'flac_source_must_be_flac': flac_source_must_be_flac, 'soundfont_tables_must_hold_together': soundfont_tables_must_hold_together, 'sf2_tables_are_refused_by_their_size': sf2_tables_by_their_size, 'sf2_tables_may_end_without_their_terminal_records': sf2_tables_without_terminal_records, 'sf2_reader_refuses_early_and_keeps_its_forms': sf2_reader_refuses_early_and_keeps_its_forms, 'a_stroke_is_kept_from_just_before_it': a_stroke_is_kept_from_just_before_it}
     if config:
         def preset_list_matches_the_banks():
             # 0.8 step 2.6: what `instruments` reads from each configured bank against references/soundbank-presets.md, row
@@ -2274,5 +2328,74 @@ def define(S):
                 except ValueError as e:assert 'cut it first' in str(e),e
             finally:soundbank.MAX_SOURCE_SECONDS=limit
             return {'limit_s':limit}
-        found.update({'preset_list_keys_match_the_banks': preset_list_matches_the_banks, 'flac_sources_decode_within_a_limit': flac_sources_decode_within_a_limit})
+        def struck_and_plucked_iowa_takes_sound_at_their_stroke():
+            # 0.13, D2: every struck or plucked take of the University of Iowa banks (a take that rises from its onset to
+            # its loudest within 40 ms and is 12 dB down a second later) sounds within 60 ms of where its zone starts it,
+            # the onset being its first 1 ms within 12 dB of its loudest; a layer its spec marks `swell` (a tam-tam, a
+            # gong's bloom) is left out.  The recordings keep room sound between notes, which left 55 of the cello's
+            # pizzicato takes up to 3.9 s late (research/iowa-onsets).  A layer marked `"onset": "tone"` (the bells and
+            # crotales, struck so softly at pp that the room stands as loud as the stroke across the band) is read in the
+            # band of each take's own pitch (+-3%, as soundbank.tone_stroke): where its band last rose out of 30 ms under its
+            # own floor + min(20 dB, half its range) before its loudest (the floor its 10th percentile before the loudest)
+            # lies in a window centred within 60 ms of the start (a weak sound at the note's pitch seconds ahead of its
+            # strike does not pass it, b013e); the broadband reading passed 38 of these takes late by up to 12.5 s, the stroke being buried in the
+            # room's noise.  (Not "within 12 dB of its loudest": a soft crotale's partial grows for 300 to 500 ms after its
+            # stroke, which is the instrument's, not lateness.)  A take is read once, both halves of a stereo pair, from
+            # where its zone starts it, decoded where the bank is a lite edition (b013e: the check read an SF3's Ogg bytes
+            # as PCM and stopped on every lite Iowa install); a tone take whose band stands less than 25 dB over its floor
+            # (a short take ringing throughout) takes the broadband reading.
+            from musiclib import sf2
+            cfg=audio.load_config(config);late,read,pitched=[],0,0;ffmpeg=cfg['ffmpeg']['path']
+            for name in ('iowa_strings','iowa_perc'):
+                if name not in cfg.get('soundfonts',{}):continue
+                spec=json.loads((SCRIPTS.parent/'references'/'soundbanks'/f'{name}.json').read_text(encoding='utf-8'))
+                bank=sf2.read(cfg['soundfonts'][name]['path']);seen=set()
+                layers={(p.get('bank',0),p['program']):p['layers'] for p in spec['presets']}
+                for p in bank['presets']:
+                    own=layers.get((p['bank'],p['program']))
+                    if own is None:continue   # a dynamic-layer or legato copy of a preset is checked with it
+                    for pz in p['zones']:
+                        if pz['target'] is None:continue
+                        for iz in bank['instruments'][pz['target']]['zones']:
+                            i=iz['target'];off=max(0,iz['gens'].get(0,0)+32768*iz['gens'].get(4,0))
+                            if i is None or (i,off) in seen:continue   # a take read once for each start a zone gives it (b013f)
+                            seen.add((i,off));smp=bank['samples'][i]
+                            layer=next((l for l in own if l.get('keys',[0,127])[0]<=smp['root']<=l.get('keys',[0,127])[1]),own[0]) if len(own)>1 else own[0]
+                            dyn=next((d for d in layer.get('dynamics',[]) if f'_{d}_' in smp['name']),None)
+                            sw=layer.get('swell',False)
+                            if sw is True or (isinstance(sw,list) and dyn in sw):continue
+                            x=np.asarray(sf2.load_sample(bank,i,ffmpeg),dtype=np.float64)[off:]
+                            ms=max(1,smp['rate']//1000);n=len(x)//ms
+                            if n<2:continue
+                            if layer.get('onset')=='tone':
+                                root=iz['gens'].get(58,-1);root=smp['root'] if root<0 else root
+                                f0=440*2**((root-iz['gens'].get(51,0)-iz['gens'].get(52,0)/100-69)/12);size,hop=(2048 if f0<1000 else 1024),64
+                                freqs=np.fft.rfftfreq(size,1/smp['rate']);band=(freqs>.97*f0)&(freqs<1.03*f0);frames=1+(len(x)-size)//hop
+                                tone=np.concatenate([10*np.log10((np.abs(np.fft.rfft(x[np.arange(size)[None,:]+hop*np.arange(a,min(frames,a+1024))[:,None]]*np.hanning(size),axis=1))[:,band]**2).sum(axis=1)+1e-24)
+                                                     for a in range(0,frames,1024)]) if frames>=2 else np.zeros(1)
+                                # (the floor also from the whole take: a take kept from just before its strike holds its band
+                                # near its loudest from the first windows on, and the windows before the loudest hold no floor)
+                                kt=int(np.argmax(tone));fl=min(float(np.percentile(tone[:kt],10)) if kt>10 else 1e9,float(np.percentile(tone,10)))
+                                if tone[kt]-fl>=25:
+                                    under=tone[:kt+1]<fl+min(20.0,.5*(tone[kt]-fl));gap=max(1,int(.03*smp['rate']/hop));run=rise=0
+                                    for j in range(kt-1,-1,-1):   # where the band last rose out of 30 ms under it before its loudest
+                                        run=run+1 if under[j] else 0
+                                        if run>=gap:rise=j+run;break
+                                    at=(rise*hop+size/2)/smp['rate']*1000;pitched+=1
+                                    # and the band first within 12 dB of its loudest within 150 ms: a strike after a weak sound at
+                                    # its pitch that never falls quiet has no last rise to read (b013f: 847 ms, passed)
+                                    near=(int(np.flatnonzero(tone>=tone[kt]-12)[0])*hop+size/2)/smp['rate']*1000
+                                    if at>60 or near>150:late.append((name,f'{p["bank"]}:{p["program"]}',smp['name'],round(max(at,near if near>150 else 0))))
+                                    continue
+                            lev=20*np.log10(np.sqrt(np.mean(x[:n*ms].reshape(n,ms)**2,axis=1))+1e-12)
+                            k=int(np.argmax(lev));onset=int(np.flatnonzero(lev>=lev[k]-12)[0]);later=min(n-1,k+1000)
+                            tail=float(np.median(lev[max(k+1,later-20):later+1])) if later>k else lev[k]
+                            if not (k-onset<=40 and lev[k]-tail>=12):continue
+                            read+=1
+                            if onset>60:late.append((name,f'{p["bank"]}:{p["program"]}',smp['name'],onset))
+            assert not late,(len(set(late)),'late; the latest:',sorted(set(late),key=lambda r:-r[3])[:20])
+            # a configured Iowa bank whose takes the check could not read tested nothing (b013f)
+            assert read+pitched>0 or not any(n in cfg.get('soundfonts',{}) for n in ('iowa_strings','iowa_perc')),'no take read'
+            return {'struck_or_plucked_takes':read,'read_by_their_pitch':pitched}
+        found.update({'preset_list_keys_match_the_banks': preset_list_matches_the_banks, 'flac_sources_decode_within_a_limit': flac_sources_decode_within_a_limit, 'struck_and_plucked_iowa_takes_sound_at_their_stroke': struck_and_plucked_iowa_takes_sound_at_their_stroke})
     return found

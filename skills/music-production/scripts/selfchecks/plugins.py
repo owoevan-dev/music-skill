@@ -2500,11 +2500,14 @@ def define(S):
         r = setup('dist_again.json', project='dist.json')
         assert r.returncode == 0 and slot_state('dist_again.json') == slot_state('dist.json') != slot_state('set.json'), r.stderr
         preset = folder / 'chorus.vstpreset'
+        # pedalboard loads a bundle by its folder on Linux and macOS and by the binary inside it on Windows, as vst3.locate
+        # gives it (0.14's second CI run: the Ubuntu jobs gave it the .so inside the bundle, which its scan refused)
+        loadable = str(base['surge_fx']['binary'] if os.name == 'nt' else base['surge_fx']['path'])
         made = subprocess.run([sys.executable, '-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import numpy as np, pedalboard\n'
                                'p = pedalboard.load_plugin(sys.argv[2]); par = p.parameters["fx_type"]\n'
                                'k = next(k for k, v in par.ranges.items() if v == "Chorus"); par.raw_value = (k[0] + k[1]) / 2\n'
                                'p(np.zeros((2, 512), np.float32), sample_rate=48000, buffer_size=512, reset=False)\n'
-                               'open(sys.argv[3], "wb").write(p.preset_data)', str(base['pedalboard']['path']), str(base['surge_fx']['binary']), str(preset)],
+                               'open(sys.argv[3], "wb").write(p.preset_data)', str(base['pedalboard']['path']), loadable, str(preset)],
                               capture_output=True, text=True, env=env)
         assert made.returncode == 0, made.stderr
         r = setup('chorus.json', '--preset', str(preset))
@@ -2517,7 +2520,7 @@ def define(S):
                                'open(sys.argv[3], "wb").write(p.preset_data)\n'
                                'values = list(p.parameters["delay_time_left"].ranges.values())\n'
                                'open(sys.argv[4], "w", encoding="utf-8").write(str(values[len(values) // 2]))',
-                               str(base['pedalboard']['path']), str(base['surge_fx']['binary']), str(default_preset), str(listed)],
+                               str(base['pedalboard']['path']), loadable, str(default_preset), str(listed)],
                               capture_output=True, text=True, env=env)
         assert made.returncode == 0, made.stderr
         r = setup('default_preset.json', '--preset', str(default_preset))

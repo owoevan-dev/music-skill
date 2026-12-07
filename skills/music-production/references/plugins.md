@@ -5,7 +5,7 @@ families and entries, writing vocabulary, synth presets and processing tools, ea
 its own, under names of the plugin's own (`<plugin>:<id>`), and runs nothing of it; a plugin adds entries and never replaces
 one of the core's. A plugin that runs code (`"runs_code": true`) provides commands: a Python program that `studio.py run`
 starts, only after the user enabled it with `plugin enable <name> --code` ([Plugins that run code](#plugins-that-run-code)).
-A plugin is its author's: this project neither reviews nor hosts plugins, and recommends none; the skill reads no list of plugins, and recommends or installs none from any list on its own.
+A plugin is its author's: this project neither reviews nor hosts plugins, and recommends none; the skill consults no catalogue of plugins, and recommends or installs none on its own (`plugin list` shows only those installed in your configuration).
 
 Interface 1 is experimental until 1.0, when it is frozen.
 
@@ -218,12 +218,14 @@ into the new folder (`--output`, or else `run-<plugin>-<command>-<date>-<time>` 
 ```
 
 `args` holds the plugin's options exactly as given; `values` holds them as read, each by its declared name with its `--`:
-a number as a JSON number (always with a decimal point: `30.0`), a flag as `true`. The plugin writes only under `output`
-and leaves `result.json` there: `{"result": 1, "status": "ok"|"failed", "files": [paths relative to output], "message":
-"..."}`, by those JSON types (`files` may be left out of a failure). Exit code 0 with `ok` is success; anything else is a
-failure, and the folder is kept. At the timeout the program and everything it started are stopped. Only the files
-`result.json` names are offered, each checked: relative, inside the folder, a regular file reached through no link, under
-2 GB.
+a number as a JSON number (always with a decimal point: `30.0`), a flag as `true`. The plugin is to write under `output`
+(nothing stops it writing elsewhere: it runs with the user's rights, as "What enabling one means" below says) and leaves
+`result.json` there: `{"result": 1, "status": "ok"|"failed", "files": [paths relative to output], "message": "..."}`, by
+those JSON types (`files` may be left out of a failure). Exit code 0 with `ok` is success; anything else is a failure,
+and the folder is kept. At the timeout the program and everything it started are stopped: on Windows every process in
+its job, which the program joins before it runs; on Linux and macOS its process group, which a process leaves only by
+starting a session of its own on purpose. Only the files `result.json` names are offered, each checked: relative, inside
+the folder, a regular file reached through no link, under 2 GB.
 
 A command declares its options: `{"<command>": {"help": text, "reads_render": bool, "reads_project": bool, "args": [{"name":
 "--size", "type": "text"|"number"|"flag", "help": text}]}}`; `--config`, `--render`, `--project`, `--output`, `--timeout`

@@ -231,6 +231,16 @@ def render(report, folder):
     limiting = mastering.get('limiting_db') or {}
     if limiting:
         lines.append('Delivery limiting by section (dB): ' + ', '.join(f'{k} {max(v, 0.0) + 0.0:.1f}' for k, v in limiting.items()) + '.')
+    if mastering.get('missed_target_lu') is not None:
+        miss = mastering['missed_target_lu']
+        lines.append(f'The master is {abs(miss):g} LU {"under" if miss < 0 else "over"} its target (the delivery aims within 0.3)'
+                     + (': more gain only went to the limiter (as with short notes between silences), so the gain stopped there'
+                        if mastering.get('gain_stopped') else '')
+                     + (f'; a target_lufs of {mastering["lufs_without_limiting"]:g} or lower needs no limiting'
+                        if mastering.get('lufs_without_limiting') is not None else '') + '.')
+    trimmed = ((mastering.get('passes') or [{}])[-1]).get('trim_db')
+    if trimmed is not None:
+        lines.append(f'The passes left the true peak over the ceiling, so one gain of {trimmed:g} dB after the limiter brought it under.')
     if mastering.get('peak_held_db'):
         high = m.get('highest_sample') or {}
         lines.append(f'The gain was held {mastering["peak_held_db"]:g} dB under the target by the true peak (dynamics "wide")'

@@ -767,6 +767,24 @@ def define(S):
                 break
             time.sleep(.1)
         assert not _alive(child), 'the plugin\'s child outlived the timeout'
+        if os.name == 'nt':
+            # the program runs only once it is in its job: with the job made 2 s late, the child it starts at once is
+            # still in it and stopped with it (GPT Pro's review of 0.14: the job was made after the program had begun)
+            real_job = coderun._windows_job
+            def late_job(proc):
+                time.sleep(2)
+                return real_job(proc)
+            coderun._windows_job = late_job
+            try:
+                rejects_with(ValueError, lambda: coderun.run('code-run', 'hang', ['--timeout', '4', '--output', str(work / 'job_hang_late')], cfg))
+            finally:
+                coderun._windows_job = real_job
+            late = int((work / 'job_hang_late' / 'child.pid').read_text(encoding='utf-8'))
+            for _ in range(50):
+                if not _alive(late):
+                    break
+                time.sleep(.1)
+            assert not _alive(late), 'a child the plugin started while its job was being made outlived the timeout'
         # a package the plugin needs and this Python lacks stops the run before anything runs
         need = make_code_pack(work / 'code_need', name='code-need', needs={'no-such-package-for-selfcheck': '>=1'})
         pluginstall.add(str(need), base, work / 'need_installed.json', h, yes=True)

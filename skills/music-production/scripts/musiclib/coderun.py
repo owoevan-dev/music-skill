@@ -265,13 +265,21 @@ def plugin_args(declared, given):
 
 class _Tree:
     """A started program and everything it starts, stopped together: a Windows job object (closing it stops every process
-    in it), or a new POSIX process group."""
+    in it), or a new POSIX process group.  On Windows the program starts suspended and runs only once it is in its job:
+    a process it started before joining would stay out of the job (GPT Pro's review of 0.14)."""
     def __init__(self, argv, cwd, env, stdout, stderr):
         self.job = None
         if os.name == 'nt':
-            flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+            flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP | CREATE_SUSPENDED
             self.proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, creationflags=flags)
-            self.job = _windows_job(self.proc)
+            try:
+                self.job = _windows_job(self.proc)
+            finally:
+                if not _resume(self.proc.pid):
+                    self.proc.kill()
+                    self.proc.wait()
+                    self.close()
+                    raise OSError(f'the program started for the plugin (process {self.proc.pid}) could not be resumed')
         else:
             self.proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, start_new_session=True)
 
@@ -300,6 +308,53 @@ class _Tree:
             import ctypes
             ctypes.windll.kernel32.CloseHandle(self.job)
             self.job = None
+
+
+CREATE_SUSPENDED = 0x4
+
+
+def _resume(pid):
+    """Resume the threads of process `pid`, started suspended (its one thread): True when at least one was resumed.  The
+    system's thread list finds them, as subprocess keeps no handle to the first thread."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class THREADENTRY32(ctypes.Structure):
+            _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD), ('th32ThreadID', wintypes.DWORD),
+                        ('th32OwnerProcessID', wintypes.DWORD), ('tpBasePri', wintypes.LONG), ('tpDeltaPri', wintypes.LONG),
+                        ('dwFlags', wintypes.DWORD)]
+
+        k = ctypes.windll.kernel32
+        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        k.Thread32First.argtypes = k.Thread32Next.argtypes = [wintypes.HANDLE, ctypes.POINTER(THREADENTRY32)]
+        k.OpenThread.restype = wintypes.HANDLE
+        k.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.ResumeThread.restype = wintypes.DWORD
+        k.ResumeThread.argtypes = [wintypes.HANDLE]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        snap = k.CreateToolhelp32Snapshot(0x4, 0)   # TH32CS_SNAPTHREAD: every thread of the system
+        if not snap or snap == wintypes.HANDLE(-1).value:
+            return False
+        resumed = 0
+        try:
+            entry = THREADENTRY32()
+            entry.dwSize = ctypes.sizeof(THREADENTRY32)
+            more = k.Thread32First(snap, ctypes.byref(entry))
+            while more:
+                if entry.th32OwnerProcessID == pid:
+                    thread = k.OpenThread(0x0002, False, entry.th32ThreadID)   # THREAD_SUSPEND_RESUME
+                    if thread:
+                        if k.ResumeThread(thread) != 0xFFFFFFFF:
+                            resumed += 1
+                        k.CloseHandle(thread)
+                more = k.Thread32Next(snap, ctypes.byref(entry))
+        finally:
+            k.CloseHandle(snap)
+        return resumed > 0
+    except (OSError, AttributeError, ValueError):
+        return False
 
 
 def _windows_job(proc):

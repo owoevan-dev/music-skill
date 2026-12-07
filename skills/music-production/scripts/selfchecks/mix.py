@@ -1832,14 +1832,36 @@ def define(S):
                 a=int((k+.5)*R);x[a:a+R//20]+=10**(-3/20)*np.sin(2*np.pi*1000*tt[:R//20])
             o=work/'deliver_bursts';(o/'logs').mkdir(parents=True);audio.write_wav(o/'mixed.wav',np.stack([x,x],axis=1).astype(np.float32))
             src=audio.measure(cfg_,o/'mixed.wav',o/'logs','measure_mixed');base=float(limiter.true_peak(audio.read_wav(o/'mixed.wav')[0]).max())
-            seen=[];real=limiter.gain_db
+            seen=[];real=limiter.gain_db;step=mixbus.STALL_STEP_DB
             def watched(peak,*a,**k):
                 seen.append(float(np.max(peak)));return real(peak,*a,**k)
-            limiter.gain_db=watched
+            limiter.gain_db=watched;mixbus.STALL_STEP_DB=float('inf')   # the stop where more gain stops raising the level, off
             try:rec,_=mixbus.deliver_2({**q,'mix':{**q['mix'],'target_lufs':-10}},cfg_,o,o/'mixed.wav',src,-10)
-            finally:limiter.gain_db=real
+            finally:limiter.gain_db=real;mixbus.STALL_STEP_DB=step
             applied=20*np.log10(seen[-1]/base);last=rec['passes'][-1]['gain_db']
             assert len(rec['passes'])==4 and len(seen)==16 and abs(applied-last)<=.002 and f'volume={last:.6f}dB' in rec['delivery_chain'] and not (o/'limited.wav').exists(),(applied,rec['passes'])
+            # With the stop: the bursts take what more gain adds, so the gain stops at its first try, the master stays
+            # under its target and says by how much, and the gain recorded is still the gain of the signal written
+            # (the Linux test of 0.14: noise pulses between silences went on to 143 dB of gain and passed 9.7 LU short).
+            seen.clear();o2=work/'deliver_bursts_stopped';(o2/'logs').mkdir(parents=True);audio.write_wav(o2/'mixed.wav',np.stack([x,x],axis=1).astype(np.float32))
+            limiter.gain_db=watched
+            try:stop,_=mixbus.deliver_2({**q,'mix':{**q['mix'],'target_lufs':-10}},cfg_,o2,o2/'mixed.wav',src,-10)
+            finally:limiter.gain_db=real
+            held=20*np.log10(seen[-1]/base);kept=stop['passes'][-1]['gain_db']
+            assert stop.get('gain_stopped') and len(stop['passes'])==1 and len(seen)==3 and abs(held-kept)<=.002 and abs(kept-(-10-src['integrated_lufs']))<=.002,(held,stop['passes'])
+            assert stop['missed_target_lu']<-.3 and stop['lufs_without_limiting']<-10 and 'trim_db' not in stop['passes'][-1],stop
+            assert stop['missed_target_lu'] and 'more gain only went to the limiter' in said.render({**r,'mastering':{**r['mastering'],**stop}},out)
+            # A limiter that holds nothing leaves the true peak over the ceiling after four passes: one gain after it
+            # brings the master 0.05 dB under (where the render used to stop on its master check), and a game loop's
+            # layers take that gain with the delivery's.
+            o3=work/'deliver_untrimmed';(o3/'logs').mkdir(parents=True);audio.write_wav(o3/'mixed.wav',np.stack([x,x],axis=1).astype(np.float32))
+            limiter.gain_db=lambda peak,*a,**k:np.zeros(len(peak))
+            try:cut,m3=mixbus.deliver_2({**q,'mix':{**q['mix'],'target_lufs':-10}},cfg_,o3,o3/'mixed.wav',src,-10)
+            finally:limiter.gain_db=real
+            t3=cut['passes'][-1]
+            assert len(cut['passes'])==5 and t3['trim_db']<0 and m3['true_peak_dbtp']<=-2 and abs(m3['true_peak_dbtp']+2.05)<=.02,cut['passes']
+            assert f"volume={t3['gain_db']+t3['trim_db']:.6f}dB" in mixbus.linear_master({**cut,'mix_gain_db':0}) and 'to the true-peak ceiling' in cut['delivery_chain'],cut['delivery_chain']
+            assert 'one gain of' in said.render({**r,'mastering':{**r['mastering'],**cut}},out)
             return {'level_change_db':change,'level_change_db_rules_1':old,'limiter':ms['limiter'],
                     'passes':len(ms['passes']),'layers_correlation_with_loop':round(corr,4),'clarity_asked_6':hn,
                     'bursts_gain_applied_db':round(float(applied),3),'bursts_gain_recorded_db':last}

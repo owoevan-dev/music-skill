@@ -2217,6 +2217,18 @@ def define(S):
         assert len(names) == 2 and names[1].startswith('01_synth_test-pack__reed-') and ':' not in names[1], names
         return {'excerpt': 'kept the style, the pins and the preset', 'audition_versions': names}
 
+    def vst3_args(path):
+        """add-vst3's --path for a configured plugin, and --executable where it is a bundle folder, as Linux and macOS install
+        them (setup.md): the binary inside, in this system's folder of the bundle (0.14's first CI run: the Ubuntu and macOS
+        jobs gave Surge XT's bundle folder alone, which add-vst3 refuses; Windows' configuration names the binary itself)."""
+        path = Path(path)
+        if not path.is_dir():
+            return ['--path', str(path)]
+        inside = {'linux': ('x86_64-linux', 'aarch64-linux'), 'darwin': ('MacOS',)}.get(sys.platform, ('x86_64-win',))
+        found = sorted(p for name in inside for p in (path / 'Contents' / name).glob('*') if p.is_file())
+        assert found, f'no binary for this system inside {path}'
+        return ['--path', str(path), '--executable', found[0].relative_to(path).as_posix()]
+
     def vst3_instrument_through_the_general_host():
         # design V1-V3 with the installed Surge XT as the plugin: add-vst3 loads nothing; a part without a state is refused;
         # vst3 setup writes the state and the builder line; the render plays it through the general host, the first take
@@ -2231,7 +2243,7 @@ def define(S):
         env = {k: v for k, v in os.environ.items() if k != 'MUSIC_SKILL_CONFIG'}
         cfg = work / 'v3_cfg.json'
         if not cfg.exists():
-            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'add-vst3', '--path', str(Path(base['surge']['path'])), '--name', 'surge_vst3',
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'add-vst3', *vst3_args(base['surge']['path']), '--name', 'surge_vst3',
                                 '--license', 'GPL-3.0-or-later', '--source', 'the configured Surge XT', '--config', str(S['config']), '--output', str(cfg)],
                                capture_output=True, text=True, env=env)
             assert r.returncode == 0 and 'nothing loaded' in r.stdout, r.stderr
@@ -2444,7 +2456,7 @@ def define(S):
         env = {k: v for k, v in os.environ.items() if k != 'MUSIC_SKILL_CONFIG'}
         cfg = work / 'v7_cfg.json'
         if not cfg.exists():
-            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'add-vst3', '--path', str(Path(base['surge_fx']['path'])), '--name', 'fx_vst3',
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'add-vst3', *vst3_args(base['surge_fx']['path']), '--name', 'fx_vst3',
                                 '--license', 'GPL-3.0-or-later', '--source', 'the configured Surge XT Effects', '--config', str(S['config']), '--output', str(cfg)],
                                capture_output=True, text=True, env=env)
             assert r.returncode == 0, r.stderr

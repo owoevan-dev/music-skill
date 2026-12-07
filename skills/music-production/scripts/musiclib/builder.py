@@ -350,6 +350,31 @@ class Song:
         self.project['decisions'].append(f'{question_id}: {text.strip()}')
         return self
 
+    def pin(self, name, version, manifest_sha256, source=None, commit=None):
+        """Declare the version of a plugin this piece uses (0.14, design P5): the line `studio.py plugin list` prints for an
+        enabled plugin.  The script declares its pins, so a run of it keeps them (a pin kept only in the earlier song.json was
+        lost when the script built a fresh project: Astra's third design review, d014c); save writes `plugins` from these
+        alone.  Changing a pin is editing this line: a pin never moves by itself."""
+        from . import plugins
+        pin = {'version': version, 'manifest_sha256': manifest_sha256, 'source': source, 'commit': commit}
+        plugins.pins_shape({name: pin})
+        self.project.setdefault('plugins', {})[name] = pin
+        return self
+
+    def validated(self):
+        """validate's summary of the project, its plugin references read by what the script has (0.14): with a configuration
+        (Song(..., config=...)) the snapshot of its enabled plugins, each reference resolved and its pin checked; without
+        one, each reference needs a declared pin (song.pin) and the plugin's data is left to the next command that takes
+        the configuration."""
+        from . import plugins
+        if not plugins.references(self.project) or plugins.current() is not None:
+            return validate(self.project)
+        if self.config:   # a configuration the author gave: its enabled plugins decide, none enabled included (Astra p014a)
+            with plugins.activate(plugins.registry(self._config_dict())):
+                return validate(self.project)
+        with plugins.reading('pins'):
+            return validate(self.project)
+
     def save(self, path):
         """Validate the project and write it (over an earlier one of the same script); returns validate's summary.  Where
         no file is there yet, it is made only while the name stays free: a file put there meanwhile is never replaced
@@ -357,7 +382,7 @@ class Song:
         itself) nothing there is the script's own: a song.json there was made by something else.  The flag alone decides, not a
         comparison of resolved paths, which a link swapped for a file between the two resolutions defeated (the Astra
         reviews of the fixes for 0.8.0): start's skeleton saves one file."""
-        summary = validate(self.project)
+        summary = self.validated()
         path = Path(path)
         try:
             save_json(path, self.project, new=bool(os.environ.get(START_SAVE)) or not files.occupied(path))

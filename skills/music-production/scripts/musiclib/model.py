@@ -68,7 +68,7 @@ def check_meter(meter):
 # can go on sections and notes, which are not checked.
 KNOWN = {
     'project': {'schema', 'title', 'version', 'clock', 'sections', 'tracks', 'mix', 'harmony', 'loop', 'brief', 'decisions',
-                'authorship', 'revision_history', 'description', 'comment', 'style', 'plan', 'association', 'performance'},
+                'authorship', 'revision_history', 'description', 'comment', 'style', 'plan', 'association', 'performance', 'plugins'},
     'project performance': {'version', 'off', 'comment', 'prepared'},
     'association': {'source', 'seed', 'count', 'list_words', 'list_sha256', 'words', 'whole', 'gives', 'none', 'reason', 'comment'},
     'association gives': {'level', 'what', 'where'},
@@ -80,7 +80,10 @@ KNOWN = {
     'mix': {'chain', 'dynamics', 'loudness', 'target_lufs', 'peak_ceiling_db', 'max_limit_db', 'room_seconds', 'range_lu',
             'mono_below_hz', 'wow_flutter', 'rules', 'c80_db', 'headphones'},
     'track': {'id', 'engine', 'notes', 'performance', 'mix', 'program', 'bank', 'drums', 'range', 'soundfont', 'patch', 'key_map',
-              'instrument', 'synth', 'surge', 'kit', 'role', 'name', 'description', 'comment', 'reverse', 'strings', 'character'},
+              'instrument', 'synth', 'surge', 'kit', 'role', 'name', 'description', 'comment', 'reverse', 'strings', 'character', 'sfizz', 'vst3'},
+    'sfizz': {'instrument', 'comment'},   # 0.14 (design S2)
+    'vst3': {'plugin', 'state', 'sound', 'comment'},   # 0.14 (design V2)
+    'vst3 fx': {'plugin', 'state', 'sound', 'comment'},   # 0.14 (design V7)
     'character': {'words', 'params', 'toward', 'makeover', 'purpose', 'seed', 'comment'},   # 0.13, B3 and B6 (characters.py)
     'character toward': {'soundfont', 'patch', 'share', 'comment'},
     'performance': {'notes', 'cc', 'cc_mode', 'offset_ms', 'bend', 'bend_range', 'legato', 'bow_change_s', 'bow_ms', 'round_robin',
@@ -89,7 +92,7 @@ KNOWN = {
     'note': {'id', 'on', 'duration', 'pitch', 'phrase', 'articulation', 'comment', 'string', 'mute'},
     'track mix': {'level_dbfs', 'level_mode', 'pan', 'width', 'depth_m', 'facing', 'bus', 'space', 'highpass', 'lowpass', 'eq',
                   'reverb_db', 'delay_db', 'delay_quarters', 'compressor', 'effects', 'automation', 'delay', 'duck', 'filter_sweep',
-                  'saturate', 'gate', 'wow_flutter', 'move', 'amp', 'around', 'noise_gate', 'surge_fx'},
+                  'saturate', 'gate', 'wow_flutter', 'move', 'amp', 'around', 'noise_gate', 'surge_fx', 'vst3_fx'},
     'noise gate': {'threshold_db', 'range_db', 'attack_ms', 'release_ms', 'comment'},
     'eq band': {'type', 'hz', 'db', 'q', 'comment'},
     # 0.12 (B5, 0.11.0's #8): each effect's own fields and the compressor's, as the renderer reads them (render.process_stem)
@@ -367,10 +370,13 @@ def _validate(p, effective=False):
     # The text the review reads (schema.md): a brief, decisions as a list of text.  Another type passed and stopped
     # review (found by GPT Pro's third review of 0.4.0).
     if 'brief' in p:text(p['brief'],'brief')
+    # 0.14: the plugins the project's references name, against its pins and the configuration's snapshot (plugins.py):
+    # a reference that cannot be used stops here, before anything is read from the plugin.
+    from . import plugins
+    plugins.check_project(p)
     # The style on the style maps: an entry, or a primary entry with entries borrowed for some axes (styles.py).
     if 'style' in p:
-        from .styles import parse
-        parse(p['style'])
+        plugins.parse_style(p['style'])
     if 'decisions' in p:
         if not isinstance(p['decisions'],list):raise ValueError('decisions is a list of text')
         for d in p['decisions']:text(d,'each decision')
@@ -580,10 +586,27 @@ def _track(p,t,c,total,clock,warnings):
     if 'notes' not in t['performance']:  # 0.8 step 2.1: it read as the part's own `notes` missing
         raise ValueError(f'{tid}: performance.notes is missing: a velocity for each note, by its id, e.g. "performance": {{"notes": {{"{tid}_1": {{"velocity": 80}}}}}}')
     for x in shape(t['performance']['notes'],dict,f'{tid}.performance.notes').values():shape(x,dict,f'each entry of {tid}.performance.notes')
-    if t['engine'] not in ('soundfont','additive','noise','synth','drum_synth','surge'):
-        raise ValueError(f'{tid}: engine {t["engine"]!r} is none of soundfont, additive, noise, synth, drum_synth and surge')
+    if t['engine'] not in ('soundfont','additive','noise','synth','drum_synth','surge','sfizz','vst3'):
+        raise ValueError(f'{tid}: engine {t["engine"]!r} is none of soundfont, additive, noise, synth, drum_synth, surge, sfizz and vst3')
+    if t['engine']=='vst3':
+        # 0.14 (design V2): a configured VST3 instrument by its name, its sound a saved state by its SHA-256 (studio.py vst3 setup)
+        spec=t.get('vst3')
+        if not isinstance(spec,dict) or not isinstance(spec.get('plugin'),str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}',spec['plugin']):
+            raise ValueError(f'{tid}: a vst3 part names its plugin: "vst3": {{"plugin": "<a name studio.py add-vst3 configured>", "state": "<sha256>"}}')
+        if spec.get('state') is not None and not (isinstance(spec['state'],str) and re.fullmatch(r'[0-9a-f]{64}',spec['state'])):
+            raise ValueError(f'{tid}.vst3.state is the SHA-256 of the state studio.py vst3 setup wrote (64 hex digits)')
+        if 'sound' in spec and not (isinstance(spec['sound'],str) and 0<len(spec['sound'])<=100):
+            raise ValueError(f'{tid}.vst3.sound is a label of up to 100 characters')
+        unknown_fields(spec,'vst3',f'{tid}.vst3',warnings)
+    if t['engine']=='sfizz':
+        # 0.14 (design S2): an SFZ instrument the configuration registered (studio.py add-sfz), by its name; never a path
+        spec=t.get('sfizz')
+        if not isinstance(spec,dict) or not isinstance(spec.get('instrument'),str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}',spec['instrument']):
+            raise ValueError(f'{tid}: an sfizz part names its instrument: "sfizz": {{"instrument": "<a name studio.py add-sfz registered>"}}')
+        unknown_fields(spec,'sfizz',f'{tid}.sfizz',warnings)
     if t['engine']=='synth':
-        from . import synth;synth.validate(t)
+        # a plugin's preset is validated as the part plays it, its patch resolved (0.14, plugins.track_for_validation)
+        from . import synth,plugins;synth.validate(plugins.track_for_validation(t))
     if t['engine']=='drum_synth':
         from . import drums;drums.validate(t)
     if t['engine']=='surge':
@@ -591,6 +614,8 @@ def _track(p,t,c,total,clock,warnings):
     if 'kit' in t and t['engine']!='drum_synth':raise ValueError(f'{t["id"]}: "kit" belongs to engine "drum_synth"')
     if 'synth' in t and t['engine']!='synth':raise ValueError(f'{t["id"]}: "synth" belongs to engine "synth"')
     if 'surge' in t and t['engine']!='surge':raise ValueError(f'{t["id"]}: "surge" belongs to engine "surge"')
+    if 'sfizz' in t and t['engine']!='sfizz':raise ValueError(f'{t["id"]}: "sfizz" belongs to engine "sfizz"')
+    if 'vst3' in t and t['engine']!='vst3':raise ValueError(f'{t["id"]}: "vst3" belongs to engine "vst3"')
     if not isinstance(t.get('drums',False),bool):raise ValueError(f'{tid}: drums is true or false, got {t.get("drums")!r}')
     if 'reverse' in t:
         # A sampled part whose notes play backwards (render.reversed_notes): one plain render per note, so not with the
@@ -811,6 +836,23 @@ def _track(p,t,c,total,clock,warnings):
         number(ng.get('attack_ms',2),.01,1000,f'{tid} noise_gate attack_ms');number(ng.get('release_ms',120),1,5000,f'{tid} noise_gate release_ms')
     if mix.get('surge_fx') is not None:
         from . import surgefx;surgefx.validate(t,warnings)
+    if mix.get('vst3_fx') is not None:
+        # 0.14 (design V7): VST3 effects on the part's chain, each a configured plugin and its saved state, at most 8
+        slots=mix['vst3_fx']
+        if not isinstance(slots,list) or not 1<=len(slots)<=8:raise ValueError(f'{tid}.mix.vst3_fx lists 1 to 8 effects: [{{"plugin": "<name>", "state": "<sha256>"}}]')
+        if mix.get('surge_fx'):
+            raise ValueError(f'{tid}: mix.surge_fx and mix.vst3_fx on one part are not played together in this build; give the part one of the two '
+                             '(to chain Surge XT Effects with VST3 effects, add Surge XT Effects as a VST3 plugin, studio.py add-vst3 --path '
+                             '<its .vst3>, and make it a slot of mix.vst3_fx)')
+        for k,slot in enumerate(slots):
+            where=f'{tid}.mix.vst3_fx[{k}]'
+            if not isinstance(slot,dict) or not isinstance(slot.get('plugin'),str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}',slot['plugin']):
+                raise ValueError(f'{where}: {{"plugin": "<a name studio.py add-vst3 configured>", "state": "<sha256>", "sound": "<label>"}}')
+            if slot.get('state') is not None and not (isinstance(slot['state'],str) and re.fullmatch(r'[0-9a-f]{64}',slot['state'])):
+                raise ValueError(f'{where}.state is the SHA-256 of the state studio.py vst3 setup wrote')
+            if 'sound' in slot and not (isinstance(slot['sound'],str) and 0<len(slot['sound'])<=100):
+                raise ValueError(f'{where}.sound is a label of up to 100 characters')
+            unknown_fields(slot,'vst3 fx',where,warnings)
     prev=-1
     for beat,db in mix.get('automation',[]):
         number(beat,0,total,f'{tid} automation beat');number(db,-60,12,f'{tid} automation dB')

@@ -39,10 +39,11 @@ def retrigger_trims(t,clock):
     return sum(n.get('retrigger_trimmed',False) for n in sounded(t,clock))
 
 def engine_hash():
-    """The renderer's code: every musiclib module and the two Surge hosts the renderer starts."""
+    """The renderer's code: every musiclib module and the three hosts the renderer starts (the two Surge XT hosts and the
+    general VST3 host, 0.14)."""
     scripts=Path(__file__).resolve().parents[1]
     return digest({**{p.name:file_hash(p) for p in Path(__file__).parent.glob('*.py')},
-                   **{name:file_hash(scripts/name) for name in ('surge_host.py','surgefx_host.py')}})
+                   **{name:file_hash(scripts/name) for name in ('surge_host.py','surgefx_host.py','vst3_host.py')}})   # the general host (0.14, V1)
 
 def _memory(free):
     """Bytes of memory free for new work (`free`), or installed; None where it cannot be read (macOS: half its installed
@@ -67,6 +68,39 @@ def free_memory():
 
 def total_memory():
     return _memory(False)
+
+LOCAL_PATH=re.compile(r'^([A-Za-z]:[\\/]|[\\/]{2}|/)')   # a drive, a share or a root: a path on this machine (a URL stays)
+# one within a sentence: a drive, a share, a home (~/) or any folder under the root, as a macOS volume or a Linux system folder
+# holds banks too (Astra r014b: a bank "already installed at" an external disk, and one "made here from" a shared sounds folder,
+# passed a list of a few roots); a URL is taken out of the value before it is read, and 1/2 or and/or has no slash after a space
+PATH_INSIDE=re.compile(r'(^|[\s(\'"=:,])([A-Za-z]:[\\/]|\\\\|~[\\/]|/[^/\s]+/)')
+
+
+def shareable(entry):
+    """A configuration entry as a render's report gives it: without its file's path, nor any other value that is a path on
+    this machine, at its start or within it (the third walkthrough of 0.14 found a bank's `prebuilt`, the local archive
+    `fetch_soundbanks.py --prebuilt-from` installed it from, in a report meant to be shared; Astra r014a a `source` that says
+    "already installed at <path>"); its hashes, version, licence and URLs stay."""
+    return {k:v for k,v in entry.items() if k!='path' and not (isinstance(v,str) and (LOCAL_PATH.match(v) or PATH_INSIDE.search(re.sub(r'[a-z]+://\S+','',v))))}
+
+
+def plugin_dependencies(p,cfg,surge_deps,played):
+    """What played each part beside FluidSynth and the banks, by hash, for the report (0.14; the third walkthrough of 0.14
+    found a report naming none of the plugins its parts played): a Surge XT part's plugin, patch and host, a VST3 part's
+    binary and state, an sfizz part's program and instrument, as their cache keys took them, and a part's Surge XT Effects
+    or VST3 effect chain as its stem's key takes it.  No path."""
+    out={}
+    for t in p['tracks']:
+        d={}
+        if t['id'] in surge_deps:d['surge']=surge_deps[t['id']]
+        d.update(played.get(t['id']) or {})
+        if t['mix'].get('surge_fx'):d['surge_fx']=surgefx.identity(t,cfg)
+        if t['mix'].get('vst3_fx'):
+            from . import vst3
+            d['vst3_fx']=vst3.fx_identity(t,cfg)
+        if d:out[t['id']]=d
+    return out
+
 
 def too_large(p,clock,frames,fonts,machine,surge_deps=None):
     """Refuse, before anything is synthesized, a part that would need more memory at once than the machine has
@@ -141,6 +175,10 @@ def part_memory(t,clock,frames,font,surge_plays=False):
     elif engine=='additive':made=(ADDITIVE_COPIES+ADDITIVE_HELD_COPIES*min(1.0,held/song))*copy
     elif engine=='surge' and surge_plays:
         made=5e8+copy  # our allowance: the plugin's process, and the part it hands back as float32 stereo
+    elif engine=='sfizz':
+        made=5e8+3*copy  # our allowance (0.14): sfizz_render's own process, its take, and the copy padded to the render's length
+    elif engine=='vst3':
+        made=1e9+4*copy  # our allowance (0.14): the host's process with the plugin, two takes compared, the copy written
     elif engine in ('synth','surge'):
         # A mono patch's legato line is one voice for up to MONO_LINE_S; a Surge part with no Surge here plays its
         # fallback on the built-in synth.
@@ -156,6 +194,7 @@ def part_memory(t,clock,frames,font,surge_plays=False):
     # a process of its own, with the stem in and out as float32 and the plugin, counted here as Surge XT's own parts are
     # (our allowance: 5e8 bytes beside the audio)
     if mix.get('surge_fx'):made=max(made,SURGE_FX_BYTES+SURGE_FX_COPIES*copy)
+    if mix.get('vst3_fx'):made=max(made,1e9+5*copy)   # our allowance (0.14): the host with each slot's plugin, two runs, the copies
     if mix.get('amp'):return PART_OVERHEAD+max(made,(WRITE_COPIES+max(tools,default=0))*copy,AMP_COPIES*copy+AMP_BLOCK_BYTES)
     return PART_OVERHEAD+max(made,(WRITE_COPIES+max(tools,default=0))*copy)
 
@@ -193,6 +232,9 @@ def synthesis_identity(p,clock,t,deps,renderer,performance=None):
     # to be made again); every other field of it is in the key as before
     if isinstance(track.get('character'),dict) and ({'purpose','comment'}&set(track['character'])):
         track['character']={k:v for k,v in track['character'].items() if k not in ('purpose','comment')}
+    # 0.14 (design V3): a VST3 part's sound label is a name, not sound; the nested object is copied before it is dropped
+    if isinstance(track.get('vst3'),dict) and 'sound' in track['vst3']:
+        track['vst3']={k:v for k,v in track['vst3'].items() if k!='sound'}
     identity={'cache':2,'clock':p['clock'],'played_tempo':clock.tempo,'track':track,'dependencies':deps,'renderer':renderer,'sample_rate':audio.RATE}
     # a part played by string is synthesized for the loop it is in: a string's last note is ended by the loop's first
     if t.get('strings') and 'loop' in p:identity['loop_start_bar']=p['loop'].get('start_bar',0)
@@ -235,16 +277,33 @@ MIXER_ONLY=('reverb_db','delay_db','delay_quarters','bus','space')
 # other's place; neither is ever played for the other.
 ENTRY_KEY=20
 
-def stem_identity(p,t,key,raw_sha256,frames,code_hash,cfg):
+def _without_labels(mix):
+    """A part's mix with its VST3 slots' labels left out (0.14, design V3): a label is a name, not sound."""
+    if not isinstance(mix.get('vst3_fx'),list) or not any(isinstance(s,dict) and 'sound' in s for s in mix['vst3_fx']):return mix
+    return {**mix,'vst3_fx':[{k:v for k,v in s.items() if k!='sound'} if isinstance(s,dict) else s for s in mix['vst3_fx']]}
+
+def stem_identity(p,t,key,raw_sha256,frames,code_hash,cfg,project_folder=None):
     """What a part's processed stem depends on, hashed into the key of the stem its cache entry keeps: its raw
     synthesis (whose key holds the clock and the tempo as played), its mix but the fields only the mixer reads, the
     song's length, the part a duck follows (its notes as played), the renderer's code, FFmpeg and NumPy."""
     by=(t['mix'].get('duck') or {}).get('by')
     source=next((x for x in p['tracks'] if x['id']==by),None) if by else None
-    return {'stem':2,'synthesis':key,'raw_sha256':raw_sha256,'mix':{k:v for k,v in t['mix'].items() if k not in MIXER_ONLY},
-            'frames':frames,'ducked_by':{k:v for k,v in source.items() if k!='mix'} if source else None,
+    ducked=None
+    if source:
+        ducked={k:v for k,v in source.items() if k!='mix'}
+        if isinstance(ducked.get('vst3'),dict) and 'sound' in ducked['vst3']:   # only the new label goes (0.14, Astra d014c)
+            ducked['vst3']={k:v for k,v in ducked['vst3'].items() if k!='sound'}
+    fx3=None
+    if t['mix'].get('vst3_fx'):
+        from . import vst3   # 0.14 (design V7): each slot's binary and state verified before a stem is reused
+        fx3=vst3.fx_identity(t,cfg)
+        for slot in t['mix']['vst3_fx']:
+            vst3.locate(cfg,slot['plugin'])
+            if project_folder is not None:vst3.check_state(project_folder,slot.get('state'),f'{t["id"]}.mix.vst3_fx {slot["plugin"]}.state')
+    return {'stem':2,'synthesis':key,'raw_sha256':raw_sha256,'mix':{k:v for k,v in _without_labels(t['mix']).items() if k not in MIXER_ONLY},
+            'frames':frames,'ducked_by':ducked,
             'renderer':code_hash,'ffmpeg':cfg['ffmpeg']['sha256'],'numpy':np.__version__,
-            **({'surge_fx':surgefx.identity(t,cfg)} if t['mix'].get('surge_fx') else {})}
+            **({'surge_fx':surgefx.identity(t,cfg)} if t['mix'].get('surge_fx') else {}),**({'vst3_fx':fx3} if fx3 else {})}
 
 def read_json(path):
     """A receipt's JSON object, or {} where there is none or it cannot be read."""
@@ -456,9 +515,11 @@ def render(project_file,output,config_file,cache=None,resume=False,jobs=None,dra
             if claim.get('folder') and not claim.get('reported'):
                 stages=dict(claim.get('stages') or {})
                 with contextlib.suppress(OSError,ValueError):
+                    from . import contract   # 0.14 (design C3): which guaranteed files the stages it completed wrote
                     save_json(output/'report.json',{'status':'FAIL','title':claim.get('title'),'draft':draft,
                               'failed':{'after_stage':next(reversed(stages),None),'part':getattr(e,'render_part',None),'error':str(e) or type(e).__name__},
-                              'stage_seconds':stages,'runtime_seconds':round(time.monotonic()-started,2)})
+                              'stage_seconds':stages,'runtime_seconds':round(time.monotonic()-started,2),
+                              'outputs_contract':contract.CONTRACT,'outputs':contract.outputs(output,claim.get('stems') or (),claim.get('kept'))})
             raise
         finally:
             if claim.get('folder'):
@@ -468,9 +529,11 @@ def render(project_file,output,config_file,cache=None,resume=False,jobs=None,dra
 
 def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,tail_fails=None,config=None):
     started=time.monotonic();authored=p=load_project(project_file);cfg=config if config is not None else audio.load_config(config_file)
+    project_folder=Path(project_file).resolve().parent   # 0.14: where a VST3 part's states are (vst3/<sha256>.state)
     # Seconds per stage, each from the end of the one before, so they add up to the runtime (profiling the stages
     # before any is optimized: what a change saves shows here).
-    stages={};mark=[started];claim.update(stages=stages,title=p['title'])
+    # (the processed stem of every part, for an interrupted render's report to name each, written or not: Astra p014b)
+    stages={};mark=[started];claim.update(stages=stages,title=p['title'],stems=[f"stems/{t['id']}.wav" for t in p['tracks']])
     def lap(name):
         now=time.monotonic();stages[name]=round(now-mark[0],3);mark[0]=now
         if claim.get('folder'):
@@ -487,7 +550,11 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     # Version 2 plays an effective copy made from the whole authored piece (perform.py); the authored project keeps the
     # identity, the snapshot and the written MIDI.  The copy is validated before anything is synthesized.  Version 1, and a
     # passage already prepared from its piece, play as they are.
-    p,performed=perform.effective(authored,fonts,cfg)
+    # 0.14: a part playing a plugin's synth preset plays the preset's patch as its own fields (plugins.resolve, design
+    # P3.8): the synthesis workers read no plugin, and its raw take is keyed on the patch alone.
+    from . import plugins
+    playing=plugins.resolve(authored)
+    p,performed=perform.effective(playing,fonts,cfg)
     if performed:validate(p,effective=True)   # the conductor's pushes reach 1.02 (C1)
     # what the render says it played: the copy's record, or a prepared passage's, its whole piece's (b012c 11); the parts'
     # cache keys keep `performed`'s namespace, so a passage reuses what it rendered before
@@ -589,6 +656,12 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     # synthesized; each bank's cache entry is held to the render's end, so clean leaves it alone while parts play it
     derived=characters.build(p,fonts,cfg,cache,output,jobs or default_jobs(),hold=claim['hold']) if with_character else {}
     save_json(output/'project.json',authored)
+    from . import vst3 as vst3states   # 0.14 (design V2): the render's project carries its states beside it
+    vst3states.copy_states(authored,project_folder,output)
+    # 0.14: the patches its plugin presets played, kept with the render, so a reader measures what played without the plugin
+    kept={t['id']:{'preset':t['synth']['preset'],'patch':pt['synth']} for t,pt in zip(authored['tracks'],playing['tracks'])
+          if t.get('engine')=='synth' and isinstance(t.get('synth'),dict) and plugins.split(t['synth'].get('preset'))}
+    if kept:save_json(output/plugins.PLAYED_PATCHES,{'version':1,'parts':kept})
     if said:save_json(output/'effective.json',perform.index(p,clock,said))   # version 2: the notes as played, by id
     lap('prepare')
     route=midi.write(p,output/'composition.mid')
@@ -603,13 +676,26 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     lap('midi')
     duration=clock.end+clock.tail;frames=round(duration*audio.RATE)
     jobs=max(1,min(jobs or default_jobs(),len(p['tracks'])));locks={};guard=threading.Lock();budget=MemoryBudget(free_memory())
+    part_plugins={}   # a vst3 or sfizz part's dependencies as its cache key took them, for the report (0.14)
     def make_stem(t):
         began=time.monotonic()
         font_name,font=audio.soundfont_for(cfg,t) if t['engine']=='soundfont' else (None,None)
         configured=font
         if t['id'] in derived:font=derived[t['id']]   # its own small bank: what it plays, and what its take depends on
         deps={'fluidsynth':cfg['fluidsynth']['sha256'],'soundfont':font['sha256'] if font else None}
+        # 0.14: an sfizz or vst3 take depends on its own program and files, not on FluidSynth's (Astra p014b: a FluidSynth
+        # update made them anew, a varying plugin's with new detail); the engines before 0.14 keep their keys
+        if t['engine'] in ('sfizz','vst3'):deps={}
         if t['engine']=='surge':deps['surge']=surge_deps[t['id']]
+        if t['engine']=='sfizz':
+            from . import sfizz   # 0.14 (design S3): the program, the instrument's files (checked now) and the engine's module
+            deps['sfizz']=sfizz.dependencies(cfg,t)
+        vst3_located=None
+        if t['engine']=='vst3':
+            from . import vst3   # 0.14 (design V3): the binary, the state (checked now), the host and the messages forwarded
+            scratch=output/'logs';scratch.mkdir(parents=True,exist_ok=True)
+            deps['vst3'],vst3_located=vst3.dependencies(cfg,p,t,project_folder,scratch)
+        if t['engine'] in ('sfizz','vst3'):part_plugins[t['id']]={k:deps[k] for k in ('sfizz','vst3') if k in deps}
         identity=synthesis_identity(p,clock,t,deps,synthesis_hash,perform.identity(performed,t['id']))
         whole=digest(identity);key=whole[:ENTRY_KEY];folder=cache/key
         if files.linked(folder):raise ValueError(f'Cache entry {folder} is a link; remove it and render again')
@@ -647,7 +733,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                 # render's frames from an empty part, a reversed one, the built-in engines and Surge's fallback where
                 # Surge XT is not configured; from FluidSynth, layered takes and Surge XT, whose tails vary, no longer
                 # than the ceiling.  A take that fails is made again, the reason in this render's receipt only.
-                exact=(not t['notes'] or (t['engine']=='soundfont' and bool(t.get('reverse'))) or t['engine'] in ('additive','synth','drum_synth','noise')
+                exact=(not t['notes'] or (t['engine']=='soundfont' and bool(t.get('reverse'))) or t['engine'] in ('additive','synth','drum_synth','noise','sfizz','vst3')
                        or (t['engine']=='surge' and deps['surge'].get('plays')!='Surge XT'))
                 fault=audio.take_fault(raw,frames if exact else None)
                 if fault:rejected['raw']=fault
@@ -695,6 +781,12 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                                 played.update(expected='Surge XT',not_kept='the plugin failed for the moment; the next render tries it again')
                         save_json(folder/'surge.json',played)
                     elif t['engine']=='drum_synth':drums.render(p,t,fresh,clock)
+                    elif t['engine']=='sfizz':
+                        from . import sfizz
+                        sfizz.render(p,t,fresh,folder,cfg,frames)   # 0.14 (design S3): before the noise engine's fallback
+                    elif t['engine']=='vst3':
+                        from . import vst3
+                        save_json(folder/'vst3.json',vst3.render(t,fresh,folder,frames,vst3_located))   # 0.14 (design V3): its repeat
                     else:audio.noise_fx(p,t,fresh)
                     files.replace(fresh,raw)
                 except BaseException:
@@ -708,7 +800,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
             # The processed stem the cache entry keeps, used when nothing it depends on has changed: the copy this
             # render mixes is what is checked against the receipt read before it.
             frozen,frozen_receipt=folder/'stem.wav',folder/'stem.json'
-            identity=stem_identity(p,t,whole,raw_sha,frames,code_hash,cfg)
+            identity=stem_identity(p,t,whole,raw_sha,frames,code_hash,cfg,project_folder)
             stem_key=digest({**identity,'quiet':t['id'] in quiet});expected_fx=(identity.get('surge_fx') or {}).get('state')
             kept=read_json(frozen_receipt);reused=False
             usable=kept.get('key')==stem_key and isinstance(kept.get('processing'),dict) and {'reference_level_dbfs','gain_db','filter_chain'}<=set(kept['processing']) and frozen.is_file()
@@ -721,6 +813,13 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                 # left the headphone version on a new one: Astra's review b011e)
                 if not fx_was.get('take_key') or not surgefx.take_is_kept(folder,fx_was['take_key'],frames,t):
                     rejected['stem'],usable='its chain is not exact, and the take it was made from is not kept beside it',False
+            fx3_was=kept.get('processing',{}).get('vst3_fx') if usable else None
+            if isinstance(fx3_was,dict) and fx3_was.get('repeat')!='exact':
+                # the same for a VST3 chain that varies: its stem only beside its own take (Astra p014c: the headphone version
+                # had played another take after a failed edit)
+                from . import vst3
+                if not fx3_was.get('take_key') or not fx3_was.get('take_sha256') or not vst3.take_is_kept(folder,fx3_was['take_key'],frames,fx3_was['take_sha256'],len(t['mix'].get('vst3_fx') or [])):
+                    rejected['stem'],usable='its VST3 chain is not exact, and the take it was made from is not kept beside it',False
             if usable:
                 # Copied under a name of its own and checked before it takes the stem's name: a copy that fails or
                 # does not match leaves no stem, half or otherwise, and the part is processed again.
@@ -734,13 +833,13 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                         with contextlib.suppress(OSError):os.unlink(copy)
             if reused:done,stem_sha=kept['processing'],kept['sha256']
             else:
-                done=process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet=t['id'] in quiet,expected_fx=expected_fx,fx_take=folder);stem_sha=file_hash(stem)
+                done=process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet=t['id'] in quiet,expected_fx=expected_fx,fx_take=folder,project_folder=project_folder);stem_sha=file_hash(stem)
                 if (done.get('surge_fx') or {}).get('cached',True):keep_stem(folder,stem,{'key':stem_key,'sha256':stem_sha,'track':t['id'],'processing':done})
             phones=None
             if ears.wanted(p):
                 unplaced=output/'headphones'/'centre'
                 # (a chain that is not exact plays the take the speaker stem's kept in the entry: one take of the part)
-                phones=process_stem(p,ears.unplaced(t),clock,cfg,unplaced,raw,unplaced/'stems'/(t['id']+'.wav'),frames,quiet=t['id'] in quiet,expected_fx=expected_fx,fx_take=folder)
+                phones=process_stem(p,ears.unplaced(t),clock,cfg,unplaced,raw,unplaced/'stems'/(t['id']+'.wav'),frames,quiet=t['id'] in quiet,expected_fx=expected_fx,fx_take=folder,project_folder=project_folder)
             expressive=read_json(folder/'layered.json') if (folder/'layered.json').is_file() else None
             heard=read_json(folder/'surge.json') if t['engine']=='surge' and (folder/'surge.json').is_file() else None
             by_string=read_json(folder/'strung.json') if t.get('strings') and (folder/'strung.json').is_file() else None
@@ -749,7 +848,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
                 with contextlib.suppress(OSError):
                     files.register_tree(folder,keep=entry_keep)
                     files.drop_journal(folder)
-        receipt_data={'track':t['id'],'soundfont':font_name,'cache_key':key,'cache_hit':cached,'stem_key':stem_key,'stem_reused':reused,'raw_sha256':raw_sha,'stem_sha256':stem_sha,'reference_level_dbfs':done['reference_level_dbfs'],'gain_db':done['gain_db'],'processed_stem':str(stem.relative_to(output)),'filter_chain':done['filter_chain'],'same_pitch_retrigger_trims':retrigger_trims(t,clock)}
+        receipt_data={'track':t['id'],'soundfont':font_name,'cache_key':key,'cache_hit':cached,'stem_key':stem_key,'stem_reused':reused,'raw_sha256':raw_sha,'stem_sha256':stem_sha,'reference_level_dbfs':done['reference_level_dbfs'],'gain_db':done['gain_db'],'processed_stem':stem.relative_to(output).as_posix(),'filter_chain':done['filter_chain'],'same_pitch_retrigger_trims':retrigger_trims(t,clock)}
         if not held:receipt_data['unlocked_cache']=True  # made in the render's own folder: nothing cached (C04)
         if t['id'] in derived:
             # the bank this part played (0.13, B2.3: two parts on one bank name, one with a character, reported one hash, d013b),
@@ -767,6 +866,9 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
         if done.get('amp'):receipt_data['amp']=done['amp']
         if done.get('production'):receipt_data['production']=done['production']
         if done.get('surge_fx'):receipt_data['surge_fx']=done['surge_fx']
+        if done.get('vst3_fx'):receipt_data['vst3_fx']=done['vst3_fx']
+        if t['engine']=='vst3':   # the instrument's repeat, in the receipt a reader verifies, as well as in the cache entry (Astra p014c)
+            v3played=read_json(folder/'vst3.json');receipt_data['vst3']={'repeat':v3played.get('repeat') if isinstance(v3played,dict) else None}
         # The headphone version processes the part again; where its chain did not do what the speaker stem's did (a run
         # that failed there alone), the receipt and the report say so (Astra's review b011a).
         if phones and (phones.get('surge_fx') or {}).get('state')!=(done.get('surge_fx') or {}).get('state'):
@@ -910,7 +1012,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
     passed,needs=delivered(checks,draft,tail_fails)
     if mp3 and not mp3.get('ceiling_met',True):needs=needs+['mp3_true_peak_ceiling']   # said, not failed (0.12, B3.6)
     if mp3 and chain_name!='bus' and not mp3.get('matches',True):needs=needs+['mp3_loudness']
-    report={'status':('DRAFT_PASS' if draft else 'TECHNICAL_PASS_AUDITION_PENDING') if passed else 'FAIL','title':p['title'],'version':p.get('version'),'draft':draft,'runtime_seconds':round(time.monotonic()-started,2),'stage_seconds':stages,'process_seconds':process_seconds(output/'logs'),'jobs':jobs,'project_sha256':project_key,'renderer_sha256':code_hash,'validation':validate(authored),**({'performance':said} if said else {}),'checks':checks,'chain':chain_name,'premaster':before,'master':after,'sections':sections,'mastering':mastering,'buses':buses,'mp3':mp3,'cache_hits':sum(r['cache_hit'] for r in receipts),'stems_reused':sum(r['stem_reused'] for r in receipts),'stem_count':len(receipts),'direct_audio_listening_performed':False,'perceptual_quality':'Not certified by numeric checks; user audition pending','dependencies':{**{k:{x:v for x,v in cfg[k].items() if x!='path'} for k in ('fluidsynth','ffmpeg')},'soundfonts':{n:{x:v for x,v in f.items() if x!='path'} for n,f in used_fonts.items()},**({'character_banks':{tid:{k:d[k] for k in ('key','sha256','derived_from','reads') if k in d} for tid,d in derived.items()}} if derived else {})}}
+    report={'status':('DRAFT_PASS' if draft else 'TECHNICAL_PASS_AUDITION_PENDING') if passed else 'FAIL','title':p['title'],'version':p.get('version'),'draft':draft,'runtime_seconds':round(time.monotonic()-started,2),'stage_seconds':stages,'process_seconds':process_seconds(output/'logs'),'jobs':jobs,'project_sha256':project_key,'renderer_sha256':code_hash,'validation':validate(authored),**({'performance':said} if said else {}),'checks':checks,'chain':chain_name,'premaster':before,'master':after,'sections':sections,'mastering':mastering,'buses':buses,'mp3':mp3,'cache_hits':sum(r['cache_hit'] for r in receipts),'stems_reused':sum(r['stem_reused'] for r in receipts),'stem_count':len(receipts),'direct_audio_listening_performed':False,'perceptual_quality':'Not certified by numeric checks; user audition pending','dependencies':{**{k:shareable(cfg[k]) for k in ('fluidsynth','ffmpeg')},'soundfonts':{n:shareable(f) for n,f in used_fonts.items()},**({'character_banks':{tid:{k:d[k] for k in ('key','sha256','derived_from','reads') if k in d} for tid,d in derived.items()}} if derived else {}),**({'parts':by_part} if (by_part:=plugin_dependencies(p,cfg,surge_deps,part_plugins)) else {})}}
     if draft:
         # The same audio as a full render; what only delivery needs is left out. Deliver a full render.
         report['left_out']=['master.flac','the check that preview.mp3 decodes to the master\'s loudness under its ceiling']+(['loop.ogg and the loop layers'] if 'loop' in p else [])
@@ -948,6 +1050,10 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
         report['headphones']=heard
         # the headphone version's own FFmpeg runs (its parts before their places, its mix and master), in one figure
         report['process_seconds']['headphone version']=round(report['process_seconds'].pop('mp3_headphones',0)+sum(v for d in (output/'headphones'/'logs',output/'headphones'/'centre'/'logs') for v in process_seconds(d).values()),3)
+    # 0.14 (design C3): the render says which of the files it guarantees it wrote (musiclib/contract.py)
+    from . import contract
+    # (a resumed render's files of an earlier run that this one did not write again are not its own: Astra p014b)
+    report['outputs_contract']=contract.CONTRACT;report['outputs']=contract.outputs(output,[r['processed_stem'] for r in receipts],claim.get('kept'))
     save_json(output/'report.json',report);claim['reported']=True
     if not passed:
         failed=[k for k,ok in checks.items() if not ok]
@@ -955,7 +1061,7 @@ def _render(project_file,output,config_file,cache,resume,jobs,draft,claim,quiet,
         raise ValueError('Delivery checks failed ('+', '.join(failed)+'); '+''.join(advice[k]+'; ' for k in failed if k in advice)+f'see {output/"report.json"}')
     return report
 
-def process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet=False,expected_fx=None,fx_take=None):
+def process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet=False,expected_fx=None,fx_take=None,project_folder=None):
     """The part's raw synthesis to its processed stem: the gain to its level, filters, EQ, effects, compressor, width,
     pan or stage position and automation, then the production tools.  Returns what the receipt records of it.  With
     `quiet`, a part that barely sounds, or not at all, keeps its own level rather than stopping the render.
@@ -969,7 +1075,7 @@ def process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet=False,expected_fx=No
         from . import amp
         x,_=audio.read_wav(raw);y,amp_facts=amp.apply(x,t,audio.soundfont_for(cfg,t)[1] if t['engine']=='soundfont' else None);del x
         amped=output/'stems'/f'.{t["id"]}.amp.wav';audio.write_wav(amped,y);del y;raw=amped
-    try:return _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts if amped else None,expected_fx,fx_take)
+    try:return _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts if amped else None,expected_fx,fx_take,project_folder)
     except BaseException as e:
         # What failed may still hold the amplifier's file open in a frame of its traceback (a memory map of it, read
         # for its level): Windows then refuses to remove the file.  The frames' variables are let go first.
@@ -986,7 +1092,7 @@ def process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet=False,expected_fx=No
         if amped is not None:
             with contextlib.suppress(OSError):amped.unlink()
 
-def _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts,expected_fx=None,fx_take=None):
+def _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts,expected_fx=None,fx_take=None,project_folder=None):
     try:
         ref=audio.reference_level(raw,t['mix'].get('level_mode','active_rms')) if t['notes'] else 0
     except ValueError as e:
@@ -1050,6 +1156,8 @@ def _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts,expected_
         # pass round a chain that does nothing changed a master by one 24-bit count: Astra's review b011a).
         try:surgefx.locate(cfg);filters.append(('surge_fx',))
         except surgefx.Unavailable as e:bypass={'state':'bypassed','reason':str(e)}
+    if fx.get('vst3_fx'):filters.append(('vst3_fx',))   # 0.14 (design V7): after surge_fx's place, before width and pan; a failure stops the render
+    vst3_fx=None
     pan=fx.get('pan',0);width=fx.get('width',1)
     if width<1:
         # Mid/side width before the pan: spaced-microphone samples (some piano and room recordings) are nearly
@@ -1070,7 +1178,7 @@ def _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts,expected_
         is taken out and the part made again from its raw take, so that it is to the sample what it would be without the
         field, as where the plugin was missing from the start (a split pass moved a master by a 24-bit count: Astra's review
         b011c).  A run that failed with the plugin in place is not kept (`cached` false): the next render tries again."""
-        nonlocal surge_fx
+        nonlocal surge_fx,vst3_fx
         src,run,k=raw,[],0
         for f in fs+[None]:
             if isinstance(f,str):run.append(f);continue
@@ -1080,6 +1188,10 @@ def _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts,expected_
                 if src!=raw:src.unlink()
                 src,run,k=out,[],k+1
             if f is None:break
+            if f[0]=='vst3_fx':
+                from . import vst3
+                vst3_fx=vst3.apply_fx(src,src,t,cfg,project_folder,output/'logs',keep=fx_take)
+                continue
             if f[0]=='surge_fx':
                 try:surge_fx={'state':'applied',**surgefx.apply(src,src,t,cfg,output/'stems',output/'logs',keep=fx_take)}
                 except surgefx.Unavailable as e:   # (Failed is one: it found the plugin, and the run failed)
@@ -1090,7 +1202,8 @@ def _process_stem(p,t,clock,cfg,output,raw,stem,frames,quiet,amp_facts,expected_
             x,_=audio.read_wav(src);x,_=production.chorus(x,f[1]);audio.write_wav(src,x)
         return fs
     ran=through(filters)
-    done={'reference_level_dbfs':ref,'gain_db':gain,'filter_chain':','.join(f if isinstance(f,str) else 'surge_fx' if f[0]=='surge_fx' else f'chorus(depth={f[1]}, production.chorus)' for f in ran)}
+    done={'reference_level_dbfs':ref,'gain_db':gain,'filter_chain':','.join(f if isinstance(f,str) else f[0] if f[0] in ('surge_fx','vst3_fx') else f'chorus(depth={f[1]}, production.chorus)' for f in ran)}
+    if vst3_fx:done['vst3_fx']=vst3_fx
     if surge_fx:
         if expected_fx and surge_fx['state']!=expected_fx:surge_fx['cached']=False   # the plugin came or went during the render
         done['surge_fx']=surge_fx

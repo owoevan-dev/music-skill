@@ -563,7 +563,7 @@ def holds_pedal(t):
     """Whether a part's sound holds a note the sustain pedal (CC64) holds: FluidSynth's and Surge XT's do; the built-in
     synth and the others take no CC64, nor does a part played backwards, whose renderer leaves its controllers out (b012f 1,
     b012g 1 and 2).  A sound auditioned on a passage keeps the notes the cut kept for the pedal where this is so (b012h 1)."""
-    return (t.get('engine')=='soundfont' and not t.get('reverse')) or t.get('engine')=='surge'
+    return (t.get('engine')=='soundfont' and not t.get('reverse')) or t.get('engine') in ('surge','sfizz','vst3')   # both take CC64 (0.14)
 
 def draws_recordings(t):
     """Whether a part draws its recordings per note (variation: a pitched part's round robin, a kit's recorded takes)."""
@@ -633,10 +633,33 @@ def recut(p,first_bar,bars):
     validate(q);return q
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('project',type=Path);p.add_argument('--first-bar',type=int,required=True);p.add_argument('--bars',type=int,required=True);p.add_argument('--output',type=Path,required=True)
+    p=argparse.ArgumentParser(description='Extract a passage of a project for revision: its bars as a project of their own, a held note at the cut attacked again.',
+                              epilog='Example:\n  python excerpt.py song.json --first-bar 9 --bars 4 --output passage/song.json --config c.json',
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('project',type=Path,help='the project file (JSON)');p.add_argument('--first-bar',type=int,required=True,help='the first bar, counted from 1')
+    p.add_argument('--bars',type=int,required=True,help='how many bars');p.add_argument('--output',type=Path,required=True,help='a new project file (its folder takes the states of its vst3 parts)')
     p.add_argument('--config',type=Path,help='the configuration: needed for a piece with performance version 2, which is cut from the copy it plays');a=p.parse_args()
-    from musiclib import files, perform
+    from musiclib.homepath import at_home   # ~/ as the user's home, as studio.py's path options (Astra p014d)
+    a.project,a.output,a.config=at_home(a.project),at_home(a.output),at_home(a.config)
+    from musiclib import files, perform, plugins
     files.fresh(a.output,'preserve prior output; use a new path')
+    # 0.14 (design P3.3): a piece naming a plugin is read with the registry of a configuration where it is enabled (its
+    # --config, else the file MUSIC_SKILL_CONFIG names), held before the first read, and the passage keeps its pins
+    snap=None
+    try:
+        raw=files.loads(Path(a.project).read_bytes()) if files.regular_file(a.project) and Path(a.project).stat().st_size<=files.MAX_PROJECT else None
+    except (OSError,ValueError):
+        raw=None
+    if raw is not None and plugins.references(raw):
+        snap=plugins.snapshot_for(plugins.registry_config(a.config))
+    if snap is None:
+        return cut(a)
+    with plugins.activate(snap):
+        return cut(a)
+
+def cut(a):
+    """The passage of main's arguments, written to its output."""
+    from musiclib import perform
     whole=load_project(a.project)
     if perform.version(whole)==2 and not perform.prepared(whole) and not a.config:
         raise ValueError('a piece with performance version 2 is cut from the copy it plays, whose defaults read the sounds the configuration resolves: give --config')
@@ -647,7 +670,10 @@ def main():
         cfg=audio.load_config(a.config);q=extract_played(whole,a.first_bar,a.bars,fonts_of(whole,cfg),cfg)
     else:
         q=extract(whole,a.first_bar,a.bars)
-    save_json(a.output,q,new=True);print(a.output,flush=True)
+    from musiclib import vst3   # 0.14 (design V2): the passage carries the states it references, copied before it is written
+    vst3.copy_states(q,Path(a.project).resolve().parent,Path(a.output).resolve().parent)
+    save_json(a.output,q,new=True)
+    print(a.output,flush=True)
     from musiclib.starter import behind_script
     note=behind_script(a.project)
     if note:print(note,file=sys.stderr)   # stdout stays the path

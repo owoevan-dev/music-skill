@@ -60,9 +60,17 @@ def parse_sound(text):
                                  f'+swell, not {x!r}') from None
         return ('surge', rest, tuple(sorted(settings.items()))) if settings else ('surge', rest)
     if kind == 'synth':
-        if rest not in synth.presets():
+        from . import plugins
+        if not plugins.has_preset(rest):   # 0.14: a plugin's preset `<plugin>:<name>` of the held snapshot too
+            if plugins.split(rest):
+                raise ValueError(f'No synth preset {rest!r}: no plugin this configuration enables provides it (studio.py plugin list)')
             raise ValueError(f'No built-in synth preset {rest!r}; they are listed in references/synth-presets.json')
         return ('synth', rest)
+    if kind == 'sfizz':   # 0.14 (design S3): an SFZ instrument the configuration registered, by its name
+        import re
+        if not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', rest):
+            raise ValueError(f'An sfizz sound is sfizz:<the name studio.py add-sfz registered>, not {text!r}')
+        return ('sfizz', rest)
     if kind == 'character':
         # 0.13 (B4.2): the part's own preset with a character of these words (joined by '/', a strength after '@')
         return ('character', character_words(rest, text))
@@ -128,6 +136,9 @@ def label(sound):
         tail = sound[4]
         extra = ('character_' + words(tail[1])) if tail[0] == 'character' else ('character_file_' + tail[1][:-5])
         return f'soundfont_{sound[1]}_{sound[2]}_{sound[3]}_{extra}'.replace('/', '.')
+    if sound[0] == 'synth' and ':' in sound[1]:
+        from . import plugins
+        return 'synth_' + plugins.safe_name(sound[1])   # a plugin's preset: no ':' in a folder name (0.14, design P3.9)
     return '_'.join(str(x) for x in sound).replace('/', '.')
 
 
@@ -151,14 +162,20 @@ def with_sound(track, sound):
             track['character'] = {'words': list(sound[1])}
         return []
     had_character = track.pop('character', None) is not None
-    for key in ('synth', 'surge', 'instrument', 'soundfont', 'patch', 'key_map'):
+    for key in ('synth', 'surge', 'instrument', 'soundfont', 'patch', 'key_map', 'sfizz', 'vst3'):
         track.pop(key, None)
     if sound[0] == 'surge':
         track['engine'] = 'surge'
         track['surge'] = {'preset': sound[1], 'fallback': surge.entry(sound[1])['fallback'], **(dict(sound[2]) if len(sound) > 2 else {})}
+    elif sound[0] == 'sfizz':
+        track['engine'] = 'sfizz'
+        track['sfizz'] = {'instrument': sound[1]}
     elif sound[0] == 'synth':
         track['engine'] = 'synth'
         track['synth'] = {'preset': sound[1]}
+        from . import plugins
+        if plugins.split(sound[1]):   # a plugin's preset plays as its patch, no plugin named (0.14, design P3.8)
+            track['synth'] = plugins.resolved_track(track)['synth']
     else:
         track['engine'] = 'soundfont'
         track['soundfont'] = sound[1]
@@ -454,6 +471,8 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
                 for k, tail in enumerate(tails):
                     q['clock']['tail_seconds'] = tail
                     validate(q)
+                    from . import vst3   # 0.14 (design V2): a version's project carries its states, copied before it is written (Astra p014d)
+                    vst3.copy_states(q, Path(project_file).resolve().parent, folder)
                     save_json(folder / 'song.json', q)
                     try:
                         # A draft: the audition plays the master and measures the stem, which a full render would

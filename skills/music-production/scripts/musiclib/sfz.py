@@ -166,12 +166,14 @@ def _tokens(text):
     return tokens
 
 
-def read(path, root):
+def read(path, root, visited=None):
     """An SFZ file's regions, each with the opcodes of the <global>, <master> and <group> in force where it stands under
     its own (a later level wins; a <global> starts the masters and groups afresh, a <master> the groups), `sample` the
     path below `root` it names (from the
     main file's folder and the default_path in force); and what was not used:
-    {'regions': [...], 'not_used': {'headers': {...}, 'opcodes': {...}}}.  The file itself lies inside `root`."""
+    {'regions': [...], 'not_used': {'headers': {...}, 'opcodes': {...}}}.  The file itself lies inside `root`.  With
+    `visited` (0.14, the sfizz engine), that list is given every SFZ file the text was read from, an #include as often as
+    it was pulled in."""
     # the file named, and each folder between the root and it, no link (the root itself may be one, resolved once): a
     # link resolved first was never seen (the fourth review), nor one behind a root resolved before it came here (the
     # whole review: the command resolved it), so the file is named from the root as given or as resolved, or refused
@@ -193,7 +195,8 @@ def read(path, root):
     listed = {}   # each folder's names, for the names the file gives in another case (spelled)
     control, glob, master, group, region, regions, current, own = {}, {}, {}, {}, None, [], None, set()
     not_headers, not_opcodes = Counter(), Counter()
-    for kind, name, value in _tokens(_text(path, root, start, [], [0], listed, {})):
+    seen = []
+    for kind, name, value in _tokens(_text(path, root, start, seen, [0], listed, {})):
         if kind == 'h':
             if region is not None:
                 regions.append(region)
@@ -230,4 +233,6 @@ def read(path, root):
         if not r.get('sample'):
             raise ValueError(f'{path.name}: region {k + 1} names no sample')
         r['sample'] = below(root, start, r.pop('default_path') + r['sample'], f'{path.name}, region {k + 1}: sample', listed)
+    if visited is not None:
+        visited.extend(seen)
     return {'regions': regions, 'not_used': {'headers': dict(not_headers), 'opcodes': dict(not_opcodes)}}

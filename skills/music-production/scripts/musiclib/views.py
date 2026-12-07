@@ -313,8 +313,10 @@ def treatment(p):
     the role takes little or none of it, and whether the part has a tool of that kind; `borrowed_from`, the family whose map
     the entries are, where the style's family borrows it for the role).  `stand_ins`: its tools of the
     skill's own that stand in for a plugin's where Surge XT Effects is missing, each with the plugin tools its catalog entry
-    names (effectscatalog.stands_in).  A Surge XT part's preset may carry effects of its own (`preset_effects`), which are
-    not read.  A description: what a style documents is no rule for every
+    names (effectscatalog.stands_in).  A Surge XT part's preset may carry effects of its own (`preset_effects`), and so may
+    a VST3 instrument's state (`plugin_effects`), which are not read.  `vst3_fx` (0.14): the plugins of the part's
+    mix.vst3_fx, in order; they are no tools of the catalog and their kinds are not read (the second walkthrough of 0.14
+    found a part with a VST3 delay shown as without one).  A description: what a style documents is no rule for every
     part (an entry may concern one instrument of the role, as an electric piano's tremolo does), and nothing here asks."""
     from . import effectscatalog, styles
     try:
@@ -326,15 +328,24 @@ def treatment(p):
         ids = effectscatalog.part_tools(t)
         kinds = effectscatalog.kinds_of(ids)
         documented, _, lent = effectscatalog.treatments(entry, t.get('role')) if entry and t.get('role') else ([], None, None)
+        fx3 = vst3_slots(t)
         rows.append({'part': t['id'], 'role': t.get('role'), 'tools': ids, 'kinds': kinds,
                      'character_tools': sum(1 for i in ids if set(effectscatalog.tools()[i]['kinds']) & set(effectscatalog.CHARACTER)),
                      'stand_ins': {i: effectscatalog.stands_in(effectscatalog.tools()[i]) for i in ids if effectscatalog.stands_in(effectscatalog.tools()[i])},
                      **({'preset_effects': True} if t.get('engine') == 'surge' else {}),
+                     **({'plugin_effects': True} if t.get('engine') == 'vst3' else {}),
+                     **({'vst3_fx': fx3} if fx3 else {}),
                      **({'borrowed_from': lent} if lent else {}),
                      'documented': [{'kind': d['kind'], 'how': d['how'], 'context': d.get('context'), 'source': d['source'],
                                      **({'also': list(d['also'])} if d.get('also') else {}),
                                      **({'none': True} if d.get('none') else {}), 'has': d['kind'] in kinds} for d in documented]})
     return {'style': entry, 'parts': rows}
+
+
+def vst3_slots(t):
+    """The plugins a part's mix.vst3_fx names, in order (a slot written without one counts as nothing)."""
+    slots = (t.get('mix') or {}).get('vst3_fx')
+    return [s['plugin'] for s in slots if isinstance(s, dict) and isinstance(s.get('plugin'), str)] if isinstance(slots, list) else []
 
 
 def views(p):
@@ -424,9 +435,13 @@ def treatment_lines(t):
     style = one_line(str(t['style'])) if t['style'] else None
     lines = ["Processing by part (the processing catalog's tools, and their kinds):"]
     for r in t['parts']:
-        used = ', '.join(i.split('.', 1)[1] for i in r['tools']) or 'nothing beyond its level and pan'
+        fx3 = r.get('vst3_fx') or []
+        used = ', '.join(i.split('.', 1)[1] for i in r['tools']) or ('' if fx3 else 'nothing beyond its level and pan')
+        plugged = (f'{" and " if used else ""}the VST3 effect{"s" if len(fx3) > 1 else ""} {", ".join(one_line(str(x)) for x in fx3)} '
+                   '(mix.vst3_fx, whose kinds are not read)') if fx3 else ''
         lines.append(f'  {one_line(r["part"])} ({one_line(str(r["role"]))}): {used}' + (f' [{", ".join(r["kinds"])}]' if r['kinds'] else '')
-                     + (" and its Surge preset's own effects" if r.get('preset_effects') else '') + '.')
+                     + plugged + (" and its Surge preset's own effects" if r.get('preset_effects') else '')
+                     + (" and its VST3 plugin's own effects, if its state has any" if r.get('plugin_effects') else '') + '.')
     # what the style's map documents, once for each role the piece has: an entry may concern one instrument of the role
     # (its context says which), so it is set beside the parts, not on each of them
     said, roles, lent = {}, [], {}

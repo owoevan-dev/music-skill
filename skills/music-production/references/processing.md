@@ -1,13 +1,13 @@
 # Processing a part: its gate, EQ, dynamics and effects
 
 Read this when deciding a part's processing (SKILL.md, step 6) or setting it in its `mix`: a noise gate, the EQ, compression,
-the modulation and lo-fi effects, a chain of Surge XT's effects and the Airwindows algorithms inside it (`mix.surge_fx`), or
-when a render's receipt or summary says something of them. The fields themselves, with their limits: [schema.md](schema.md).
+the modulation and lo-fi effects, a chain of Surge XT's effects and the Airwindows algorithms inside it (`mix.surge_fx`), VST3
+effects of your own (`mix.vst3_fx`), or when a render's receipt or summary says something of them. The fields themselves, with their limits: [schema.md](schema.md).
 Levels, sends and the bus chain: [performance-and-mix.md](performance-and-mix.md); an electric guitar's amplifier (`mix.amp`):
 [rock-and-metal.md](rock-and-metal.md); the production tools of electronic styles (ducking, tempo-synced delay, sweeps,
 saturation, gates by pattern): [electronic.md](electronic.md).
 
-Contents: [Choosing a part's treatment](#choosing-a-parts-treatment) · [The order a part goes through](#the-order-a-part-goes-through) · [Correcting first](#correcting-first) · [Character](#character) · [Surge XT's effects](#surge-xts-effects-mixsurge_fx) · [The Airwindows algorithms](#the-airwindows-algorithms) · [Effects that render otherwise each time](#effects-that-render-otherwise-each-time) · [What the render says](#what-the-render-says) · [Sources](#sources)
+Contents: [Choosing a part's treatment](#choosing-a-parts-treatment) · [The order a part goes through](#the-order-a-part-goes-through) · [Correcting first](#correcting-first) · [Character](#character) · [Surge XT's effects](#surge-xts-effects-mixsurge_fx) · [The Airwindows algorithms](#the-airwindows-algorithms) · [VST3 effects of your own](#vst3-effects-of-your-own-mixvst3_fx) · [Effects that render otherwise each time](#effects-that-render-otherwise-each-time) · [What the render says](#what-the-render-says) · [Sources](#sources)
 
 **Numbers here.** A number given with no source beside it is one of two things: a fact of the skill's own tools, measured here or
 read from their files, or a setting that is this skill's starting value, to be judged by ear and with `analyze`. The sources
@@ -75,8 +75,8 @@ A part's raw take passes through these, in this order (musiclib/render.py), each
 3. the EQ (`eq`), the bands in the order listed;
 4. the effects (`effects`), in the order listed: chorus, phaser, bitcrush, tremolo, flanger;
 5. the compressor (`compressor`);
-6. Surge XT's effects (`surge_fx`), in the order listed, then a 5 Hz DC filter and the part brought back to the level it
-   entered the chain at;
+6. Surge XT's effects (`surge_fx`) or VST3 effects of your own (`vst3_fx`: a part takes one of the two), in the order listed,
+   then a 5 Hz DC filter and the part brought back to the level it entered the chain at;
 7. its width and its static pan (a part on the stage or one that moves takes its place instead, after the automation), its
    automation, its stage position or movement, then the production tools (wow and flutter, filter sweep, saturation, gate by
    pattern, delay, ducking);
@@ -234,6 +234,19 @@ does, after its author's own descriptions.
   and the skill renders at 48 kHz. Noise and Voice Of The Starship are noise sources, the second sounding on its own, in silence
   too (−43.5 dBFS at its defaults); Tape Dust adds hiss in silence (−62.8 dBFS). Infinity sustains without end. Their noise is
   Airwindows' own and renders the same each time.
+
+## VST3 effects of your own (`mix.vst3_fx`)
+
+From 0.14 a part's chain can hold one to eight VST3 effects the configuration names (`studio.py add-vst3` or `install`:
+[setup.md](setup.md)), in the place of Surge XT's chain. Write a slot with its plugin alone, `"vst3_fx": [{"plugin":
+"<name>"}]`; `studio.py vst3 setup <name> --project <song.json> --part <id> --slot <n> --sound "<label>" --config <config>` sets its sound
+(`--param`, `--preset` or the plugin's window), saves its state and prints the whole chain as the builder takes it, and
+`studio.py vst3 check` with the same `--slot` measures it (an impulse, a burst, pink noise and silence: its latency, tail
+and change of level; the tail is the time its output takes to fall 60 dB under the impulse's own peak, which a dry share in its
+mix shortens: no reverb's decay time, nor a measure for `clock.tail_seconds`). Choose and order the effects by the same rules as above. The catalog has no entry for a VST3 effect:
+`effects` names the configured plugins after its list, the review's processing line names a part's slots without their
+kinds, and nothing that reads a kind counts them. A slot that cannot run stops the render: unlike a Surge XT chain, left out
+where Surge XT Effects is missing, a VST3 chain is never skipped. Its receipt: [outputs.md](outputs.md#stem_receiptsjson-render).
 
 ## Effects that render otherwise each time
 

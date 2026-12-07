@@ -38,8 +38,16 @@ NOTHING = {'id': 'nothing', 'kinds': [], 'where': None, 'needs': None,
 
 
 @lru_cache(maxsize=1)
-def catalog():
+def core_catalog():
     return json.loads(CATALOG_FILE.read_text(encoding='utf-8'))
+
+
+def catalog():
+    """The catalog this command reads: the core's, with the enabled plugins' tools and sources under their qualified
+    names where a plugin snapshot is held (0.14, plugins.py)."""
+    from . import plugins
+    snap = plugins.current()
+    return snap.catalog() if snap is not None else core_catalog()
 
 
 def tools():
@@ -200,8 +208,14 @@ def family(e):
     return 'own' if not e.get('needs') else 'surge_fx' if e['id'].startswith('surge_fx.') else 'airwindows'
 
 
-@lru_cache(maxsize=1)
 def _standing():
+    from . import plugins
+    snap = plugins.current()
+    return _standing_in(snap.identity if snap is not None else 'core')
+
+
+@lru_cache(maxsize=8)
+def _standing_in(_which):   # keyed by the catalog read: the core's, or a snapshot's (by the digest of its pins)
     known = {e['id'] for e in catalog()['tools']}
     out = {}
     for e in catalog()['tools']:
@@ -292,7 +306,9 @@ def describe(tid):
         near = difflib.get_close_matches(str(tid).lower(), list(short), n=3, cutoff=.5)
         raise ValueError(f'--describe {tid!r} is not a tool of the processing catalog'
                          + (f'; did you mean {", ".join(short[n] for n in near)}?' if near else '.')
-                         + ' studio.py effects --all lists every tool, --describe airwindows the 75 algorithms.')
+                         + ' studio.py effects --all lists every tool, --describe airwindows the 75 algorithms.'
+                         + (" A plugin's tool (plugin:tool) is described with --config naming the configuration where the plugin is enabled."
+                            if ':' in str(tid) else ''))
     e = dict(by_id[tid])
     if tid.startswith('surge_fx.'):
         spec = table[tid.split('.', 1)[1]]
@@ -395,7 +411,9 @@ def describe_lines(e):
         lines.append('Controls: ' + '; '.join(
             f'{n} {c["min"]:g} to {c["max"]:g} {c["unit"]} (default {c["default"]:g})' if 'unit' in c else f'{n} {"|".join(map(str, c["values"]))} (default {c["default"]})'
             for n, c in e['controls'].items()))
-    if e.get('repeat') and e['repeat'] != 'exact' or e.get('varies_when'):
+    if e.get('repeat') == 'varies' and not e.get('varies_when'):   # a plugin's tool (0.14) that says only that it varies
+        lines.append('Renders: differently each time it is processed anew (the cache keeps one take).')
+    elif e.get('repeat') and e['repeat'] != 'exact' or e.get('varies_when'):
         lines.append('Renders: ' + ('the same each time to within -120 dBFS (float rounding)' if e['repeat'] == 'rounding' else 'the same samples each time')
                      + (f', and otherwise each time the part is processed anew where {" or ".join(e["varies_when"])} (the cache keeps one take)'
                         if e.get('varies_when') else '') + '.')
@@ -406,8 +424,10 @@ def describe_lines(e):
         lines.append(f'Measured at its defaults: level {m["level_db"]:+g} dB, brightness x{m["brightness_ratio"]:g}, width {m["width_db"]:g} dB, '
                      f'harmonics {m["harmonics_db"]:g} dB, other partials {m["inharmonic_db"]:g} dB, noise {m["noise_dbfs"]:g} dBFS, tail {m["tail_s"]:g} s '
                      '(the catalog\'s note says on what).')
-    lines.append(f'Watch: {e["watch"]}')
+    if e.get('watch'):   # every core tool has it; a plugin's may not (0.14)
+        lines.append(f'Watch: {e["watch"]}')
     if e.get('prefer'):
         lines.append(f'Rather: {e["prefer"]}')
-    lines.append('Sources: ' + '; '.join(s['cite'].rstrip('.') for s in e['sources']) + '.')
+    lines.append('Sources: ' + ('; '.join(s['cite'].rstrip('.') for s in e['sources']) + '.' if e['sources']
+                                else "none: its author's choice."))
     return '\n'.join(lines)

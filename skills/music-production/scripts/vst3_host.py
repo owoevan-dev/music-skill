@@ -1,0 +1,476 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The general VST3 host (0.14, research/design-0.14.md part V): plays one part through a VST3 instrument, or one
+part's audio through a VST3 effect, with pedalboard, and writes a 32-bit float WAV; or sets a plugin's sound and saves
+its state.
+
+Like the two Surge XT hosts, this program is GPL-3.0-or-later (pedalboard's licence) and the skill runs it as a separate
+program, exchanging only files with it: a job file in, a WAV or a state file out.  No GPL code runs in the skill's own
+processes.  The skill checks the plugin binary's SHA-256 against its configuration before it writes a job; the host
+loads the path the job names.
+
+Modes (the job's "mode"):
+- "instrument": the saved state restored, a silent priming block played and cut (its length the job's), the part's timed
+  MIDI messages played with reset=False to the job's duration;
+- "effect": the saved state restored, the input WAV (stereo) processed in buffers, the output collected and flushed with
+  silence until it has the input's frames (pedalboard compensates the latency a plugin reports; nothing is moved for an
+  effect's pre-delay or reflections), a plugin that does not return two channels refused;
+- "setup": the state restored where one is given, a .vstpreset loaded or parameters set by name, the window opened only
+  where the job asks for it (the user's own command), and the state written to the job's file;
+- "params": every parameter's name, the value it shows and what it takes, the state restored where one is given, written
+  as JSON to the job's "out".
+
+The host provides no project transport (pedalboard's instrument call takes no tempo or bar position): a plugin's own
+tempo-synced behaviour plays at its default tempo, and the check reports "host tempo: not provided".
+
+The licence text is in ../LICENSES/GPL-3.0-or-later.txt.
+
+Usage: python vst3_host.py <job.json>
+"""
+import json
+import struct
+import sys
+from pathlib import Path
+
+
+def write_float_wav(path, x, rate):
+    raw = x.astype('<f4').tobytes()
+    fmt = struct.pack('<HHIIHH', 3, x.shape[1], rate, rate * x.shape[1] * 4, x.shape[1] * 4, 32)
+    with Path(path).open('wb') as f:
+        f.write(b'RIFF' + struct.pack('<I', 36 + len(raw)) + b'WAVEfmt ' + struct.pack('<I', 16) + fmt
+                + b'data' + struct.pack('<I', len(raw)) + raw)
+
+
+def read_float_wav(path, np):
+    data = Path(path).read_bytes()
+    if data[:4] != b'RIFF' or data[8:12] != b'WAVE':
+        raise SystemExit('the effect input is not a WAV file')
+    pos, fmt, payload = 12, None, None
+    while pos + 8 <= len(data):
+        name, size = struct.unpack_from('<4sI', data, pos)
+        body = data[pos + 8:pos + 8 + size]
+        if name == b'fmt ':
+            fmt = struct.unpack_from('<HHIIHH', body)
+        elif name == b'data':
+            payload = body
+        pos += 8 + size + (size % 2)
+    if fmt is None or payload is None or fmt[0] != 3 or fmt[5] != 32:
+        raise SystemExit('the effect input is not a 32-bit float WAV')
+    return np.frombuffer(payload, dtype='<f4').reshape(-1, fmt[1]), fmt[2]
+
+
+def _state_property(plugin):
+    """The plugin class's own raw_state property: set and read through it, the state skips pedalboard's description of
+    every parameter, which it runs again whenever a plugin attribute is set (surge_host.py measured one to five minutes
+    for Surge XT's 2855 parameters; pedalboard 0.9.26, pinned).  None where pedalboard lacks it."""
+    return next((k.__dict__['raw_state'] for k in type(plugin).__mro__ if 'raw_state' in k.__dict__), None)
+
+
+def load(job, state=None):
+    """pedalboard and the plugin, its state restored from the job's file (or from `state`, bytes, where given)."""
+    sys.path.insert(0, job['pylib'])
+    import pedalboard
+    if not job.get('params') and job.get('mode') != 'params':   # parameters read or set by name need the description; otherwise it is skipped at load
+        try:
+            from pedalboard import _pedalboard as pb
+            describe = pb._PythonExternalPluginMixin.__set_initial_parameter_values__
+            pb._PythonExternalPluginMixin.__set_initial_parameter_values__ = (
+                lambda self, values: describe(self, values) if values else None)
+        except AttributeError:
+            pass
+    kwargs = {'plugin_name': job['component']} if job.get('component') else {}
+    plugin = pedalboard.load_plugin(job['plugin'], **kwargs)
+    data = state if state is not None else Path(job['state']).read_bytes() if job.get('state') else None
+    if data is not None:
+        prop = _state_property(plugin)
+        if prop is not None:
+            prop.__set__(plugin, data)
+        else:
+            plugin.raw_state = data
+    return pedalboard, plugin
+
+
+def kind_problem(plugin, role, name):
+    """Why the plugin cannot take the role a part gives it, or None: a part's instrument plays notes (an effect takes
+    audio only), and a slot of a part's chain takes audio (an instrument takes notes only).  A plugin that is both passes."""
+    if role == 'instrument' and not getattr(plugin, 'is_instrument', True):
+        return (f'{name} is an effect, which plays no notes: set it on a part\'s chain (vst3 setup with --slot), or choose an '
+                'instrument for the part')
+    if role == 'effect' and not getattr(plugin, 'is_effect', True):
+        return f'{name} is an instrument, which takes no audio: choose an effect for the slot, or play a part with it (engine "vst3")'
+    return None
+
+
+def play(plugin, job, np):
+    """The part's messages through an instrument: (frames x 2 at the job's length, the latency the plugin reports).  The
+    plugin is primed with silence, then plays without a reset, so pedalboard does not take its reported latency out (it does
+    so only in a call that resets): the host renders that much longer and drops it from the start, the latency the plugin
+    reports and no more (a sound's own attack stays; design V7.3's rule, met for instruments on 2026-12-06)."""
+    rate, buffer = job['rate'], job['buffer']
+    prime = int(round(job.get('prime_seconds', 0) * rate))
+    if prime:
+        plugin([], duration=prime / rate, sample_rate=rate, num_channels=2, buffer_size=buffer, reset=True)
+    reported = int(getattr(plugin, 'reported_latency_samples', 0) or 0)
+    late = reported if prime else 0
+    events = [(bytes.fromhex(data), seconds) for data, seconds in job['events']]
+    out = plugin(events, duration=job['duration'] + late / rate, sample_rate=rate, num_channels=2, buffer_size=buffer, reset=not prime)
+    x = np.asarray(out, dtype=np.float32)
+    if x.ndim != 2 or x.shape[0] != 2:
+        raise SystemExit(f'the plugin returned {x.shape} for two channels')
+    x = x.T[late:]
+    if not np.isfinite(x).all():
+        raise SystemExit('non-finite samples')
+    return x, reported
+
+
+def instrument(job, np):
+    _, plugin = load(job)
+    fault = kind_problem(plugin, 'instrument', Path(job['plugin']).name)
+    if fault:
+        raise SystemExit(fault)
+    x, reported = play(plugin, job, np)
+    write_float_wav(job['out'], x, job['rate'])
+    if job.get('report'):
+        Path(job['report']).write_text(json.dumps({'reported_latency_samples': reported}), encoding='utf-8')
+
+
+DC_HZ = 5.0   # the first-order high-pass a chain ends with, as the Surge XT Effects host's (surgefx_host.py)
+
+
+def process(plugin, x, rate, buffer, np):
+    """`x` (frames x 2) through an effect: (its output at the input's frames, the flushes it needed).  The whole part goes in
+    one call with the plugin reset, so that pedalboard takes out the latency the plugin reports, as design V7.3 counted on:
+    fed in buffers with no reset after the first, a plugin reporting 2,048 samples put the part 2,048 samples late
+    (2026-12-06).  A plugin that still returns fewer frames than it was given is flushed with silence, as before."""
+    frames = len(x)
+    out = np.asarray(plugin(x.T.copy(), sample_rate=rate, buffer_size=buffer, reset=True), dtype=np.float32)
+    if out.ndim != 2 or out.shape[0] != 2:
+        raise SystemExit(f'the plugin returned {out.shape} for stereo input: refused (0.14 plays stereo only)')
+    pieces, got, flushes = [out.T], out.shape[1], 0
+    silence = np.zeros((buffer, 2), dtype=np.float32)
+    # a plugin that buffers returns fewer frames than it was given: flushed with silence until the input's length is out
+    while got < frames:
+        flushes += 1
+        if flushes > max(64, 4 * frames // buffer + 64):
+            raise SystemExit('the plugin returned no more audio while it was flushed')
+        out = np.asarray(plugin(silence.T.copy(), sample_rate=rate, buffer_size=buffer, reset=False), dtype=np.float32)
+        if out.ndim != 2 or out.shape[0] != 2:
+            raise SystemExit(f'the plugin returned {out.shape} for stereo input: refused (0.14 plays stereo only)')
+        pieces.append(out.T)
+        got += out.shape[1]
+    return np.concatenate(pieces)[:frames], flushes
+
+
+def through(job, slot, x, rate, np):
+    """`x` (frames x 2) through one effect slot (process()); a plugin that does not return two channels refused.  Returns
+    (the output, the slot's report)."""
+    _, plugin = load({**job, **slot})
+    fault = kind_problem(plugin, 'effect', Path(slot['plugin']).name)
+    if fault:
+        raise SystemExit(fault)
+    y, flushes = process(plugin, x, rate, job['buffer'], np)
+    if not np.isfinite(y).all():
+        raise SystemExit('non-finite samples')
+    nz = np.flatnonzero(np.abs(y).max(axis=1) > 1e-6)
+    return y, {'reported_latency_samples': int(getattr(plugin, 'reported_latency_samples', 0) or 0), 'flushes': flushes,
+               'first_output_frame': int(nz[0]) if len(nz) else None}
+
+
+def effect(job, np):
+    """The input through the job's slots in order (one slot as the job itself names it, for the check), then, where the
+    job finishes the chain, the 5 Hz first-order high-pass once; nothing is moved for an effect's timing."""
+    x, rate = read_float_wav(job['input'], np)
+    if x.shape[1] != 2:
+        raise SystemExit('the effect input is not stereo')
+    if rate != job['rate']:
+        raise SystemExit(f'the effect input is at {rate} Hz, not {job["rate"]}')
+    slots = job.get('slots') or [{'plugin': job['plugin'], 'component': job.get('component'), 'state': job.get('state')}]
+    reports = []
+    y = np.ascontiguousarray(x, dtype=np.float32)
+    for k, slot in enumerate(slots, 1):
+        try:
+            y, report = through(job, slot, y, rate, np)
+        except SystemExit as e:   # which slot failed, counted from 1 as mix.vst3_fx is (Astra p014c)
+            raise SystemExit(f'slot {k} ({Path(slot["plugin"]).name}): {e}') from None
+        except Exception as e:
+            raise SystemExit(f'slot {k} ({Path(slot["plugin"]).name}): {type(e).__name__}: {e}') from None
+        reports.append(report)
+    if job.get('finish'):
+        import pedalboard
+        y = np.asarray(pedalboard.HighpassFilter(cutoff_frequency_hz=DC_HZ).process(y.T.copy(), rate), dtype=np.float32).T
+    write_float_wav(job['out'], y, rate)
+    Path(job['report']).write_text(json.dumps(reports if job.get('slots') else reports[0]), encoding='utf-8')
+
+
+def settle(plugin, np, rate, buffer, blocks=4):
+    """Let the plugin take up what was restored, loaded or set: a plugin applies a state, a preset or a parameter on its
+    audio thread, so the raw_state read before it processes a block is the one before (Astra's review p014c: Surge XT
+    saved its default state for a preset, and Surge XT Effects its old type).  A few silent buffers are processed."""
+    if getattr(plugin, 'is_instrument', False):
+        for _ in range(blocks):
+            plugin([], duration=buffer / rate, sample_rate=rate, num_channels=2, buffer_size=buffer, reset=False)
+    else:
+        silence = np.zeros((2, buffer), dtype=np.float32)
+        for _ in range(blocks):
+            plugin(silence, sample_rate=rate, buffer_size=buffer, reset=False)
+
+
+def read_state(plugin):
+    prop = _state_property(plugin)
+    return prop.__get__(plugin) if prop is not None else plugin.raw_state
+
+
+def shown(plugin, name):
+    """A parameter as the plugin shows it (its text, units included), or None where it cannot be read."""
+    try:
+        return str(getattr(plugin, name))
+    except Exception:
+        return None
+
+
+def _number(text):
+    """The number a listed value shows (units after it dropped: "-6.0 dB", "-inf"), or None."""
+    try:
+        return float(str(text).split()[0])
+    except (ValueError, IndexError):
+        return None
+
+
+def takes(par):
+    """What a parameter takes, in words: its listed values, or its range with its units (pedalboard's own message printed
+    a range with no units as "0.0None": the 0.14 walkthrough)."""
+    ranges = getattr(par, 'ranges', None) or {}
+    if ranges:
+        values = [str(v) for v in ranges.values()]
+        if len(values) > 50 and all(_number(v) is not None for v in values):
+            # a control in fine steps (Surge XT's volumes: 1001 of them, shown in dB): its range, set by a number in it
+            return f'from {values[0]} to {values[-1]} in {len(values)} steps'
+        return 'one of ' + ', '.join(values[:24]) + (f', ... ({len(values)} values; vst3 params --json lists them all)' if len(values) > 24 else '')
+    lo, hi = getattr(par, 'min_value', None), getattr(par, 'max_value', None)
+    units = getattr(par, 'units', None) or getattr(par, 'label', None) or ''
+    if lo is None or hi is None:
+        return 'a value'
+    return f'from {lo} to {hi}' + (f' {units}' if units else '')
+
+
+def describe(plugin):
+    """Every parameter: its name, what it shows now and what it takes (vst3 params: the 0.14 walkthrough found no way to
+    learn a plugin's names or values without its window)."""
+    out = []
+    for name, par in plugin.parameters.items():
+        ranges = getattr(par, 'ranges', None) or {}
+        out.append({'name': name, 'shown': shown(plugin, name), 'takes': takes(par),
+                    'choices': [str(v) for v in ranges.values()] if ranges else None})   # every one (Astra r014a: 200 of 957)
+    return out
+
+
+def params(job, np):
+    """The plugin's parameters, with the part's state restored where one is given, written as JSON to the job's `out`."""
+    _, plugin = load(job)
+    settle(plugin, np, job.get('rate', 48000), job.get('buffer', 512))
+    Path(job['out']).write_text(json.dumps(describe(plugin), ensure_ascii=False), encoding='utf-8')
+
+
+UNIT_SCALE = {'ms': 1e-3, 's': 1.0, 'hz': 1.0, 'khz': 1e3}   # units a grid may change between (3.91 ms ... 32.00 s)
+
+
+def _amount(text):
+    """(number, unit in lower case or '') of a value written as a number and a unit word ("400 ms", "-inf dB", "14"), or
+    None."""
+    import re
+    m = re.fullmatch(r'\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+|inf))\s*([A-Za-z%]*)\s*', str(text))
+    return (float(m[1]), m[2].lower()) if m else None
+
+
+def numeric_grid(ranges):
+    """Whether every listed value of a parameter is a number with a unit word."""
+    return all(_amount(v) is not None for v in ranges.values())
+
+
+def nearest_step(name, ranges, value):
+    """(the raw range, the text) of the listed step nearest `value`, a number in the units the parameter shows: a unit
+    word may be given ("400 ms", "0.47 s"), and must be where the steps change units; a number alone is read in the
+    grid's one unit."""
+    given = (float(value), '') if isinstance(value, (int, float)) and not isinstance(value, bool) else _amount(value)
+    if given is None:
+        raise SystemExit(f'the parameter {name!r} takes a number in its range (as "400 ms"), not {value!r}; nothing is saved')
+    steps = [(key, str(v), _amount(v)) for key, v in ranges.items()]
+    units = {u for _, _, (_, u) in steps}
+    said = ' and '.join(u or 'plain numbers' for u in sorted(units))
+    number, unit = given
+    if not unit:
+        if len(units) > 1:
+            raise SystemExit(f'the parameter {name!r} shows its values in {said}: give the unit, as '
+                             f'"{number:g} {next(u for u in sorted(units) if u)}"; nothing is saved')
+        unit = next(iter(units))
+    def family(u):
+        return 'time' if u in ('ms', 's') else 'frequency' if u in ('hz', 'khz') else u
+
+    def base(n, u):
+        return n * UNIT_SCALE.get(u, 1.0)
+    comparable = [s for s in steps if family(s[2][1]) == family(unit)]
+    if not comparable:
+        raise SystemExit(f'the parameter {name!r} shows its values in {said}, not {unit}; nothing is saved')
+    want = base(number, unit)
+    key, text, _ = min(comparable, key=lambda s: 0.0 if base(*s[2]) == want else abs(base(*s[2]) - want))
+    return key, text
+
+
+def choose(plugin, name, value, take_up):
+    """Set one parameter; returns what a restore of the state must read back.  A value given as one of the parameter's
+    listed values is set at the first raw value that shows it once the plugin has taken it up (`take_up`): the middle of
+    its sampled raw range, then the sampled value itself.  A listed choice's edge, where pedalboard sets it, came back on a
+    restore as the choice before it (fx_type Distortion as Rotary Speaker: Astra's review p014c), while a continuous
+    control's text is a sample of it, its middle showing another value (a delay of 251.04 ms showed 252.18: p014d)."""
+    par = plugin.parameters[name]
+    ranges = getattr(par, 'ranges', None) or {}
+    if isinstance(value, str) and ranges:
+        for key, v in ranges.items():
+            if str(v).lower() == value.lower():
+                for raw in ((key[0] + key[1]) / 2, key[0]):
+                    par.raw_value = raw
+                    take_up(plugin)
+                    if str(getattr(plugin, name)).lower() == value.lower():
+                        return ('text', str(getattr(plugin, name)))
+                raise SystemExit(f'the parameter {name!r} does not show {value!r} at the raw values pedalboard lists for it; nothing is saved')
+    if ranges and numeric_grid(ranges):
+        # a control shown on a grid of numbers (Surge XT's envelope times, delay times and detune: up to 1000 steps): the
+        # step nearest the number given, in the units it shows (the second 0.14 walkthrough: only the exact text of a step
+        # was taken, and 400 ms or a delay synced to the tempo could not be found)
+        key, text = nearest_step(name, ranges, value)
+        for raw in ((key[0] + key[1]) / 2, key[0]):
+            par.raw_value = raw
+            take_up(plugin)
+            if str(getattr(plugin, name)).lower() == text.lower():
+                return ('text', str(getattr(plugin, name)))
+        raise SystemExit(f'the parameter {name!r} does not show {text!r} at the raw values pedalboard lists for it; nothing is saved')
+    if isinstance(value, str) and ranges:
+        raise SystemExit(f'the parameter {name!r} takes one of {", ".join(str(v) for v in ranges.values())[:600]}; not {value!r}')
+    try:
+        setattr(plugin, name, value)
+    except (ValueError, TypeError):
+        raise SystemExit(f'the parameter {name!r} takes {takes(par)}, not {value!r} (studio.py vst3 params lists each parameter); '
+                         'nothing is saved') from None
+    take_up(plugin)
+    return ('raw', float(par.raw_value))
+
+
+def away(par, was):
+    """A raw value at which a parameter shows something other than at `was`: the middle of its listed range farthest from
+    `was` (a switch's other end), else halfway round its range.  Halfway round put a switch at either end on its middle,
+    which a switch may read as the value it holds (Astra r014b: Surge XT's keytrack and retrigger, set again, refused)."""
+    listed = [k for k in (getattr(par, 'ranges', None) or {}) if isinstance(k, tuple) and len(k) == 2]
+    if len(listed) > 1:
+        low, high = max(listed, key=lambda k: abs((k[0] + k[1]) / 2 - was))
+        return (low + high) / 2
+    return (was + 0.5) % 1.0
+
+
+def held_already(plugin, job, base_state, take_up):
+    """Whether the state already held the values a setup was asked for, where setting them changed nothing: each parameter,
+    moved to another value, changes the state, and set again as asked returns it to the same bytes.  A plugin that keeps a
+    parameter nowhere in its state fails the first, one that does not return fails the second."""
+    for name, value in (job.get('params') or {}).items():
+        par = plugin.parameters[name]
+        was = float(par.raw_value)
+        par.raw_value = away(par, was)
+        take_up(plugin)
+        if read_state(plugin) == base_state:
+            return False
+        choose(plugin, name, value, take_up)
+        if read_state(plugin) != base_state:
+            return False
+    return True
+
+
+def setup(job, np):
+    """The sound set and its state saved: the given state restored, a preset loaded, the parameters set in the order given,
+    the plugin let to take up each before the next is read (a parameter that exists only once an effect's type is set
+    is found after it), the window opened where asked; then the state is restored in a fresh instance of the plugin and
+    checked to hold each parameter set before it is written."""
+    rate, buffer = job.get('rate', 48000), job.get('buffer', 512)
+
+    def take_up(p):
+        settle(p, np, rate, buffer)
+    _, plugin = load(job)
+    fault = kind_problem(plugin, job.get('role'), Path(job['plugin']).name)
+    if fault:
+        raise SystemExit(fault + '; nothing is saved')
+    settle(plugin, np, rate, buffer)
+    if job.get('preset'):
+        plugin.load_preset(job['preset'])
+        settle(plugin, np, rate, buffer)
+    base_state = read_state(plugin) if job.get('params') else None
+    expected, before, chosen = {}, {}, {}
+    for name, value in (job.get('params') or {}).items():
+        if name not in plugin.parameters:
+            import difflib
+            near = difflib.get_close_matches(name, list(plugin.parameters), n=8, cutoff=0.5)
+            raise SystemExit(f'the plugin has no parameter {name!r} (after what was set before it)'
+                             + (f'; near it: {", ".join(near)}' if near else '')
+                             + f'; it has {len(plugin.parameters)}, which studio.py vst3 params lists (--find narrows them)')
+        par = plugin.parameters[name]
+        listed = getattr(par, 'ranges', None) or {}
+        texty = bool(listed) and (isinstance(value, str) or numeric_grid(listed))   # as choose decides it
+        before[name] = ('text', shown(plugin, name)) if texty else ('raw', float(par.raw_value))
+        expected[name] = choose(plugin, name, value, take_up)
+        chosen[name] = shown(plugin, name)
+    if job.get('window'):
+        plugin.show_editor()
+        settle(plugin, np, rate, buffer)
+    state = read_state(plugin)
+    _, fresh = load(job, state)
+    settle(fresh, np, rate, buffer)
+
+    def read(name, kind):
+        par = fresh.parameters.get(name)
+        return None if par is None else shown(fresh, name) if kind == 'text' else float(par.raw_value)
+
+    def same(got, kind, want):
+        return got is not None and (got == want if kind == 'text' else abs(got - want) <= 1e-3)
+
+    unkept = [name for name, (kind, want) in expected.items() if not same(read(name, kind), kind, want)]
+    checked = 'readout'
+    if unkept:
+        # A plugin may show a host none of a restored state's values: Surge XT, measured 2026-12-07, read its defaults after a
+        # restore while the restored state played the change (global_volume -12 dB saved and restored: 12.0 dB lower), and
+        # this check refused every value it was given (the 0.14 walkthrough).  Where every value set reads, after the restore,
+        # as it did before it was set, the readout says nothing: the state is checked instead, to hold a change (it differs
+        # from the state before the values were set) and to restore unchanged.  A plugin that shows a different value, or a
+        # state the values did not change, is refused as before.
+        unshown = all(same(read(n, before[n][0]), before[n][0], before[n][1]) for n in expected)
+        if unshown and state != base_state and read_state(fresh) == state:
+            checked = 'state'
+        elif unshown and state == base_state and read_state(fresh) == state and held_already(plugin, job, base_state, take_up):
+            # the values asked for were the state's already (Astra r014a: the same setting applied again was refused): each
+            # moved away changes the state, and set again returns it to the same bytes; said so (r014b: "they changed it")
+            checked = 'held'
+        else:
+            name = unkept[0]
+            raise SystemExit(f'the plugin did not keep {name} = {job["params"][name]!r} in its state (a fresh restore reads '
+                             f'{read(name, expected[name][0])!r}); nothing is saved')
+    # (a preset or a state given is not compared with the plugin's default: a preset may be the default, and Astra p014d
+    # saw a genuine default preset refused so; the plugin is let to take it up before its state is read)
+    Path(job['save_state']).write_bytes(state)
+    if job.get('report'):
+        Path(job['report']).write_text(json.dumps({'checked': checked, 'unshown': unkept, 'chosen': chosen}, ensure_ascii=False), encoding='utf-8')
+
+
+def main(job_file):
+    job = json.loads(Path(job_file).read_text(encoding='utf-8'))
+    import numpy as np
+    try:
+        {'instrument': instrument, 'effect': effect, 'setup': setup, 'params': params}[job['mode']](job, np)
+    except SystemExit as e:
+        # the host's own message in a file of its own, for the error the user reads: a plugin's printing (Dexed's banner on
+        # every load) shares the log with it (acceptance with real plugins, 2026-12-06)
+        if job.get('error') and e.code not in (None, 0):
+            Path(job['error']).write_text(str(e.code), encoding='utf-8')
+        raise
+    except Exception as e:
+        if job.get('error'):
+            Path(job['error']).write_text(f'{type(e).__name__}: {e}', encoding='utf-8')
+        raise
+
+
+if __name__ == '__main__':
+    main(sys.argv[1])

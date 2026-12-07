@@ -374,6 +374,7 @@ def define(S):
             # compared as ids, since a catalog patch may carry those letters in its own name (one does).
             names=asked[0].split('three for this piece: ')[1].split(')')[0]
             assert len(asked)==1 and 'with its full patch set' in asked[0] and all(x.count('/')==2 for x in names.split(', ')) and 'bell_pad' not in names.split(', '),asked
+            assert '--limit 3 lists' in asked[0],asked[0]   # the printed search gives these three (the fourth 0.14 walkthrough)
             picked.append(names)
         assert picked[0]!=picked[1],picked
         # The 808 and the acid line name the patches measured to play them as the score asks, with the settings
@@ -2075,6 +2076,20 @@ def define(S):
         jdrums=next(x for x in jp['parts'] if x['role']=='drums')
         assert jdrums.get('borrowed_from')=='rock' and jdrums['documented'],jdrums
         assert any(x.startswith('  drums (the map of rock, borrowed): ') for x in score_views.treatment_lines(jp)),score_views.treatment_lines(jp)
+        # a part's VST3 effects are named in its row and its line, their kinds not read (the second walkthrough of 0.14 found a
+        # part with a VST3 delay shown as without one); a VST3 instrument's state may carry effects of its own, as a Surge preset
+        plugged=score_views.treatment(song(bass={'vst3_fx':[{'plugin':'fx_a'},{'plugin':'fx_b'}]}))
+        bass=next(x for x in plugged['parts'] if x['part']=='bass')
+        assert bass['vst3_fx']==['fx_a','fx_b'] and all('vst3_fx' not in x for x in plugged['parts'] if x['part']!='bass'),plugged['parts']
+        said=score_views.treatment_lines(plugged)
+        assert '  bass (bass): highpass, lowpass, reverb_send [correction, space] and the VST3 effects fx_a, fx_b (mix.vst3_fx, whose kinds are not read).' in said,said
+        def vst3_bass(p):
+            b=next(t for t in p['tracks'] if t['id']=='bass');b.update(engine='vst3',vst3={'plugin':'synth_a'})
+            for k in ('program','bank','patch'):b.pop(k,None)
+            return p
+        inst=score_views.treatment(vst3_bass(song()))
+        assert next(x for x in inst['parts'] if x['part']=='bass').get('plugin_effects') is True and not any(x.get('plugin_effects') for x in inst['parts'] if x['part']!='bass')
+        assert any(x.startswith('  bass (bass): ') and x.endswith(" and its VST3 plugin's own effects, if its state has any.") for x in score_views.treatment_lines(inst))
         reg=styles.registry();check=reg['checks']['treatment_part'];saved=check['ask']
         styles.limits.cache_clear() if hasattr(styles.limits,'cache_clear') else None
         check['ask']=True
@@ -2084,12 +2099,16 @@ def define(S):
             assert text.startswith('bass: the map of electronic/house calls dynamics usual for bass parts (the bass ducked') and 'studio.py effects --role bass --style electronic/house --kind dynamics' in text,text
             for p,label in ((song(bass={'duck':{'by':'drums','depth_db':6}}),'a duck is that kind'),(song(bass={'compressor':{'threshold_db':-20,'ratio':3,'attack_ms':10,'release_ms':120}}),'so is a compressor'),
                             (song(surge_bass=1),'a Surge XT part'),(song(silent_bass=1),'a part without notes'),(song(untreated=1),'a piece not treated at all'),
-                            (song(style=None),'no style'),(song(style='orchestral/romantic'),'a style that calls nothing usual for the bass')):
+                            (song(style=None),'no style'),(song(style='orchestral/romantic'),'a style that calls nothing usual for the bass'),
+                            (song(bass={'vst3_fx':[{'plugin':'fx_a'}]}),'a part with VST3 effects'),(vst3_bass(song()),'a VST3 instrument')):
                 assert asked(p,label)[1]==[],label
+            # a piece whose only treatment is a VST3 effect is treated (0.14)
+            r,ids=asked(song(untreated=1,piano={'vst3_fx':[{'plugin':'fx_a'}]}),'treated by a VST3 effect alone')
+            assert 'treatment:bass+dynamics+electronic' in ids,ids
             r,ids=asked(song(decisions=['treatment:bass+dynamics+electronic: the bass breathes on its own']),'answered')
             assert ids==[] and [a['id'] for a in r['answered'] if a['id'].startswith('treatment')]==['treatment:bass+dynamics+electronic'],r['answered']
         finally:
             check['ask']=saved
-        return {'asked_where_enabled':1,'not_asked':n[0]-2}
+        return {'asked_where_enabled':2,'not_asked':n[0]-3}
     found = {'review_counts_seconds_and_ninths_and_asks_about_the_exposed': clashes_by_distance_and_place, 'review_asks_about_a_kit_levelled_by_its_peak': peak_levelled_kit, 'review_sets_apart_runs_of_doubling_and_pitchless_patches': doubling_runs_and_pitchless_patches, 'review_flags_sustained_minor_ninth': review_vertical, 'review_vertical_counts_as_0_7_0_did': vertical_as_released, 'review_vertical_matches_0_7_0_at_its_edges_and_scale': vertical_edges_and_scale, 'review_names_embellishing_tones_parallels_and_low_intervals': review_smoothness, 'review_asks_about_loops_returns_arrivals_and_blocks': review_development, 'review_summary_keeps_every_question': review_summary, 'review_views_and_identifiers': review_views_and_identifiers, 'plan_read_against_score': plan_read_against_score, 'plan_reads_builds_fades_and_describes_the_top_line': plan_builds_fades_and_top_line, 'plan_reads_lead_spans_carried_in_turn': plan_lead_spans,'chordal_voices_read_twice_report_only_what_both_find': chordal_voices_read_twice, 'riff_rock_asks_no_unchanging_part_where_the_bass_or_kit_changes': riff_rock_witnesses, 'association_drawn_once': association_drawn_once, 'score_profile_matches_a_hand_counted_line': score_profile, 'the_code_review_of_0_7_stays_fixed': code_review_of_0_7, 'style_maps_set_reviews_limits_by_axis': style_limits, 'dance_styles_ask_about_loops_only_where_nothing_moves': dance_processes, 'a_rhythm_part_that_plays_the_chorus_as_the_verse_is_asked_about': unchanging_parts, 'a_parts_treatment_is_described_and_asked_only_where_calibrated': treatment_view_and_question, 'brightness_prompts_follow_the_genre_and_the_low_passes': brightness_prompts, 'style_tempo_ranges_ask_outside_their_sources': tempo_ranges, 'review_flags_far_transposed_samples_and_missing_keys': transposed_samples, 'a_piano_part_on_another_piano_is_asked_about': piano_on_another_piano, 'review_asks_when_the_sound_and_the_notes_disagree': review_asks_when_the_sound_and_the_notes_disagree}
     return found

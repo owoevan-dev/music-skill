@@ -84,6 +84,15 @@ def review(r, folder, since=None, plan_changed=None):
         lines.append('One recorded dynamic: ' + '; '.join(f'{x["part"]} ({x["preset"]})' for x in r['one_recorded_dynamic'])
                      + '. Their presets have one recorded dynamic where their banks record several for other instruments: a '
                        'crescendo written for them changes their level, not their tone, and the swells of version 2 pass them by.')
+    if r.get('vst3_unchecked'):
+        # 0.14: a vst3 part whose state has no profile where review looks: said, never asked
+        lines.append('Not checked: ' + ', '.join(r['vst3_unchecked']) + ' (vst3 parts with no vst3 check profile of their state where '
+                     'review looks: run vst3 check, and give review or round the same --profiles it was given).')
+    if r.get('vst3_unmeasured'):
+        # 0.14: checked, but not as the part now plays (an edit or another tail since the check): said, never asked
+        lines.append('Checked before a change: ' + ', '.join(r['vst3_unmeasured']) + ' (vst3 check measured their sound, not the part '
+                     'as it now plays, after an edit or a change of the tail: run vst3 check again; until then review asks nothing '
+                     'of their silent notes).')
     if r.get('character_makeovers'):
         # 0.13 (B6): a description, never a question
         lines.append('Made over: ' + '; '.join(f'{k} ({v["makeover"]}: {v["purpose"]})' for k, v in r['character_makeovers'].items())
@@ -391,7 +400,10 @@ def analysis(r, path, render=None):
         lines.append(f'Reverb: early decay {_g(rv.get("early_decay_time_s"))} s'
                      + (f', clarity C80 {rv["clarity_c80_db"]:+g} dB (recommended for concert halls {rv["hall_c80_db"][0]:+g} to '
                         f'{rv["hall_c80_db"][1]:+g}' + (f'; the piece asks {rv["c80_asked_db"]:+g}' if rv.get('c80_asked_db') is not None else '') + ')'
-                        if rv.get('clarity_c80_db') is not None else '') + '.')
+                        if rv.get('clarity_c80_db') is not None else '')
+                     + (f' (not measured: {", ".join(rv["not_measured"])}; {rv["why_not"]})' if rv.get('not_measured') else '') + '.')
+    elif r.get('reverb_unavailable'):
+        lines.append(f'Reverb: not measured ({r["reverb_unavailable"]}).')
     cuts = [(x['region'], b) for x in r.get('melody_groups') or [] for b in x.get('balance', [])[:3]]
     if cuts:
         lines.append('Parts close to the melody group (level minus the melody, the cut that puts each under it, dB): ' + '; '.join(
@@ -410,7 +422,7 @@ def compare(r, path):
     lines = [f'Compare {_label(r["before"])} -> {_label(r["after"])}: master '
              + ' -> '.join('n/a' if x is None else f'{x:g}' for x in r.get('master_lufs', [])) + ' LUFS.']
     lines.append('Project changes: ' + ('; '.join(s.get('project') or []) or 'none') + '.')
-    for key, label in (('synthesized_again', 'Synthesized again'), ('same_inputs_new_take', 'Same inputs, a new take (Surge XT)'),
+    for key, label in (('synthesized_again', 'Synthesized again'), ('same_inputs_new_take', 'Same inputs, a new take (a sound that varies: Surge XT, a VST3 plugin)'),
                        ('changed_from_cache', 'Changed, taken from the cache'),
                        ('effects_played_anew', "Played anew through Surge XT Effects set to vary (part of a change there is the effect's own)"),
                        ('same_inputs_other_audio', 'Processed from the same inputs into other audio')):

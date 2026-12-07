@@ -16,9 +16,17 @@ REGISTRY = Path(__file__).resolve().parents[2] / 'references' / 'style-maps.json
 
 
 @lru_cache(maxsize=1)
-def registry():
+def core_registry():
     """style-maps.json: the axes, review's checks with their default limits and origins, the families and entries."""
     return json.loads(REGISTRY.read_text(encoding='utf-8'))
+
+
+def registry():
+    """The style maps this command reads: the core's, with the families and entries of the enabled plugins under their
+    qualified names where a plugin snapshot is held (0.14, plugins.py); the core's alone otherwise."""
+    from . import plugins
+    snap = plugins.current()
+    return snap.styles() if snap is not None else core_registry()
 
 
 def _entries(reg):

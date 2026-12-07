@@ -383,11 +383,14 @@ def test_readmes_name_every_download_host():
     fetches the pedalboard wheel itself."""
     import ast
     hosts = set()
-    for name in ('bootstrap.py', 'fetch_soundbanks.py'):
+    # 0.14: `plugin add` (musiclib/pluginstall.py) and the trusted list's items (`install`) fetch too, on the user's word
+    for name in ('bootstrap.py', 'fetch_soundbanks.py', 'musiclib/pluginstall.py'):
         found = re.search(r'^HOSTS\s*=\s*([({].*?[)}])', (SCRIPTS / name).read_text(encoding='utf-8'), re.M | re.S)
         assert found, name
         hosts |= set(ast.literal_eval(found.group(1)))
-    assert 'files.pythonhosted.org' in hosts and 'github.com' in hosts, hosts
+    trusted = json.loads((SKILL / 'references' / 'trusted-sources.json').read_text(encoding='utf-8'))
+    hosts |= {h for item in trusted['items'].values() for h in item['hosts']}
+    assert 'files.pythonhosted.org' in hosts and 'github.com' in hosts and 'codeload.github.com' in hosts, hosts
     for readme in sorted(ROOT.glob('README*.md')):
         missing = sorted(h for h in hosts if h not in readme.read_text(encoding='utf-8'))
         assert not missing, (readme.name, missing)
@@ -433,4 +436,4 @@ def test_selfcheck(tmp_path):
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     report = load(work / 'selfcheck_report.json')
     assert report['status'] == 'PASS' and all(c['passed'] for c in report['checks'])
-    assert len(report['checks']) == (283 if CONFIG else 221), [c['name'] for c in report['checks']]
+    assert len(report['checks']) == (312 if CONFIG else 243), [c['name'] for c in report['checks']]

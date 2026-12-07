@@ -1,0 +1,118 @@
+{
+ "note": "Programs and plugins music-skill can install on the user's word (studio.py install, references/plugins.md): each pinned per system by its file's size and SHA-256 and its binary's SHA-256, from its own hosts only. An item is added after its licence and its archives have been read. Surge XT and Surge XT Effects are the releases references/runtime-lock.json pins.",
+ "items": {
+  "surge_xt": {
+   "kind": "vst3",
+   "name": "Surge XT",
+   "version": "1.3.4",
+   "license": "GPL-3.0-or-later",
+   "home": "https://surge-synthesizer.github.io/",
+   "hosts": [
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com"
+   ],
+   "windows-x86_64": {
+    "id": "surge_xt",
+    "filename": "surge-xt-win64-1.3.4-pluginsonly.zip",
+    "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-win64-1.3.4-pluginsonly.zip",
+    "sha256": "564e162c560af07ad4ed47fe1bfcd827cf97a575de30d06c48249aad2e7c35e6",
+    "bytes": 49093875,
+    "checksum_evidence": "Hashed locally at retrieval on 2026-11-03 (the release lists no digest); its VST3 is byte-identical to the one in the release portable zip",
+    "extract": "Surge XT.vst3/",
+    "executable": "Surge XT.vst3/Contents/x86_64-win/Surge XT.vst3",
+    "executable_sha256": "49794ad99d899a869b97416024283d74baf2c517bac15db0fde511bc99624e20"
+   },
+   "linux-x86_64": {
+    "id": "surge_xt",
+    "filename": "surge-xt-linux-1.3.4-pluginsonly.tar.gz",
+    "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-linux-1.3.4-pluginsonly.tar.gz",
+    "sha256": "dd431b75f5fa197c4bffa6ca27ca46970f0a94c834119bb1db7decdeec4c28db",
+    "bytes": 97294804,
+    "checksum_evidence": "Hashed locally at retrieval on 2026-11-07 (the release lists no SHA-256); its MD5 matches the release's md5sum.txt, 0180f06ec7a8445b1c749471e29c702b",
+    "extract": "Surge XT.vst3/",
+    "executable": "Surge XT.vst3/Contents/x86_64-linux/Surge XT.so",
+    "executable_sha256": "b8584398f314819241ca7287117d5559ed838d37ef08faab9847f27ba2993cec"
+   },
+   "macos-universal": {
+    "id": "surge_xt",
+    "filename": "surge-xt-macos-1.3.4-pluginsonly.zip",
+    "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-macos-1.3.4-pluginsonly.zip",
+    "sha256": "37d8d809693adc86587b7bc75a2384fc4e905f259aa9b9a21777749d36fbf8aa",
+    "bytes": 186958216,
+    "checksum_evidence": "Hashed locally at retrieval on 2026-11-07 (the release lists no SHA-256); its MD5 matches the release's md5sum.txt, 8afca4159d9b417c5e07ebc1a5e96ed3; the VST3's binary is universal, x86-64 and arm64",
+    "extract": "Surge XT.vst3/",
+    "executable": "Surge XT.vst3/Contents/MacOS/Surge XT",
+    "executable_sha256": "3006e82d0a15e2a31fb8e14b62038f96789c9d87bcdf561444d1318ac412bc9d"
+   }
+  },
+  "surge_xt_effects": {
+   "kind": "vst3",
+   "name": "Surge XT Effects",
+   "version": "1.3.4",
+   "license": "GPL-3.0-or-later",
+   "home": "https://surge-synthesizer.github.io/",
+   "hosts": [
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com"
+   ],
+   "windows-x86_64": {
+    "id": "surge_xt_effects",
+    "filename": "surge-xt-win64-1.3.4-pluginsonly.zip",
+    "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-win64-1.3.4-pluginsonly.zip",
+    "sha256": "564e162c560af07ad4ed47fe1bfcd827cf97a575de30d06c48249aad2e7c35e6",
+    "bytes": 49093875,
+    "checksum_evidence": "Hashed locally at retrieval on 2026-11-03 (the release lists no digest); its VST3 is byte-identical to the one in the release portable zip",
+    "extract": "Surge XT Effects.vst3/",
+    "executable": "Surge XT Effects.vst3/Contents/x86_64-win/Surge XT Effects.vst3",
+    "executable_sha256": "3b9f6c9b3363491a37721ed2cb9f080eb0d4abe1ce545a942e4fbb30b3e93050"
+   },
+   "linux-x86_64": {
+    "id": "surge_xt_effects",
+    "filename": "surge-xt-linux-1.3.4-pluginsonly.tar.gz",
+    "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-linux-1.3.4-pluginsonly.tar.gz",
+    "sha256": "dd431b75f5fa197c4bffa6ca27ca46970f0a94c834119bb1db7decdeec4c28db",
+    "bytes": 97294804,
+    "checksum_evidence": "Hashed locally at retrieval on 2026-11-07 (the release lists no SHA-256); its MD5 matches the release's md5sum.txt, 0180f06ec7a8445b1c749471e29c702b",
+    "extract": "Surge XT Effects.vst3/",
+    "executable": "Surge XT Effects.vst3/Contents/x86_64-linux/Surge XT Effects.so",
+    "executable_sha256": "9b2da5f1b4a81a02ad55c88eba55257eb4a7f1747a1fd0866b8eaf5b7c8d0f45"
+   },
+   "macos-universal": {
+    "id": "surge_xt_effects",
+    "filename": "surge-xt-macos-1.3.4-pluginsonly.zip",
+    "url": "https://github.com/surge-synthesizer/releases-xt/releases/download/1.3.4/surge-xt-macos-1.3.4-pluginsonly.zip",
+    "sha256": "37d8d809693adc86587b7bc75a2384fc4e905f259aa9b9a21777749d36fbf8aa",
+    "bytes": 186958216,
+    "checksum_evidence": "Hashed locally at retrieval on 2026-11-07 (the release lists no SHA-256); its MD5 matches the release's md5sum.txt, 8afca4159d9b417c5e07ebc1a5e96ed3; the VST3's binary is universal, x86-64 and arm64",
+    "extract": "Surge XT Effects.vst3/",
+    "executable": "Surge XT Effects.vst3/Contents/MacOS/Surge XT Effects",
+    "executable_sha256": "fbbc918c0168201a3aa5670cf7e9b93e6372e2d7f6b6c8501fbd843565add3c0"
+   }
+  },
+  "sfizz": {
+   "kind": "tool",
+   "name": "sfizz (sfizz_render)",
+   "version": "1.2.3",
+   "license": "BSD-2-Clause",
+   "home": "https://github.com/sfztools/sfizz",
+   "hosts": [
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com"
+   ],
+   "windows-x86_64": {
+    "id": "sfizz",
+    "filename": "sfizz-1.2.3-win64.zip",
+    "url": "https://github.com/sfztools/sfizz/releases/download/1.2.3/sfizz-1.2.3-win64.zip",
+    "sha256": "7431cbe9b7f2e71a9ff4b12fbbe82c766dbf75b1eedecca627e7506cb06a9fcc",
+    "bytes": 8286178,
+    "checksum_evidence": "Hashed locally at retrieval on 2026-12-06 (the release lists no digest); its size is the one the release lists",
+    "extract": "bin/Release/",
+    "executable": "bin/Release/sfizz_render.exe",
+    "executable_sha256": "655a7a0da623bedbe67687b2d9f6fc7d257406733160e1b3bca13a09d6e496fd"
+   }
+  }
+ }
+}

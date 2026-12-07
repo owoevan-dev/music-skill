@@ -197,9 +197,21 @@ def published_genre(p):
     """The published spectrum measurement that governs the piece's mix axis (style-maps.json, `published_mix`): the
     governing entry's own, else its family's.  None without a style, or where the entry or family has none (an entry
     may set {"slope": null, "why_none": ...})."""
-    from . import styles
+    from . import plugins, styles
     reg = styles.registry()
-    entry = styles.governing(styles.parse(p.get('style'), reg), 'mix')
+    try:
+        entry = styles.governing(styles.parse(p.get('style'), reg), 'mix')
+    except ValueError:
+        # a plugin's entry that this command's maps do not hold (a render read as data, design P3.3): the mix axis is read
+        # from the entry that governs it alone, where the maps hold that one; another axis's borrowed entry does not take
+        # the core's reference away (Astra's review p014c); none where the mix's own entry is not held
+        if not any(plugins.split(v) for v in plugins.style_values(p.get('style'))):
+            raise
+        raw = {'primary': p['style']} if isinstance(p.get('style'), str) else p.get('style')
+        borrow = raw.get('borrow', {}) if isinstance(raw, dict) else None
+        entry = borrow.get('mix', raw.get('primary')) if isinstance(borrow, dict) else None
+        if not isinstance(entry, str) or entry not in reg['styles']:
+            return None
     if entry is None:
         return None
     spec = reg['styles'][entry]
@@ -210,6 +222,12 @@ def published_genre(p):
         ref, owner = reg['families'].get(family, {}).get('published_mix'), family
     if not ref or ref.get('slope') is None:
         return None
+    q = plugins.split(owner)
+    if q:   # 0.14: a plugin's reference only from the version the render was made with (Astra's phase-1 review)
+        snap, pin = plugins.current(), (p.get('plugins') or {}).get(q[0]) if isinstance(p.get('plugins'), dict) else None
+        held = snap.plugins.get(q[0]) if snap is not None else None
+        if held is None or held.problems or not isinstance(pin, dict) or pin.get('manifest_sha256') != held.manifest_sha256:
+            return None
     return {**ref, 'set_by': owner}
 
 
@@ -260,6 +278,8 @@ def load_reference(spec, config=None):
                 raise ValueError(f'--reference {spec}: its report.json is no render report')
             if isinstance(report.get('failed'), dict):
                 raise ValueError(f'--reference {spec}: that render stopped before it finished ({report["failed"].get("error")})')
+            from . import contract   # 0.14: its report's map of what it wrote is honoured (Astra p014b)
+            contract.require(path, ['master.wav'], '--reference')
             master, _ = audio.read_wav(path / 'master.wav')
         return f'{path.resolve().parent.name}/{path.name}', long_term(master, report.get('master', {}))
     if path.is_file():
@@ -400,13 +420,28 @@ def mix_measures(render_dir, report, p=None):
     out = {'reverb': None}
     if p is None and (render_dir / 'project.json').is_file():
         try:
-            p = load_project(render_dir / 'project.json')
+            from . import plugins
+            with plugins.reading('data'):   # a finished render's project, read as data (0.14, design P3.3)
+                p = plugins.resolve_for_reading(load_project(render_dir / 'project.json'), render_dir, strip=False)
         except (OSError, ValueError):
             p = None
+    from . import plugins
+    missing = plugins.unresolved(p) if p is not None else []
+    why = (f'the patch of {", ".join(missing)} (a plugin preset) is not kept with this render and the plugin is not enabled at its '
+           'pin') if missing else None
+    if why:
+        out['reverb_unavailable'] = why
     if p is not None and spaces and all((returns / f'{s}_ir.wav').is_file() for s in spaces):
         from .perform import played_clock
         clock = played_clock(render_dir, p)
         responses = {s: read(returns / f'{s}_ir.wav') for s in spaces}
+        if missing:
+            # 0.14: what depends on how a plugin preset's part played is not made from defaults (Astra p014a), and what
+            # does not is kept (p014c): the spaces, and the early decay of a single space, whose weight it does not read
+            out['reverb'] = {'early_decay_time_s': early_decay_time([(responses[spaces[0]], 1.0)]) if len(spaces) == 1 else None,
+                             'clarity_c80_db': None, 'hall_c80_db': list(HALL_C80_DB), 'spaces': spaces,
+                             'not_measured': ['clarity_c80_db'] + ([] if len(spaces) == 1 else ['early_decay_time_s']), 'why_not': why}
+            return out
         sent = written_energies(p, clock)[1]
         dry, rooms = clarity_rooms(p, clock, responses)
         # The returns stand where the mix's rules of version 2 set them; their responses are as written.
@@ -516,7 +551,9 @@ def analyze(render_dir, bar_spans=(), reference=None):
     # The project as the render wrote it, read as any project is (size bounded, validated): a render folder from
     # elsewhere cannot name stems outside it or ask for an unbounded length, nor reach one through a link.
     no_links_in(render_dir)
-    p = load_project(render_dir / 'project.json')
+    from . import plugins
+    with plugins.reading('data'):   # 0.14: a finished render's project is read as data (design P3.3)
+        p = plugins.resolve_for_reading(load_project(render_dir / 'project.json'), render_dir, strip=False)
     from .perform import played_clock
     clock = played_clock(render_dir, p)   # the render's own clock, a version-2 render's as it played (C1)
     spans = section_spans(p, clock)
@@ -670,7 +707,7 @@ def analyze(render_dir, bar_spans=(), reference=None):
                 'lead_tracks': lead_tracks, 'lead_source': 'buses' if lead_bus else 'stems',
                 'lead_presence': lead_presence(lead, accompaniment, regions) if lead is not None and accompaniment is not None else [],
                 **({'lead_spans': carried_rows} if carried_rows else {}),
-                'melody_groups': melody, 'reverb': mixed['reverb'],
+                'melody_groups': melody, 'reverb': mixed['reverb'], **({'reverb_unavailable': mixed['reverb_unavailable']} if mixed.get('reverb_unavailable') else {}),
                 'warnings': warnings,
                 'master': here['loudness'],
                 'note': 'Measurements only; they do not establish how the music sounds.'}

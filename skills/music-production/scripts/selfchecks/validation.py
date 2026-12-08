@@ -1605,7 +1605,7 @@ def define(S):
         import argparse,shlex,subprocess,sys
         import studio
         parser=studio.build_parser();sub=next(a for a in parser._actions if isinstance(a,argparse._SubParsersAction))
-        assert len(sub.choices)==23,sorted(sub.choices)   # 17, instruments (2.6), start (2.5), still and video (4), effects (0.11), vocabulary (0.12)
+        assert len(sub.choices)==30,sorted(sub.choices)   # 17, instruments (2.6), start (2.5), still and video (4), effects (0.11), vocabulary (0.12), plugin, run, install, add-sfz, add-tool, add-vst3 and vst3 (0.14)
         helped={c.dest:c.help for c in sub._choices_actions}
         for name,cmd in sub.choices.items():
             assert helped.get(name) and 'Example:\n  python studio.py '+name in cmd.description,(name,cmd.description)

@@ -126,6 +126,54 @@ def banks(config_file):
     return out
 
 
+def sfz_rows(config_file, words):
+    """The configured SFZ instruments (0.14, `sfz_instruments`, registered with add-sfz) every word matches, in its
+    registered name, its main file's path or the words "sfz" and "sfizz": each with the keys its regions cover as
+    registration read them, whether a region-choosing opcode was left unread (then the keys are uncertain), and the
+    spellings a part and an audition take (Astra's review p014b: one just registered was not found)."""
+    from . import sfizz
+    config = files.read_json(os.path.abspath(config_file))
+    table = config.get('sfz_instruments') if isinstance(config, dict) else None
+    out = []
+    for name, entry in sorted((table or {}).items()) if isinstance(table, dict) else ():
+        if not isinstance(entry, dict) or not isinstance(entry.get('main'), str):
+            continue
+        text = f'{name} {entry["main"]} sfz sfizz'.lower()
+        if words and not all(w in text for w in words):
+            continue
+        runs = sfizz.valid_runs(entry.get('key_ranges'))   # a malformed record: the span it records (Astra p014g, p014h)
+        if runs is not None:   # the keys its regions play, where the registration records them (Astra p014f)
+            keys = [runs[0][0], runs[-1][1]] if runs else None
+        else:
+            span = sfizz.valid_runs([entry.get('keys')])
+            keys = span[0] if span else None
+        out.append({'engine': 'sfizz', 'instrument': name, 'main': entry['main'],
+                    'keys': f'{note(keys[0])}-{note(keys[1])}' if keys else None, 'keys_midi': keys,
+                    'keys_uncertain': sfizz.has_control(entry), 'license': entry.get('license'), 'source': entry.get('source'),
+                    'part': {'engine': 'sfizz', 'sfizz': {'instrument': name}}, 'audition': f'sfizz:{name}'})
+    return out
+
+
+def vst3_rows(config_file, words):
+    """The configured VST3 plugins (0.14, `vst3`, added with add-vst3 or install) every word matches, in their name, their
+    file's name, their component or the words "vst3" and "vst": each with the spelling a part takes and the command that
+    sets its sound (Astra's review p014c: a configured plugin was not found).  Nothing is loaded."""
+    config = files.read_json(os.path.abspath(config_file))
+    table = config.get('vst3') if isinstance(config, dict) else None
+    out = []
+    for name, e in sorted((table or {}).items()) if isinstance(table, dict) else ():
+        if not isinstance(e, dict) or not isinstance(e.get('path'), str):
+            continue
+        text = f'{name} {Path(e["path"]).name} {e.get("component") or ""} vst3 vst'.lower()
+        if words and not all(w in text for w in words):
+            continue
+        out.append({'engine': 'vst3', 'plugin': name, 'file': Path(e['path']).name, 'component': e.get('component'),
+                    'license': e.get('license'), 'source': e.get('source'), 'part': {'engine': 'vst3', 'vst3': {'plugin': name}},
+                    'effect_slot': {'plugin': name}, 'setup': f'studio.py vst3 setup {name} --project <song.json> --part <id> --sound "<label>" --config <config>',
+                    'setup_slot': f'studio.py vst3 setup {name} --project <song.json> --part <id> --slot <n> --sound "<label>" --config <config>'})
+    return out
+
+
 def search(config_file, words, bank=None):
     """The presets every word matches (in the preset's name, its family or its bank's name, without regard to case),
     by bank, bank number and program, in every configured bank or in `bank` alone (then words may be none).  A word
@@ -163,6 +211,8 @@ def search(config_file, words, bank=None):
                 candidates.append((name, sounds, p, family, has))
                 most = max(most, len(has))
     every = most == len(words)
+    sfz = sfz_rows(config_file, words) if bank is None and patch is None else []
+    plugged = vst3_rows(config_file, words) if bank is None and patch is None else []
     # a word is some preset's where it is in that preset's text as written: "honky-tonk" is in no single word of it
     held = lambda w: any(w in x for x in texts)
     if not every and any(not held(w) for w in words):
@@ -183,7 +233,9 @@ def search(config_file, words, bank=None):
             if not every:
                 row['has'] = has
             rows.append(row)
-    if not rows:
+    if (sfz or plugged) and not every:
+        rows = []   # an SFZ instrument or a VST3 plugin has every word: the soundfont presets with only some of them are not asked for
+    if not rows and not sfz and not plugged:
         asked = ' '.join(words + numbers)
         near = [w for w in words if not held(w)]
         hint = difflib.get_close_matches(near[0], sorted(vocabulary), n=1) if near else []
@@ -191,14 +243,27 @@ def search(config_file, words, bank=None):
         synth_file = Path(__file__).resolve().parents[2] / 'references' / 'synth-presets.json'
         builtin = sorted(json.loads(synth_file.read_text(encoding='utf-8')).get('presets', {})) if synth_file.is_file() else []
         named = [w for w in words if w in builtin]
-        raise ValueError(f'No configured preset matches {asked!r}' + (f'; did you mean {hint[0]!r}?' if hint else '')
+        # nor are an enabled plugin's synth presets (0.14; the second walkthrough of 0.14 asked for a pack's night_pad and was
+        # told of the core's presets alone): read from the configuration's plugins, only to name one, never to install
+        theirs = []
+        if not named:
+            from . import plugins
+            try:
+                snap = plugins.snapshot_for(plugins.registry_config(config_file))
+                theirs = [ref for ref in sorted(snap.presets()) if ref in words or ref.partition(':')[2] in words] if snap else []
+            except (OSError, ValueError):
+                theirs = []
+        if named or theirs:
+            hint = []   # the word names a preset of the synthesizers: a near word of the banks would only mislead
+        raise ValueError(f'No configured preset matches {asked!r}' + (f'; did you mean {hint[0]!r}?' if hint else '.')
                          + (f' {named[0]!r} is a built-in synth preset: "engine": "synth", "synth": {{"preset": "{named[0]}"}}.' if named else '')
+                         + (f' {files.one_line(theirs[0])!r} is a synth preset of an enabled plugin: "engine": "synth", "synth": {{"preset": "{files.one_line(theirs[0])}"}}.' if theirs else '')
                          + ' Words match a preset\'s name, its family (' + ', '.join(FAMILIES) + ') or its bank; a bank number and '
                          'program are written 0:41. A kit\'s single sounds (a tambourine, a cabasa) are keys of its preset: '
                          'references/soundbank-presets.md has the kits\' key maps. The synthesizers are not in the banks: references/synth-presets.json lists the '
                          'built-in presets, and studio.py sounds finds the Surge XT patches.')
     rows.sort(key=lambda r: (r['bank'], r['patch']['bank'], r['patch']['program']))
-    return {'count': len(rows), 'every_word': every, 'words': len(words), 'presets': rows,
+    return {'count': len(rows), 'every_word': every or bool(sfz or plugged), 'words': len(words), 'presets': rows, 'sfz': sfz, 'vst3': plugged,
             'note': ('A part plays one with "soundfont": <bank> and "patch": {"bank": ..., "program": ...} (schema.md). keys: the '
                      'notes its samples cover (MIDI 60 is C4), read from the bank; write inside them, and nearer the middle for an '
                      'even tone. family is General MIDI\'s name for the program number, which a bank of one instrument need not '
@@ -210,11 +275,26 @@ def search(config_file, words, bank=None):
 
 
 def summary(found):
-    """One line a preset."""
-    lines = [f'{found["count"]} preset{"s" if found["count"] != 1 else ""}:']
+    """One line a preset (and one an SFZ instrument)."""
+    lines = []
+    for r in found.get('sfz') or ():
+        lines.append(f'SFZ instrument {r["instrument"]} ({r["main"]}): keys {r["keys"] or "unknown"}'
+                     + (' (a region-choosing opcode was left unread: the keys are uncertain)' if r['keys_uncertain'] else '')
+                     + f'; a part: "engine": "sfizz", "sfizz": {{"instrument": "{r["instrument"]}"}}; audition: {r["audition"]}')
+    for r in found.get('vst3') or ():
+        # whether it is an instrument or an effect is known only once it is loaded, which a listing does not do: both places
+        # are given, each with its command, and vst3 setup refuses the wrong one (the second 0.14 walkthrough read the
+        # instrument and the effect worded alike)
+        lines.append(f'VST3 plugin {r["plugin"]} ({r["file"]}' + (f', {r["component"]}' if r.get('component') else '') + '): an instrument '
+                     f'is a part\'s sound, "engine": "vst3", "vst3": {{"plugin": "{r["plugin"]}"}}, set by {r["setup"]}; an effect is a slot '
+                     f'of a part\'s mix.vst3_fx, {{"plugin": "{r["plugin"]}"}}, set by the same command with --slot <n>. Which of the two it is shows '
+                     'when it loads: vst3 setup refuses it in the wrong place')
+    if lines and not found['count']:
+        return files.joined(lines)
+    lines.append(f'{found["count"]} preset{"s" if found["count"] != 1 else ""}:')
     if not found.get('every_word', True):   # the nearest, said as such
         most = max(len(r.get('has', ())) for r in found['presets'])
-        lines = [f'No preset has every word; {found["count"]} ha{"s" if found["count"] == 1 else "ve"} {most} of the {found["words"]}:']
+        lines[-1] = f'No preset has every word; {found["count"]} ha{"s" if found["count"] == 1 else "ve"} {most} of the {found["words"]}:'
     for r in found['presets'][:60]:
         listed = r.get('preset_list')
         family = r['family'] if r['patch']['bank'] >= 128 or r['patch']['program'] >= 128 else f'GM family of program {r["patch"]["program"]}: {r["family"]}'

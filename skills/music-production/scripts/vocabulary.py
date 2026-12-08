@@ -31,14 +31,29 @@ GAP = {'looked_for', 'where', 'note'}
 LIMIT, MOST = 12, 50
 
 
+def _snapshot():
+    """The plugin snapshot this command holds (0.14, musiclib/plugins.py), or None."""
+    try:
+        from musiclib import plugins
+    except ImportError:
+        return None
+    return plugins.current()
+
+
 def maps():
-    """(the families, the style entries) of the style maps."""
+    """(the families, the style entries) of the style maps, with the enabled plugins' where a snapshot is held."""
+    snap = _snapshot()
+    if snap is not None:
+        return snap.vocabulary_maps()
     m = json.loads(MAPS.read_text(encoding='utf-8'))
     return list(m['families']), sorted(m['styles'])
 
 
 def load(path=None):
-    """The vocabulary file as data (an absent file is an empty vocabulary)."""
+    """The vocabulary file as data (an absent file is an empty vocabulary); without a path, the core's with the enabled
+    plugins' families where a snapshot is held."""
+    if path is None and _snapshot() is not None:
+        return _snapshot().vocabulary()
     path = Path(path) if path else FILE
     if not path.is_file():
         return {'version': 1, 'families': {}}
@@ -172,8 +187,10 @@ def summary(found):
         lines = [f'Vocabulary for {found["style"]}: {len(found["entries"])} of {found["total"]} entries, in the order the seed drew'
                  + (f' ({found["seed"]})' if found.get('seed') is not None else ' (no --seed: by id)') + ', interleaved by function:']
         for e in found['entries']:
+            # a plugin's entry (0.14) is its author's choice, not the skill's
+            chooser = (f'the {e["id"].split(":", 1)[0]} author' if ':' in e['id'] else 'the skill') + "'s choice"
             mark = (f'documented: {e["source"]["author"]} {e["source"]["year"]}, {e["source"]["pages"]}' if e['status'] == 'documented'
-                    else f'the skill\'s choice: {e["why"]}')
+                    else f'{chooser}: {e["why"]}')
             lines.append(f'- {e["id"]} [{e["function"]}, {e["kind"]}] {e["name"]}: {e["what"]} When: {e["when"]} '
                          f'Turn it: {"; ".join(e["turn"])}. ({mark})')
         lines.append('Documented: the source gives the technique or observation named; "When" and "Turn it" are the source\'s where it '

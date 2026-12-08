@@ -4,7 +4,7 @@ Thanks for wanting to help. music-skill is maintained by one person and has a fa
 
 ## Questions and ideas: Discussions
 
-Questions about using or setting up the skill go to [Q&A](https://github.com/owoevan-dev/music-skill/discussions/categories/q-a), where an answer can be marked, and ideas to [Ideas](https://github.com/owoevan-dev/music-skill/discussions/categories/ideas). Music you made with the skill is welcome in [Show and tell](https://github.com/owoevan-dev/music-skill/discussions/categories/show-and-tell).
+Questions about using or setting up the skill go to [Q&A](https://github.com/owoevan-dev/music-skill/discussions/categories/q-a), where an answer can be marked, and ideas to [Ideas](https://github.com/owoevan-dev/music-skill/discussions/categories/ideas). Music you made with the skill is welcome in [Show and tell](https://github.com/owoevan-dev/music-skill/discussions/categories/show-and-tell). Plugins you made go to [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins): a place for authors to share them, which the project neither reviews nor recommends; send a plugin's bug reports to its own repository.
 
 ## Issues are welcome
 

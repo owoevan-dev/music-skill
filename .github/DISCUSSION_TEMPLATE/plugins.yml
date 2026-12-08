@@ -1,0 +1,31 @@
+title: "[Plugin] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a music-skill plugin you made. A plugin is its author's own work: this project neither reviews nor recommends plugins, and the skill never reads this category. Please send bug reports to the plugin's own repository.
+  - type: input
+    id: repository
+    attributes:
+      label: Repository
+      description: "The plugin's GitHub repository. A full commit id helps others pin it: `plugin add https://github.com/<owner>/<repo>@<commit>`."
+      placeholder: https://github.com/<owner>/<repo>
+    validations:
+      required: true
+  - type: dropdown
+    id: runs_code
+    attributes:
+      label: Does it run code?
+      description: A plugin that runs code runs with its user's own rights, with no sandbox.
+      options:
+        - "No: data only (styles, vocabulary, synth presets, processing tools)"
+        - "Yes: it runs code (commands)"
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: About it
+      description: What it does and provides, its licence, the music-skill version you tried it with, a clip or a screenshot. As much or as little as you like.
+    validations:
+      required: true

@@ -195,6 +195,18 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
         raise ValueError("drift is 'time' (the player's distance from the beat runs in time: an added note changes no "
                          "other note's draws) or 'notes' (note by note)")
     overrides = overrides or {}
+    # 0.14 (plan-0.14 P8): a key the shaping does not read is refused with the nearest it does; a misspelt one did nothing
+    import difflib
+    for tid, given in overrides.items():
+        if given is None:
+            continue
+        if not isinstance(given, dict):
+            raise ValueError(f'expression overrides for {tid!r}: a dict of shaping values, or None to leave the part as written')
+        for key in given:
+            if key not in BASE:
+                near = difflib.get_close_matches(str(key), list(BASE), n=1)
+                raise ValueError(f'expression overrides for {tid!r}: {key!r} is not a shaping value'
+                                 + (f'; did you mean {near[0]!r}?' if near else '') + f' (the values: {", ".join(BASE)})')
     report = {}
     version_2 = (project.get('performance') or {}).get('version') == 2
     previous = _keep.previous_song(keep)

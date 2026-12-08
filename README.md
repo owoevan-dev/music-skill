@@ -21,17 +21,51 @@
 
 <p align="center"><strong>Don't generate it. Compose it.</strong></p>
 
-music-skill is an [Agent Skill](https://agentskills.io) for writing original instrumental music the way a composer and a small studio would. The agent writes every note. The skill checks the score, plays it on sampled instruments, mixes it and masters it.
+In short: music-skill installs as an [Agent Skill](https://agentskills.io), but what it holds is a complete music production system that an AI agent runs. It writes the score, checks it, performs it, renders it, mixes it and masters it, all the way through.
 
-No audio-generation model is involved. Besides the MP3 and WAV you get the MIDI, a stem per part, and a project file in which any note can be changed and rendered again.
-
-Each piece starts from twelve words drawn at random. The agent links them with your request into one scene, and the scene decides what you left open, so two pieces from one request come out less alike. You can give your own words, or none.
+The agent writes every note, and no audio-generation model is involved. So you get more than an MP3: the WAV, the MIDI, a stem per part and the whole project file. Don't like a note? Change that note and render again.
 
 https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
+## What it is, and what it isn't
+
+| It is | It isn't |
+|---|---|
+| A complete pipeline from your request to a mastered file | A tool that turns a sentence straight into audio |
+| A project file in which every note can be changed, with MIDI and stems | A singer or a lyricist (instrumental music only, for now) |
+| Each piece's score reviewed and its mix measured; about 300 automated tests on the software itself | Something that tells you a piece sounds good: that is for people to hear |
+| A platform you can extend with plugins, VST3 and SFZ | A closed tool limited to its built-in sounds |
+
+## What it can do
+
+- **Composition**: piano, orchestral, rock, jazz, electronic, lo-fi, game and anime music, each with a writing guide. Pieces of up to 30 minutes and 64 parts, with changes of meter and tempo. Each piece starts from twelve words drawn at random: the agent links them with your request into one scene, and the scene decides what you left open, so two pieces from one request come out less alike. You can give your own words, or none.
+- **Sounds**: 31 sampled sound banks (pianos, orchestra, band, world instruments…), built-in synthesizers and drum machines, and Surge XT with its 3,008 patches. From 0.14, also your own VST3 instruments and effects, and SFZ libraries played directly.
+- **Performance**: not a machine's rigid timing. Each player drifts a little in time and loudness, a chord's notes don't land at once, leads can play legato and guitars can bend.
+- **Mixing and mastering**: buses, reverbs, sidechain ducking, tempo-synced delays, filter sweeps, Surge XT's effects and the 75 Airwindows algorithms inside them, mastered to a loudness target you set.
+- **Checks**: `review` asks about the score (harsh intervals, parallel fifths and octaves, places that miss the plan), `analyze` measures loudness and spectrum, and `compare` shows what changed between two versions.
+- **Outputs**: MP3, WAV, FLAC, MIDI and stems; seamless game loops with their loop points written into the files; and piano-roll videos.
+
+## Extend it yourself (new in 0.14)
+
+From this version on, music-skill is not a fixed set of tools but a platform that can grow.
+
+- **Make plugins**: style packs, synth preset packs and processing tools can all be plugins in your own GitHub repository, which others install with one command. Going further, a plugin can run code, for example to turn a render into a video. How to make one: [plugins.md](skills/music-production/references/plugins.md); a template: [plugin-example](skills/music-production/references/plugin-example/).
+- **Bring your own VST3** (tested on Windows so far): you can try the VST3 synths and effects you own. The agent can't hear, so it first runs a compatibility check that measures whether any note stays silent, whether the sound is an octave off and whether its bend range is right, and hands that to `review`. See [setup.md](skills/music-production/references/setup.md#vst3-instruments).
+- **SFZ libraries**: many free SFZ pianos and orchestral libraries play directly through sfizz. See [setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz).
+
+Safety is part of it: the skill tells the agent to install or enable a plugin only on your word; versions are pinned and every file is checked against its hash; a plugin that runs code stays off until it is enabled with `--code`. Such a plugin then runs with your own rights, with no sandbox, so install plugins only from authors you trust.
+
+The plugin interface (version 1) is experimental until 1.0 and may still change; 1.0 freezes it.
+
+> **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.14. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## The model matters
+
+The agent writes every note, so the model matters a great deal: we recommend Claude Opus or Sonnet, and every example below was made by Claude Opus 5.5. On the same requests, the maintainer preferred the pieces of Claude models to those of GPT-6.2 Astra through the Codex CLI, which had about half the parts and notes and, to the maintainer's ear, sounded more dissonant. That is one listener's judgment, not a benchmark; the skill itself runs the same way with each. To compare for yourself, release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) holds one piece by each of six models, made with 0.7.0.
+
 ## Listen
 
-Nine pieces by Claude Opus 5.5 at xhigh effort. Each was made in one take from one message, [an opening that is the same for all nine](examples/prompt.md) and a brief of a few sentences: the agent chose the title, the form and the sounds, wrote every note, and reviewed and revised its own work. Nobody replied to it while it worked, and nobody edited the notes it wrote. Each brief was run once, and all nine are here. Each page shows the twelve words the piece drew and the scene the agent made of them.
+Nine pieces by Claude Opus 5.5 at xhigh effort, made with a pre-release of 0.12.0. Each was made in one take from one message, [an opening that is the same for all nine](examples/prompt.md) and a brief of a few sentences. The brief named the style, the instruments and often the sections; the agent chose the title and what the brief left open, wrote every note, and reviewed and revised its own work. Nobody replied to it while it worked, and nobody edited the notes it wrote. Each brief was run once, and all nine are here. Each page shows the twelve words the piece drew and the scene the agent made of them.
 
 <table>
 <tr>
@@ -63,7 +97,7 @@ Compositions and recordings are CC0; the recordings are MP3 files on the release
    ```
 
    In the Codex CLI: `codex plugin marketplace add owoevan-dev/music-skill`, then `codex plugin add music-skill@music-skill`. Other agents: `npx skills add owoevan-dev/music-skill`.
-2. Ask your agent to set up the renderer and the sound banks. It runs the commands under [Install](#install): about 3.7 GB of downloads, then about five minutes on our test machine.
+2. Ask your agent to set up the renderer and the sound banks. It runs the commands under [Install](#install): about 4 GB of downloads, then about five minutes on our test machine.
 3. Ask for a piece in plain words:
 
    > Write a one-minute looping town theme for my RPG: recorder, harp and light strings.
@@ -80,9 +114,18 @@ You get an MP3 and a WAV, the MIDI, a stem per part, the buses and reverb return
 | What you get | an audio file | audio, MIDI, a stem per part and the project |
 | Where the sounds come from | inside the model | recorded instruments and synthesizers, each named with its licence |
 | Fitting a scene or a level | roughly | to the bar: loop points, hit points, exact lengths |
-| The same piece again | a new take | the same audio from the same project (Surge XT parts aside) |
+| The same piece again | a new take | the same audio from the same project on the same computer (Surge XT and VST3 plugins whose output varies aside) |
 
 If Claude or another agent is already cutting your video or building your game, it knows what the music has to fit: how long each scene runs, where the cuts land, when the narration starts, how a level loops. It can write to those numbers, with a swell that peaks on the reveal, a quieter bed under the voice, a loop as long as the level, and when the edit changes, rewrite just the bars that moved.
+
+## How is this different from asking a model for a MIDI file?
+
+Ask a model for a MIDI file and you get what it wrote in one go. With music-skill the agent works in rounds:
+
+- **A plan first**: what the piece is remembered by, where its high point is, what each section does.
+- **`review` asks about the score against the plan**, each question with an identifier.
+- **Every question gets an answer**: a change, or a written decision in `decisions.md`; an answered question is not asked again.
+- **Each round** performs, mixes and masters a draft, measures it and compares it with the round before.
 
 ## How it works
 
@@ -99,13 +142,13 @@ If Claude or another agent is already cutting your video or building your game, 
 1. **Write.** The agent settles what the request asks, then draws twelve words at random for the piece and links the request and all twelve into one whole, a scene or a story, which decides what the request left open: the title, the form, the sounds. It writes a plan (what identifies the piece, where its high point is and by what means, what each section commits to), then the project file. Every note's pitch and length go in the score; how it is played (velocity, timing, release) is kept separately. A longer piece is usually written by a short Python script the agent creates, so voicings, bass lines and drum patterns stay readable. `studio.py start` writes its first version: the sections and parts named, each part's instrument found in the installed banks, and a small builder that keeps the books (stable note ids, how each note is played, every note checked against the keys its instrument has samples for). The score can change meter from section to section, and, for most styles, a writing vocabulary (`studio.py vocabulary`) lists progressions, cadences, textures and rhythms that published sources document, for the agent to start from or vary.
 2. **Check the score.** `review` opens with three tables counted from the score (the parts that sound in each section, how often the chord changes, the melody's rhythm) and reads the score against the plan, asking where they differ. It lists sustained minor seconds and ninths between parts; names every note outside the written chords as a passing note, a suspension or another embellishing tone, asking about those not resolved by step; and lists parallel fifths and octaves between independent parts and close intervals too low in the register. Every question has an identifier, and a written decision that begins with it answers it: each one becomes a decision instead of an accident.
 3. **Perform.** A performance model adds the kind of deviation players produce: a slow wander in timing and loudness for each player, a laid-back bass, phrase arches, chords whose notes are not struck or released together. Sampled leads can slur and bend. A new piece is also rendered with performance defaults, each of which can be switched off: one tempo line for every part, easing at the ends of phrases, before each section and into the close; swells on sustained instruments; a piano pedalled with the harmony and its melody brought out; strummed guitar chords; a drum backbeat a hair late. The render records what it applied.
-4. **Render.** FluidSynth plays each sampled part on its own instrument from licensed SoundFont banks. Electronic parts play on built-in synthesizers and drum machines, or on presets of the Surge XT synthesizer. An electric guitar or bass can be played string by string, with palm mutes and dead strokes, through an amplifier with five guitar voices and a bass voice. A sustained solo line on one of 19 listed presets can also ask for an instrument of its own, its recorded takes rebuilt from a model of their partials and noise with each note's attack kept, or for a makeover with a stated purpose; neither comes by default.
-5. **Mix and master.** Parts go through drum, bass, rhythm, ensemble and lead buses and four generated reverbs, then a master chain to the project's loudness target (−16 LUFS by default, −14 for streaming) with the true peak at or below −1 dBTP. With the mix's newer rules the lead stays close to where you write it and the master ends in a true-peak limiter, and an orchestral piece can say how near it is heard, from among the players to a seat in the hall. Each part can have its own EQ, compressor, noise gate and effects, among them Surge XT's reverbs, chorus, flanger, phaser, rotary speaker, distortion, delay, tape, granular, ring-modulation and frequency-shifting effects and the 75 Airwindows algorithms inside them, and after a Surge XT chain the part comes back to the level it went in at. Before the first round the agent checks every part, settles which parts carry the low end, and decides each part's treatment once, by its role and style, from a catalog that says what each tool does and what the style's published sources document (`studio.py effects`). Orchestral and organ music can skip the compressors and keep their full dynamics; electronic music can add sidechain ducking, tempo-synced delays, filter sweeps and a loud club master. A part can move across the stereo image, and a mix can also come as a headphone version with each part at a direction around your head.
+4. **Render.** FluidSynth plays each sampled part on its own instrument from licensed SoundFont banks. Electronic parts play on built-in synthesizers and drum machines, or on presets of the Surge XT synthesizer. An electric guitar or bass can be played string by string, with palm mutes and dead strokes, through an amplifier with five guitar voices and a bass voice. A sustained solo line on one of 19 listed presets can also ask for an instrument of its own, its recorded takes rebuilt from a model of their partials and noise with each note's attack kept, or for a makeover with a stated purpose; neither comes by default. From 0.14, a part can also play on a VST3 instrument of your own, or an SFZ library through sfizz.
+5. **Mix and master.** Parts go through drum, bass, rhythm, ensemble and lead buses and four generated reverbs, then a master chain to the project's loudness target (−16 LUFS by default, −14 for streaming) with the true peak at or below −1 dBTP. With the mix's newer rules the lead stays close to where you write it, and an orchestral piece can say how near it is heard, from among the players to a seat in the hall. Each part can have its own EQ, compressor, noise gate and effects, among them Surge XT's reverbs, chorus, flanger, phaser, rotary speaker, distortion, delay, tape, granular, ring-modulation and frequency-shifting effects and the 75 Airwindows algorithms inside them, and after a Surge XT chain the part comes back to the level it went in at. Before the first round the agent checks every part, settles which parts carry the low end, and decides each part's treatment once, by its role and style, from a catalog that says what each tool does and what the style's published sources document (`studio.py effects`). Orchestral and organ music can skip the compressors and keep their full dynamics; electronic music can add sidechain ducking, tempo-synced delays, filter sweeps and a loud club master. A part can move across the stereo image, and a mix can also come as a headphone version with each part at a direction around your head. From 0.14, a part's chain can also hold your own VST3 effects.
 6. **Measure.** `analyze` reports each section's level, spectrum and stereo image, how far the melody sits above the accompaniment, and how the master's tonal balance compares with published measurements of commercial recordings or with a reference in its genre. The numbers point at problems; they do not replace listening.
 
 Changing a note synthesizes its part again. A part plays its processed stem from the cache, as a DAW plays a frozen track, while nothing it depends on has changed, including its notes, performance and mix, the tempo as played and any part that its ducking follows. In a piece with the performance defaults, an edit that moves the shared tempo line (one melody note can) has the other parts synthesized again too. Every render mixes all the parts again, so the shared reverbs, their tails and the master follow the change. Each revision is one `round`: it checks the score, renders a draft (the same audio, without the files only delivery needs), measures it and compares it with the previous round, with a short summary of each. `compare` shows what changed between two renders: which parts were synthesized again, and which stems, buses and reverb returns changed, where and by how much.
 
-For a game, a project can loop. The render folds the reverb tail back into the loop start and writes the loop points into a WAV and an Ogg file, in the forms Godot and RPG Maker look for, with a cue point at every section. It can also split the loop into layers that add up to the mix, for music that builds as play heats up.
+For a game, a project can loop. The render folds the reverb tail back into the loop start and writes the loop points into a WAV and an Ogg file, in the forms Godot and RPG Maker look for, with a cue point at every section. It can also split the loop into layers that add up to the mix before mastering, for music that builds as play heats up.
 
 To show a piece, `studio.py video` turns a render into a scrolling piano roll with the master as its sound: every note as it was played, each part named in a legend that lights while it plays (in a large ensemble, the names that do not fit are counted as "+N more"), under 10 MB by default (the size GitHub takes for a video). `studio.py still` draws one moment of it as a picture.
 
@@ -148,7 +191,7 @@ To update: `npx skills update`.
 
 Or copy `skills/music-production` into your agent's skills folder.
 
-**The renderer**, once per machine. Your agent can run these for you. In the commands, `<folder>` is a folder you choose outside the skill's own folder; the setup stays there.
+**The renderer**, once per machine. Your agent can run these for you. In the commands, `<folder>` is a folder you choose outside the skill's own folder; the setup stays there. Later sessions look for the configuration only in `~/.music-skill/` or where `MUSIC_SKILL_CONFIG` points; [setup.md](skills/music-production/references/setup.md#where-later-sessions-find-the-configuration) says how.
 
 Python 3.10 or newer with NumPy. On Linux and macOS a virtual environment keeps NumPy apart from the system's Python and makes `python` the command below (Debian and Ubuntu need `sudo apt install python3-venv` first):
 
@@ -159,7 +202,7 @@ python -m pip install -r skills/music-production/requirements.txt
 
 The piano-roll video and picture also need Pillow, which the setup leaves to you: `python -m pip install pillow`.
 
-Windows x64 downloads pinned portable builds of FluidSynth and FFmpeg, and the Surge XT synthesizer and its effects (Surge XT Effects, from the same archive) with the plugin host that runs them (about 55 MB) and its 3,008 patches (about 217 MB); leave the patches out with `--no-surge-catalog`, or all of Surge with `--no-surge`:
+Windows x64 downloads pinned portable builds of FluidSynth and FFmpeg, and the Surge XT synthesizer and its effects (Surge XT Effects, from the same archive) with the plugin host that runs them (about 55 MB) and its 3,008 patches (about 217 MB); keep only the fifty curated patches with `--no-surge-catalog`, or leave out all of Surge with `--no-surge`:
 
 ```
 python skills/music-production/scripts/bootstrap.py --runtime <folder>/.runtime --config <folder>/local-config.json
@@ -182,7 +225,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 No GPU, no account, no audio model. Every download comes from its publisher or this project's own release and is checked against a pinned SHA-256.
 
-**What it runs, fetches and sends.** The skill runs its Python scripts, FluidSynth, FFmpeg and, if installed, Surge XT, all on your computer, and renders offline. Its own downloaders fetch tools and sound banks only from github.com and GitHub's download hosts (api.github.com, raw.githubusercontent.com, objects.githubusercontent.com, release-assets.githubusercontent.com), the pedalboard wheel for Surge XT from PyPI's file host (files.pythonhosted.org) and, when a bank is built from its sources, from the University of Iowa's theremin.music.uiowa.edu, and they refuse a redirect to any other host. The setup checks the pedalboard wheel against its pinned size and SHA-256 and has pip install that file without going online; NumPy comes through pip, from PyPI unless you have set pip to use another package index. It sends nothing: no telemetry, no account, no uploads ([PRIVACY.md](PRIVACY.md)).
+**What it runs, fetches and sends.** The skill runs its Python scripts, FluidSynth, FFmpeg and, if installed, Surge XT, all on your computer, and renders offline; where you add them, also the VST3 plugins and the `sfizz_render` you name in your configuration, and the commands of a music-skill plugin you enabled to run code (`plugin enable --code`), which run with your rights. Its own downloaders fetch tools and sound banks only from github.com and GitHub's download hosts (api.github.com, raw.githubusercontent.com, objects.githubusercontent.com, release-assets.githubusercontent.com, and codeload.github.com for a plugin's archive; the skill tells the agent to run `plugin add`, and `install` for an item of the trusted list, only on your word), the pedalboard wheel for Surge XT from PyPI's file host (files.pythonhosted.org) and, when a bank is built from its sources, from the University of Iowa's theremin.music.uiowa.edu, and they refuse a redirect to any other host. The setup checks the pedalboard wheel against its pinned size and SHA-256 and has pip install that file without going online; NumPy comes through pip, from PyPI unless you have set pip to use another package index. It sends nothing: no telemetry, no account, no uploads ([PRIVACY.md](PRIVACY.md)).
 
 </details>
 
@@ -217,6 +260,10 @@ Ask your agent in plain words:
 
 > Send me the MIDI and the stems too.
 
+> Play the lead on the VST3 synth I installed.
+
+> Install this style pack and write a piece in its style: https://github.com/<owner>/<repo>@<full commit id>
+
 </details>
 
 <details>
@@ -226,19 +273,19 @@ Ask your agent in plain words:
 |---|---|---|
 | Pianos and keyboards | Steinway B, a Kawai grand, upright pianos, harpsichords, Yamaha TX81Z FM voices and a pipe organ from VCSL, by Versilian Studios; the Osiris Piano, recorded with and without the sustain pedal, by Karoryfer Samples | CC0 |
 | Orchestra | Strings (also by section, tremolo and pizzicato), brass, trombone, tuba, double bass, woodwinds, piccolo and glockenspiel from VSCO 2 Community Edition, by Versilian Studios; harp, mallets, tubular bells, timpani and orchestral percussion from VCSL; horn, bass trombone, clarinets, flutes, solo strings and percussion from the University of Iowa Electronic Music Studios | CC0; Iowa: free for any use without restrictions |
-| Band | FreePats FSBS electric guitars (two distorted, one clean); Bass YR, picked and finger, samples by Andrea Biasior; from Karoryfer Samples, Big Rusty Drums, a five-string bass, a pizzicato double bass, an archtop guitar, a baritone sax and a tuba; a solo cello by Karoryfer Lecolds and bigcat instruments; a nylon-string classical guitar from the University of Iowa Electronic Music Studios | CC0; Iowa: free for any use without restrictions |
+| Band | FreePats FSBS electric guitars (two distorted, one clean, one recorded direct from the pickup); Bass YR, picked and finger, samples by Andrea Biasior; from Karoryfer Samples, Big Rusty Drums, a five-string bass, a pizzicato double bass, an archtop guitar, a baritone sax and a tuba; a solo cello by Karoryfer Lecolds and bigcat instruments; a nylon-string classical guitar from the University of Iowa Electronic Music Studios | CC0; Iowa: free for any use without restrictions |
 | Solo and world | Tenor sax, saxello, recorders, ocarina, harmonicas, folk harp, dan tranh, psaltery, kalimbas, balafon and world percussion from VCSL; an erhu; a tenor steel pan; a sung "ah" | CC0; steel pan: Unlicense |
 | Synthesizers | Built-in synthesizers and drum machines; Surge XT with its 3,008 factory and third-party patches, fifty of them curated, and Surge XT Effects; optional and installed by default | built in: MIT; Surge XT and Surge XT Effects: GPL-3.0-or-later, run by separate GPL programs |
 | Everything else | MuseScore MS Basic | MIT |
 
-Every recorded bank is CC0, free for any use without restrictions (the Iowa recordings) or dedicated to the public domain (the steel pan), so what you make with them needs no credit. Surge XT and Surge XT Effects are GPL-3.0-or-later and run only inside separate GPL programs of this project (`surge_host.py`, `surgefx_host.py`); the GPL covers the programs, not the music they play. MS Basic, the General MIDI bank that other parts fall back to, is MIT: its notices go with copies and adaptations of the bank, and music played on it needs no credit either. [THIRD_PARTY.md](THIRD_PARTY.md) lists the sources and how we read each licence.
+Every recorded bank is CC0, free for any use without restrictions (the Iowa recordings) or dedicated to the public domain (the steel pan), so what you make with them needs no credit. Surge XT and Surge XT Effects are GPL-3.0-or-later and run only inside separate GPL programs of this project: `surge_host.py` and `surgefx_host.py` for a part of engine `surge` and a `mix.surge_fx` chain, and, where you configure them as VST3 plugins, the general host `vst3_host.py`, in which every VST3 plugin you configure runs; the GPL covers the programs, not the music they play. MS Basic, the General MIDI bank that other parts fall back to, is MIT: its notices go with copies and adaptations of the bank, and music played on it needs no credit either. [THIRD_PARTY.md](THIRD_PARTY.md) lists the sources and how we read each licence.
 
 </details>
 
 <details>
 <summary><b>How well it works</b></summary>
 
-`selfcheck.py` runs 264 checks (211 without a renderer configuration), from MIDI round trips and archive safety to real renders. In its test piece, a one-note revision synthesizes one part again, and `compare` finds the change from that note on, in every file it reached and nowhere else. The older single-room mix reproduces an earlier release bit for bit. The loudness meter reads −3.01 LUFS for the BS.1770 reference tone. CI runs every check, renders included, on Ubuntu with FluidSynth 2.3 and FFmpeg 6.1, on macOS with FluidSynth 2.6 and FFmpeg 9.0, and on Windows with the pinned FluidSynth 2.6.3 and FFmpeg 9.0.2 and with Surge XT.
+`selfcheck.py` runs 312 checks (243 without a renderer configuration), from MIDI round trips and archive safety to real renders. In its test piece, a one-note revision synthesizes one part again, and `compare` finds the change from that note on, in every file it reached and nowhere else. The older single-room mix reproduces an earlier release bit for bit. The loudness meter reads −3.01 LUFS for the BS.1770 reference tone. CI runs these checks, renders included, on Ubuntu with FluidSynth 2.3 and FFmpeg 6.1, on macOS with FluidSynth 2.6 and FFmpeg 9.0, and on Windows with the pinned FluidSynth 2.6.3 and FFmpeg 9.0.2 and with Surge XT.
 
 Whether the music is good is another matter, and only listening can tell. The pieces above are the best evidence this repository has.
 
@@ -251,23 +298,26 @@ Whether the music is good is another matter, and only listening can tell. The pi
 
 **Which agents can use it?** Any agent that loads Agent Skills and can run Python: Claude Code and the Codex CLI as a plugin, and others through `npx skills`.
 
-**Does it need the internet or a GPU?** The internet only for setup; rendering runs offline on the CPU. Your project files reach no one except through your agent, which sends what it reads to its own model.
+**Does it need the internet or a GPU?** The internet only for setup; rendering runs offline on the CPU. The skill sends your project files to no one; your agent sends what it reads to its own model.
 
-**Can I use my own instruments?** Any SF2 bank: `studio.py add-soundfont` adds it to your configuration and a part names it ([soundbanks.md](skills/music-production/references/soundbanks.md)). A bank you add keeps its own licence, so check it before you publish music made with it. From your own recordings, `soundbank.py folder` builds a bank in one command, reading each sample's pitch from its file name, and `soundbank.py sfz` builds one from an SFZ instrument, naming whatever of it the bank cannot hold ([soundbank-building.md](skills/music-production/references/soundbank-building.md)).
+**Can I use my own instruments?** Yes, in more than one way: SF2 banks (`studio.py add-soundfont`), your own VST3 instruments and effects (`studio.py add-vst3`), SFZ libraries through sfizz (`studio.py add-sfz`), or your own recordings (`soundbank.py folder` builds a bank in one command). What you add keeps its own licence, so check it before you publish music made with it.
+
+**Can I make plugins and share them?** Yes, that is what 0.14 is for. A plugin lives in your own repository; this project neither reviews nor hosts plugins, and recommends none; authors share theirs in the [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) category of Discussions. How to make one, the template and the check (`plugin check`) are in [plugins.md](skills/music-production/references/plugins.md).
 
 </details>
 
 <details>
 <summary><b>Limits</b></summary>
 
-- It doesn't sing or write lyrics. Of plugins it runs only Surge XT and Surge XT Effects; your own VST plugins are not supported yet.
-- An SFZ instrument is read as a subset: its crossfades become splits, and its controllers, filters and effects are listed as not used.
-- The sound is only as good as the free banks. The YR basses have one velocity layer, the section strings speak slowly, marimba, xylophone and piccolo are sampled sparsely, and a sampled guitar bend shifts the whole sample instead of changing the string's tone.
-- No bank yet covers steel-string acoustic guitars, a choir or East Asian instruments beyond an erhu and a dan tranh; such parts fall back to MS Basic's sparse General MIDI samples.
-- Surge XT starts its oscillators at random phases, so a Surge part is a slightly different take each time it is synthesized; the render cache keeps a take until one of its synthesis inputs changes. Its tempo-synced delays and LFOs follow one tempo per part, the written tempo most of its notes start under, so a pickup or a ritardando does not set it and a later tempo change does not move it. Everything else renders the same every time.
-- The agent cannot listen. `review` and `analyze` locate problems; a person has to hear the result, and the skill tells the agent never to claim it listened.
-- A long piece with many synthesizer or effect parts needs memory, up to about 2 GB for each part rendered at once; the renderer runs fewer parts at a time when free memory is short, and `--jobs` sets the number.
-- Linux and macOS use the system FluidSynth and FFmpeg, so their samples can differ slightly from the pinned Windows builds.
+- It doesn't sing or write lyrics.
+- The agent can't hear. `review` and `analyze` find problems; whether it sounds good is for people to judge, and the skill tells the agent never to claim it listened.
+- VST3 is tested on Windows so far. Without the plugin's window, the agent sets parameters one by one and can't hear the result, so for a particular sound use the plugin's presets, or set it in its window yourself. The host gives plugins no tempo or bar position, so tempo-synced effects do not follow the piece's tempo.
+- sfizz installs from the trusted list on Windows only (`studio.py install sfizz`); on Linux and macOS, install `sfizz_render` yourself and name it with `add-tool sfizz`.
+- The sound is limited by the free banks: the YR bass has one velocity layer, the strings attack slowly, the marimba, xylophone and piccolo are sparsely sampled, and a sampled guitar's bend repitches the whole sample.
+- There is no steel-string acoustic guitar, choir, or East Asian instrument beyond the erhu and the đàn tranh yet; such parts fall back to MS Basic's sparse General MIDI sounds, or to sounds you add.
+- Surge XT's oscillators start at a random phase, so a Surge part differs slightly each time it is synthesized, and some Surge XT effects (Tape, for one) and some VST3 plugins vary from take to take too; the render cache keeps one take until its inputs change. Everything else renders identically every time on the same computer.
+- Long pieces with many synth or effected parts use a lot of memory; when memory is short, the renderer runs fewer parts at once, or you can set `--jobs`.
+- On Linux and macOS the system's FluidSynth and FFmpeg can render samples slightly differently from Windows's pinned builds.
 
 </details>
 
@@ -275,21 +325,22 @@ Whether the music is good is another matter, and only listening can tell. The pi
 
 | | |
 |---|---|
-| [SKILL.md](skills/music-production/SKILL.md) | The workflow the agent follows, and every command |
+| [SKILL.md](skills/music-production/SKILL.md) | The workflow the agent follows, and its main commands |
+| [plugins.md](skills/music-production/references/plugins.md) | Plugins: installing, using and making your own |
 | [schema.md](skills/music-production/references/schema.md) | The project file: score, performance and mix |
 | [arrangement.md](skills/music-production/references/arrangement.md) | Form, melody, voicing and the jobs of the parts |
 | [performance-and-mix.md](skills/music-production/references/performance-and-mix.md) | Performance and the bus chain |
 | [measuring.md](skills/music-production/references/measuring.md) | Reading `analyze` and `compare` |
 | [soundbanks.md](skills/music-production/references/soundbanks.md) | The sound banks and adding your own; their presets, measured quirks and building a bank in the files it links |
-| [outputs.md](skills/music-production/references/outputs.md) | What each command writes, key by key |
+| [outputs.md](skills/music-production/references/outputs.md) | What each command writes, key by key, and the render folder's contract |
 | [Genre guides](skills/music-production/references) | Electronic music and techno, hip-hop beats and trap, jazz, blues, bossa nova and funk, rock and metal, pop and ballads, film scores and horror, anime openings, game and scene music, orchestra, baroque, organ, piano and chamber music |
-| [setup.md](skills/music-production/references/setup.md) | Installing the renderer on Windows, Linux and macOS |
+| [setup.md](skills/music-production/references/setup.md) | Installing the renderer on Windows, Linux and macOS; VST3, SFZ and the trusted list |
 | [sources-and-rights.md](skills/music-production/references/sources-and-rights.md) | Using outside scores, MIDI and samples |
 
 ## Contributing
 
-Bug reports, listening notes and sound bank suggestions are welcome as [issues](https://github.com/owoevan-dev/music-skill/issues). Questions and ideas go to [Discussions](https://github.com/owoevan-dev/music-skill/discussions), where you can also share music you made with the skill. Pull requests to the documents and translations are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says what is open for now and how a pull request goes.
+Bug reports, listening notes and sound bank suggestions are welcome as [issues](https://github.com/owoevan-dev/music-skill/issues). Questions and ideas go to [Discussions](https://github.com/owoevan-dev/music-skill/discussions), where you can also share music you made with the skill, and plugins you made in its [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) category. Pull requests to the documents and translations are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says what is open for now and how a pull request goes.
 
 ## Licence
 
-[MIT](LICENSE) for this project's own code and documentation, except the two plugin hosts named below; third-party data, measurements of it and quoted excerpts keep their own terms, listed in [THIRD_PARTY.md](THIRD_PARTY.md). The example recordings and compositions are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Third-party tools and sound banks keep their own licences and are not in this repository: the tools come from their publishers and all thirty-one banks from this project's release, twenty-five built from the publishers' samples and six repacked unchanged from FreePats. `skills/music-production/scripts/surge_host.py` and `surgefx_host.py` are GPL-3.0-or-later, the licence of the Surge XT and Surge XT Effects they run; pedalboard, which loads them, is GPL-3.0. The pictures of the examples are drawn by code from their project files, their lettering in Noto Sans TC (SIL Open Font License), and the logo's lettering is Noto Serif TC (SIL Open Font License) turned into outlines.
+[MIT](LICENSE) for this project's own code and documentation, except the three plugin hosts named below; third-party data, measurements of it and quoted excerpts keep their own terms, listed in [THIRD_PARTY.md](THIRD_PARTY.md). The example recordings and compositions are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Third-party tools and sound banks keep their own licences and are not in this repository: the tools come from their publishers and all thirty-one banks, by default, from this project's release, twenty-five built from the publishers' samples and six repacked unchanged from FreePats. `skills/music-production/scripts/surge_host.py` and `surgefx_host.py` are GPL-3.0-or-later, the licence of the Surge XT and Surge XT Effects they run, and so is `vst3_host.py`, the general host of the VST3 plugins you configure; pedalboard, which loads them, is GPL-3.0. The pictures of the examples are drawn by code from their project files, their lettering in Noto Sans TC (SIL Open Font License), and the logo's lettering is Noto Serif TC (SIL Open Font License) turned into outlines. VST is a registered trademark of Steinberg Media Technologies GmbH.

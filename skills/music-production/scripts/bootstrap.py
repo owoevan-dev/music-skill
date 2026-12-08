@@ -342,7 +342,13 @@ def install_catalog(runtime,cache,args,config):
         if local.stat().st_size!=e['bytes'] or file_hash(local)!=e['sha256']:raise ValueError('Patch integrity failed: '+e['path'])
         out=staging/e['path'];out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(local,out)
     try:
-        with ThreadPoolExecutor(8) as pool:list(pool.map(one,doc['presets'].values()))
+        with ThreadPoolExecutor(8) as pool:
+            # a progress line every 100 patches (design P6's small item): 3,008 of them take a while
+            from concurrent.futures import as_completed
+            total=len(doc['presets'])
+            for k,f in enumerate(as_completed([pool.submit(one,e) for e in doc['presets'].values()]),1):
+                f.result()
+                if k%100==0 and k<total:print(f'... surge_catalog | {k} of {total} patches',flush=True)
         note_aside(files.install_tree(staging,target))
     except (ValueError,OSError,http.client.HTTPException) as err:
         shutil.rmtree(staging,ignore_errors=True)

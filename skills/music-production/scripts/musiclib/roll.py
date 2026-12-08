@@ -93,7 +93,9 @@ class Roll:
         Image, ImageDraw, ImageFont = pillow()
         self.Image, self.ImageDraw = Image, ImageDraw
         from .model import load_project
-        p = load_project(project)
+        from . import plugins
+        with plugins.reading('data'):   # 0.14: a finished render's project, read as data (design P3.3)
+            p = plugins.resolve_for_reading(load_project(project), Path(project).parent)
         from .perform import played_clock
         clock = played_clock(render, p)   # the render's own clock, a version-2 render's as it played (C1)
         if not (320 <= width <= 3840 and 240 <= height <= 2160 and width % 2 == 0 and height % 2 == 0):

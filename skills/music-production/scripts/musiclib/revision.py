@@ -155,7 +155,7 @@ def keep_plan(record, p, before):
 
 
 def revision_round(project_file, output, config_file, previous=None, cache=None, spans=(), reference=None, jobs=None,
-                   show=print, clip=None):
+                   show=print, clip=None, profiles=None):
     """Run a round into the new folder `output`, passing each step's summary to `show` as soon as the step is done (a
     failed render still leaves the review shown); returns the round's record, also saved as round.json.  With `clip`
     (an MP3 path) and a previous round, the comparison also writes the change old then new at one loudness."""
@@ -215,9 +215,16 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
         # The round's folder holds its record from the start, and whatever step stops the round, the record says which.
         save_json(output / 'round.json', record)
         files.register(output, [output / 'round.json'])
-        step = 'review'
+        step = 'states'
         try:
-            reviewed = review(p, output / 'review', cfg)
+            from . import vst3   # 0.14 (design V2): the round's project carries its states beside it; a missing one is its failure (Astra p014c)
+            files.register(output, vst3.copy_states(p, Path(project_file).resolve().parent, output))
+            step = 'review'
+            from . import plugins
+            # vst3 check's profiles where --profiles names them, for review alone (the 0.14 walkthrough: no command set the
+            # configuration's vst3_profiles, and review had no option for them); the render reads no profile
+            seen = {**cfg, 'vst3_profiles': str(profiles)} if profiles and isinstance(cfg, dict) else cfg
+            reviewed = review(plugins.resolve(p), output / 'review', seen)   # a plugin preset read as it plays (0.14)
             record['questions'] = len(reviewed['prompts'])
             changed = since(reviewed, before)
             if changed is not None:

@@ -42,7 +42,7 @@ def needed(only):
 
 # The checks in the order they run (0.8 step 1.8): each is defined by area in selfchecks/, and this is the order they
 # had in one function.  ROSTER always; ROSTER_CONFIG with a configuration, after it.
-AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll', 'characters'))
+AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll', 'characters', 'plugins'))
 ROSTER = (
     'shared_tempo_clock_and_compound_meter',
     'meters_by_section_place_bars_and_signatures',
@@ -265,9 +265,38 @@ ROSTER = (
     'makeovers_are_checked_and_keep_seams_levels_and_pitch',
     'variety_draws_equivalents_and_colour',
     'audition_names_hears_and_leaves_out_characters',
+    'expression_refuses_values_it_does_not_read',
+    'plugin_manifest_payload_and_entries_are_checked',
+    'plugin_registry_merges_kinds_and_threads_see_it',
+    'plugin_pins_are_declared_kept_and_checked',
+    'plugin_commands_write_new_configurations',
+    'core_projects_read_alike_with_plugins_on_off_broken',
+    'code_plugin_runs_on_opt_in_and_stops_its_tree',
+    'trusted_install_offline',
+    'vst3_check_reads_pitch_and_bend_range',
+    'vst3_host_limits_hangs_and_crashes',
+    'plugin_fixes_of_review_p014a_hold',
+    'plugin_fixes_of_review_p014c_hold',
+    'plugin_fixes_of_review_p014d_hold',
+    'plugin_fixes_of_review_p014e_hold',
+    'plugin_fixes_of_review_p014f_hold',
+    'plugin_fixes_of_review_p014g_hold',
+    'plugin_fixes_of_review_p014h_hold',
+    'plugin_fixes_of_review_p014i_hold',
+    'plugin_fixes_of_walkthrough_014b_hold',
+    'plugin_fixes_of_walkthrough_014c_hold',
+    'plugin_fixes_of_walkthrough_014d_hold',
+    'plugin_style_and_preset_named_on_the_command_line',
 )
 ROSTER_CONFIG = (
     'mp3_staged_below_its_ceiling',
+    'render_folder_contract_says_what_it_wrote',
+    'sfizz_engine_with_a_stand_in',
+    'sfizz_s3_fixture_events_and_native_tones',
+    'plugin_cases_through_the_cli',
+    'vst3_instrument_through_the_general_host',
+    'vst3_effects_on_a_part_chain',
+    'vst3_host_compensates_reported_latency',
     'render_cache_checks_each_take_before_using_it',
     'preset_list_keys_match_the_banks',
     'actual_render_repeat_is_sample_identical',
@@ -418,7 +447,9 @@ if __name__=='__main__':
     import sys
     from musiclib import files
     files.escape_unprintable()
-    p=argparse.ArgumentParser(description='Run the skill\'s checks: each one tests an invariant (validation, rendering, mixing, the tools); none judges taste.')
+    p=argparse.ArgumentParser(description='Run the skill\'s checks: each one tests an invariant (validation, rendering, mixing, the tools); none judges taste.',
+                              epilog='Example:\n  python selfcheck.py --work checks_1 --config ~/.music-skill/local-config.json',
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--work',type=Path,required=True,help='a new or empty folder for everything the checks write')
     p.add_argument('--config',type=Path,help='a renderer configuration (bootstrap.py writes one); without it the checks that render are left out')
     p.add_argument('--only',action='append',metavar='PATTERNS',help='run only the checks whose names match one of these comma-separated fnmatch patterns, e.g. "loop_*,revision_rounds_and_clean"; repeatable')

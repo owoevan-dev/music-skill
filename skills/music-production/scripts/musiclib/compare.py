@@ -64,7 +64,11 @@ def load(folder):
     report = read('report.json')
     if isinstance(report.get('failed'), dict):
         raise ValueError(f'{folder} is not a finished render (it stopped: {report["failed"].get("error")})')
-    return {'folder': folder, 'report': report, 'project': load_project(folder / 'project.json'),
+    from . import contract, plugins   # 0.14: its report's map of what it wrote is honoured (Astra p014b)
+    contract.require(folder, ['master.wav', 'project.json', 'stem_receipts.json'], 'compare:')
+    with plugins.reading('data'):   # 0.14: two revisions pinned to two versions of a pack compare (design P3.3, Astra d014c)
+        project = load_project(folder / 'project.json')
+    return {'folder': folder, 'report': report, 'project': project,
             'receipts': {r['track']: r for r in read('stem_receipts.json')}}
 
 
@@ -184,7 +188,7 @@ def project_changes(a, b):
 
 def synthesis(a, b):
     """Which parts kept their synthesized audio and which were synthesized again (inputs changed, or the same inputs
-    played again: a Surge XT part is a new take each time it is synthesized; `changed_from_cache`: other audio that
+    played again: a Surge XT part, or a VST3 part whose sound varies, is a new take each time it is synthesized; `changed_from_cache`: other audio that
     the later render took from the cache, synthesized by an earlier render).  Of those that kept it, `reused` are the
     parts the later render took from the cache; one its receipt says was synthesized (`cache_hit` false) and that came
     out the same is named apart.  A receipt that does not say counts as reused."""
@@ -420,6 +424,10 @@ def _files(render):
            'returns': {p.stem[:-7]: p for p in sorted((f / 'returns').glob('*_return.wav'))},
            'premix': {'premix': f / 'premix.wav'}, 'master': {'master': f / 'master.wav'},
            'headphones': {'headphones': f / 'headphones.wav'}}
+    listed = (render['report'].get('outputs') if isinstance(render.get('report'), dict) else None) or {}
+    if isinstance(listed, dict) and listed:
+        # 0.14: a stem the render's report says it did not write is not read as its own (Astra p014d)
+        out['stems'] = {k: p for k, p in out['stems'].items() if listed.get(f'stems/{k}.wav') is not False}
     return {g: {k: p for k, p in files.items() if p.is_file()} for g, files in out.items()}
 
 

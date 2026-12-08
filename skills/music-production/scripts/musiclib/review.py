@@ -1059,13 +1059,24 @@ def stretched(p,clock,maps,limit=4,examples=40):
                 b=by[t['id']];b['notes']+=1
                 if b['worst'] is None or abs(d)>abs(b['worst']['semitones']):b['worst']={'pitch':n['pitch'],'semitones':d,'at':where(clock,n['on'])}
     return {'limit_semitones':limit,'count':len(far),'by_track':dict(sorted(by.items(),key=lambda kv:-kv[1]['notes'])),'examples':far[:examples],'places':place_digest(far),'outside_preset':silent[:examples],'outside_count':len(silent)}
+def sfz_outside(p,clock,config,st,examples=40):
+    """Add to stretched()'s figures the notes of each sfizz part on keys no region of its registered instrument plays
+    (sfizz.covered_keys: none where a region-choosing opcode was left unread), each marked `sfz` (0.14, Astra p014b)."""
+    from . import sfizz
+    for t in p['tracks']:
+        runs=sfizz.covered_keys(config,t) if t['engine']=='sfizz' else None
+        for n in t['notes'] if runs is not None else []:
+            if not any(a<=n['pitch']<=b for a,b in runs):
+                st['outside_count']+=1
+                if len(st['outside_preset'])<examples:st['outside_preset'].append({'track':t['id'],'at':where(clock,n['on']),'pitch':n['pitch'],'key_ranges':runs,'sfz':True})
 def outside_keys(st):
     """review's question on notes no zone of their preset covers (stretched()): the count, the first three by part, place
     and name with the keys their preset has, and the fix (0.8 step 2.1: it gave the count alone)."""
     runs=lambda r:', '.join(note_name(a) if a==b else f'{note_name(a)} to {note_name(b)}' for a,b in r)
-    named=[f'{x["track"]} at {x["at"]}, {note_name(x["pitch"])}'+(f' (its preset has samples for {runs(x["key_ranges"])})' if x.get('key_ranges') else '')
+    named=[f'{x["track"]} at {x["at"]}, {note_name(x["pitch"])}'+(f' (its {"SFZ instrument has regions" if x.get("sfz") else "preset has samples"} for {runs(x["key_ranges"])})' if x.get('key_ranges') else '')
            for x in st['outside_preset'] if 'pitch' in x][:3]
-    return (f'{st["outside_count"]} notes fall on keys their preset has no sample for and will not sound'
+    holder='preset or SFZ instrument' if any(x.get('sfz') for x in st['outside_preset']) else 'preset'   # a SoundFont piece's question as before
+    return (f'{st["outside_count"]} notes fall on keys their {holder} has no sample for and will not sound'
             +(': '+'; '.join(named)+('; ...' if st['outside_count']>len(named) else '') if named else '')+'. Move them onto those keys, or give them to an instrument that has them.')
 # The acoustic pianos of the banks other than the Steinway grand (vcsl 0:0), by bank, bank number and program; 'default'
 # is a SoundFont part that names no bank, on the General MIDI bank every installation has.
@@ -1327,6 +1338,7 @@ def places(summary,qid):
     key={'vertical':'vertical_minor_seconds_ninths','parallels':'parallel_fifths_octaves','low_intervals':'low_intervals','transposed_samples':'transposed_samples'}.get(kind)
     return (summary.get(key) or {}).get('places') if key else None
 def review(p,out,config=None):
+    playable=p   # the copy the render plays (a prepared passage's own), for the checks of what sounds (Astra p014f)
     prep=(p.get('performance') or {}).get('prepared')
     if isinstance(prep,dict) and isinstance(prep.get('authored'),dict):
         # A passage cut from a version-2 piece is reviewed by its written score, beside the copy it plays, with the
@@ -1566,7 +1578,7 @@ def review(p,out,config=None):
                     from .blocks import seed as piece_seed
                     from .sounds import search
                     s=piece_seed(p['title']);picks=[r['id'] for r in search(role,limit=3,seed=s)['shown']]
-                    put(identifier('builtin_preset',t["id"]),f'{t["id"]}: plays the built-in {preset}; Surge XT is installed with its full patch set: studio.py sounds --role {role} --seed {s} lists patches for this role spread over the range (three for this piece: {", ".join(picks)}). Hear two to four on the part: studio.py audition <song.json> --track {t["id"]} --sounds {",".join("surge:"+x for x in picks)} --bars FIRST-LAST --output <folder> --config <config.json> (sound-selection.md). Keep the built-in preset where a render must repeat exactly or the sound needs fields of its own.')
+                    put(identifier('builtin_preset',t["id"]),f'{t["id"]}: plays the built-in {preset}; Surge XT is installed with its full patch set: studio.py sounds --role {role} --seed {s} --limit 3 lists patches for this role spread over the range (three for this piece: {", ".join(picks)}); a larger --limit draws a longer list, not these three. Hear two to four on the part: studio.py audition <song.json> --track {t["id"]} --sounds {",".join("surge:"+x for x in picks)} --bars FIRST-LAST --output <folder> --config <config.json> (sound-selection.md). Keep the built-in preset where a render must repeat exactly or the sound needs fields of its own.')
                 elif full and surge.measured_counterparts(preset) and t['notes']:
                     # The 808's slide and the acid line's accents and slides: the patches measured to play them as the
                     # score asks, with the settings that do it (surge-roles.json), not every patch so named.
@@ -1580,10 +1592,72 @@ def review(p,out,config=None):
         if st['count'] and ask('transposed_samples'):
             worst=most_of({k:v['notes'] for k,v in st['by_track'].items()})
             put('transposed_samples',f'{st["count"]} notes play a sample transposed more than {st["limit_semitones"]} semitones, most in {worst}; the tone and the vibrato rate change with it. Move them, give them to another instrument, or accept the change.')
+        # 0.14: an sfizz part's notes on keys no region of its registered instrument plays, asked as a SoundFont part's are;
+        # nothing where a region-choosing opcode was left unread (design S3; Astra's review p014b: none were counted)
+        from . import sfizz as sfizz_engine,vst3 as vst3_engine
+        sfz_outside(p,clock,config,st)
         if st['outside_count']:put('outside_keys',outside_keys(st))
         from . import audio,layered
-        cannot=summary['cannot_render']=[m for t in p['tracks'] if t['engine']=='soundfont' for m in [layered.unsupported(t,audio.soundfont_for(config,t)[1]['path'])] if m]
+        # (of the copy the render plays, every engine's: a passage's own sound, set after it was cut, is what renders: Astra p014h)
+        cannot=summary['cannot_render']=[m for t in playable['tracks'] if t['engine']=='soundfont' for m in [layered.unsupported(t,audio.soundfont_for(config,t)[1]['path'])] if m]
+        cannot+=[m for t in playable['tracks'] for m in ([sfizz_engine.part_problem(config,t)] if t['engine']=='sfizz' else [])+vst3_engine.part_problems(config,t) if m]
         for m in cannot:put('cannot_render','Cannot render: '+m)
+        # 0.14 (design V5): a vst3 part is asked about notes vst3 check found silent in the part's own performance, played
+        # twice as the render plays it, each confirmed by playing the part without it, while the part's messages and length
+        # are still those it measured and its state the one it measured: nothing is asked anywhere else (Astra p014g: probes
+        # at other times could not speak for a note under a free-running modulation; p014h: a note's echo or pedal comes
+        # later than its own window, and a part's length changes what its last notes ring into)
+        from . import vst3check
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix='vst3-review-') as scratch:
+            for t in playable['tracks']:   # the copy the render plays: its own plugin and state
+                if t.get('engine')!='vst3' or not isinstance(t.get('vst3'),dict) or not t['vst3'].get('state'):continue
+                comp=((config.get('vst3') or {}).get(t['vst3']['plugin']) or {}).get('component')
+                prof=vst3check.profile_of(config,t['vst3']['plugin'],t['vst3']['state'],comp)
+                if not prof:
+                    # said, never asked: no profile of this state where review looks (the 0.14 walkthrough: a check written
+                    # with --profiles elsewhere left review silent about the part)
+                    summary.setdefault('vst3_unchecked',[]).append(t['id']);continue
+                got=vst3check.performed(playable,t['id'],config,scratch)
+                if got is None:continue
+                use=vst3check.wheel_use(got[1])
+                # the performance measured of the part as it now plays, at the render's length (Astra p014h): none, unknown;
+                # nothing is asked of a part as it was not measured, its octave and bend readings included (Astra r014a: an
+                # octave read at one part's keys was asked of the sound reused at a key between them, across a split)
+                perfs=prof.get('performances') if isinstance(prof.get('performances'),dict) else {}
+                measured=perfs.get(vst3check.performance_key(got[2],got[3]))
+                if measured is None:
+                    # said, never asked: the state was checked, the part as it now plays was not (an edit or another tail
+                    # since; the third walkthrough of 0.14 found review silent about it)
+                    summary.setdefault('vst3_unmeasured',[]).append(t['id']);continue
+                # the sound read an octave off at every key the check tried (the part's lowest, middle and highest when it was
+                # checked), by both readings in both runs, while the part's notes stay within those keys; other keys unknown
+                # (design V5; Astra p014i: a reading across a keyboard split was asked of keys on its other side).  The readings
+                # are the part's own, kept with its performance; a profile's latest are another part's where two parts share the
+                # sound (Astra r014b), and a performance measured before they were kept with it has none: nothing is asked then
+                own=measured if isinstance(measured,dict) else {}
+                pitch=own.get('pitch') if isinstance(own.get('pitch'),dict) else {}
+                tried=[k for k in pitch.get('keys') or [] if isinstance(k,int)]
+                if pitch.get('octave') in ('over','under') and tried and use['keys'] and tried[0]<=use['keys'][0] and use['keys'][-1]<=tried[-1]:
+                    up=pitch['octave']=='over'
+                    put(identifier('vst3_octave',t['id']),f"{t['id']}: vst3 check read this sound an octave {'above' if up else 'below'} the keys it plays, at every key it tried ({', '.join(str(k) for k in tried)}) by both of its readings in both runs (keys between them were not read: a sound split across the keyboard can differ there); if that is not meant, move the part's notes an octave {'down' if up else 'up'} or set another sound (studio.py vst3 setup), then check it again.")
+                # the plugin's own bend range against the part's, each way the part moves the wheel off its centre, measured at
+                # a key it bends that way: the skill sends a plugin no bend-range message, so it bends by its own range (design
+                # V5; Astra p014i: an upward range at one key had been read for a downward bend and for another register, and
+                # centre-only messages had counted as bends; r014a: within an octave of the key measured crossed a split)
+                bend=own.get('bend_range') if isinstance(own.get('bend_range'),dict) else {}
+                want,at=(t.get('performance') or {}).get('bend_range',2),bend.get('key')
+                wrong=[]
+                for way in ('up','down'):
+                    m=bend.get(way) if isinstance(bend.get(way),dict) else {}
+                    if use[way] and isinstance(at,int) and m.get('state')=='measured' and isinstance(m.get('semitones'),int) and m['semitones']!=want and at in use[way]:
+                        wrong.append((way,m['semitones']))
+                if wrong:
+                    said='; '.join(("it does not follow the wheel "+way) if have==0 else f"{way} {have} semitones ({have/want:.3g} times the part's)" for way,have in wrong)
+                    put(identifier('vst3_bend_range',t['id']),f"{t['id']}: the part bends over performance.bend_range {want:g} semitones, but vst3 check measured the plugin's own range at key {at} (the skill sends it no bend-range message): {said}; set the plugin's bend range to {want:g} that way (its parameter with studio.py vst3 setup --param, or a preset), write the part without those bends, or write a bend_range the plugin has, then check it again.")
+                if not isinstance(measured,dict) or not measured.get('silent'):continue
+                hits=measured['silent']
+                put(identifier('vst3_silent',t['id']),f"{t['id']}: {len(hits)} notes made no sound where vst3 check played this part as the render plays it: its two takes were the same with each of them left out (the first at {hits[0][0]:.2f} s, key {hits[0][1]}, velocity {hits[0][2]}); move them, change their velocity, or set another sound (studio.py vst3 setup), then check it again.")
         for qid,text in piano_choice(p,own_banks(config)):put(qid,text)
         # 0.12 (C2): a sustained part on a preset with one recorded dynamic, where its bank records several for others:
         # described, never asked (its crescendos change level and not tone; the swells of version 2 pass it by)
@@ -1666,16 +1740,17 @@ def review(p,out,config=None):
     # A part without a kind of treatment that the map of the style governing the mix calls usual for its role (0.11, the
     # second part; treatment): the view (views.treatment) is there for every piece; the question is asked of no family until
     # a rule passes its calibration (Astra's review d011b, point 8; research/effects-0.11/calibration-treatment.md), since an
-    # entry may concern one instrument of a role.  Where asked: not of a part without notes or a Surge XT part (its preset's
-    # own effects are not read), and not before the piece is treated at all (no part with any tool beyond its level, pan and
-    # sends, as at an early review).  Its identifier names the part, the kind and the family: a decision answers that alone.
+    # entry may concern one instrument of a role.  Where asked: not of a part without notes or a part whose effects are not
+    # read (a Surge XT part's preset, a VST3 instrument's state, the plugins of mix.vst3_fx: 0.14), and not before the piece
+    # is treated at all (no part with any tool beyond its level, pan and sends, nor any VST3 effect, as at an early review).
+    # Its identifier names the part, the kind and the family: a decision answers that alone.
     tv=summary['views']['treatment']
     if ask('treatment_part') and tv['style']:
         family=styles.registry()['styles'][tv['style']].get('family') or tv['style'].split('/',1)[0]
         notes={t['id']:bool(t['notes']) for t in p['tracks']}
-        treated=any(set(r['tools'])-{'mix.reverb_send','mix.delay_send','mix.highpass','mix.lowpass'} for r in tv['parts'])
+        treated=any(set(r['tools'])-{'mix.reverb_send','mix.delay_send','mix.highpass','mix.lowpass'} or r.get('vst3_fx') for r in tv['parts'])
         for r in tv['parts'] if treated else ():
-            if not notes.get(r['part']) or r.get('preset_effects'):continue
+            if not notes.get(r['part']) or r.get('preset_effects') or r.get('plugin_effects') or r.get('vst3_fx'):continue
             for d in r['documented']:
                 if d['how']!=L('treatment_part').get('how','usual') or d.get('none') or d['has']:continue
                 whose=f'{r["borrowed_from"]} (borrowed by {tv["style"]})' if r.get('borrowed_from') else tv['style']

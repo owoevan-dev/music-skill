@@ -160,6 +160,35 @@ def true_peak_ceiling(target_lufs):
     normalization: "keep True Peak below -2dB" above -14 LUFS).  Measured here (the 0.4.0 Haiku pieces): a -9 LUFS
     master at -1.13 dBTP decoded from its 256 kbps MP3 at +0.06 dBTP."""
     return -2.0 if target_lufs > -14 else -1.0
+
+
+# The delivery raises its gain until the master reaches its target, and stops where more gain no longer raises the
+# level: a step of STALL_STEP_DB or more that raised it by less than STALL_SHARE of the step went to the clipper and
+# the limiter.  Measured between delivery passes: the heaviest delivery among this machine's 1,536 renders under the
+# rules of version 2 (a stab test piece, 8.45 dB taken, -14.21 LUFS against -14) raised its loudness by 0.15 of each
+# step of a dB or more; four bars of short noise pulses between silences, asked for -18 LUFS (the Linux test of 0.14),
+# by 0.0005, and went on to 143 dB of gain, all of it taken, the master still 9.7 LU short.
+STALL_STEP_DB, STALL_SHARE = 1.0, .1
+
+
+def stalled(before, after):
+    """Whether going from `before` to `after`, each (gain dB, level dB), raised the gain by STALL_STEP_DB or more and
+    the level by less than STALL_SHARE of that."""
+    step = after[0] - before[0]
+    return step >= STALL_STEP_DB and after[1] - before[1] < STALL_SHARE * step
+
+
+def missed(target, master_lufs, source, margin):
+    """The mastering record's account of a master more than 0.3 LU from its target: by how much (master minus target)
+    and, for one under it, the loudness one gain gives the mix with its true peak at the limiter's aim, which needs no
+    limiting.  Empty for a master within 0.3 LU."""
+    miss = master_lufs - target
+    if abs(miss) <= .3:
+        return {}
+    out = {'missed_target_lu': round(miss, 2)}
+    if miss < 0:
+        out['lufs_without_limiting'] = round(source['integrated_lufs'] + true_peak_ceiling(target) - margin - source['true_peak_dbtp'], 1)
+    return out
 DELAY_BAND = (500, 4000)  # a delay send's high- and low-pass (Hz), on both chains
 RETURN_LOWPASS = 13000    # each space's return low-pass (Hz); its high-pass is SPACES[name][5]
 
@@ -602,22 +631,39 @@ def master(p, cfg, output, ears=False):
     delivery, passes, ceiling = target - source['integrated_lufs'], [], LIMIT_DBFS + tp_max + 1
     loud = p['mix'].get('loudness') == 'loud'
     clipped = output / 'clipped.wav'
+
+    def run(label, delivery, ceiling, trim=None):
+        """One delivery pass into master.wav, measured; with `trim`, a gain after the limiter."""
+        # A loud master (dense electronic genres) rounds the peaks with an oversampled soft clipper before the limiter,
+        # so the limiter works less and pumps less at -8 to -10 LUFS.
+        if loud:
+            x, _ = audio.read_wav(mixed)
+            audio.write_wav(clipped, soft_clip(np.asarray(x, dtype=np.float64) * 10 ** (delivery / 20), 10 ** (ceiling / 20), linked=ears))
+            del x
+            source_file, limiter = clipped, f'alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled'
+        else:
+            source_file = mixed
+            limiter = f'volume={delivery:.6f}dB,alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled'
+        if trim is not None:
+            limiter += f',volume={trim:.6f}dB'
+        audio.ffmpeg(cfg, ['-i', source_file, '-af', limiter, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, f'deliver_{label}')
+        return audio.measure(cfg, output / 'master.wav', logs, f'measure_delivery_{label}'), limiter
+
+    stopped, trim = False, None
     try:
         for k in range(4):
-            # A loud master (dense electronic genres) rounds the peaks with an oversampled soft clipper before the limiter,
-            # so the limiter works less and pumps less at -8 to -10 LUFS.
-            if loud:
-                x, _ = audio.read_wav(mixed)
-                audio.write_wav(clipped, soft_clip(np.asarray(x, dtype=np.float64) * 10 ** (delivery / 20), 10 ** (ceiling / 20), linked=ears))
-                del x
-                source_file, limiter = clipped, f'alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled'
-            else:
-                source_file = mixed
-                limiter = f'volume={delivery:.6f}dB,alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled'
-            audio.ffmpeg(cfg, ['-i', source_file, '-af', limiter, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, f'deliver_{k}')
-            m = audio.measure(cfg, output / 'master.wav', logs, f'measure_delivery_{k}')
+            m, limiter = run(k, delivery, ceiling)
+            used = delivery, ceiling
             passes.append({'gain_db': round(delivery, 3), 'limit_dbfs': round(ceiling, 3), 'lufs': m['integrated_lufs'],
                            'true_peak_dbtp': m['true_peak_dbtp']})
+            if (len(passes) > 1 and not stopped and passes[-2]['limit_dbfs'] == passes[-1]['limit_dbfs']
+                    and stalled((passes[-2]['gain_db'], passes[-2]['lufs']), (delivery, m['integrated_lufs']))):
+                # more gain only went to the limiter: back to the pass before's gain, and no more
+                stopped, delivery = True, passes[-2]['gain_db']
+                m, limiter = run(f'{k}_back', delivery, ceiling)
+                used = delivery, ceiling
+                passes.append({'gain_db': round(delivery, 3), 'limit_dbfs': round(ceiling, 3), 'lufs': m['integrated_lufs'],
+                               'true_peak_dbtp': m['true_peak_dbtp']})
             close, peak = abs(m['integrated_lufs'] - target) <= .3, m['true_peak_dbtp'] <= tp_max
             if close and peak:
                 break
@@ -625,7 +671,18 @@ def master(p, cfg, output, ears=False):
                 # The limiter holds sample peaks; bright transients (cymbals, mallets) can still overshoot between samples.
                 # Lower its ceiling by the overshoot and a margin, and let the gain restore the loudness.
                 ceiling -= m['true_peak_dbtp'] - tp_max + .2
-            delivery += target - m['integrated_lufs']
+            if stopped:
+                if peak:
+                    break
+            else:
+                delivery += target - m['integrated_lufs']
+        if m['true_peak_dbtp'] > tp_max:
+            # four passes left the true peak over the ceiling: one gain after the limiter brings it under, as a gain moves
+            # the true peak by itself (the last pass again, with the ceiling it had)
+            trim, (delivery, ceiling) = tp_max - .05 - m['true_peak_dbtp'], used
+            m, limiter = run('trim', delivery, ceiling, trim)
+            passes.append({'gain_db': round(delivery, 3), 'limit_dbfs': round(ceiling, 3), 'trim_db': round(trim, 3),
+                           'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
     finally:   # the clipped mix is this loop's scratch file: gone whether the passes ended or one of them failed
         if loud:
             with contextlib.suppress(OSError):
@@ -636,8 +693,9 @@ def master(p, cfg, output, ears=False):
     return before, {'chain': 'bus', 'mix_gain_db': round(gain, 6), 'master_chain': chain,
                     'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')},
                     'target_lufs': target, 'true_peak_ceiling_dbtp': tp_max, 'limiter_dbfs': round(ceiling, 3),
-                    'delivery_chain': limiter, 'passes': passes,
-                    'limiting_db': section_limiting(p, mixed, output / 'master.wav', applied)}, m
+                    'delivery_chain': limiter, 'passes': passes, **({'gain_stopped': True} if stopped else {}),
+                    **missed(target, m['integrated_lufs'], source, -(LIMIT_DBFS + 1)),
+                    'limiting_db': section_limiting(p, mixed, output / 'master.wav', applied if trim is None else applied + trim)}, m
 
 
 def deliver_2(p, cfg, output, mixed, source, target, ears=False):
@@ -648,60 +706,102 @@ def deliver_2(p, cfg, output, mixed, source, target, ears=False):
     What the clipper and the limiter take is put back in
     memory, by the mix's mean square, before a file is written; the file is then measured once by FFmpeg, the meter
     the render's checks use, and made again only if it misses the target by more than 0.3 LU or passes the ceiling
-    (the limiter then aims lower by what it passed and 0.05 dB)."""
+    (the limiter then aims lower by what it passed and 0.05 dB).
+
+    Where a step of the gain no longer raises the level (`stalled`), the gain stops at the try before and the master
+    stays under its target (`gain_stopped`, `missed_target_lu`).  Where four passes leave the true peak over the
+    ceiling, one gain after the limiter brings it 0.05 dB under (`trim_db`), as a gain moves the true peak by itself."""
     logs = output / 'logs'
     tp_max = true_peak_ceiling(target)
     loud = p['mix'].get('loudness') == 'loud'
     x = np.asarray(audio.read_wav(mixed)[0], dtype=np.float64)
     release = LIMITER_RELEASE_S
     peak = None if loud else limiter.true_peak(x)  # scales with the gain; a clipped mix's peaks are found again
-    wanted, margin, passes, scratch = target - source['integrated_lufs'], LIMITER_MARGIN_DB, [], output / 'limited.wav'
+    scratch = output / 'limited.wav'
+
+    def drive(gain, ceiling):
+        """The mix at `gain` dB through the clipper (a loud master) and the limiter: the result, the limiter's gain (dB
+        per sample) and the level the two took (dB, at most 0)."""
+        driven = x * 10 ** (gain / 20)
+        power = float(np.mean(driven ** 2))
+        if loud:
+            driven = np.asarray(soft_clip(driven, ceiling, split=True, linked=ears), dtype=np.float64)
+        g = limiter.gain_db(limiter.true_peak(driven) if loud else peak * 10 ** (gain / 20), ceiling, release)
+        y = driven * (10 ** (g / 20))[:, None]
+        return y, g, 10 * math.log10(max(float(np.mean(y ** 2)), 1e-30) / max(power, 1e-30))
+
+    def write(label, y):
+        audio.write_wav(scratch, y.astype(np.float32))
+        audio.ffmpeg(cfg, ['-i', scratch, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, f'deliver_{label}')
+        return audio.measure(cfg, output / 'master.wav', logs, f'measure_delivery_{label}')
+
+    wanted, margin, passes, stopped = target - source['integrated_lufs'], LIMITER_MARGIN_DB, [], False
     try:
         for k in range(4):
             ceiling = 10 ** ((tp_max - margin) / 20)
-            gain = wanted
-            for attempt in range(4):
-                driven = x * 10 ** (gain / 20)
-                power = float(np.mean(driven ** 2))
-                if loud:
-                    driven = np.asarray(soft_clip(driven, ceiling, split=True, linked=ears), dtype=np.float64)
-                g = limiter.gain_db(limiter.true_peak(driven) if loud else peak * 10 ** (gain / 20), ceiling, release)
-                y = driven * (10 ** (g / 20))[:, None]
-                lost = 10 * math.log10(max(float(np.mean(y ** 2)), 1e-30) / max(power, 1e-30))  # at most 0
-                # `gain` stays the gain of the `y` that is written: after the last try it is not moved on (it was, and a
-                # mix that four tries did not settle was recorded with a gain it never had; a loop's layers and the
-                # limiting by section read that record).  0.03 dB is this skill's: a tenth of the 0.3 LU the delivery
-                # may miss its target by.
-                if attempt == 3 or abs(gain + lost - wanted) <= .03:
-                    break
-                gain = wanted - lost
-            audio.write_wav(scratch, y.astype(np.float32))
-            del driven, y
-            audio.ffmpeg(cfg, ['-i', scratch, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, f'deliver_{k}')
-            m = audio.measure(cfg, output / 'master.wav', logs, f'measure_delivery_{k}')
+            if stopped:   # the gain stays where more stopped raising the level; only the limiter's aim moves
+                y, g, lost = drive(gain, ceiling)
+            else:
+                gain, tried = wanted, None
+                for attempt in range(4):
+                    y, g, lost = drive(gain, ceiling)
+                    if tried is not None and stalled(tried, (gain, gain + lost)):
+                        stopped, gain = True, tried[0]
+                        y, g, lost = drive(gain, ceiling)
+                        break
+                    # `gain` stays the gain of the `y` that is written: after the last try it is not moved on (it was,
+                    # and a mix that four tries did not settle was recorded with a gain it never had; a loop's layers and
+                    # the limiting by section read that record).  0.03 dB is this skill's: a tenth of the 0.3 LU the
+                    # delivery may miss its target by.
+                    if attempt == 3 or abs(gain + lost - wanted) <= .03:
+                        break
+                    tried, gain = (gain, gain + lost), wanted - lost
+            m = write(k, y)
+            del y
             passes.append({'gain_db': round(gain, 3), 'limit_dbtp': round(tp_max - margin, 3), 'taken_db': round(-lost, 3),
                            'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
+            if (len(passes) > 1 and not stopped and passes[-2]['limit_dbtp'] == passes[-1]['limit_dbtp']
+                    and stalled((passes[-2]['gain_db'], passes[-2]['lufs']), (gain, m['integrated_lufs']))):
+                # under the same aim, the meter's loudness did not follow the gain either: back to the pass before's gain
+                stopped, gain = True, passes[-2]['gain_db']
+                y, g, lost = drive(gain, ceiling)
+                m = write(f'{k}_back', y)
+                del y
+                passes.append({'gain_db': round(gain, 3), 'limit_dbtp': round(tp_max - margin, 3), 'taken_db': round(-lost, 3),
+                               'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
             close, under = abs(m['integrated_lufs'] - target) <= .3, m['true_peak_dbtp'] <= tp_max
             if close and under:
                 break
             if not under:
                 margin += m['true_peak_dbtp'] - tp_max + .05
-            if not close:
+            if stopped:
+                if under:
+                    break
+            elif not close:
                 wanted += target - m['integrated_lufs']
+        trim = None
+        if m['true_peak_dbtp'] > tp_max:
+            trim = tp_max - .05 - m['true_peak_dbtp']
+            y, g, lost = drive(gain, ceiling)
+            m = write('trim', y * 10 ** (trim / 20))
+            del y
+            passes.append({'gain_db': round(gain, 3), 'limit_dbtp': passes[-1]['limit_dbtp'], 'taken_db': round(-lost, 3),
+                           'trim_db': round(trim, 3), 'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
     finally:   # the limited mix is this loop's scratch file: gone whether the passes ended or one of them failed
         with contextlib.suppress(OSError):
             scratch.unlink()
     applied = passes[-1]['gain_db']
     described = (f'volume={applied:.6f}dB, ' + (f'soft clip to {ceiling:.4f} above {.75 * ceiling:.4f} at 4x (NumPy), ' if loud else '')
                  + f'true-peak limiter to {passes[-1]["limit_dbtp"]:g} dBTP (look-ahead {limiter.LOOKAHEAD * 1000:g} ms, '
-                   f'release {release * 1000:.0f} ms; NumPy)')
+                   f'release {release * 1000:.0f} ms; NumPy)' + (f', then {trim:+.3f} dB to the true-peak ceiling' if trim is not None else ''))
     return {'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')}, 'target_lufs': target,
             'true_peak_ceiling_dbtp': tp_max, 'limiter_dbtp': passes[-1]['limit_dbtp'],
             'limiter': {'release_ms': round(release * 1000, 1),
                         'lookahead_ms': limiter.LOOKAHEAD * 1000, 'lowest_steady_hz': limiter.LOWEST_STEADY_HZ,
                         'share_of_time_pct': round(100 * float((g < -.01).mean()), 2), 'deepest_db': round(float(g.min()), 2)},
-            'delivery_chain': described, 'passes': passes,
-            'limiting_db': section_limiting(p, mixed, output / 'master.wav', applied)}, m
+            'delivery_chain': described, 'passes': passes, **({'gain_stopped': True} if stopped else {}),
+            **missed(target, m['integrated_lufs'], source, LIMITER_MARGIN_DB),
+            'limiting_db': section_limiting(p, mixed, output / 'master.wav', applied if trim is None else applied + trim)}, m
 
 
 def section_limiting(p, mixed, master, gain_db):
@@ -793,8 +893,9 @@ def range_control(src, dst, target):
 def linear_master(mastering):
     """The master's gains and EQ without its compressor and limiters: what a layer of a game loop gets, so the layers
     played together add up to the mix before the master's dynamics."""
+    last = mastering['passes'][-1]
     return (f'volume={mastering["mix_gain_db"]:.6f}dB,{MASTER_EQ},'
-            f'volume={mastering["passes"][-1]["gain_db"]:.6f}dB')
+            f'volume={last["gain_db"] if "trim_db" not in last else last["gain_db"] + last["trim_db"]:.6f}dB')
 
 
 def _decoded(cfg, mp3, output, label):

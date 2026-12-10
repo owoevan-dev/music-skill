@@ -1,4 +1,4 @@
-"""Version 2's performance by default (0.12; research/design-0.12-detail.md, part C): the effective copy of a piece that the
+"""Version 2's performance by default: the effective copy of a piece that the
 render plays, made from the whole authored piece and its trusted preset metadata, with the record of what was applied or
 skipped to each part and why.  The authored project is never changed: the copy is made, validated and played, while the
 authored one keeps the project's identity, the snapshot, the score comparison and the written MIDI.  A version-1 project,
@@ -19,7 +19,7 @@ PART_DEFAULTS = ('swells', 'piano', 'strum', 'drums')
 
 
 def version(project):
-    """The performance version a project asks for: 2 where `performance.version` says so, else 1 (0.11's)."""
+    """The performance version a project asks for: 2 where `performance.version` says so, else 1."""
     perf = project.get('performance') or {}
     return perf.get('version', 1)
 
@@ -27,7 +27,6 @@ def version(project):
 def prepared(project):
     """Whether a project is a passage already cut from its whole piece's effective copy (C0.1): played as it is."""
     # only the shape a passage is written with: a `prepared: true` typed by hand has no effect, as validation says
-    # (Astra's review b012a)
     return isinstance((project.get('performance') or {}).get('prepared'), dict)
 
 
@@ -61,7 +60,7 @@ def effective(project, fonts=None, cfg=None):
         _keep_valid(project, played, record)
     except ValueError as e:
         # The conductor's line, which no part owns, can leave the copy invalid where no part's default did: two notes of
-        # a key two ticks apart played on one tick, a piece of 30 minutes made longer (Astra's review b012c 2).  The copy
+        # a key two ticks apart played on one tick, a piece of 30 minutes made longer.  The copy
         # is made again without it, the reason recorded; an error that stays without it is the error.
         if '(piece)' not in record['applied']:
             raise
@@ -92,7 +91,7 @@ def _build(project, fonts, tempo):
         except ValueError as e:
             # a default that cannot be drawn for a part (its notes refused as played on this clock) leaves the part as
             # written, said; the copy is then checked as a whole, and the conductor's line withdrawn if that is the cause
-            # (Astra's review b012e 1: a swell met a grace note's collision before any fallback and the render stopped)
+            # (a swell met a grace note's collision before any fallback and the render stopped)
             played['tracks'][i] = copy.deepcopy(project['tracks'][i])
             record['applied'].pop(t['id'], None)
             record['skipped'].setdefault(t['id'], {})['defaults'] = f'left as written: a default could not be drawn ({e})'
@@ -102,7 +101,7 @@ def _build(project, fonts, tempo):
 def part_defaults(played, t, fonts, record):
     """The defaults one part takes (C2-C5: strum, swells, piano, drums), applied to `t` in `played` on its clock as it
     stands (a prepared passage's, the conductor's line already in it), each written in `record`: a sound auditioned on a
-    saved passage takes what the whole piece would give it (Astra's review b012c 8)."""
+    saved passage takes what the whole piece would give it."""
     from .played import TPQ, Clock
     from . import drumfeel, piano, swells
     clock = Clock(played)
@@ -116,7 +115,7 @@ def part_defaults(played, t, fonts, record):
 def passage_record(project):
     """The record a passage prepared from a version-2 piece plays by (its effective.json and its report's `performance`):
     the whole piece's, kept in performance.prepared when the passage was cut, with the passage's place; None for anything
-    else, and for a passage cut by an earlier build of 0.12, which kept none (Astra's review b012c 11)."""
+    else, and for a passage cut by an earlier build of 0.12, which kept none."""
     prep = (project.get('performance') or {}).get('prepared')
     if not isinstance(prep, dict) or not isinstance(prep.get('record'), dict):
         return None
@@ -175,7 +174,7 @@ def preset_name(track, fonts):
 GUITAR = re.compile(r'guitar', re.I)
 NOT_A_STRUMMED_GUITAR = re.compile(r'harmonic|bass', re.I)
 # C4: milliseconds per string, our choice inside the 4-8 ms of a fast strum and the about 15 ms of a slow one that the
-# guides give (research/design-0.12-detail.md, C4): 6 for a rhythm part at 100 BPM or more, 12 otherwise.
+# guides give: 6 for a rhythm part at 100 BPM or more, 12 otherwise.
 STRUM_MS_FAST, STRUM_MS_SLOW = 6.0, 12.0
 STRUM_CLEAR_S = .015      # a strummed note stays this far before the next attack on its string or key
 TIMING_LIMIT_MS = 99.0    # under validation's 100 ms for a note's timing
@@ -208,7 +207,7 @@ def _strum_part(played, t, fonts, clock, record, beat_offset=0.0):
         return
     from .played import onset_seconds
     by_string = t.get('strings') and all('string' in n for n in t['notes'])
-    # the key a note sounds on: two pitches a key_map sends to one key are one lane (Astra's review b012c: two written E2s
+    # the key a note sounds on: two pitches a key_map sends to one key are one lane (two written E2s
     # aliased onto one sample key swapped their order under the strum)
     from .model import key_map_pitches
     keys = key_map_pitches(t['id'], t['key_map']) if t.get('key_map') else {}
@@ -232,7 +231,7 @@ def _strum_part(played, t, fonts, clock, record, beat_offset=0.0):
             continue
         ms = (STRUM_MS_FAST if t.get('role') == 'rhythm' and bpm_at(on) >= 100 else STRUM_MS_SLOW) * record['depth'] * feel(on)
         # down on the beat and up off it, and the draw, by the chord's place in the piece: `beat_offset` is where a saved
-        # passage starts there (b012e 5: in 7/8 a saved bar strummed its chord the other way)
+        # passage starts there (in 7/8 a saved bar strummed its chord the other way)
         at = on + beat_offset
         offsets, _ = strum_offsets(at, g, {'strum': ms, 'strum_grid': .5}, rng_for(piece_seed, f"{t['id']}:{float(at)}:render-strum"))
         scale, fits = 1.0, False
@@ -274,8 +273,8 @@ def identity(record, track_id):
     return {'version': 2, 'depth': record['depth'], 'off': record['off'], 'applied': record['applied'].get(track_id, [])}
 
 
-# What effective.json's notes are, and what the renderers change in them that it does not show: Astra's review b012a
-# compared the index with the MIDI the renderers were given and found each of these (the file had said "as its audio
+# What effective.json's notes are, and what the renderers change in them that it does not show: each of these was
+# found by comparing the index with the MIDI the renderers were given (the file had said "as its audio
 # plays them").
 NOTES_ARE = ("the effective copy's notes as written, each placed on the played clock (string by string for a part "
              'played by string, over its written span for a reversed part), with the key a key_map sends it to')
@@ -314,7 +313,7 @@ def index(project, clock, record):
     by string for a part played by string, over the written span for a reversed part), each with its written note id,
     written place and length, the key it sounds on through a `key_map`, and its played start and end in seconds and
     ticks.  They are written notes, not the events the renderers dispatched: `not_shown` says what the renderers change,
-    so that a time the owner names is read against the notes there with that in mind."""
+    so that a time the user names is read against the notes there with that in mind."""
     from .model import key_map_pitches
     from .played import TPQ, sounded
     parts = []

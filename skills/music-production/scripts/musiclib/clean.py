@@ -61,7 +61,7 @@ ENTRY_FILES = re.compile(r'(raw\.wav|receipt\.json|stem\.wav|stem\.json|entry\.l
                          r'[A-Za-z0-9_.-]+\.(log|process\.json)|\.[^/\\]+\.part|stem\.new\.wav|stem\.\d+\.\d+\.(wav|json)|'
                          r'[A-Za-z0-9_.-]+\.json(\.\d+\.\d+)?\.tmp|'
                          # a file a stopped render was writing under a name of its own (files.stage_name: mkstemp's
-                         # eight characters), kept stems' copies among them (found by GPT Pro's third review)
+                         # eight characters), kept stems' copies among them
                          r'\.[A-Za-z0-9_.-]+\.[a-z0-9_]{8}\.(wav|mid|copy))')
 
 
@@ -70,7 +70,7 @@ def _record(path, limit=None):
     if not _file(path) or files.lstat(path).st_size > (limit or files.MAX_RECORD):
         return None
     try:
-        value = files.loads(Path(path).read_bytes())   # as bytes, as files.read_json reads a record (a mark or UTF-16 hid it: the review of 0.8.0)
+        value = files.loads(Path(path).read_bytes())   # as bytes, as files.read_json reads a record (a mark or UTF-16 hid it)
     except (OSError, ValueError):
         return None
     return value if isinstance(value, dict) else None
@@ -186,7 +186,7 @@ def piece(folder, kind, record):
 def _folders(root):
     """Every folder under `root`, however deep, without following links: what clean finds is what its plans may walk,
     so a tool's folder deeper than it looked (it looked four levels down) is never taken as plain files of the folder
-    holding it, and keeps its own piece, record and lock (found by GPT Pro's third review of 0.4.0)."""
+    holding it, and keeps its own piece, record and lock."""
     return [f for f in files.real_folders(root) if f != root]
 
 
@@ -209,7 +209,7 @@ def _kept(path):
 def keys_played(render_dir):
     """The cache key of every part a render plays, from its stem_receipts.json; None where that does not show them all (no
     such file, a row lost, a file saved again in another shape), since a key not named is a take that would pass for unused.
-    A part with a character names its small bank's entry too (`character.key`, 0.13 B2): that entry is played as well."""
+    A part with a character names its small bank's entry too (`character.key`): that entry is played as well."""
     render_dir = Path(render_dir)
     project = _record(render_dir / 'project.json', files.MAX_PROJECT)
     tracks = project.get('tracks') if project else None
@@ -254,7 +254,7 @@ def _plan(folder, kind, record, inner, entries=()):
             # What names the folder's tool and piece goes last whether the record or the journal proves it: a render
             # stopped before its first record is proved by its journal alone, and its marker, removed with the other
             # files, was gone when one of them could not be removed, leaving a folder neither clean nor --resume
-            # recognised (GPT's review of 0.5, C03).
+            # recognised.
             own = records[folder].get(p.name)
             if folder not in journals:
                 journals[folder] = files.proofs(folder)
@@ -285,7 +285,7 @@ def _plan(folder, kind, record, inner, entries=()):
     # folder with it.  (files.tree does not list links.)
     stay += [p for p in files.links_in(folder) if not any(s == p or s in p.parents for s in skip)]
     # What an audition's own cache holds besides its entries (a file of the user's put there) stays, and is named:
-    # the cache is left out of the walk above.  (Found by GPT Pro's third review.)
+    # the cache is left out of the walk above.
     if kind == 'audition' and _folder(folder / 'cache'):
         stay += [c for c in sorted((folder / 'cache').iterdir()) if c not in entries]
     return {'kind': kind, 'take': take, 'stay': stay, 'bytes': size, 'inner': inner, 'holders': holders, 'last': last, 'entries': list(entries)}
@@ -296,7 +296,7 @@ def _empty_folders(folder, skip, holders=(), stamps=None, only=None):
     given, the folders this clean took something from, so that one it took nothing from is not touched) left empty, and
     those of `holders` (sub-folders with a record of their own) left holding nothing but that record, while it is as
     the plan found it (`stamps`, the plan's records with their size and time): one written since keeps its folder, and
-    the folder holding it then stays with its records (it went unseen; found by GPT Pro's fourth review of 0.4.0)."""
+    the folder holding it then stays with its records (it went unseen)."""
     for base in sorted(files.real_folders(folder, skip), key=lambda b: -len(b.parts)):
         if base == folder or (only is not None and base not in only):
             continue
@@ -311,8 +311,8 @@ def _empty_folders(folder, skip, holders=(), stamps=None, only=None):
 def _record_left(folder, last):
     """Write a new record of the files that name a folder's tool and piece (`last`, as the plan found them) and are
     still there, after the folder's record and journal went and one of them could not be removed: without it nothing
-    proved them the tools', and every later clean left the folder, naming them as files of the user's (GPT's re-review
-    of 0.5, RR02).  Only those the plan had found proven and that are the same files still (size, time and number) are
+    proved them the tools', and every later clean left the folder, naming them as files of the user's.
+    Only those the plan had found proven and that are the same files still (size, time and number) are
     listed: nothing is looked for anew.  The record is made as a new file, so a files.json that is there (the folder's
     own, not yet removed, or one someone put there meanwhile) is never written over; where it cannot be written, the
     folder stays as it is."""
@@ -332,8 +332,8 @@ def _remove_entry(entry, report, rel):
     the release could take away a new lock a render had just made there."""
     from .render import entry_lock
     if linked(entry / 'entry.lock'):
-        # Never opened, so never followed, and never removed: the entry stays whole (GPT's security audit of 0.5, S04:
-        # the lock was opened through the link, and on POSIX the link then removed with the entry).
+        # Never opened, so never followed, and never removed: the entry stays whole
+        # (the lock was opened through the link, and on POSIX the link then removed with the entry).
         report['not_removed'].append({'kind': 'cache entry', 'path': rel(entry), 'error': 'its entry.lock is a link'})
         return False
     with entry_lock(entry, wait=False, create=False) as free:
@@ -397,7 +397,7 @@ def clean(folder, keep, remove=False):
     # receipt: where the shared cache could not be locked, a render made its parts there, in its own folder, under its
     # work lock, and its record and journal cover them (render.entry_lock).  Taken for a cache because a kept render
     # used one of its keys, its other parts were listed and removed by their names, under an entry lock no render
-    # holds there, while the render worked (GPT's second re-review of 0.5, R01).  They go with the render's folder,
+    # holds there, while the render worked.  They go with the render's folder,
     # by its record.  The name alone decides, so the parts of a render clean cannot read as one stay too.
     caches = {f.parent for f in folders if f.name in used and entry_record(f) and f.parent.name != files.UNLOCKED_CACHE}
     listed, left = {}, []
@@ -428,8 +428,8 @@ def clean(folder, keep, remove=False):
 def _hold(units, listed, remove):
     """Take the work lock (files.take) of each listed folder and of the tool folders holding one, and keep them while
     clean removes: returns ({folder: its lock, held}, {listed folder: why it stays}).  A folder holding a listed one
-    stays held to the end, so no run starts in it while clean removes inside it (it was looked at and let go; found by
-    GPT Pro's third review of 0.4.0).  A dry run only looks, and lets go at once."""
+    stays held to the end, so no run starts in it while clean removes inside it (it was looked at and let go).
+    A dry run only looks, and lets go at once."""
     held, busy = {}, {}
     for f in sorted(units, key=lambda f: len(f.parts)):  # a folder before those inside it
         if f not in listed and not any(f in u.parents for u in listed):
@@ -482,8 +482,7 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
         if holder in listed:
             within.setdefault(holder, []).append(e)
     plans ={f: _plan(f, kind, record, [u for u in units if u != f and f in u.parents], within.get(f, ())) for f, (kind, record) in listed.items()}
-    # a kept round is named by its own folder, which stays whole with its render (it printed the render inside it: the
-    # walkthrough of 0.8.0)
+    # a kept round is named by its own folder, which stays whole with its render (it printed the render inside it)
     report = {'folder': str(root), 'kept': [str(k[1] or k[0]) for k in kept], 'cache_entries_kept': len(used), 'dry_run': not remove,
               'listed': [], 'bytes': 0, 'left_alone': left, 'not_removed': []}
     # Cache entries first: an audition's own cache must be empty before its folder can go.
@@ -501,8 +500,8 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
             continue
         if not remove:
             # The dry run looks at the entry's lock as --remove takes it, creating nothing, and lets it go at once (it
-            # kept it, so the entry looked in use to every render after it while the process lived; found by GPT
-            # Pro's fourth review of 0.4.0).  One a render holds stays, and so does one whose lock cannot be taken,
+            # kept it, so the entry looked in use to every render after it while the process lived).
+            # One a render holds stays, and so does one whose lock cannot be taken,
             # as --remove leaves it (render.entry_lock).
             state, fd = files.take(e, create=False, name='entry.lock')
             if fd is not None:
@@ -524,7 +523,7 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
     def whole(f, known=None):
         """A listed folder goes whole when nothing of its own stays and every tool folder inside it goes whole.  Each
         is worked out once per question (`known`, filled as it goes): `inner` holds every tool folder below, so asking
-        each again took twice as long for every level of nesting (found by GPT Pro's fourth review of 0.4.0)."""
+        each again took twice as long for every level of nesting."""
         known = {} if known is None else known
         if f not in known:
             known[f] = (f in plans and f not in failed and not plans[f]['stay'] and all(e in cleared for e in plans[f]['entries'])
@@ -561,8 +560,8 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
                             raise OSError(f'{p.relative_to(f).as_posix()} changed while clean ran; the folder stays with its records')
                     # And nothing but them is left: a file put there since the plan (a note saved meanwhile) keeps the
                     # folder with the records that name it, for the next clean.  They went first and the folder's
-                    # removal then failed on it, leaving a folder no clean recognises (found by GPT Pro's fourth
-                    # review of 0.4.0).  One that appears after this look, a moment before the folder goes, stays with
+                    # removal then failed on it, leaving a folder no clean recognises.
+                    # One that appears after this look, a moment before the folder goes, stays with
                     # it, and nothing of the tools' is left beside it.
                     planned = {p for p, _ in plan['last']}
                     late = [p for p in files.tree(f) if p not in planned and not (p.parent == f and files.is_lock_file(p))] + files.links_in(f)

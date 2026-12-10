@@ -1,10 +1,10 @@
-"""The kits that follow the General MIDI drum map, and the role each key a part writes plays on them (0.12: review's
-witnesses in riff-based rock, design B2.3; the drum defaults of version 2, C5).
+"""The kits that follow the General MIDI drum map, and the role each key a part writes plays on them (review's
+witnesses in riff-based rock; the drum defaults of version 2, C5).
 
 A drum machine (`drum_synth`) plays drums.KEYS itself.  A sampled kit is read only where its bank's file and its bank
 and program are on GM_KITS, each checked against its zone names on the General MIDI keys that name the core roles (kick 35
-and 36, rim 37, snare 38 and 40, clap 39, toms 41, 45, 48 and 50, hi-hats 42, 44 and 46, crash 49, ride 51;
-research/notes-0.12/kits.md): the default bank's Orchestra kit (128:48) plays timpani from key 41 up and its marching kits
+and 36, rim 37, snare 38 and 40, clap 39, toms 41, 45, 48 and 50, hi-hats 42, 44 and 46, crash 49, ride 51):
+the default bank's Orchestra kit (128:48) plays timpani from key 41 up and its marching kits
 have keys of their own, and the kits of the other configured banks are orchestral, world or effects kits, but for the
 rock kit this skill builds (`rusty`, its one preset at 0:0).  Any other kit gives no roles, and a key that a part's
 `key_map` sends outside the map abstains."""
@@ -15,12 +15,12 @@ MS_BASIC = '5ea2375e8bd7d8e71def1036978c1621e85b66934169b6a2744b27b9b3c2d99c'   
 RUSTY = 'e362ab09bdf5be216e07d196c936b10049170594250690c9f5a7df5b1f5f2183'      # the rusty build (soundbank-lock.json)
 # MS Basic's Standard 0-7, Room 8-15, Power 16-19, Electronic 24, TR-808 25, Jazz 32-36 and Brush 40-42 on bank 128; the
 # Big Rusty Kit at 0:0 (a part plays it with `drums`), its kick on 35-36, snare 38 and 40, hi-hats 42, 44 and 46, toms
-# 41-50, crash 49 and 57, ride 51, 53 and 59 (0.12, checked 2026-11-30)
+# 41-50, crash 49 and 57, ride 51, 53 and 59 (checked 2026-11-30)
 GM_KITS = {MS_BASIC: frozenset((128, p) for p in [*range(0, 20), 24, 25, *range(32, 37), 40, 41, 42]),
            RUSTY: frozenset({(0, 0)})}
 # keys a trusted kit plays as another role than the General MIDI map names: MS Basic's Brush kits (128:40-42) play a
-# second brush snare on 39, the map's clap (their zones read Brush Snr 1, Brush Snr 2 and Brush Swirl on 38-40; Astra's
-# review b012b found 38 to 39 read as a change from snare to clap)
+# second brush snare on 39, the map's clap (their zones read Brush Snr 1, Brush Snr 2 and Brush Swirl on 38-40;
+# 38 to 39 was read as a change from snare to clap)
 ROLE_OVERRIDES = {(MS_BASIC, (128, p)): {39: 'snare'} for p in (40, 41, 42)}
 
 
@@ -34,10 +34,10 @@ def program_of(track):
 def kit_program(track, font=None):
     """The (bank, program) a sampled kit plays that GM_KITS holds for its bank, or None: its own, or, for a part with
     `drums` and no `patch`, which plays on the MIDI drum channel with no bank select sent (midi.write), the drum bank's
-    (128) program, as FluidSynth selects it whatever `bank` the part writes (Astra's reviews b012e 6 and b012f 4: a kit
+    (128) program, as FluidSynth selects it whatever `bank` the part writes (a kit
     written with no bank, or with the `bank: 0` the example writes, was not read as the Standard kit it plays, and a
     question was asked and the drum default skipped)."""
-    from .editions import full_of   # a lite edition is read as its full bank (0.13, C3)
+    from .editions import full_of   # a lite edition is read as its full bank
     kits = GM_KITS.get(full_of((font or {}).get('sha256')), ())
     own = program_of(track)
     if own in kits:

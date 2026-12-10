@@ -1,4 +1,4 @@
-"""MIT. What a sound does while one note is held (0.10 step 3a, research/design-0.10.md): whether it holds its level or
+"""MIT. What a sound does while one note is held: whether it holds its level or
 dies away, whether it darkens or brightens on the way, whether its pitch blips at the onset or moves in steps, whether its
 level, pitch or brightness swing while the note is held, and how much of its power lies away from the harmonics of its
 pitch.  scripts/surge_motion.py measures every Surge XT patch with it on the catalog's probe note; the figures and words
@@ -10,7 +10,7 @@ swing may be an LFO, a gate or the beating of detuned voices.  So a patch can be
 each.  The timbre literature the skill reads names two of them among the acoustic correlates of its semantic dimensions:
 centroid fluctuation and inharmonicity, with luminance and mass (Zacharakis, Pastiadis and Reiss 2014;
 references/character-words.md).  The lines that give a word are this skill's own, set where each figure separates the
-patches that clearly do the thing (the counts are in research/design-0.10.md), as the 10% between playings is; they are not
+patches that clearly do the thing, as the 10% between playings is; they are not
 from listening.  A figure the probe cannot establish is None, and gives no word.
 
 Read in frames of 10 ms.  The level is the two channels' mean power over two periods of the note played (30 ms at least),
@@ -35,7 +35,7 @@ slow attack does not hide it; it says where the pitch starts, not how soon it ar
 pitch was heard: across a gap of more than 40 ms (a gate's) its course is not known, so it has no rate there.  A rate is
 given only where its swing reaches a floor (FLOORS: under it the series' own noise sets a "rate").  The inharmonic share
 is read on the channels' summed spectra against two references, the patch's measured pitch and the track's median, on
-the same peaks (the owner's question on the marks, 2026-11-25, and Astra's reviews of its fixes; research/design-0.10.md):
+the same peaks:
 where both readings fall on the same side of the line the lesser is the share; where they fall either side, or one
 reads no peak, it is not known (None), as neither reference can be shown right.  With a vibrato (a pitch swing that gives
 `pitch swings`) where the track's median lies within AGREE cents of the measured pitch, each reference moves from frame
@@ -66,8 +66,8 @@ second (the rates read start there) reads as a lasting change, `decays`, `darken
 the note caught it; a gate of about two times a second or slower whose silence holds the end of the hold can read as
 `decays`, as one gap and a silence at the end are also a shot, an echo and the end; a level swing faster than about 15 Hz
 reads shallower than it is (the level is read over 30 ms); a pitch that swings more than a semitone either way counts as
-steps, and a figure whose other notes lie a fifth or an octave from the pitch it holds most can read none.  (The Astra
-reviews of step 3, of the whole and of its fixes found these with tones of known course.)"""
+steps, and a figure whose other notes lie a fifth or an octave from the pitch it holds most can read none.  (These
+were found with tones of known course.)"""
 import math
 
 import numpy as np
@@ -221,7 +221,7 @@ def inharmonic_share(y, rate, f0, a, b, course=None, first=0, moving=False, low=
     `course`: the pitch heard, in cents, one value per 10 ms frame from frame `first`, each timed at the middle of the
     signal it was read over (timed by its window's start, an 8 Hz vibrato of 90 cents was judged 20 ms late and read
     35%), None where none was heard.  `moving`: the course moves f0, `low` and the top of the peaks counted with it, as a
-    vibrato moves every partial with it (the Astra review of step 3 read a harmonic tone with a vibrato of 75 cents as 75%
+    vibrato moves every partial with it (a harmonic tone with a vibrato of 75 cents read as 75%
     inharmonic against a fixed pitch).  `narrow`: how far the track narrows the patch's pitch swing, by which the cents a
     frame's readings may stray shrink too."""
     ch = channels_of(y)
@@ -355,7 +355,7 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
     ld, lhz = swing(np.maximum(env[start:off], peak - QUIET_DB), FLOORS['level']) if len(loud) >= 30 else (None, None)
     # the end over one period of a level that swings, and over the longest silence the level comes back from (and 100 ms
     # more), 300 ms at least: a gate of 2 Hz open a quarter of the time can be shut for the whole last 300 ms, and read as
-    # dying away (the Astra review of the whole of 0.10); a sound that dies to silence does not come back
+    # dying away; a sound that dies to silence does not come back
     gaps, run = [0], 0
     for i in range(half, off):
         if env[i] < peak - QUIET_DB:
@@ -365,8 +365,7 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
             run = 0
     # only a gate's silences widen it: two or more the level came back from, within 30% of one another's length, or a level
     # that swings at a rate; and a silence at the end longer than every one the level came back from (by 50 ms) is the sound
-    # stopped, read over the last 300 ms.  A shot, one echo and then 410 ms of silence had read as holding its level (the
-    # Astra review of the fixes for the whole of 0.10)
+    # stopped, read over the last 300 ms.  A shot, one echo and then 410 ms of silence had read as holding its level
     back = sorted(g for g in gaps if g > 3)
     gated = len(back) >= 2 and back[-2] >= .7 * back[-1]
     tail = 30 if run > max(gaps) + 5 else max(30, back[-1] + 10 if gated else 0, int(math.ceil(1 / lhz / HOP)) if lhz else 0)
@@ -393,9 +392,9 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
         return out
     mid = float(np.median([c for _, c in heard]))
     # a frame read an octave or a fifth off is the track's own error, and is left out; so a figure that steps by fifths or
-    # octaves alone reads no steps (the Astra review of the whole of 0.10).  Keeping such frames where four or more in a row
+    # octaves alone reads no steps.  Keeping such frames where four or more in a row
     # held one pitch gave 199 more patches steps, most of them leads, pads, keys and chords rather than sequences: the
-    # track wandering among a chord's voices or to a sub-oscillator, so it was taken back (research/design-0.10.md)
+    # track wandering among a chord's voices or to a sub-oscillator, so it was taken back
     voiced, heard = heard, [(i, c) for i, c in heard if abs(c - mid) <= 600]
     if len(heard) < 30:
         return out

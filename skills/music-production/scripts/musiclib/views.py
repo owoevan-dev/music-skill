@@ -1,7 +1,6 @@
 """Views of a written score: figures an agent that cannot hear can read its piece by.
 
-Four tables, each counted from the project file alone and each named for its rule (research/design-0.7.md, 4.1;
-the fourth from 0.11):
+Four tables, each counted from the project file alone and each named for its rule:
 
 - `parts_by_section`: which parts sound in each section, with their attacks, register and loudness there.  A part
   sounds in a section when a note of it does, attacked in the section or held into it.
@@ -97,7 +96,7 @@ def harmony_pace(p, clock=None):
     if not isinstance(entries, list) or not entries:
         return None
     # Sorted by beat and symbol and no further: two entries at one beat with one symbol and different transpositions
-    # pass validate, and sorting the parsed chords themselves compared two dicts (the review of 0.7's code, F06).
+    # pass validate, and sorting the parsed chords themselves compared two dicts.
     line = sorted(((clock.bar_beat(h['bar'] - 1) + h.get('beat', 0), h['symbol'],
                     harmony.parse(h['symbol'], h.get('transpose_semitones', 0))) for h in entries), key=lambda e: e[:2])
     events, before = [], None
@@ -160,13 +159,13 @@ def melody_rhythm(p, clock=None):
         kinds = attack_kinds(onsets, bpb, meter, end, clock)
         stretches = runs(t['notes'])
         # The longest in time: with a change of tempo the run of most beats is not the one that lasts longest, and
-        # its seconds were shown as the longest (the review of 0.7's code, F12).
+        # its seconds were shown as the longest.
         a, b = max(stretches, key=lambda r: (clock.seconds(r[1]) - clock.seconds(r[0]), r[1] - r[0]))
         patterns = {}
         for on in onsets:
             if clock.uniform:
                 patterns.setdefault(int(on // bpb + 1e-9), set()).add(tick(on % bpb))
-            else:   # a bar's rhythm is told apart from another meter's, 3/4 from 6/8 too (0.12, B4; Astra's review b012a)
+            else:   # a bar's rhythm is told apart from another meter's, 3/4 from 6/8 too
                 bar, off = clock.split(on)   # (not `b`, the longest run's end)
                 patterns.setdefault(bar, {('meter', tuple(clock.meter_of(bar)))}).add(tick(off))
         line = top_line(t['notes'])
@@ -222,7 +221,7 @@ def _median(values):
 
 
 def accompaniment(p, clock=None, min_bars=4, presence=.75):
-    """For each pitched part with notes that is not a melody (0.11): how many bar rhythms and chords it plays and how much
+    """For each pitched part with notes that is not a melody: how many bar rhythms and chords it plays and how much
     of it the commonest of each takes, over the piece and section by section: {'part', 'role', 'bars', 'rhythms', 'rhythm',
     'rhythm_share', 'attacks', 'chords', 'shapes', 'shape', 'shape_share', 'kind', 'kind_share', 'kinds', 'register',
     'length', 'sections', 'short', 'absent'}.
@@ -238,7 +237,7 @@ def accompaniment(p, clock=None, min_bars=4, presence=.75):
     of its bars; such a section where it does not is listed in `absent`.  A shorter section is described in `short` where
     the part attacks in it and listed in `absent` where it does not: no comparison reads it, but a part does not keep one
     rhythm through a stretch whose short section it rests in or plays otherwise (review.unchanging; a two-bar
-    turnaround and a two-bar rest went unseen: Astra's review b011c).  `kinds` is in every row, empty where the part
+    turnaround and a two-bar rest went unseen).  `kinds` is in every row, empty where the part
     plays no chords there.  A description: one rhythm and one chord throughout is no fault in itself."""
     clock = clock or Clock(p)
     bpb = clock.beats_per_bar
@@ -264,7 +263,7 @@ def accompaniment(p, clock=None, min_bars=4, presence=.75):
                 chords[on] = tuple(sorted({q - low for q in pitches}))
 
         def described(bar_ids, onsets, out_of=None):
-            # under clock.meters a rhythm is a meter's: bars of two meters never count as one rhythm (0.12, B4)
+            # under clock.meters a rhythm is a meter's: bars of two meters never count as one rhythm
             meter_of = (lambda b: None) if clock.uniform else (lambda b: tuple(clock.meter_of(b)))
             rhythms = Counter((frozenset(bars[b]), meter_of(b)) for b in bar_ids)
             shapes = Counter(chords[o] for o in onsets if o in chords)
@@ -281,7 +280,7 @@ def accompaniment(p, clock=None, min_bars=4, presence=.75):
                 top, n = max(kinds.items(), key=lambda kv: (kv[1], kv[0]))
                 row.update(kind=top, kind_share=round(n / sum(kinds.values()), 3), kinds=dict(kinds))
             else:
-                row['kinds'] = {}   # a section of single notes has its count too, as the piece has (Astra's review b011c)
+                row['kinds'] = {}   # a section of single notes has its count too, as the piece has
             notes = [x for o in onsets for x in at[o]]
             row.update(register=_median(q for q, _ in notes), length=_median(d for _, d in notes))
             return row
@@ -307,16 +306,16 @@ def accompaniment(p, clock=None, min_bars=4, presence=.75):
 
 
 def treatment(p):
-    """Each part's processing (0.11, the second part): the catalog's tools its mix and kit use and their kinds
+    """Each part's processing (the second part): the catalog's tools its mix and kit use and their kinds
     (effectscatalog.part_tools), beside what the map of the style governing the mix documents for its role (style-maps.json
     `treatments`: each entry's kind, how usual its source says it is, its context and source, `none` where the source says
     the role takes little or none of it, and whether the part has a tool of that kind; `borrowed_from`, the family whose map
     the entries are, where the style's family borrows it for the role).  `stand_ins`: its tools of the
     skill's own that stand in for a plugin's where Surge XT Effects is missing, each with the plugin tools its catalog entry
     names (effectscatalog.stands_in).  A Surge XT part's preset may carry effects of its own (`preset_effects`), and so may
-    a VST3 instrument's state (`plugin_effects`), which are not read.  `vst3_fx` (0.14): the plugins of the part's
-    mix.vst3_fx, in order; they are no tools of the catalog and their kinds are not read (the second walkthrough of 0.14
-    found a part with a VST3 delay shown as without one).  A description: what a style documents is no rule for every
+    a VST3 instrument's state (`plugin_effects`), which are not read.  `vst3_fx`: the plugins of the part's
+    mix.vst3_fx, in order; they are no tools of the catalog and their kinds are not read (a part
+    with a VST3 delay was shown as without one).  A description: what a style documents is no rule for every
     part (an entry may concern one instrument of the role, as an electric piano's tremolo does), and nothing here asks."""
     from . import effectscatalog, styles
     try:
@@ -385,7 +384,7 @@ def describe(v):
         for name, row in r['parts'].items():
             parts.setdefault(name, row.get('role'))
     order = sorted(parts, key=lambda n: (ROLE_ORDER.index(parts[n]) if parts[n] in ROLE_ORDER else len(ROLE_ORDER), n))
-    # A role is the project's own text: escaped before the table is composed, so that it adds no line (0.8 step 1.6)
+    # A role is the project's own text: escaped before the table is composed, so that it adds no line
     parts = {n: one_line(str(r)) for n, r in parts.items()}
     label = max([len(f'{n} ({parts[n]})') for n in order] + [8])
     width = max([len(r['section']) for r in rows] + [4]) + 2

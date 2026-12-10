@@ -45,7 +45,7 @@ def needed(only):
         if n not in out:out.add(n);todo+=list(NEEDS.get(n,()))
     return out
 
-# The checks in the order they run (0.8 step 1.8): each is defined by area in selfchecks/, and this is the order they
+# The checks in the order they run: each is defined by area in selfchecks/, and this is the order they
 # had in one function.  ROSTER always; ROSTER_CONFIG with a configuration, after it.
 AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll', 'characters', 'plugins'))
 ROSTER = (
@@ -398,7 +398,7 @@ def _run(work,config,only,keep_going):
         began=time.monotonic()
         # the commands a check starts run without MUSIC_SKILL_CONFIG when checks() is called as a library too, and the
         # caller's variable comes back after (the main guard's removal alone left a caller's CI variable to the builder
-        # check's start: the Astra review of the whole of 0.10)
+        # check's start)
         held=os.environ.pop('MUSIC_SKILL_CONFIG',None)
         try:
             details=fn();results.append({'name':name,'passed':True,'details':details,'seconds':round(time.monotonic()-began,3)})
@@ -438,12 +438,12 @@ def _run(work,config,only,keep_going):
         build({'name':'xf','presets':[plain]},root,work/'xf_plain.sf2')
         return path
     # The checks are defined by area in selfchecks/ and run here in one order, as they ran when they lived in this
-    # function (0.8 step 1.8): ROSTER, then with a configuration ROSTER_CONFIG, whose checks share the example
+    # function: ROSTER, then with a configuration ROSTER_CONFIG, whose checks share the example
     # render's project and cache, made where their block began.  What a check shares with the others comes in S.
     S={'work':work,'config':config,'rejects':rejects,'rejects_with':rejects_with,'xf_bank':xf_bank}
     # Made before ROSTER since the split (one function made it after): where making it fails (a fault in validate),
-    # ROSTER still runs and each check of the block fails by name with that error, so the report is written (the third
-    # outside review found the whole run stopping with none).
+    # ROSTER still runs and each check of the block fails by name with that error, so the report is written (the
+    # whole run had stopped with none).
     setup=None
     if config:
         try:
@@ -480,10 +480,10 @@ if __name__=='__main__':
     p.add_argument('--keep-going',action='store_true',help='run every check and report all that fail, instead of stopping at the first failure')
     args=p.parse_args()
     from musiclib.homepath import at_home
-    args.work,args.config=at_home(args.work),at_home(args.config)  # ~/ as the user's home (0.10)
+    args.work,args.config=at_home(args.work),at_home(args.config)  # ~/ as the user's home
     # MUSIC_SKILL_CONFIG is not read here (without --config the checks run without one), and the commands the checks
     # start must not read it either: CI sets it for the repository's tests, and a `studio.py start` checked for its
-    # refusal without a configuration took the variable's (the Astra review of 0.10's step 2).  A check that tries the
+    # refusal without a configuration took the variable's.  A check that tries the
     # variable sets it for its own commands.
     os.environ.pop('MUSIC_SKILL_CONFIG',None)
     only=[x.strip() for v in (args.only or []) for x in v.split(',') if x.strip()] or None

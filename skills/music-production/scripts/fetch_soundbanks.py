@@ -82,7 +82,7 @@ def fetch(url, dest, size=None, max_bytes=2_000_000_000, tries=4, check=None):
             return _fetch_once(url, dest, size, max_bytes, check)
         except (OSError, http.client.HTTPException) as e:
             # A name another run or the user took meanwhile is not tried again (FileExistsError: the download is
-            # published only where nothing holds its name; GPT Pro's fourth review of 0.4.0).
+            # published only where nothing holds its name).
             final = isinstance(e, FileExistsError) or isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code != 429
             if final or attempt == tries - 1:
                 raise
@@ -167,7 +167,7 @@ def archive_tool():
     macOS's tar, or bsdtar: on Linux, libarchive-tools), or else 7-Zip's 7z.  GNU tar cannot read 7z, and the
     tar.exe of Windows 10 lacks LZMA.  Returns (kind, path)."""
     # The system's own folders only where the environment names them absolutely: a folder left unset made a path relative
-    # to the working folder, where a 7-Zip\7z.exe put there was taken (GPT Pro's check of the security fixes, SEC2)
+    # to the working folder, where a 7-Zip\7z.exe put there was taken
     system = lambda var: os.name == 'nt' and os.path.isabs(os.environ.get(var, ''))
     candidates = ([str(Path(os.environ['SystemRoot']) / 'System32' / 'tar.exe')] if system('SystemRoot') else []) + \
                  [t for t in (on_path('bsdtar'), on_path('tar')) if t]
@@ -189,12 +189,12 @@ def archive_tool():
 
 def on_path(name):
     """A program on PATH as shutil.which finds it, but not one in the working folder unless PATH names that folder: on
-    Windows, before Python 3.12, which looks there first, so a file put there would run in the program's place (the
-    security check of 0.10.0; bootstrap.on_path is the same)."""
+    Windows, before Python 3.12, which looks there first, so a file put there would run in the program's place
+    (bootstrap.on_path is the same)."""
     found = shutil.which(name)
     here = os.path.normcase(os.path.abspath(os.curdir))
     # PATH as which reads it: unset, the system's default; an empty entry is the working folder (POSIX), which PATH then
-    # names (GPT Pro's check of the security fixes, SEC4: such entries were dropped)
+    # names (such entries were dropped)
     raw = os.environ.get('PATH')
     if raw is None:
         try:
@@ -458,7 +458,7 @@ def install_build(item, runtime, source, offline, ffmpeg=None):
     tree_file.parent.mkdir(parents=True, exist_ok=True)
     def listing(path):
         try:
-            t = files.read_json(path, 20_000_000)  # bounded, as the download is (found by GPT Pro's fourth review)
+            t = files.read_json(path, 20_000_000)  # bounded, as the download is
         except (OSError, ValueError):
             return False
         return isinstance(t, dict) and (t.get('sha') == commit or str(t.get('url', '')).endswith(commit))
@@ -551,7 +551,7 @@ def install_split(item, runtime, offline, ffmpeg=None):
             'source': f'{item["page"]} ({len(item["files"])} recordings) with references/{item["spec"]}',
             'version': item['version'], 'verified_samples': len(item['files'])}
 
-# As bootstrap.py prints it (0.10); kept out of musiclib.files, part of what a cached synthesis depends on.
+# As bootstrap.py prints it; kept out of musiclib.files, part of what a cached synthesis depends on.
 LATER_SESSIONS = ('NOTE later sessions | studio.py takes this configuration from MUSIC_SKILL_CONFIG when --config is left out: set that to its absolute path, or name the file in your agent instructions (CLAUDE.md, AGENTS.md), so a later session finds it without searching the disk')
 
 
@@ -574,7 +574,7 @@ def main():
                     help='after every requested bank is verified, delete the downloads they were made from')
     args = ap.parse_args()
     from musiclib.homepath import at_home
-    for name in ('config', 'runtime', 'output', 'archive_cache', 'vsco_source', 'prebuilt_from'):  # ~/ as the user's home (0.10)
+    for name in ('config', 'runtime', 'output', 'archive_cache', 'vsco_source', 'prebuilt_from'):  # ~/ as the user's home
         setattr(args, name, at_home(getattr(args, name)))
     files.check_config_path(args.output, '--output')
     # The downloads' folder given as a link is refused before it is resolved, as a render's cache is (N1).
@@ -588,12 +588,11 @@ def main():
     config = config_shape(files.read_json(args.config), args.config, needs=('ffmpeg',))
     config = absolute_paths(config, args.config.resolve().parent, args.config)
     # The FFmpeg the builds run is the file the configuration's hash names, as a render holds it (audio.load_config):
-    # it was run as found, whatever the hash beside it said (GPT's security audit of 0.5, S01).
+    # it was run as found, whatever the hash beside it said.
     verify_tool(config, 'ffmpeg')
     runtime = args.runtime.resolve()
     runtime.mkdir(parents=True, exist_ok=True)
-    # One setup at a time in a runtime, and none through a link in it (musiclib.files; GPT's security audit of 0.5,
-    # S05 and S03).
+    # One setup at a time in a runtime, and none through a link in it (musiclib.files).
     with files.installing(runtime) as held:
         if not held:  # the setup goes on without the lock, as a render does on a drive that cannot lock, and says so (N2)
             print('NOTE runtime | its lock cannot be taken (the drive cannot lock files, or work.lock there is no lock file): make sure no other setup is installing into it', flush=True)
@@ -616,8 +615,8 @@ def _install(args, lock, only, prebuilt, config, runtime):
     if lite_lock:
         from musiclib import sf2
         # A lite bank's takes are read through FFmpeg's libvorbis decoder (sf2.load_sample) wherever a part is rendered
-        # take by take; without it the full banks are installed, so every part the configuration names renders (b013d:
-        # lite banks were configured for an FFmpeg that could not read them, and the render stopped).
+        # take by take; without it the full banks are installed, so every part the configuration names renders
+        # (lite banks were configured for an FFmpeg that could not read them, and the render stopped).
         if not sf2.has_libvorbis(config['ffmpeg']['path']):
             print('NOTE --tier lite | the configured FFmpeg has no libvorbis decoder, which reading a lite bank needs '
                   '(setup.md): the full banks are installed instead', flush=True)
@@ -627,7 +626,7 @@ def _install(args, lock, only, prebuilt, config, runtime):
         """With --tier lite, the bank's lite edition in place of the full one just verified: made here from it (an
         archive bank always; a build whose lite asset could not be had), or the full bank kept and the reason said.  The
         full bank this run unpacked or built (`fresh`) is removed once its lite edition is in place: the downloads do not
-        shrink, the installed banks do (a full bank an earlier install put there stays; b013d: kept, the builds made here
+        shrink, the installed banks do (a full bank an earlier install put there stays; kept, the builds made here
         from source held 7 GB beside their lite editions)."""
         lite = lite_lock.get('archives' if archive else 'builds', {}).get(item['name'])
         if not lite:
@@ -662,9 +661,9 @@ def _install(args, lock, only, prebuilt, config, runtime):
                 if (files.regular_file(member) and all(files.regular_file(runtime / item['name'] / n) for n in item.get('notices', []))
                         and file_hash(member) == item['member_sha256']):
                     # The bank unpacked by an earlier install with its locked hash, its archive perhaps deleted since
-                    # (--delete-sources): used as it is (b013d: an offline switch to lite asked for the deleted archive).
+                    # (--delete-sources): used as it is (an offline switch to lite asked for the deleted archive).
                     # Its source is what that install recorded where the configuration still holds it, else said to be
-                    # the bank in place: no archive is named that this run did not open (b013e: a repeat install wrote
+                    # the bank in place: no archive is named that this run did not open (a repeat install wrote
                     # the publisher's archive and hash for a bank unpacked from the release's repack)
                     before = fonts.get(item['name']) or {}
                     if (before.get('sha256') == item['member_sha256'] and before.get('source') and before.get('path')
@@ -803,7 +802,7 @@ def delete_sources(lock, only, runtime, cache, given=None):
     still the installer's (source_files: its locked or recorded hash), then the folders left empty.  Anything else in
     those folders (a file put there, a changed one) stays and is named; nothing is reached through a link.  A file in
     `given` (--prebuilt-from: the user's own copies, read or copied from there and never downloaded) stays whatever its
-    hash, the cache folder itself included (b013d: an asset staged in runtime/archives and given so was deleted)."""
+    hash, the cache folder itself included (an asset staged in runtime/archives and given so was deleted)."""
     files.no_links(runtime / 'sources', below=runtime.parent)
     archives, folders = source_files(lock, only, runtime, cache)
     given = Path(given).resolve() if given else None
@@ -848,5 +847,5 @@ if __name__ == '__main__':
     try:
         main()
     except (ValueError, OSError) as e:
-        print('ERROR:', files.one_line(str(e)), file=sys.stderr)  # one line, whatever text it carries (0.8 step 1.6)
+        print('ERROR:', files.one_line(str(e)), file=sys.stderr)  # one line, whatever text it carries
         sys.exit(2)

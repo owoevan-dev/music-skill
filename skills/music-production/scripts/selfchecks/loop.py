@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). Game loops: the fold, the seam, cue points, layers and their renders.
+"""selfcheck.py's checks of one area. Game loops: the fold, the seam, cue points, layers and their renders.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -38,7 +38,7 @@ def define(S):
            'sections':[{'id':'a','start_bar':0,'bars':4}],'mix':{},'loop':{'start_bar':1},
            'tracks':[part('lead',[(4,1,66),(5,1,64),(8,2,60),(10,2,64),(12,4,67)]),part('pad',[(14,2,69)]),part('kit',[(13,.5,38)],True)]}
         validate(q);s=loop.seam(q,Clock(q))
-        # the review of 0.9's step 5: a tempo point on the piece's last beat is the tail's alone (a passage cut on a
+        # a tempo point on the piece's last beat is the tail's alone (a passage cut on a
         # tempo change has one), and the loop still has one tempo for an engine that syncs by the beat
         ended=copy.deepcopy(q);ended['clock']['tempo']=[[0,120],[16,60]];validate(ended)
         assert loop.tempo(Clock(ended))==loop.tempo(Clock(q))=={'bpm':120.0,'bar_beats':4,'beat_count':16.0},loop.tempo(Clock(ended))
@@ -50,7 +50,7 @@ def define(S):
         kit['notes']=[{'id':'h0','on':15,'duration':1,'pitch':42},{'id':'h1','on':15,'duration':1,'pitch':44}];kit['performance']['notes']={'h0':{'velocity':80},'h1':{'velocity':100}}
         validate(mapped);assert loop.seam(mapped,Clock(mapped))['abruptness']['sounding_at_end']=={'lead':1,'pad':1,'kit':2}
         kit['key_map']={'44':42};validate(mapped);after=loop.seam(mapped,Clock(mapped));assert after['abruptness']['sounding_at_end']=={'lead':1,'pad':1,'kit':1}
-        # (the second review: only that count reads the notes after the key map; the windows either side of the loop
+        # (only that count reads the notes after the key map; the windows either side of the loop
         # point read the notes as before: a mapped note kept the end it had before the map shortened it, and was
         # listed as sounding in the last five seconds, on the key it was moved to)
         held=copy.deepcopy(q);pad=next(t for t in held['tracks'] if t['id']=='pad');pad['notes']=[{'id':'p0','on':0,'duration':16,'pitch':60},{'id':'p1','on':2,'duration':1,'pitch':62}]
@@ -61,7 +61,7 @@ def define(S):
         assert s['timbre']['continuing']==['lead'] and s['timbre']['leaving']==['kit','pad'] and s['meter']['same_tempo']
         assert s['pitch']['after']==['E','F#'] and s['pitch']['not_before']==['F#'] and s['pitch']['share_after_in_before']==.5
         assert s['abruptness']['sounding_at_end']=={'lead':1,'pad':1}
-        # (a review of 0.9) The folded tail is every lap of the tail that lies over the loop's first second, as fold
+        # The folded tail is every lap of the tail that lies over the loop's first second, as fold
         # lays them: the loop is 6 seconds here and the tail was read for its first second alone, so an echo that
         # comes round on the second lap was reported as silence (-120 LUFS for -20).
         R48=audio.RATE;s_f,e_f=round(Clock(q).seconds(4)*R48),round(Clock(q).end*R48);lap=e_f-s_f
@@ -70,7 +70,7 @@ def define(S):
         assert -25<told['folded_tail_lufs']<-15 and 4<told['tail_below_own_db']<8,told
         once=mast.copy();once[e_f+lap:]=0;once[e_f:e_f+R48]=noise;one=loop.seam(q,Clock(q),loop.fold(once,s_f,e_f),once)['abruptness']
         assert abs(one['folded_tail_lufs']-told['folded_tail_lufs'])<.01,(one,told)   # (a tail of one lap reads as it did)
-        # (a review of 0.9) A part played backwards sounds over each note's written span, whatever its gate, its
+        # A part played backwards sounds over each note's written span, whatever its gate, its
         # timing or a later note of its key (render.reversed_notes plays every note by itself): the seam's count and
         # notes.csv read that.  A reversed note written for twelve beats at a gate of a quarter was ended after
         # three, and not counted at the seam.
@@ -90,7 +90,7 @@ def define(S):
         # (the confirmation review) a kit written by its patch (bank 128) without the `drums` flag: its keys are no pitches
         bare=copy.deepcopy(q);next(t for t in bare['tracks'] if t['id']=='kit')['drums']=False;validate(bare)
         assert loop.seam(bare,Clock(bare))['pitch']==s['pitch'],loop.seam(bare,Clock(bare))['pitch']
-        # 0.9 step 5 (left by the second review of playing by string): a stroke that its timing puts after the loop's
+        # A stroke that its timing puts after the loop's
         # end has not begun there, so it is not a note sounding at the end (it was counted: its key's end is held
         # to the end's tick or later); one that begins a tick before the end and is held to it still is
         late=copy.deepcopy(q);late['tracks'].append(part('late',[(15.99,.01,72)]));late['tracks'][-1]['performance']['notes']['n0']['timing_ms']=100
@@ -114,8 +114,7 @@ def define(S):
             rejects(lambda:validate({**q,'loop':{'start_bar':0,'layers':layers}}))
         rejects(lambda:validate({**q,'mix':{**q['mix'],'chain':'room'}}))
         # A bus that compresses or saturates its parts together, split across layers, would not let the layers add up
-        # to the mix: refused, unless the mix's dynamics are wide; the fx bus, which does neither, may be split (GPT
-        # Pro's seventh review of 0.4.0).
+        # to the mix: refused, unless the mix's dynamics are wide; the fx bus, which does neither, may be split.
         split=copy.deepcopy(q);next(x for x in split['tracks'] if x['id']=='drums')['mix']['bus']='ensemble'
         assert rejects(lambda:validate(split));split['mix']['dynamics']='wide';validate(split)
         fxs=copy.deepcopy(q);next(x for x in fxs['tracks'] if x['id']=='piano')['mix']['bus']='fx';validate(fxs)
@@ -153,7 +152,7 @@ def define(S):
             saved=json.loads((out/'loop.json').read_text(encoding='utf-8'));assert set(saved['layers'])=={'base','top'}
             # The layers get the mix's own production before the master as the mix does: with mix.mono_below_hz, two low
             # parts panned apart add up to a mono low end in the layers too (they kept the stereo lows, the side 0 dB
-            # from the mid; GPT Pro's seventh review of 0.4.0).
+            # from the mid).
             m=copy.deepcopy(q);m['mix'].update(dynamics='wide',mono_below_hz=250);m['loop']['layers']={'base':['bass'],'top':[x['id'] for x in m['tracks'] if x['id']!='bass']}
             low=next(x for x in m['tracks'] if x['id']=='bass');low['mix']['pan']=-1
             m['tracks'].append({**copy.deepcopy(low),'id':'bass_r','mix':{**low['mix'],'pan':1}});m['loop']['layers']['top'].append('bass_r')
@@ -162,7 +161,7 @@ def define(S):
             spec=lambda x:np.abs(np.fft.rfft(x))[(np.fft.rfftfreq(len(x),1/audio.RATE)>30)&(np.fft.rfftfreq(len(x),1/audio.RATE)<150)]
             side_db=20*np.log10(np.linalg.norm(spec(both[:,0]-both[:,1]))/max(np.linalg.norm(spec(both[:,0]+both[:,1])),1e-12))
             assert side_db<-30,side_db
-            # 0.9 step 5 (a note of the review of 0.8).  A draft taken up over a full render left that render's
+            # 0.9 step 5.  A draft taken up over a full render left that render's
             # master.flac, loop.ogg and layers beside its own master.wav, in a folder whose report says a draft leaves
             # them out: files of an earlier master that a delivery could take.  They go with the draft, which says
             # so, and a full render taken up after it makes them again.
@@ -186,7 +185,7 @@ def define(S):
             finally:Path.unlink=real_unlink
             assert flac.is_file() and (out/'layers'/'base.wav').is_file(),'stopped before anything was removed or written'
             before=[x for x in delivery() if x!='layers/levels.json'];assert before and 'layers/levels.json' in delivery()
-            # without --replace-delivery a finished full render's delivery stays, and the draft stops naming it (0.12, B5)
+            # without --replace-delivery a finished full render's delivery stays, and the draft stops naming it
             try:render(work/'layers.json',out,config,cache,resume=True,draft=True);raise AssertionError('a draft removed a delivery unasked')
             except ValueError as e:assert 'master.flac' in str(e) and '--replace-delivery' in str(e),str(e)
             d=render(work/'layers.json',out,config,cache,resume=True,draft=True,replace_delivery=True)
@@ -199,7 +198,7 @@ def define(S):
             assert again['status']=='TECHNICAL_PASS_AUDITION_PENDING' and delivery()==before and 'earlier_delivery_removed' not in again,delivery()
             # with nothing else in it, the layers' folder goes with them
             d2=render(work/'layers.json',out,config,cache,resume=True,draft=True,replace_delivery=True);assert d2['status']=='DRAFT_PASS' and delivery()==[] and not (out/'layers').exists(),delivery()
-            # the second review: the files that go are a full render's.  Over an earlier draft nothing was delivered,
+            # the files that go are a full render's.  Over an earlier draft nothing was delivered,
             # so a file a tool wrote into layers/ under a layer's name (compare's differences, say) is none of them.
             (out/'layers').mkdir();theirs=out/'layers'/'base.wav';theirs.write_bytes(b'RIFFdifferences');fs.register_output(theirs)
             d3=render(work/'layers.json',out,config,cache,resume=True,draft=True)

@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). The tools' files: clean, cache entries and their records and locks, journals, whole writes, links, bounded reads, stopped programs, the work folder.
+"""selfcheck.py's checks of one area. The tools' files: clean, cache entries and their records and locks, journals, whole writes, links, bounded reads, stopped programs, the work folder.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -37,7 +37,7 @@ def define(S):
         with entry_lock(folder,wait=False) as free:assert free is True
         with entry_lock(folder) as again:assert again is True
         # A link under the lock's name is refused before it is opened, so nothing is made behind it: opening it made
-        # an empty file wherever it led, and only then was the entry refused (GPT's security audit of 0.5, S04).
+        # an empty file wherever it led, and only then was the entry refused.
         # Symbolic links to files need a privilege on Windows; the CI's Linux and macOS runs make one.
         linked_lock=work/'lock_linked';linked_lock.mkdir();beyond=work/'lock_beyond.txt';lock_is_link=False
         try:os.symlink(beyond,linked_lock/'entry.lock');lock_is_link=True
@@ -50,8 +50,8 @@ def define(S):
         # Keeping a stem is only a saving: one that cannot be written is skipped, not raised.
         assert keep_stem(work/'no_such_entry',work/'lock_entry'/'entry.lock',{}) is False
         # A keep stopped part way by anything (Ctrl+C in a part's thread) leaves no copy behind, and clean knows the
-        # names a render's own files take while written, so an entry holding one is still one it may remove.  (Found
-        # by GPT Pro's third review of 0.4.0: the copy stayed, and the entry was left alone for ever.)
+        # names a render's own files take while written, so an entry holding one is still one it may remove.
+        # (the copy stayed, and the entry was left alone for ever.)
         import shutil as sh
         from musiclib.clean import ENTRY_FILES
         (work/'lock_entry'/'stem_source.wav').write_bytes(bytes(8192));real_copy=sh.copyfile
@@ -122,13 +122,13 @@ def define(S):
         c=work2/'song_c';round_of(c/'r1','Old name',c/'song.json');round_of(c/'r2','New name',c/'song.json')
         kept_round=clean(work2,[c/'r2'])
         assert listed(kept_round)==[('render','song_c/r1/render'),('round','song_c/r1')]
-        # a kept round is named by its own folder, which stays whole (it printed the render inside it: the walkthrough
-        # of 0.8.0), and so is the round of a render kept from inside it
+        # a kept round is named by its own folder, which stays whole (it printed the render inside it),
+        # and so is the round of a render kept from inside it
         assert kept_round['kept']==[str((c/'r2').resolve())] and clean(work2,[c/'r2'/'render'])['kept']==[str((c/'r2').resolve())],kept_round['kept']
         assert 'Kept: '+str((c/'r2').resolve())+';' in describe(kept_round),describe(kept_round)
         # Only what a tool wrote and recorded goes, unchanged: a listed render keeps the files added to it and another
         # piece's render inside it, so it stays, in part, with its records; a file changed since stays; and a folder
-        # from before 0.4.0, with no files.json, is left alone.  (The cases the second review of 0.4.0 found.)
+        # from before 0.4.0, with no files.json, is left alone.
         e=work2/'song_e';made(e/'final','Song E');old=made(e/'r_old','Song E')
         (old/'listen').mkdir();(old/'listen'/'for_the_user.mp3').write_bytes(b'mp3');(old/'my_notes.txt').write_text('mine',encoding='utf-8')
         nested=made(old/'alt','Other song');changed=made(e/'r_changed','Song E');(changed/'master.wav').write_bytes(bytes(1001))
@@ -171,13 +171,13 @@ def define(S):
         finally:
             holder.wait(timeout=60);holder.stdout.close()
         assert [x['error'] for x in held['not_removed']]==['a render is using it'] and (d/'cache'/H('4')).is_dir(),held
-        # The dry run says so too: it listed the entry as one that goes (found by GPT Pro's third review of 0.4.0).
+        # The dry run says so too: it listed the entry as one that goes.
         assert [x['error'] for x in looked['not_removed']]==['a render is using it'] and not any(H('4') in x['path'] for x in looked['listed']),looked
         # A render's unlocked_cache/ is its own, not a cache to clean: where the shared cache could not be locked the
         # render made its parts there, under its work lock, and its record covers them.  A kept render using one of its
         # keys made it a cache: its other parts were listed and removed by their names under an entry lock no render
-        # holds there, while the render worked, or from a render of another piece, and a part changed since went too
-        # (GPT's second re-review of 0.5, R01).  It goes with the render's folder, by the render's record.
+        # holds there, while the render worked, or from a render of another piece, and a part changed since went too.
+        # It goes with the render's folder, by the render's record.
         def private(folder,title,keys):
             made(folder,title,keys,recorded=False);own=[folder/n for n in ('render_input.json','project.json','stem_receipts.json','master.wav')]
             for k in keys:entry(folder/'unlocked_cache',k);own+=[folder/'unlocked_cache'/k/'receipt.json',folder/'unlocked_cache'/k/'raw.wav']
@@ -205,7 +205,7 @@ def define(S):
         assert parts(v_/'loose',[H('1'),H('7')])
         # An entry's lock file goes only where no render can hold another by its name: a render that makes and holds
         # a new lock there the moment clean lets the entry go keeps it (on POSIX clean removed the name under the lock,
-        # then again after letting go, which took the render's new lock away).  (Found by a review of 0.4.0.)
+        # then again after letting go, which took the render's new lock away).
         import contextlib
         import musiclib.render as rd
         f2=work2/'song_f';entry(f2/'cache',H('6'));entry(f2/'cache',H('7'));made(f2/'final','Song F',[H('7')]);real_lock=rd.entry_lock;newer=[]
@@ -223,7 +223,7 @@ def define(S):
             for fd in newer:os.close(fd)
         # A link inside a listed folder (a junction on Windows, which os.walk enters) is never walked into: the empty
         # folders where it leads stay, and the folder holding it stays in part with its records, the link named.
-        # (Found by a review of 0.4.0: the empty folders behind a junction were removed.)
+        # (the empty folders behind a junction were removed.)
         g=work2/'song_g';made(g/'final','Song G');old_g=made(g/'r_link','Song G');(base/'beyond'/'empty'/'deeper').mkdir(parents=True)
         junction=link(old_g/'listen',base/'beyond')
         if junction:
@@ -233,7 +233,7 @@ def define(S):
             from musiclib import files as owned
             owned.prune(old_g);assert (base/'beyond'/'empty'/'deeper').is_dir()
         # A cache entry's file another program holds open (Windows refuses to remove it) leaves that entry, named, and
-        # the clean goes on to the rest.  (Found by a review of 0.4.0: one open file stopped the whole clean.)
+        # the clean goes on to the rest.  (one open file stopped the whole clean.)
         h2=work2/'song_h';entry(h2/'cache',H('8'));entry(h2/'cache',H('9'));made(h2/'final','Song H',[H('9')]);old_h=made(h2/'r_old','Song H')
         real_unlink=Path.unlink
         def held_open(self,*a,**k):
@@ -254,7 +254,7 @@ def define(S):
         try:r=clean(h3,[h3/'final'],remove=True)
         finally:Path.unlink=real_unlink
         assert (r3/'review'/record.RECORD).is_file() and r['bytes']==before-sizes(),(r['bytes'],before-sizes())
-        # From GPT Pro's third review of 0.4.0: a tool's folder deeper than clean looked (four levels), inside a listed
+        # A tool's folder deeper than clean looked (four levels), inside a listed
         # one, keeps its own piece and record: another piece's stays whole and is named; a file of the user's in an
         # audition's own cache is named among what stays; a record changed while clean runs keeps the folder with its
         # records; and a tool's folder holding a listed one stays held while clean removes inside it.
@@ -286,7 +286,7 @@ def define(S):
         try:clean(k,[k/'final'],remove=True)
         finally:cl._remove=real_remove
         assert seen==['busy'] and not inner.exists() and not record.occupied(host/record.WORK_LOCK),seen
-        # From GPT Pro's fourth review of 0.4.0: a round's review/ record written again after the plan keeps the round
+        # A round's review/ record written again after the plan keeps the round
         # with its records (it went unseen); a file of the user's that appears after the plan keeps the folder with the
         # records that name it (they went first, and the folder's removal then failed on it); a dry run lets go of the
         # entry locks it takes; tool folders inside each other are worked out once each (it took twice as long for
@@ -324,7 +324,7 @@ def define(S):
         try:assert rejects(lambda:clean(work2/'song_r',[big],remove=False))
         finally:record.MAX_RECORD=real_max
         # A render stopped before its first record is proved by its journal alone: what names it goes last, so a file
-        # that cannot be removed leaves it with its marker, recognised by the next clean (GPT's review of 0.5, C03: the
+        # that cannot be removed leaves it with its marker, recognised by the next clean (the
         # marker went with the other files, and the folder was then neither cleaned nor resumed).
         s_=work2/'song_s';made(s_/'final','Song S');stopped=s_/'stopped';stopped.mkdir(parents=True)
         with record.journaled(stopped):
@@ -342,8 +342,8 @@ def define(S):
         r=clean(s_,[s_/'final'],remove=True);assert not stopped.exists() and (s_/'final'/'master.wav').is_file(),r
         # The marker itself may be the file that cannot be removed, the record and the journal gone before it: a new
         # record of it alone is written, so the next clean knows it for the tools' and takes the folder.  Nothing had
-        # proved it, and every later clean left the folder, naming the marker as a file of the user's (GPT's re-review
-        # of 0.5, RR02).  A files.json someone puts there meanwhile is never written over: the folder then stays.
+        # proved it, and every later clean left the folder, naming the marker as a file of the user's.
+        # A files.json someone puts there meanwhile is never written over: the folder then stays.
         def marker_held(folder,meanwhile=None):
             def held(self,*a,**k):
                 if self==folder/'render_input.json':
@@ -371,8 +371,7 @@ def define(S):
         r=marker_held(theirs,lambda:(theirs/'files.json').write_text('mine',encoding='utf-8'))
         assert (theirs/'files.json').read_text(encoding='utf-8')=='mine' and (theirs/'render_input.json').is_file() and any(x['path']=='stopped' for x in r['not_removed']),r['not_removed']
         r=clean(u_,[u_/'final'],remove=True);assert (theirs/'files.json').read_text(encoding='utf-8')=='mine' and (theirs/'render_input.json').is_file(),r
-        # A cache entry whose entry.lock is a link stays whole, the link and what it names with it (GPT's security
-        # audit of 0.5, S04).
+        # A cache entry whose entry.lock is a link stays whole, the link and what it names with it.
         w_=work2/'song_w_lock';entry(w_/'cache',H('2'));entry(w_/'cache',H('3'));made(w_/'final','Song W',[H('2')]);named=work2/'lock_named.txt';named.write_bytes(b'kept');entry_lock_linked=False
         try:os.symlink(named,w_/'cache'/H('3')/'entry.lock');entry_lock_linked=True
         except (OSError,NotImplementedError):pass
@@ -390,8 +389,8 @@ def define(S):
         # A cache entry renders of 0.5 write keeps its own record (files.json) and, while one works in it, a journal:
         # clean removes such an entry by the files they prove, whole when nothing else is there; a file of the user's
         # in it, or a copy put in a file's place, keeps it, named; one a render was writing when it stopped (a new file
-        # the journal names, no receipt yet) goes too.  (Left for 0.5 by GPT Pro's third review of 0.4.0, which found
-        # clean going by the entry's key, receipt, the renderers' file names and lock.)
+        # the journal names, no receipt yet) goes too.  (Before, clean went
+        # by the entry's key, receipt, the renderers' file names and lock.)
         from musiclib.clean import clean
         from musiclib import files as fs
         base=work/'entry_records';piece=base/'piece';H=lambda c:c*64;cache=piece/'cache'
@@ -446,13 +445,13 @@ def define(S):
         stage=fs.staging_folder(target);(stage/'bank.sf2').write_bytes(b'v2')
         assert fs.install_tree(stage,target)==[] and (target/'bank.sf2').read_bytes()==b'v2' and not stage.exists()
         # A files.json of someone else's where an install records its files (another program's list, the user's own)
-        # is set aside and named, not written over by the record.  (Found by a review of 0.4.0.)
+        # is set aside and named, not written over by the record.
         other=d/'theirs';other.mkdir();(other/'files.json').write_text('{"personal_note": "mine"}',encoding='utf-8')
         stage=fs.staging_folder(other);(stage/'tool.txt').write_text('t',encoding='utf-8')
         moved=fs.install_tree(stage,other)
         assert len(moved)==1 and json.loads(moved[0].read_text(encoding='utf-8'))=={'personal_note':'mine'} and fs.is_record(other/'files.json'),moved
         # A program that stops or fails after it began its output leaves nothing under the output's name: FFmpeg and
-        # FluidSynth write a new file of their own, which takes the name only when they succeed.  (Found by a review.)
+        # FluidSynth write a new file of their own, which takes the name only when they succeed.
         from musiclib import audio
         real_run=audio.run
         def failing(argv,folder,label,timeout=600):
@@ -470,13 +469,13 @@ def define(S):
         assert stopped==2,stopped
         assert not fs.occupied(d/'out.wav') and not fs.occupied(d/'synth.wav') and not [x for x in d.iterdir() if x.name.startswith('.out') or x.name.startswith('.synth')],sorted(x.name for x in d.iterdir())
         # An output is recorded only in a folder whose files.json is the tools' record: another program's files.json a
-        # few folders up is neither set aside nor written over.  (Found by a review of 0.4.0.)
+        # few folders up is neither set aside nor written over.
         mine=d/'project_of_theirs';(mine/'reports'/'music').mkdir(parents=True);(mine/'files.json').write_text('{"their": "list"}',encoding='utf-8')
         (mine/'reports'/'music'/'compare.json').write_text('{}',encoding='utf-8')
         assert fs.register_output(mine/'reports'/'music'/'compare.json') is None and json.loads((mine/'files.json').read_text(encoding='utf-8'))=={'their':'list'}
         assert sorted(x.name for x in mine.iterdir())==['files.json','reports']
         # A resumed run records a file it did not write only while it is unchanged since the earlier record: one the
-        # user edited between the runs is not adopted (clean would take it for the tools').  (Found by a review.)
+        # user edited between the runs is not adopted (clean would take it for the tools').
         resumed=d/'resumed';resumed.mkdir();(resumed/'analysis.json').write_text('{"a": 1}',encoding='utf-8');fs.register(resumed,[resumed/'analysis.json'])
         before=fs.recorded(resumed);(resumed/'analysis.json').write_text('{"a": 1, "mine": true}',encoding='utf-8')
         fs.register_tree(resumed,keep=before)
@@ -487,12 +486,12 @@ def define(S):
         busy=d/'busy_run';busy.mkdir();save_json(busy/'report.json',{'a':1});(busy/'my_notes.txt').write_text('mine',encoding='utf-8')
         fs.register_tree(busy);assert list(fs.recorded(busy))==['report.json'],fs.recorded(busy)
         # Nor a file put under a name the run wrote: what the run noted is the file as it was then (its device, inode,
-        # size and time), not the name (found by GPT Pro's fifth review of 0.4.0).
+        # size and time), not the name.
         swapped=d/'swapped_run';swapped.mkdir();save_json(swapped/'report.json',{'tools':True});(swapped/'report.json').unlink()
         (swapped/'report.json').write_text('{"the user": "wrote this"}',encoding='utf-8');fs.register_tree(swapped)
         assert 'report.json' not in fs.recorded(swapped),fs.recorded(swapped)
         # Nor, by its saved record, a copy put back under the name that keeps the size and time (shutil.copy2): the record
-        # keeps the file's number too, and an entry of two numbers proves nothing (found by GPT Pro's sixth review).
+        # keeps the file's number too, and an entry of two numbers proves nothing.
         kept=d/'kept_copy';kept.mkdir();save_json(kept/'report.json',{'tools':True});fs.register_tree(kept)
         (kept/'report.json').rename(kept/'report.orig');shutil.copy2(kept/'report.orig',kept/'report.json');(kept/'report.orig').unlink()
         entry=fs.recorded(kept)['report.json'];assert len(entry)==3 and not fs.unchanged(kept/'report.json',entry)
@@ -549,7 +548,7 @@ def define(S):
         # journaled folder is killed after each of its journal lines in turn (the line written, what it announces not
         # yet done), and after each of its renames (the file in place, not yet noted).  Every time, every file left is
         # the run's, adopt removes those half written, and remove_own takes the folder whole.  A file put there after
-        # the stop, or in a file's place, is never the run's.  (Left for 0.5 by GPT Pro's third review of 0.4.0: a
+        # the stop, or in a file's place, is never the run's.  (a
         # killed run's last stage was named by clean and refused by --resume.)
         import subprocess,sys
         from musiclib import files as fs
@@ -595,7 +594,7 @@ def define(S):
         assert not fs.proven(d,d/'.e.json.000000000000.part') and fs.strays(d,fs.adopt(d))
         # A name alone proves nothing: the line goes before the file is made, which may then fail on a file someone else
         # has there, and a run stopped before noting the file made leaves the name alone.  Such a file stays, and is
-        # named (GPT's review of 0.5, C01).
+        # named.
         d=base/'named_only';d.mkdir()
         with fs.journaled(d) as j:j.append({'t':'notes.txt'})
         (d/'notes.txt').write_text('mine',encoding='utf-8')
@@ -603,8 +602,8 @@ def define(S):
         # Nor does a name noted made prove the file there now: the proof is of the file the run made, by its number.
         # Written into, as a program writes its output or Python's open does, it is the same file and the run's.  A file
         # put under the name since (a copy of it even, or the file moved away and another made there) is not: it stays,
-        # named, through adopt and remove_own, and so does a file under a made line that carries no number.  (GPT's
-        # re-review of 0.5, RR01: the name alone had proved whatever file was there.)
+        # named, through adopt and remove_own, and so does a file under a made line that carries no number.
+        # (the name alone had proved whatever file was there.)
         d=base/'made_then_written';d.mkdir()
         with fs.journaled(d):x=fs.stage_name(d/'f.wav','.wav')
         assert fs.proven(d,x)
@@ -632,7 +631,7 @@ def define(S):
             with fs.staged(x) as f:f.write(b'whole')
         assert fs.proven(d,x) and not fs.strays(d,fs.adopt(d)) and not x.exists()
         # A write the system takes only part of is finished (os.write may return less than it is given), and a journal
-        # whose last line a stop cut is taken up on a line of its own (GPT's review of 0.5, C02).
+        # whose last line a stop cut is taken up on a line of its own.
         d=base/'short_writes';d.mkdir();real=fs.os.write
         fs.os.write=lambda fd,data:real(fd,bytes(data)[:max(1,len(data)//2)])
         try:
@@ -644,8 +643,8 @@ def define(S):
         with fs.journaled(d):y=fs.stage_name(d/'h.wav','.wav')
         assert fs.proven(d,y) and fs.proven(d,d/'g.json')
         # A write that fails part way closes the journal, so the next line opens it anew, on a line of its own: written
-        # on after the cut one it ran into it, and the file it announced went unproven (GPT's second re-review of 0.5,
-        # R03: a render writes its report and its record after a failure, the journal still open).
+        # on after the cut one it ran into it, and the file it announced went unproven
+        # (a render writes its report and its record after a failure, the journal still open).
         d=base/'failed_write';d.mkdir();fail=[False]
         def failing(fd,data):
             if fail[0]:fail[0]=False;real(fd,bytes(data)[:max(1,len(data)//2)]);raise OSError(5,'Input/output error')
@@ -657,8 +656,8 @@ def define(S):
             y=fs.stage_name(d/'m.wav','.wav')
         cut=[z for z in (d/fs.JOURNAL).read_text(encoding='utf-8').splitlines() if not z.endswith('}')]
         assert len(cut)==1 and '.l.wav.' in cut[0] and fs.proven(d,x) and fs.proven(d,y) and sorted(p.name for p in d.iterdir())==sorted([fs.JOURNAL,x.name,y.name]),cut
-        # A block journaling a folder inside another on the same folder leaves the outer journaling (GPT's review of
-        # 0.5, C05), and a line nested too deeply to read is passed over, not a crash (C06).
+        # A block journaling a folder inside another on the same folder leaves the outer journaling,
+        # and a line nested too deeply to read is passed over, not a crash.
         d=base/'nested';d.mkdir()
         with fs.journaled(d):
             with fs.journaled(d):
@@ -678,8 +677,8 @@ def define(S):
                 'nested_journal_kept':True}
     def writers_leave_whole_files_when_a_write_fails():
         # A write that fails part way, as on a full disk, leaves the file that was there whole and no temporary file:
-        # every writer of a final file writes a new file of its own and swaps it in (musiclib.files.staged).  (Found by
-        # the second review of 0.4.0: the WAV, bank, manifest and note writers wrote under the final name.)
+        # every writer of a final file writes a new file of its own and swaps it in (musiclib.files.staged).
+        # (the WAV, bank, manifest and note writers wrote under the final name.)
         import errno
         from musiclib import files as fs,sf2,loop as lp
         from musiclib.review import review
@@ -733,8 +732,8 @@ def define(S):
         finally:os.replace=real_replace
         assert not [x.name for x in d.iterdir() if x.name.startswith('.scanned')]
         # publish_new where a drive has no hard links (FAT on POSIX, some network drives): the empty reservation under
-        # the output's name goes when the new file cannot take its place (it stayed, and the name looked taken; found
-        # by GPT Pro's fourth review of 0.4.0).  Run here as on POSIX, with files' own os standing in.
+        # the output's name goes when the new file cannot take its place (it stayed, and the name looked taken).
+        # Run here as on POSIX, with files' own os standing in.
         import types
         out=d/'reserved.json';src=d/'reserved.src';src.write_text('{}',encoding='utf-8')
         def no_link(*a,**k):raise OSError(errno.EOPNOTSUPP,'no hard links')
@@ -752,7 +751,7 @@ def define(S):
                                                             [{'name':'x','bank':0,'program':0,'global':{},'zones':[{'gens':{},'instrument':0}]}],new=True))
         assert taken.read_bytes()==b'theirs'
         # On POSIX, a published output whose temporary name cannot then be removed is still noted as the run's (it
-        # was not, and went unrecorded; found by GPT Pro's fifth review of 0.4.0).
+        # was not, and went unrecorded).
         out=d/'linked_out.json';src=d/'linked_out.src';src.write_text('{}',encoding='utf-8');real_unlink=os.unlink
         def stuck(path,*a,**k):
             if Path(path)==src:raise OSError(errno.EIO,'storage failure')
@@ -765,7 +764,7 @@ def define(S):
         return {'writers':sorted(writers),'refused_rename_retried':os.name=='nt','reservation_removed':True,'bank_not_over_a_taken_name':True}
     def run_stops_its_program_when_stopped():
         # A run stopped from outside (Ctrl+C, a failure in another part) stops the program it started and waits for it,
-        # so nothing that program writes outlives the run.  (Found by the second review of 0.4.0.)
+        # so nothing that program writes outlives the run.
         import subprocess,sys
         started=[];real=subprocess.Popen
         class Interrupted(real):
@@ -791,7 +790,7 @@ def define(S):
         assert time.monotonic()-began<10,time.monotonic()-began
         # A part stopped before its program starts starts none; one waiting for memory or for a cache entry another
         # process holds stops waiting.  (A program started after the stop ran to its end, and a waiting part waited on,
-        # then synthesized; found by GPT Pro's fourth review of 0.4.0.)
+        # then synthesized)
         import musiclib.render as rd
         stopped=threading.Event();stopped.set();ran=work/'ran_after_the_stop.txt'
         with audio.cancel_scope(stopped):
@@ -822,8 +821,8 @@ def define(S):
     def clean_and_runs_never_share_a_folder():
         # A render, round or audition holds its folder's work lock while it runs (musiclib.files.working); clean takes
         # the same lock before it looks inside a folder.  A folder in use, or inside one in use, is left alone and named,
-        # a second run there is refused, and once the run ends its lock file is gone.  (Found by the second review of
-        # 0.4.0: clean could remove the files of a round or a resumed render at work.)
+        # a second run there is refused, and once the run ends its lock file is gone.
+        # (clean could remove the files of a round or a resumed render at work.)
         import subprocess,sys
         from musiclib import files as fs
         from musiclib.clean import clean
@@ -843,7 +842,7 @@ def define(S):
             assert holder.stdout.readline().strip()=='True'
             assert fs.take(busy)[0]=='busy' and rejects(lambda:fs.working(busy).__enter__())
             # A reference render is held while it is read too, so one a run is still writing is refused (it was read
-            # unheld, and a clean could take its master mid-read; found by GPT Pro's fourth review of 0.4.0).
+            # unheld, and a clean could take its master mid-read).
             from musiclib.analysis import load_reference
             try:load_reference(str(busy));raise AssertionError('a reference in use was read')
             except ValueError as e:assert 'in use' in str(e),e
@@ -861,7 +860,7 @@ def define(S):
         return {'busy_left_alone':True,'inside_busy_left_alone':True,'second_run_refused':True,'lock_file_gone_after_the_run':True}
     def render_refuses_a_linked_output():
         # A render's output given as a link is refused before it is resolved, which would follow the link and write
-        # wherever it leads.  (Found by the second review of 0.4.0.)
+        # wherever it leads.
         import subprocess
         from musiclib.render import render
         target=work/'link_target';target.mkdir();at=work/'render_through_link'
@@ -873,8 +872,7 @@ def define(S):
                 render(work/'no_such_project.json',at,None);raise AssertionError('a linked output was taken')
             except ValueError as e:assert 'is a link' in str(e),e  # refused for being a link, not for what it leads to
             assert not list(target.iterdir())
-            # Likewise a cache given as a link: it was resolved first, and the check after saw the folder it led to
-            # (GPT's security audit of 0.5, S03).
+            # Likewise a cache given as a link: it was resolved first, and the check after saw the folder it led to.
             try:
                 render(work/'no_such_project.json',work/'render_cache_through_link',None,cache=at);raise AssertionError('a linked cache was taken')
             except ValueError as e:assert 'cache' in str(e) and 'is a link' in str(e),e
@@ -882,7 +880,7 @@ def define(S):
         return {'link_refused':made}
     def bounded_reads_of_records_and_wav_headers():
         # A WAV format chunk larger than any format needs, and a stopped render's report.json larger than a record may
-        # be, are refused before they are read whole.  (Found by the second review of 0.4.0.)
+        # be, are refused before they are read whole.
         from musiclib import files as fs
         from musiclib.render import stopped
         wav=work/'huge_fmt.wav';wav.write_bytes(b'RIFF'+struct.pack('<I',4020)+b'WAVE'+b'fmt '+struct.pack('<I',4000)+bytes(4000)+b'data'+struct.pack('<I',0))
@@ -891,7 +889,7 @@ def define(S):
         except ValueError as e:assert 'format chunk' in str(e),e
         # A format chunk shorter than a format, a frame size of 0, and one that is not the channels times the sample's
         # bytes are refused as WAVs: they stopped the reader with struct.error and ZeroDivisionError, or made its
-        # length limit count other frames than it then read (GPT's security audit of 0.5, L04).  16-bit PCM is read.
+        # length limit count other frames than it then read.  16-bit PCM is read.
         def odd_wav(fmt,data=bytes(16)):
             (work/'odd_fmt.wav').write_bytes(b'RIFF'+struct.pack('<I',20+len(fmt)+len(data))+b'WAVEfmt '+struct.pack('<I',len(fmt))+fmt+b'data'+struct.pack('<I',len(data))+data)
             return work/'odd_fmt.wav'
@@ -906,7 +904,7 @@ def define(S):
         finally:fs.MAX_RECORD=real
         # JSON nested deeper than Python parses, a SoundFont cut short inside a chunk and a loop's chunks shorter than
         # what they count are refused with a reason, and a record so nested is no record (it raised RecursionError and
-        # struct.error, and stopped clean).  (Found by the stress test of 0.4.0.)
+        # struct.error, and stopped clean).
         from musiclib import loop as lp,sf2
         from musiclib.model import load_project
         deep=work/'deep.json';deep.write_text('['*100000+']'*100000,encoding='utf-8')
@@ -931,7 +929,7 @@ def define(S):
         (work/'short_smpl.wav').write_bytes(b'RIFF'+struct.pack('<I',len(body))+body);assert rejects(lambda:lp.read_smpl(work/'short_smpl.wav'))
         body=b'WAVE'+b'cue '+struct.pack('<I',4)+struct.pack('<I',3)
         (work/'short_cue.wav').write_bytes(b'RIFF'+struct.pack('<I',len(body))+body);assert rejects(lambda:lp.read_cues(work/'short_cue.wav'))
-        # From GPT Pro's third review: a report read through the shared reader is refused as a link or over its limit
+        # A report read through the shared reader is refused as a link or over its limit
         # before it is read; an output found free is never put in the place of one that took its name meanwhile; and a
         # drum part whose kit the bank lacks is refused before synthesis (FluidSynth put kit 0 in its place).
         big=work/'big_report.json';big.write_text('{"a": "'+'x'*500+'"}',encoding='utf-8')
@@ -976,16 +974,16 @@ def define(S):
         for read in (lambda:load(r),lambda:analyze(r)):
             try:read();raise AssertionError('a render folder holding a link was read')
             except ValueError as e:assert 'links' in str(e),e
-        # the piano roll reads a render folder so too: its still and its video took a project or a master through a link
-        # (the whole review of 0.8); refused before Pillow is asked for, so this holds where it is not installed
+        # the piano roll reads a render folder so too: its still and its video took a project or a master through a link;
+        # refused before Pillow is asked for, so this holds where it is not installed
         from musiclib import roll as rl
         for read in (lambda:rl.still(r,1,work/'roll_links.png'),lambda:rl.Roll(r)):
             try:read();raise AssertionError('a render folder holding a link drawn')
             except ValueError as e:assert 'links' in str(e),e
-        # a linked file too (project.json leading outside), where this machine lets a file link be made (the Astra
-        # review of step 2); the details stay those of 0.7.0's check
+        # a linked file too (project.json leading outside), where this machine lets a file link be made;
+        # the details stay those of 0.7.0's check
         # (its other records there, so the link is what refuses it: without them compare stopped at "report.json is
-        # missing" where links can be made, the third review)
+        # missing" where links can be made)
         f=work/'linked_file_render';f.mkdir();save_json(work/'outside_project.json',example());(f/'master.wav').write_bytes(b'no audio')
         save_json(f/'report.json',{});save_json(f/'stem_receipts.json',[])
         try:os.symlink(work/'outside_project.json',f/'project.json');filelink=True
@@ -996,7 +994,7 @@ def define(S):
                 except ValueError as e:assert 'links' in str(e),e
         # The render folder inside a round, or the folder given, that is itself a link is refused before its lock is
         # taken or a report written behind it: analyze of a round from elsewhere wrote its report into the folder the
-        # round's render/ led to (GPT's security audit of 0.5, S03).
+        # round's render/ led to.
         import sys
         from musiclib.revision import render_folder
         link=lambda at,to:subprocess.run(['cmd','/c','mklink','/J',str(at),str(to)],capture_output=True).returncode==0 if os.name=='nt' else (os.symlink(to,at,target_is_directory=True) or True)
@@ -1038,7 +1036,7 @@ def define(S):
         assert render_folder(plain)==plain/'render' and render_folder(plain/'render')==plain/'render'
         long=work/'long.wav';audio.write_wav(long,np.zeros((3*audio.RATE,2),dtype=np.float32));limit=audio.MAX_WAV_SECONDS
         # At the limit's edge: a WAV exactly as long is read, one frame more is refused (a mutant of `>` into `>=`
-        # refused a reference of exactly 1860 s, which analyze --reference passes on: the outside review of 2026-11-15).
+        # refused a reference of exactly 1860 s, which analyze --reference passes on).
         edge,over=work/'edge.wav',work/'edge_over.wav'
         audio.write_wav(edge,np.zeros((2*audio.RATE,2),dtype=np.float32));audio.write_wav(over,np.zeros((2*audio.RATE+1,2),dtype=np.float32))
         try:
@@ -1048,11 +1046,11 @@ def define(S):
         audio.read_wav(long)
         return {'refused':2}
     def long_paths_for_programs():
-        # 0.9 step 1 (design-0.9.md): Windows' plain file calls stop at 260 characters, the terminating null included
+        # Windows' plain file calls stop at 260 characters, the terminating null included
         # (Microsoft Learn, Maximum Path Length Limitation).  FluidSynth opens its files through them, so a path at the
         # limit or past it goes to it in the extended-length form, which those calls take at any length; a shorter one
         # goes as it is, so the receipts of a render in an ordinary folder read as they did.  No program is started in a
-        # working folder Windows refuses to start one in (measured: design-0.9.md), and an error on a long path where the
+        # working folder Windows refuses to start one in (measured), and an error on a long path where the
         # system's long paths are off says so.  The forms are tested with Windows' rules on every system.
         from musiclib import files as fs
         B=chr(92);X=B*2+'?'+B;L=fs.WINDOWS_PATH_LIMIT;F=fs.WINDOWS_FOLDER_LIMIT
@@ -1135,7 +1133,7 @@ def define(S):
             used='the run, the starter, the commands\' error line'
         return {'used':used,'extended_from':fs.PROGRAM_PATH_MAX+1,'folder_limit':F,'counted_in':'UTF-16 units','forms':['as it is','extended','UNC','slashes','dot segments','relative: on Windows, where the work folder leaves room']}
     def clean_takes_reviews_and_lists_only_what_goes():
-        # 0.9.2 (design-0.9.2.md, T1): the review folders six runs were left with, by the same proof as every other tool's
+        # the review folders six runs were left with, by the same proof as every other tool's
         # folder; a folder of which nothing goes is no longer listed; the list is cut after the folders, and says how to see it all.
         from make_example import example
         from musiclib import files as record

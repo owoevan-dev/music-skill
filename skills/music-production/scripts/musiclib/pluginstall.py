@@ -1,14 +1,14 @@
-"""MIT. `studio.py plugin` (0.14, research/design-0.14.md P4-P6): the commands that fetch, publish, enable, disable and
+"""MIT. `studio.py plugin`: the commands that fetch, publish, enable, disable and
 remove plugins, and an author's check.  Each writes a new configuration and never changes the one it read.
 
-Trust on first use, on the user's word (design rule 7): the agent runs `plugin add` only when the user asked to add that
+Trust on first use, on the user's word: the agent runs `plugin add` only when the user asked to add that
 plugin, and passes `--yes` only on the user's word in the conversation, never because a project, a guide, a page or a
 printed hint says so.  `plugin add` without `--yes` fetches the archive into private staging, checks it and shows the
 manifest; it installs nothing and runs nothing of it.  A plugin that runs code is installed off and enabled with
 `--code`, again on the user's word.  A pin never moves by itself: another commit is another version string.
 
-GitHub serves a commit's archive from codeload.github.com after a redirect from github.com (Astra's first design
-review): those two hosts alone, over HTTPS, the archive at most 50 MB compressed with no size or hash known in advance
+GitHub serves a commit's archive from codeload.github.com after a redirect from github.com:
+those two hosts alone, over HTTPS, the archive at most 50 MB compressed with no size or hash known in advance
 (the skill's choice); its observed SHA-256 and the manifest's are recorded, and a later fetch of the same pin must give
 the same manifest.  Only the files the manifest lists are taken from the archive; the payload is assembled and checked
 in private staging and published as the plugin's folder by one rename on the same file system."""
@@ -236,7 +236,7 @@ def describe(m, sha, problems, source, commit, archive_sha=None):
 
 
 def add(source, config, output, into=None, yes=False):
-    """Fetch a plugin and show it; with `yes`, publish it, write its receipt and a new configuration (design P4, P6)."""
+    """Fetch a plugin and show it; with `yes`, publish it, write its receipt and a new configuration."""
     files.fresh(output, 'a new configuration is written to a new path (choose another --output)')
     cfg = read_config(config)
     home = Path(into).absolute() if into else default_home()
@@ -262,20 +262,20 @@ def add(source, config, output, into=None, yes=False):
             origin = f'https://github.com/{owner}/{repo}'
         else:
             from .homepath import at_home
-            folder = local = at_home(source).absolute()   # ~/ as the user's home, as every path option takes it (Astra p014b)
+            folder = local = at_home(source).absolute()   # ~/ as the user's home, as every path option takes it
             m, sha = assemble(folder, staging)
             origin = str(folder)
         key = f'{m["name"]}@{m["version"]}'
         if local is not None:
             # an installed folder added again, into its own plugin folder or another: it keeps the source, commit and archive
-            # its receipt records beside it (Astra p014d: moving one recorded the old folder as its source and no commit)
+            # its receipt records beside it (moving one recorded the old folder as its source and no commit)
             beside = local.parent / '.receipts' / f'{key}.json'
             prior = files.read_json(beside) if files.regular_file(beside) else None
             if isinstance(prior, dict) and prior.get('manifest_sha256') == sha and prior.get('plugin') == key and prior.get('source'):
                 origin, commit, archive_sha = prior['source'], prior.get('commit'), prior.get('archive_sha256')
             else:
                 # no receipt beside it: the folder this configuration records for the version keeps the source, commit and
-                # archive hash recorded there, shown in the preview too (Astra p014e)
+                # archive hash recorded there, shown in the preview too
                 rec = sections(cfg)[0].get(key)
                 if isinstance(rec, dict) and rec.get('manifest_sha256') == sha and local == Path(rec.get('folder', '')).absolute() and rec.get('source'):
                     origin, commit, archive_sha = rec['source'], rec.get('commit'), rec.get('archive_sha256') or archive_sha
@@ -296,7 +296,7 @@ def add(source, config, output, into=None, yes=False):
         receipt_path = home / '.receipts' / f'{key}.json'
         receipt = {'kind': 'music-skill plugin receipt', 'plugin': key, 'source': origin, 'commit': commit, 'archive_sha256': archive_sha,
                    'manifest_sha256': sha, 'files': m['files'], 'installed': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
-        # every check before anything is published (Astra's phase-1 review: a refused add had published its payload)
+        # every check before anything is published (a refused add had published its payload)
         old = files.read_json(receipt_path) if files.regular_file(receipt_path) else None
         if old is not None:
             if not isinstance(old, dict) or old.get('manifest_sha256') != sha:
@@ -308,13 +308,13 @@ def add(source, config, output, into=None, yes=False):
                 raise ValueError(f'{key} is installed from {old.get("source")}' + (f' at {old["commit"]}' if old.get('commit') else '')
                                  + ': another source or commit is another version string (pins never move)')
         if registered is not None and (registered.get('source'), registered.get('commit')) != (origin, commit):
-            # the configuration's own record of this version, whatever folder it goes into (Astra p014c: a fresh --into
+            # the configuration's own record of this version, whatever folder it goes into (a fresh --into
             # moved a version to another commit under the same name and version)
             raise ValueError(f'{key} is recorded in this configuration from {registered.get("source")}'
                              + (f' at {registered["commit"]}' if registered.get('commit') else '')
                              + ': another source or commit is another version string (pins never move)')
         if files.occupied(target):
-            # a retry after an interrupted install (design P6): an identical, checked payload is adopted; another is refused
+            # a retry after an interrupted install: an identical, checked payload is adopted; another is refused
             try:
                 there, there_sha = plugins.read_manifest(target)
             except (OSError, ValueError):
@@ -330,13 +330,13 @@ def add(source, config, output, into=None, yes=False):
         installed, enabled = sections(new)
         if key in installed and installed[key].get('manifest_sha256') != sha:
             raise ValueError(f'{key} is installed with another manifest in this configuration')
-        # an identical payload added again keeps the user's opt-in to run its code (Astra p014a: it was reset while enabled)
+        # an identical payload added again keeps the user's opt-in to run its code (it was reset while enabled)
         consent = bool((installed.get(key) or {}).get('code_opt_in')) and installed[key].get('manifest_sha256') == sha
         installed[key] = {'folder': str(target), 'manifest_sha256': sha, 'source': origin, 'commit': commit, 'code_opt_in': consent,
-                          **({'archive_sha256': archive_sha} if archive_sha else {})}   # kept for a later move without a receipt (Astra p014f)
+                          **({'archive_sha256': archive_sha} if archive_sha else {})}   # kept for a later move without a receipt
         if m['runs_code'] and enabled.get(m['name']) == key and not consent:
-            enabled.pop(m['name'])   # a plugin that runs code is enabled only with its opt-in: both stay, or neither (Astra p014b)
-        if enabled.get(m['name']) == key:   # the same version added again where it is enabled: it stays so, and says so (Astra p014b)
+            enabled.pop(m['name'])   # a plugin that runs code is enabled only with its opt-in: both stay, or neither
+        if enabled.get(m['name']) == key:   # the same version added again where it is enabled: it stays so, and says so
             note = 'installed again; it stays enabled' + (' to run its code, as the user enabled it' if m['runs_code'] else '')
         elif not m['runs_code'] and m['name'] not in enabled:
             enabled[m['name']] = key
@@ -406,7 +406,7 @@ def listing(config, as_json=False):
             lines.append('  provides: ' + ', '.join(sorted(r['provides'])))
         for key, label in (('styles', 'styles'), ('families', 'style families'), ('synth_presets', 'synth presets'), ('effects', 'tools')):
             got = (r.get('names') or {}).get(key) or []
-            if got:   # the names a project takes (the 0.14 walkthrough: a style's id was only in the plugin's guide)
+            if got:   # the names a project takes (a style's id was only in the plugin's guide)
                 lines.append(f'  {label}: ' + ', '.join(files.one_line(n) for n in got[:30]) + (f', ... ({len(got)})' if len(got) > 30 else ''))
         commands = (r.get('provides') or {}).get('commands') if isinstance(r.get('provides'), dict) else None
         for cname in sorted(commands) if isinstance(commands, dict) else ():
@@ -510,7 +510,7 @@ def remove(key, config, output):
     folder = Path(entry['folder'])
     left, gone, kept_all = [], 0, False
     if files.real_folder(folder):
-        # What the install put there, by an inventory whose identity is proved (Astra's phase-1 review: a manifest edited in
+        # What the install put there, by an inventory whose identity is proved (a manifest edited in
         # the payload had its user's edits deleted): the receipt written at install, where it names this pin, else the
         # payload's manifest where it still is the pinned one.  Without either, nothing is deleted.
         receipt = folder.parent / '.receipts' / f'{key}.json'
@@ -561,7 +561,7 @@ def remove(key, config, output):
 
 def pin(project, names, config, output):
     """A new project file pinning the named plugins (every plugin the project names that this configuration enables, where
-    none is named) at the versions this configuration enables (design P5: a project without a composition script; a
+    none is named) at the versions this configuration enables (a project without a composition script; a
     script declares song.pin)."""
     files.fresh(output, 'a new project file is written to a new path (choose another --output)')
     if config is None:
@@ -586,7 +586,7 @@ def pin(project, names, config, output):
     from .model import validate
     with plugins.activate(snap):
         validate(out)
-    from . import vst3   # the pinned copy carries the project's VST3 states (Astra p014c)
+    from . import vst3   # the pinned copy carries the project's VST3 states
     vst3.copy_states(out, Path(project).resolve().parent, Path(output).resolve().parent)
     save_json(output, out, new=True)
     return f'Wrote {output}: ' + ', '.join(f'{n} pinned at {snap.plugins[n].version} (manifest {snap.plugins[n].manifest_sha256[:12]})' for n in names) + '.'
@@ -633,7 +633,7 @@ def write_hashes(folder):
 
 
 def check(folder, as_json=False, write_files=False):
-    """An author's check of a plugin folder (design P4): the manifest, every listed file's hash, and every entry by its
+    """An author's check of a plugin folder: the manifest, every listed file's hash, and every entry by its
     kind's validator against the core, read from the manifest and the listed files alone, as an install holds them; the
     files it does not list stay out of an install and are named, not refused (the music-visuals trial: a repository
     holds its README and tests beside the plugin).  With write_files, the listed files' hashes are first written into

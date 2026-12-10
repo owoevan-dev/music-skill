@@ -1,4 +1,4 @@
-"""MIT. `studio.py effects` (0.11): the processing catalog (references/processing-catalog.json) searched for a part, a short
+"""MIT. `studio.py effects`: the processing catalog (references/processing-catalog.json) searched for a part, a short
 list to choose from rather than the whole table, and one tool described in full.
 
 The catalog holds every tool a part's processing can use: the skill's own mix fields and effects, Surge XT Effects' types and
@@ -44,7 +44,7 @@ def core_catalog():
 
 def catalog():
     """The catalog this command reads: the core's, with the enabled plugins' tools and sources under their qualified
-    names where a plugin snapshot is held (0.14, plugins.py)."""
+    names where a plugin snapshot is held (plugins.py)."""
     from . import plugins
     snap = plugins.current()
     return snap.catalog() if snap is not None else core_catalog()
@@ -146,7 +146,7 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
     found, read, lent = treatments(style, role)
     whose = f'{lent} (borrowed by {read})' if lent else read   # the map whose entries these are
     # a tool the style's map names for the role is kept though its own roles leave the role out (jazz's piano compressor
-    # was left out: Astra's review b011d); the other filters hold for it
+    # was left out); the other filters hold for it
     named_ids = {i for t in found if not t.get('none') for i in t.get('tools', ())}
     fitting = [e for e in cat['tools'] if _fits(e, role, kind, wanted) or (e['id'] in named_ids and _fits(e, None, kind, wanted))]
     order = {k: i for i, k in enumerate(cat['kinds'])}
@@ -316,7 +316,7 @@ def describe(tid):
     elif tid.startswith('airwindows.'):
         spec = table['airwindows']['algorithms'][tid.split('.', 1)[1]]
         e['controls'] = _controls(spec['params'])
-    else:   # every description has the key (Astra's review b011e: reading it as the guide says raised KeyError)
+    else:   # every description has the key (reading it as the guide says raised KeyError)
         e['controls'] = None
         e['fields'] = "references/schema.md (a track's " + ('kit' if tid.startswith('kit.') else 'mix') + ')'
     sources = catalog()['sources']
@@ -411,7 +411,7 @@ def describe_lines(e):
         lines.append('Controls: ' + '; '.join(
             f'{n} {c["min"]:g} to {c["max"]:g} {c["unit"]} (default {c["default"]:g})' if 'unit' in c else f'{n} {"|".join(map(str, c["values"]))} (default {c["default"]})'
             for n, c in e['controls'].items()))
-    if e.get('repeat') == 'varies' and not e.get('varies_when'):   # a plugin's tool (0.14) that says only that it varies
+    if e.get('repeat') == 'varies' and not e.get('varies_when'):   # a plugin's tool that says only that it varies
         lines.append('Renders: differently each time it is processed anew (the cache keeps one take).')
     elif e.get('repeat') and e['repeat'] != 'exact' or e.get('varies_when'):
         lines.append('Renders: ' + ('the same each time to within -120 dBFS (float rounding)' if e['repeat'] == 'rounding' else 'the same samples each time')
@@ -424,7 +424,7 @@ def describe_lines(e):
         lines.append(f'Measured at its defaults: level {m["level_db"]:+g} dB, brightness x{m["brightness_ratio"]:g}, width {m["width_db"]:g} dB, '
                      f'harmonics {m["harmonics_db"]:g} dB, other partials {m["inharmonic_db"]:g} dB, noise {m["noise_dbfs"]:g} dBFS, tail {m["tail_s"]:g} s '
                      '(the catalog\'s note says on what).')
-    if e.get('watch'):   # every core tool has it; a plugin's may not (0.14)
+    if e.get('watch'):   # every core tool has it; a plugin's may not
         lines.append(f'Watch: {e["watch"]}')
     if e.get('prefer'):
         lines.append(f'Rather: {e["prefer"]}')

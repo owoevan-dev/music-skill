@@ -1,11 +1,10 @@
 """Arrangement building blocks: a drum groove, a bass line and an accompaniment written as plain notes from the piece's
-own settings, for a composition script to put in its parts and edit (references/building-blocks.md;
-research/blocks-0.5.md).
+own settings, for a composition script to put in its parts and edit (references/building-blocks.md).
 
 Where the numbers come from:
 - Drums: what professional drummers played, feel by feel, in the Groove MIDI Dataset (Gillick, Roberts, Engel, Eck and
   Bamman 2019; Google LLC, CC BY 4.0): where each drum falls in the bar, how loud, how many notes a bar holds, how
-  much the bars vary, and the fills (references/drum-statistics.json, made by research/gmd-drums/gmd_drum_stats.py;
+  much the bars vary, and the fills (references/drum-statistics.json;
   aggregate numbers only).  The layers are Open Music Theory's ("Drumbeats", Hanenberg): the backbeat, the kick that
   enters on the downbeat however syncopated, the cymbals' regular pulse, and the cymbals stopping for a fill.  A fill
   closes each section, as a fill at the end of an eight-bar section leads into the next, and no step takes more hand
@@ -84,7 +83,7 @@ PCT_POINTS = (.1, .25, .5, .75, .9)
 
 @lru_cache(maxsize=1)
 def statistics():
-    """The drummers' statistics (references/drum-statistics.json; research/gmd-drums/gmd_drum_stats.py)."""
+    """The drummers' statistics (references/drum-statistics.json)."""
     return json.loads(STATISTICS.read_text(encoding='utf-8'))
 
 
@@ -217,7 +216,7 @@ def _draw(r, cands, weights, k):
 
 def _within(notes, end):
     """Each note's written length cut to the block's end: an open hat or a crash on the last sixteenth, written half a
-    beat long, ran past it, and validate refused the piece (GPT's review of 0.5, E01).  The sound's own release still
+    beat long, ran past it, and validate refused the piece.  The sound's own release still
     rings in the render."""
     for n in notes:
         if n['on'] + n['duration'] > end + 1e-9:
@@ -451,9 +450,9 @@ def _sections_in(sections, first, count):
 
 
 def _by_runs(make, kind, args):
-    """A block over bars of several meters (`meters`, a project's `clock.meters`; 0.12, B4): one block for each run of
+    """A block over bars of several meters (`meters`, a project's `clock.meters`): one block for each run of
     one meter, made with that meter and laid from the run's first bar, so that each bar is as long as its meter (a
-    block of one meter laid every bar 4/4 long: Astra's review b012a).  Each run is a block of its own: its phrases
+    block of one meter laid every bar 4/4 long).  Each run is a block of its own: its phrases
     and fills count from its first bar (a fill may end a run, as it ends a section), and the parts a bass or a comping
     part follows (`kick`, `melody`, `bass`) are read run by run.  The record is the first run's, with the meters and
     each run's own record."""
@@ -942,7 +941,7 @@ def bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=No
         if any(abs(z - t) < 1e-9 for t in pushed_at):
             z -= .5  # the fill leads to the pushed note
         # No earlier than the phrase's start: in 2/4 a pushed two-beat fill began half a beat before the piece and found
-        # no chord there (GPT's review of 0.5, E02).
+        # no chord there.
         a = max(z - length * beat / STEPS, (b + 1 - phrase_bars) * bar_q)
         slots = [a + i * rate for i in range(int(round((z - a) / rate)))]
         if not slots:
@@ -1133,7 +1132,7 @@ def accompaniment(chords, meter, *, seed=None, figure=None, complexity=None, int
                     attacks.append((t, chord, level, .25))
                 else:
                     # Beats 1 and 3, each led by a quick upstroke of the chord it leads into, across a change too, but
-                    # not before the first beat (Persinger 2014; it was on 2 and 4: GPT's review of 0.5, E03).
+                    # not before the first beat (Persinger 2014; it was on 2 and 4).
                     if t - .125 >= -1e-9:
                         attacks.append((t - .125, chord, soft, .125))
                     attacks.append((t, chord, soft, .25))
@@ -1197,7 +1196,7 @@ def slides(notes, share, seed, overlap=.125):
     r = _rng(seed, 'slides')
     out = sorted(({**n} for n in notes), key=lambda n: (n['on'], n['pitch']))
     # By onset: a note slides only from a note struck alone to a note struck alone (the last note of a chord was held
-    # into the next: GPT's review of 0.5, E05).
+    # into the next).
     groups = {}
     for n in out:
         groups.setdefault(round(n['on'], 6), []).append(n)
@@ -1224,7 +1223,7 @@ def articulate(notes, ratio):
     for n in notes:
         nxt = following.get(round(float(n['on']), 6))
         span = nxt - n['on'] if nxt is not None else n['duration']
-        # A tick at least, the shortest note validate takes (1e-3 beat was under it: GPT's review of 0.5, E06).
+        # A tick at least, the shortest note validate takes (1e-3 beat was under it).
         out.append({**n, 'duration': max(round(ratio * span, 6), round(1 / TPQ + 5e-7, 6))})
     return out
 

@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). SoundFont banks and their sources: the SoundFont reader and writer, soundbank.py's build, split, cut and cleaning, the WAV, AIFF and FLAC readers, and the lookups of presets and sounds.
+"""selfcheck.py's checks of one area. SoundFont banks and their sources: the SoundFont reader and writer, soundbank.py's build, split, cut and cleaning, the WAV, AIFF and FLAC readers, and the lookups of presets and sounds.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -28,7 +28,7 @@ def define(S):
         assert inv['keys']==[60,80] and inv['samples']==1 and inv['sample_rates']==[48000]
         assert np.max(np.abs(back-np.round(tone*32767)/32767))<1e-4
         # A bank past SoundFont 2's 16-bit indices is refused as ValueError before anything is written: struct.error went
-        # past the commands' handlers (the whole review of 0.8; an SFZ of 14,000 regions reaches it): 22,000 zones of four
+        # past the commands' handlers (an SFZ of 14,000 regions reaches it): 22,000 zones of four
         # generators, and 65,537 samples whose last stereo pair links past 65,535
         many=[{'gens':{43:(k%128,k%128),58:60,51:0},'sample':0} for k in range(22000)]
         mono={'name':'s','data':tone[:2],'rate':48000,'root':69}
@@ -74,7 +74,7 @@ def define(S):
         # measured them: 0.8's second mutation sample, 2026-11-15).
         assert kit_receipt['files'] and all(r['f0_hz'] is None for r in kit_receipt['files']),[(r['file'],r['f0_hz']) for r in kit_receipt['files']]
         # A microphone's `name` changes a take's file name, never its folder: a separator, "..", or on Windows a drive
-        # names another place (the re-review of GPT's security audit, N4).  One that keeps the folder is used.
+        # names another place.  One that keeps the folder is used.
         for swap in (['k_','../close/k_'],['k_','sub/k_'],['k_vl1_rr1.wav','..']):
             odd={**kick,'mics':[kick['mics'][0],{**kick['mics'][1],'name':swap}]}
             try:build({'name':'kit','presets':[{'name':'kit','program':0,'layers':[odd]}]},root,work/'kit_odd.sf2');raise AssertionError(swap)
@@ -164,7 +164,7 @@ def define(S):
         off=layered.unsupported(part({'bank':1,'program':48}),xf_bank());bare=layered.unsupported(part({'bank':0,'program':48}),work/'xf_plain.sf2')
         assert layered.unsupported(part({'bank':0,'program':48}),xf_bank()) is None
         # A preset the bank lacks is refused before synthesis, with what the bank has: FluidSynth put another in its
-        # place, which the render found only after synthesis (found by the stress test of 0.4.0).
+        # place, which the render found only after synthesis.
         assert 'no preset at bank 1 program 48' in layered.unsupported({**part({'bank':1,'program':48}),'performance':{'notes':{}}},xf_bank())
         assert 'bank 1 program 48' in off and '48 (held)' in off and 'has none' in bare and 'at bank 0: none' in bare,(off,bare)
         assert sorted((x['bank'],x['program']) for x in bank['presets'])==[(0,48),(16,48),(17,48),(32,48),(33,48)]
@@ -197,7 +197,7 @@ def define(S):
         assert abs(free[0]-2.05)<.15 and abs(free[1]-5.05)<.15 and abs(capped[1]-3)<.05,(free,capped)
         # Two layers of one build that cut the same take otherwise each keep their own cut: the G4 take stays 5 s long
         # in one preset and 3 s in the other (a take loaded once was shared by its file name alone, so the second
-        # preset got the first's).  (Found by a review of 0.4.0.)
+        # preset got the first's).
         both={'name':'ring','presets':[{'name':'struck','program':0,'layers':[layer]},{'name':'capped','program':1,'layers':[{**layer,'max_seconds':3}]}]}
         build(both,root,work/'ring_both.sf2');shared=lengths(sf2.read(work/'ring_both.sf2'))
         assert any(abs(x-3)<.05 for x in shared) and any(abs(x-5.05)<.15 for x in shared),shared
@@ -205,7 +205,7 @@ def define(S):
     def denoise_keeps_each_layers_partials():
         # Two layers that denoise one take but give it different measured pitches keep each its own partials as
         # recorded: the take loaded once was shared by everything but that pitch, so the second layer got the first's
-        # cleaning.  (Found by the second review of 0.4.0.)
+        # cleaning.
         import wave
         from soundbank import build
         from musiclib import sf2
@@ -272,7 +272,7 @@ def define(S):
         assert partial['sources'][0]['missing']==['F#4'] and len(partial['notes'])==6
         # A label that becomes part of a note file's name (a group's name, a dynamic, an `out` name) is one name of
         # portable characters: a path in one wrote the note outside the output, over a file that was there.  Two notes
-        # never take one name.  (GPT's security audit of 0.5, S02.)
+        # never take one name.
         victim=work/'split_victim_x.wav';victim.write_bytes(b'not the splitter');whole={'file':'T.mf.C4F4.aiff','whole':True,'pitch':False}
         for k,(name,dyn,out) in enumerate((('T','/../../split_victim','x'),('T','mf','/../split_victim_x'),('../T','mf','x'),('T/U','mf','x'),('T','m:f','x'),
                                            ('CON','mf','x'),('T','..','x'),('T','mf','x.'),('T',5,'x'),('T','-mf','x'),('T','mf','x'*65))):
@@ -284,7 +284,7 @@ def define(S):
         plain=split_sources({'groups':[{'name':'T.1_a-b','files':[{**whole,'dyn':'mf','out':'Tam-Tam_40.x'}]}]},root,work/'split_labels_kept')
         assert plain['notes'][0]['file']=='T.1_a-b/T.1_a-b_mf_Tam-Tam_40.x.wav' and (work/'split_labels_kept'/plain['notes'][0]['file']).is_file()
         # An AIFF's sample rate is held to the range a WAV's is (wavfile.info): the header's number sized working
-        # arrays whatever it claimed, and the format's infinity stopped the reader with OverflowError (S06).
+        # arrays whatever it claimed, and the format's infinity stopped the reader with OverflowError.
         def odd_rate(exponent,mantissa):
             comm=struct.pack('>hIh',1,10,16)+struct.pack('>HQ',exponent,mantissa);body=b'AIFF'+b'COMM'+struct.pack('>I',18)+comm+b'SSND'+struct.pack('>I',28)+bytes(28)
             (work/'odd_rate.aiff').write_bytes(b'FORM'+struct.pack('>I',len(body))+body);return work/'odd_rate.aiff'
@@ -324,7 +324,7 @@ def define(S):
         cents=1200*np.log2(f/440);assert abs(cents+20)<1,cents
         return {'gain_db_at_50_100_400_hz':g,'notes':len(got),'hum_in_cut':round(hum,3),'spectral_cents':round(float(cents),2)}
     def soft_take_from_the_loud_one():
-        # `soft_from` (0.7): a soft dynamic whose recording stands little over its own noise is made from the louder
+        # `soft_from`: a soft dynamic whose recording stands little over its own noise is made from the louder
         # take of the same key.  Known answers on a made-up key: twenty partials that decay as a string's do, a loud
         # take, and a soft take whose partials are 3 dB lower for each one up, under hiss 30 dB louder than the loud
         # take's.  The curve read from the two must be that fall; the take made from it must hold the soft take's
@@ -362,7 +362,7 @@ def define(S):
         assert quiet['clear']<SOFT_PARTIALS,quiet                                    # noise alone shows no partials
         return {'clear':c['clear'],'fall_db':[round(v,2) for v in fall],'slope':round(c['slope'],1)}
     def settled_bands_are_closed_once():
-        # `close_hiss` (0.7): a band of a take that has come down to the recording's hiss is taken out from then on,
+        # `close_hiss`: a band of a take that has come down to the recording's hiss is taken out from then on,
         # once.  Known answers on a made-up take: two low partials that ring for seconds, one at 5 kHz gone within half
         # a second, steady hiss, and a publisher's fade over the second half, which lowers every band alike.  The bands
         # of the ringing partials stay as recorded, the 5 kHz band closes after its partial and not before, the bands
@@ -404,7 +404,7 @@ def define(S):
         late=np.concatenate([np.zeros(300),0.12*np.exp(-np.arange(960)/96)*np.sin(2*np.pi*3000*np.arange(960)/rate),np.zeros(int(0.4*rate)),
                              0.3*(np.exp(-t*0.6)*np.sin(2*np.pi*440*t)+np.exp(-t*12)*np.sin(2*np.pi*2500*t))])[:n]+10**(-70/20)*rng.standard_normal(n)
         late=np.stack([late,late],axis=1).astype(np.float32)
-        # Since the take is read for partials (the review of 0.7's code, F01), the bands the late note's 2.5 kHz
+        # Since the take is read for partials, the bands the late note's 2.5 kHz
         # reaches wait for it and close after it: the note keeps its top and the take loses its hiss.  The guard is
         # what is left where that reading finds nothing, shown here with the reading switched off.
         import soundbank
@@ -417,7 +417,7 @@ def define(S):
         assert np.array_equal(kept,late) and 'more than hiss' in rep[0].get('left',''),rep
         return {'closed':{b:got[b].get('closed_s') for b in sorted(got)}}
     def full_scale_keeps_the_level():
-        # `full_scale` (0.7): a take is stored as loud as 16 bits hold and its zone attenuates it by as much, so the
+        # `full_scale`: a take is stored as loud as 16 bits hold and its zone attenuates it by as much, so the
         # level heard is the one it had and the dither lies that much lower under the note.  Two small banks from the
         # same two takes, one built with it: every stored sample then peaks at full scale, give or take one step of
         # attenuation, and its peak less its zone's attenuation is the peak the plain build stored; a bank without the
@@ -455,7 +455,7 @@ def define(S):
                'keys':[60,65],'pitch_source':'split','max_correction_cents':100,'layer_levels_db':{'pp':-10,'mf':0},'borrowed_level':'served'}
         build({'name':'split','presets':[{'name':'t','program':0,'layers':[layer]}]},root,work/'split.sf2');bank=sf2.read(work/'split.sf2')
         # With denoise too, as the Iowa banks build from their sources: the manifest's noise is read (a local name hid
-        # the files module, and every such build stopped; found by GPT Pro's fourth review of 0.4.0).
+        # the files module, and every such build stopped).
         denoised=build({'name':'split','presets':[{'name':'t','program':0,'layers':[{**layer,'denoise':{'reduce_db':12}}]}]},root,work/'split_denoised.sf2')
         assert sf2.read(work/'split_denoised.sf2')['presets']
         # Each take records the noise it was cleaned of, measured in its own recording (one here, so one measure for
@@ -587,7 +587,7 @@ def define(S):
         assert victim.read_text(encoding='utf-8')=='keep'
         # A note cut from a changed recording does not match its hash: no note of the run is kept (the one that matched
         # is taken out again), the command says why with no traceback, and its folder is gone; a bank build whose
-        # receipt would replace the bank is refused before it starts.  (Found by a review of 0.4.0.)
+        # receipt would replace the bank is refused before it starts.
         import subprocess,sys
         from soundbank import _cut_note,read_audio
         from musiclib import files as owned
@@ -680,15 +680,14 @@ def define(S):
         x,info=wavfile.read(write('tp_tail',riff(fmt(1,1,44100,16),chunk(b'data',body),b'LIST'+struct.pack('<I',100)+b'INFO')))
         assert np.array_equal(x,E[:,None]) and info['frames']==5,info
         # 1 to 7 bytes after the last chunk, too few for a chunk's header: the skill's reader refuses the file and the
-        # third-party one reads its audio, each by its own policy through step 1.7's shared walker (the outside review
-        # of 2026-11-15).
+        # third-party one reads its audio, each by its own policy through step 1.7's shared walker.
         for extra in range(1,8):
             short_tail=riff(fmt(1,1,R,16),good[1])+bytes(extra)
             refused(audio.read_wav,short_tail,'Truncated WAV chunk')
             x,info=wavfile.read(write(f'tp_short_tail_{extra}',short_tail));assert np.array_equal(x,E[:,None]) and info['frames']==5,(extra,info)
         return {'own_encodings':len(own),'third_party_encodings':len(third),'refusals':len(refusals)}
     def wav_policies_side_by_side():
-        # 0.8 step 1.7 (design-0.8.md, Part C): the skill's reader (audio.read_wav, for its own files) and the third-party
+        # the skill's reader (audio.read_wav, for its own files) and the third-party
         # reader (wavfile.info, for the samples a bank is built from) keep their own policies, pinned on the same bytes:
         # an extensible format chunk of 26-39 bytes is refused by the first and read by the second (the subformat's code
         # is there from byte 24), 40 by both, 25 by neither, and 40 whose sub-format GUID is not KSDATAFORMAT's (which
@@ -748,12 +747,12 @@ def define(S):
         assert struct.unpack_from('<4sI',b,i)==(b'labl',7) and b[i+15]==0 and b[i+16:i+20]==b'labl',b[i:i+40]
         assert struct.unpack_from('<I',b,4)[0]==len(b)-8 and audio.read_wav(work/'cues.wav')[1]['frames']==480
         # A cached take of no frames is no take, whatever length the render asks of it: one passed for a sampled part,
-        # whose length varies, and stopped the level's measure (the review of 0.8.0)
+        # whose length varies, and stopped the level's measure
         audio.write_wav(work/'take_no_frames.wav',np.zeros((0,2),dtype=np.float32))
         assert audio.take_fault(work/'take_no_frames.wav')=='no frames' and audio.take_fault(work/'take_no_frames.wav',0)=='no frames'
         return {'extensible':{'own':{n:('read' if v=='read' else 'refused') for n,v in own.items()},'third_party':{n:('read' if isinstance(v,tuple) else 'refused') for n,v in third.items()}},'short_format':'refused by both, named'}
     def bank_files_named_by_template():
-        # 0.8 step 1.5 (design-0.8.md, Part C; CWE-1333): a spec names a layer's files with a template, matched in one
+        # CWE-1333: a spec names a layer's files with a template, matched in one
         # pass without backtracking; only the skill's own recipes keep their regular expressions, told by the canonical
         # digest of the parsed spec that the lock records.  Through `soundbank.py build` on a synthetic source tree for
         # the bundled vocal_ah recipe: a renamed copy with CRLF line endings builds (its regex kept), the same with one
@@ -766,8 +765,8 @@ def define(S):
         assert m('{id}x{rr}.wav','abx02.wav')=={'id':'ab','rr':'02'} and m('{id}x{rr}.wav','axbx2.wav') is None   # no later x tried
         assert m('r{rr}5','r255')=={'rr':'25'}   # a last literal is matched at the end, not where it first appears
         try:sb.naming({'presets':[{'name':'p','layers':[{'template':'p_{note}.wav'}]}]});raise AssertionError('a layer without dir taken')
-        except ValueError as e:assert 'no `dir`' in str(e),str(e)   # a KeyError past the command's handler (the review of 0.8.0)
-        for mics in ([{}],[{'dir':'k'},{'gain':.5}],'k',[3]):   # and each microphone's folder (a KeyError: the Astra review of the fixes)
+        except ValueError as e:assert 'no `dir`' in str(e),str(e)   # a KeyError past the command's handler
+        for mics in ([{}],[{'dir':'k'},{'gain':.5}],'k',[3]):   # and each microphone's folder (a KeyError)
             try:sb.naming({'presets':[{'name':'p','layers':[{'template':'x.wav','root':60,'mics':mics,'dynamics':['default']}]}]});raise AssertionError(f'mics {mics!r} taken')
             except ValueError as e:assert '`mics` lists objects, each with its `dir`' in str(e),str(e)
         whole={'dir':'.','template':'p_{note}.wav','dynamics':['default'],'keys':'auto','velocity':{'default':[1,127]}}
@@ -807,7 +806,7 @@ def define(S):
         old=build(json.dumps(one(pattern=r'n_(?P<note>[A-G]#?\d)\.wav',pitch_check=False)),'old',work/'tpl_old')
         assert old.returncode==2 and '"template": "n_{note}.wav" (the nearest one' in old.stderr and 'RIFF' not in old.stderr and 'Traceback' not in old.stderr,old.stderr
         # a template of no field: its one file, the folder's others neither read (miss.wav is no WAV) nor listed (an
-        # SFZ's 352 regions in one folder listed 123,552 of them in its receipt: the third outside review)
+        # SFZ's 352 regions in one folder listed 123,552 of them in its receipt)
         (work/'tpl_hit').mkdir();(work/'tpl_hit'/'hit.wav').write_bytes((folder/'vowel_a_C4.wav').read_bytes());(work/'tpl_hit'/'miss.wav').write_bytes(b'not a wav')
         hit=build(json.dumps(one(template='hit.wav',root=60,pitch_check=False)),'hit',work/'tpl_hit')
         rows=json.loads((work/'tpl_hit_receipt.json').read_text(encoding='utf-8'))['files'] if hit.returncode==0 else hit.stderr[-300:]
@@ -817,7 +816,7 @@ def define(S):
         except ValueError as e:assert '{note}{dyn}' not in str(e) and 'literal text and the fields' in str(e),str(e)
         return {'bundled_copy':'built','one_value_changed':'refused','template':'same bank','regex_spec':'refused before reading','one_file':'built'}
     def bank_build_opens_no_link_below_its_root():
-        # 0.8 step 1.5 (design-0.8.md, Part C; CWE-59): a link or a junction on a path the builder opens below its root
+        # a link or a junction on a path the builder opens below its root
         # is refused, named (0.7 followed one that stayed inside the root); the root itself may be one, resolved once;
         # links the build does not open do not matter.  Through `soundbank.py build` and `cut`; junctions on Windows,
         # where a file link needs a privilege the runner may lack (then those cases are reported as skipped).
@@ -883,7 +882,7 @@ def define(S):
         assert 'split.json' not in opened,opened
         return {'refused':['a layer folder','a parent folder','a second microphone','a cut source','split.json for pitches','split.json for noise'],'taken':['the root as an alias','a link not opened'],'skipped':skipped}
     def bank_cut_checks_each_span_first():
-        # 0.8 step 1.5 (design-0.8.md, Part C; CWE-770): a split manifest's start, end and fade are whole numbers, not
+        # a split manifest's start, end and fade are whole numbers, not
         # booleans, with 0 <= start <= end <= the source's frames and 0 <= fade <= end - start, checked once the source
         # is decoded and before the slice and the ramp (0.7 took a boolean fade as 1, stopped on a float with a
         # TypeError and on a long fade with NumPy's broadcast error); a refused note after a good one leaves no file.
@@ -917,7 +916,7 @@ def define(S):
         assert r.returncode==2 and 'whole numbers' in r.stderr and 'Traceback' not in r.stderr and not (work/'span_cli').exists(),r.stderr[-400:]
         return {'cut':len(good),'refused':len(bad)+1}
     def aiff_reader_walks_headers_and_refuses_what_it_cannot_hold():
-        # 0.8 step 1.5 (design-0.8.md, Part C; AIFF 1.3, the AIFF-C draft of 1991): soundbank.read_aiff walks the chunk
+        # AIFF 1.3, the AIFF-C draft of 1991: soundbank.read_aiff walks the chunk
         # headers by seeking.  Kept from 0.7: either chunk order, a wrong FORM length, no FVER, surplus sample bytes, the
         # last SSND, bytes after COMM and SSND that make no chunk (an odd SSND whose writer left out the pad byte shifts
         # the next header, as in one Iowa recording), an .aifc read by its path while folders list .aif and .aiff.
@@ -954,7 +953,7 @@ def define(S):
         for name,data,words in refused:
             try:read(name,data);raise AssertionError(f'{name} read')
             except ValueError as e:assert words in str(e),(name,str(e))
-        class Counting:   # how far into the file any read reached (a count of bytes let one sample byte by: the third review)
+        class Counting:   # how far into the file any read reached (a count of bytes let one sample byte by)
             def __init__(self,f):self.f,self.reach=f,0
             def read(self,k=-1):at=self.f.tell();b=self.f.read(k);self.reach=max(self.reach,at+len(b));return b
             def seek(self,*a):return self.f.seek(*a)
@@ -973,7 +972,7 @@ def define(S):
             del sb.open;sb.MAX_SOURCE_SECONDS=limit
         return {'kept':len(kept)+2,'refused':len(refused)+1}
     def sounds_search_names_what_it_does_not_know():
-        # 0.8 step 2.3 (design-0.8.md; the Command Line Interface Guidelines: suggest, never correct silently): `sounds`
+        # The Command Line Interface Guidelines (suggest, never correct silently): `sounds`
         # matches a role without regard to case, refuses a role or a character word the catalog does not hold with the
         # nearest one and all of them (0.7 matched nothing and said nothing), takes the catalog's phrases ("fast attack"),
         # and gives each range's own examples (--attack showed the centroid's Hz).
@@ -988,10 +987,10 @@ def define(S):
         code,phrase=sounds('--character','fast attack,warm','--limit','2')   # every word asked, the second too
         assert code==0 and phrase['count']>0 and all('fast attack' in r['character'] and 'warm' in r['character'] for r in phrase['shown']),phrase
         code,loud=sounds('--character','FAST ATTACK,Warm','--limit','2');assert code==0 and loud==phrase,(code,loud)   # character words without regard to case too
-        # an instrument's name is a name (0.11's completion: a test piece's agent asked --character "electric piano")
-        # and the search it suggests lists what it says, the flagged patches apart (Astra's review b011h: it counted 2, the
+        # an instrument's name is a name (a test piece's agent asked --character "electric piano")
+        # and the search it suggests lists what it says, the flagged patches apart (it counted 2, the
         # search listed 1; for "DX Electric Piano" it promised one and the search listed none without --all)
-        # it suggests the name search and promises no count (Astra's reviews b011h to b011j: a count was wrong under some mix of
+        # it suggests the name search and promises no count (a count was wrong under some mix of
         # options), the same whatever the other options; a word in no patch's name gets the usual refusal
         for extra in ((),('--without','level swings'),('--role','keys','--name','DX Electric Piano')):
             code,err=sounds('--character','electric piano,warm' if extra else 'electric piano',*extra)
@@ -1003,13 +1002,13 @@ def define(S):
         assert code==code2==0 and none['count']==0 and flagged['count']==1,(none['count'],flagged['count'])
         code,err=sounds('--attack','fast');assert code==2 and 'seconds: 0.1-0.3' in err,err
         code,err=sounds('--centroid','bright');assert code==2 and 'Hz: 600-900' in err,err
-        # 0.9.2: by default one line a patch, with what tells them apart (the JSON of 25 patches was about 12 KB a call); --json keeps it all.
+        # by default one line a patch, with what tells them apart (the JSON of 25 patches was about 12 KB a call); --json keeps it all.
         short=subprocess.run([sys.executable,str(SCRIPTS.joinpath('studio.py')),'sounds','--role','lead','--limit','3'],capture_output=True,text=True,encoding='utf-8',errors='replace')
         lines=short.stdout.strip().splitlines();assert short.returncode==0 and len(lines)==5 and lines[0].endswith('3 shown:'),short.stdout[:300]
         assert all(r['id'] in short.stdout for r in lower['shown']) and all(' Hz, attack ' in x for x in lines[1:4]) and '--json' in lines[-1],short.stdout[:600]
         return {'case':'Lead = lead','refused':['leads','brite','zzz'],'phrase':'fast attack'}
     def instruments_reads_keys_and_layers_from_the_bank():
-        # 0.8 step 2.6 (design-0.8.md): `studio.py instruments` finds a configured bank's presets by words of their
+        # `studio.py instruments` finds a configured bank's presets by words of their
         # name, General MIDI family or bank, and reports the bank and program a part takes, the keys the samples cover
         # and the velocity ranges, read from the bank (here one the builder makes: a viola over G3-G4 in two layers).
         import subprocess,sys
@@ -1029,9 +1028,9 @@ def define(S):
         for words in (('viola',),('Strings',),('default','viola')):
             code,found=ins(*words);row=found['presets'][0] if code==0 else None
             assert code==0 and found['count']==1 and row['patch']=={'bank':0,'program':41} and row['family']=='strings' and row['keys']=='G3-G4' and row['velocity_ranges']==2,(words,found)
-            assert row['velocities']==[[1,64],[65,127]],row   # the ranges themselves (a preset of 90-127 alone read as one of 1-127: the review of 0.8.0)
+            assert row['velocities']==[[1,64],[65,127]],row   # the ranges themselves (a preset of 90-127 alone read as one of 1-127)
         code,err=ins('viloa');assert code==2 and "did you mean 'viola'?" in err and err.count('\n')==1,err
-        # 0.9 step 5, from real sessions.  A bank number and program, as a part's instrument is written, find the preset
+        # From real sessions.  A bank number and program, as a part's instrument is written, find the preset
         # ("vsco_strings 1:41" was refused with a did-you-mean); where no preset has every word, those that have the
         # most are listed with the words each has ("electric bass slap" found nothing: the preset is "Slap Bass");
         # a word that is a built-in synth preset's name, or no match at all, points to the synthesizers.
@@ -1048,7 +1047,7 @@ def define(S):
         both=mi2.search(work/'ins2_config.json',['viola','slap']);assert both['count']==2 and not both['every_word'] and [r['has'] for r in both['presets']]==[['slap'],['viola']],both
         whole=mi2.search(work/'ins2_config.json',['slap','bass']);assert whole['count']==1 and whole['every_word'] and 'has' not in whole['presets'][0] and mi2.summary(whole).startswith('1 preset:')
         code,err=ins('electric','viola');assert code==2 and 'No configured preset matches' in err and err.count('\n')==1,err   # a word no preset has at all is still refused
-        # 0.9.2 (T4): one quoted argument is its words; a miss on a kit's sound says where the kits' keys are; the preset list's dash prints as a hyphen.
+        # one quoted argument is its words; a miss on a kit's sound says where the kits' keys are; the preset list's dash prints as a hyphen.
         code,found=ins('default 0:41');assert code==0 and found['count']==1 and found['presets'][0]['preset']=='Test Viola',found
         code,err=ins('tambourine');assert code==2 and 'key maps' in err,err
         row={'bank':'b','patch':{'bank':0,'program':0},'preset':'p','family':'piano','keys':'A0-C8','keys_midi':[21,108],'keys_without_a_sample':0,'velocity_ranges':1,'preset_list':{'keys':'A0–C8','velocity_layers':'3'}}
@@ -1068,14 +1067,14 @@ def define(S):
         try:Song('near',bars=1,config=work/'ins2_config.json').part('p','bass','viola slap bass');raise AssertionError('the nearest preset taken for the one asked')
         except ValueError as e:assert 'no preset has every word' in str(e) and 'Slap Bass' in str(e) and 'has: slap, bass' in str(e),str(e)
         assert Song('whole',bars=1,config=work/'ins2_config.json').part('p','bass','slap bass').track['patch']=={'bank':0,'program':36}
-        # The walkthrough of 0.9: the summary printed a guitar bank's preset on program 0 as "(piano)".  The family
+        # the summary printed a guitar bank's preset on program 0 as "(piano)".  The family
         # is General MIDI's name for the program number, which a bank of one instrument need not follow: said as
         # that, and the note says what velocity_ranges counts where a bank chooses among takes by the velocity.
         line=mi2.summary(whole).splitlines()[1];assert '(GM family of program 36: bass)' in line and '(bass)' not in line,line
         assert 'General MIDI' in whole['note'] and 'takes by the velocity' in whole['note'],whole['note']
         code,err=ins('fm_epiano');assert code==2 and "'fm_epiano' is a built-in synth preset" in err and 'studio.py sounds' in err and err.count('\n')==1,err
         code,err=ins('qqqq');assert code==2 and 'studio.py sounds' in err and 'built-in synth preset' not in err,err
-        # The Astra review of step 2: a preset zone and an instrument zone sound together only where their keys and their
+        # a preset zone and an instrument zone sound together only where their keys and their
         # velocities both overlap, each zone taking its global zone's ranges; the keys come as runs (holes kept); a
         # preset of no General MIDI program and a bank named with an underscore are read; the pairs measured are bounded.
         import musiclib.instruments as mi
@@ -1090,7 +1089,7 @@ def define(S):
         narrow={'instruments':[{'zones':[zone({43:(60,64)},None),zone({}),zone({43:(70,72)})]}]}   # an instrument's global zone bounds its zones, a zone's own range over it
         assert mi.measured(narrow,{'name':'p','zones':[zone({})]})==({*range(60,65),*range(70,73)},[(0,127)]),mi.measured(narrow,{'name':'p','zones':[zone({})]})
         assert mi.key_ranges({60,72,61,62})==[[60,62],[72,72]] and mi.key_ranges(set())==[]
-        # review's map of keys to samples reads a preset through the same walk (the third review: it read no global zone
+        # review's map of keys to samples reads a preset through the same walk (it read no global zone
         # and no velocity, so a key outside the preset's own range counted as covered)
         from musiclib.review import transposition
         tb={'instruments':[inst],'samples':[{'root':60}],'presets':[{'name':'p','bank':0,'program':0,'zones':cases[0][0]}]}
@@ -1111,7 +1110,7 @@ def define(S):
         odd=mi.search(work/'ins_odd_config.json',['odd'])['presets'][0]
         assert odd['family']=='no General MIDI family' and odd['key_ranges']==[[60,60],[72,72]] and odd['keys_without_a_sample']==11,odd
         # a preset over 120 keys is said to stretch its samples over 120 of the 128 (it was "all keys"); a configuration
-        # naming a bank "default" among the others is refused, as doctor refuses it (it was listed: the review of 0.8.0)
+        # naming a bank "default" among the others is refused, as doctor refuses it (it was listed)
         sf2.write(work/'ins_wide.sf2','wide',[{'name':'t','data':tone,'rate':48000,'root':60}],[{'name':'i','zones':[{'gens':{43:(0,119)},'sample':0}]}],
                   [{'name':'Wide Pad','bank':0,'program':88,'zones':[{'gens':{},'instrument':0}]}])
         save_json(work/'ins_wide_config.json',{'soundfont':{'path':str(work/'ins_wide.sf2'),'sha256':file_hash(work/'ins_wide.sf2')}})
@@ -1135,7 +1134,7 @@ def define(S):
         return {'found':'default 0:41 Test Viola, keys G3-G4, 2 velocity ranges','misspelt':'viloa -> viola','measured':'keys and velocities overlapping together, global zones',
                 'review':'the same walk','bound':'a bank\'s pairs together'}
     def config_taken_from_music_skill_config():
-        # 0.10 step 2 (research/progress-0.10.md): a command that needs the configuration takes the file MUSIC_SKILL_CONFIG
+        # a command that needs the configuration takes the file MUSIC_SKILL_CONFIG
         # names when --config is left out, and says so on stderr; --config given wins; with neither the command stops as a
         # missing option stops; review, analyze and compare do not read the variable; ~ is the user's home in both.
         import argparse,contextlib,io,subprocess,sys
@@ -1162,7 +1161,7 @@ def define(S):
         code,out,err=ins(env={'MUSIC_SKILL_CONFIG':str(missing)})
         assert code==2 and err.startswith('NOTE: --config ') and 'ERROR:' in err and 'env_missing.json' in err,(code,err)
         # a relative name would be read from each command's folder, so a project's folder could choose the configuration:
-        # refused (the Astra review of step 2), and the value is taken as it is, a leading space and all
+        # refused, and the value is taken as it is, a leading space and all
         code,out,err=ins(env={'MUSIC_SKILL_CONFIG':'local-config.json'},cwd=home/'.music-skill')
         assert code==2 and 'names a relative path' in err and len(err.splitlines())==1,(code,err)
         code,out,err=ins(env={'MUSIC_SKILL_CONFIG':' '+str(cfg)})
@@ -1172,7 +1171,7 @@ def define(S):
         code,out,err=ins('--config','~own.json',cwd=home/'.music-skill');assert code==0 and err=='',(code,err)
         homes={'HOME':str(home),'USERPROFILE':str(home)}   # where ~ points: USERPROFILE on Windows, HOME elsewhere
         for a,env in ((('--config','~/.music-skill/local-config.json'),homes),((),{**homes,'MUSIC_SKILL_CONFIG':'~/.music-skill/local-config.json'}),
-                      ((),{**homes,'MUSIC_SKILL_CONFIG':'~//.music-skill/local-config.json'})):   # "~//": the home's, not the drive's (the Astra review of the whole)
+                      ((),{**homes,'MUSIC_SKILL_CONFIG':'~//.music-skill/local-config.json'})):   # "~//": the home's, not the drive's
             code,out,err=ins(*a,env=env);assert code==0 and json.loads(out)['count']==1,(a,code,err)
         held=os.environ.get('MUSIC_SKILL_CONFIG');os.environ['MUSIC_SKILL_CONFIG']=str(cfg)
         try:
@@ -1186,13 +1185,13 @@ def define(S):
             if held is None:os.environ.pop('MUSIC_SKILL_CONFIG',None)
             else:os.environ['MUSIC_SKILL_CONFIG']=held
         # a configuration inside the folder of the project a command works on is said in a WARNING line, one elsewhere is
-        # not (the security check of 0.10.0)
+        # not
         beside=work/'cfg_beside';beside.mkdir();(beside/'song.json').write_text('{}',encoding='utf-8');(beside/'cfg.json').write_text('{}',encoding='utf-8')
         for given,warned in ((beside/'cfg.json',True),(cfg,False)):
             said=io.StringIO()
             with contextlib.redirect_stderr(said):studio.config_beside(argparse.Namespace(command='render',config=given,project=beside/'song.json'))
             assert said.getvalue().startswith('WARNING: studio.py render: the configuration')==warned and (said.getvalue()=='')!=warned,(given,said.getvalue())
-        # by what each argument is (GPT Pro's check of the security fixes, SEC3): compare's renders are folders it works on;
+        # by what each argument is: compare's renders are folders it works on;
         # start's folder, not made yet, holds nothing, so a configuration beside it is not in it
         for ns,warned in ((argparse.Namespace(command='compare',config=beside/'cfg.json',before=work/'cfg_elsewhere',after=beside),True),
                           (argparse.Namespace(command='start',config=beside/'cfg.json',folder=beside.parent/'cfg_new_piece'),False),
@@ -1203,11 +1202,11 @@ def define(S):
         return {'without either':'refused in one line','from the variable':'a NOTE line','the option given':'wins, silently','~':'the home folder','review':'reads no variable',
                 'a configuration in the piece\'s folder':'a WARNING line'}
     def motion_reads_what_a_held_note_does():
-        # 0.10 step 3a (research/design-0.10.md): musiclib.motion on probe notes whose course is known, each given the
+        # musiclib.motion on probe notes whose course is known, each given the
         # words it should have and no other: a steady tone none, nor a tremolo under the line; a decay, a tremolo, a vibrato,
         # a pitch blip, an inharmonic set and an arpeggio their own; a note silent after 100 ms decays and has no swings; noise, with no
-        # pitch to read, none.  The catalog's probe: 50 ms of lead, 1.2 s held, 2.4 s of release.  From the Astra review of
-        # the design: a 5 Hz gate swings and does not decay whatever its phase; a blip under a 100 ms attack is still read;
+        # pitch to read, none.  The catalog's probe: 50 ms of lead, 1.2 s held, 2.4 s of release.  Also:
+        # a 5 Hz gate swings and does not decay whatever its phase; a blip under a 100 ms attack is still read;
         # a filter closing or opening over the note darkens or brightens and does not swing; one channel cancelling the
         # other leaves a steady tone steady.
         from musiclib import motion
@@ -1248,7 +1247,7 @@ def define(S):
         noise=motion.measure(gated(np.random.default_rng(1).standard_normal(len(t))),rate,60,None,lead,hold)
         assert motion.words(noise)==[] and noise['pitch_swing_cents'] is None and noise['inharmonic_pct'] is None,noise
         assert motion.measure(np.zeros((len(t),2)),rate,60,1.0,lead,hold)=={'silent':True}
-        # From the Astra review of step 3.  A vibrato heard through a gate has no rate (its course in the gaps is not known: a
+        # A vibrato heard through a gate has no rate (its course in the gaps is not known: a
         # 5 Hz vibrato read 8.3 Hz with them closed up); a vibrato of 75 cents is not inharmonic (each frame is judged by the
         # pitch heard in it); a partial on one channel only counts (the channels' summed spectra); a swing under its floor
         # has no rate (a steady tone's level "swung" at 7.7 Hz).
@@ -1261,7 +1260,7 @@ def define(S):
         assert m['inharmonic_pct']>=30 and 'inharmonic' in motion.words(m),m
         m=motion.measure(gated(tone(flat)),rate,60,1.0,lead,hold)
         assert m['level_swing_hz'] is None and m['pitch_swing_hz'] is None and m['centroid_swing_hz'] is None,m
-        # From the Astra reviews of the whole of 0.10 and of its fixes.  A bass's fundamental counts (at C2 its third of an
+        # A bass's fundamental counts (at C2 its third of an
         # octave was its own bin, and a partial of 1% read 100% inharmonic); a gate open a quarter of the time at 3 Hz does
         # not decay at any phase (at 2 Hz and under, a hold that holds one gap and ends in a silence cannot be told from a
         # shot, an echo and an end); a shot, one echo and 410 ms of silence decays; a vibrato through closures of 30 ms keeps
@@ -1278,7 +1277,7 @@ def define(S):
         assert 'decays' in motion.words(m),m
         m=motion.measure(gated(tone(f0*2**(48*np.sin(2*np.pi*5*t)/1200))*((x*5%1)<.85)),rate,60,1.0,lead,hold)
         assert m['pitch_swing_hz']==5.0,m
-        # From the owner's question on the marks (2026-11-25) and Astra's review of its first fix.  Under LOWEST Hz there
+        # Under LOWEST Hz there
         # is no share (a harmonic bass at 33 Hz read 100% once: 85 ms cannot place its partials); a bell's partials (1,
         # 2.76, 5.40, 8.93, 13.34) at 65 Hz are inharmonic though the pitch track settles 183 cents low, on a
         # pseudo-fundamental: against the measured pitch and the track's median alike; a sine 51 cents over its measured
@@ -1294,7 +1293,7 @@ def define(S):
         assert m['inharmonic_pct'] is None,m
         m=motion.measure(gated(tone(flat,12)*(1+np.sin(2*np.pi*18*t))/2),rate,60,1.0,lead,hold)
         assert m['inharmonic_pct'] is not None and m['inharmonic_pct']<5,m
-        # From Astra's review of the revision (s010inh2).  The share needs both references, on the same peaks: harmonics
+        # The share needs both references, on the same peaks: harmonics
         # 17 to 24 of 91.2 Hz alone, measured as 100 Hz, have none (one reading had a peak in its band, the other none,
         # and the one gave the word); a second partial 50 cents sharp on the other channel, under a vibrato of 30 cents,
         # is inharmonic and a true one is not; a glide over the held part, a vibrato heard through a gate and a synth tom
@@ -1322,10 +1321,10 @@ def define(S):
         m=motion.measure(gated(np.sin(2*np.pi*f*t)+.1*np.sin(2*np.pi*5.4*f*t)),rate,32,1.0,lead,hold)
         assert m['inharmonic_pct'] is not None and m['inharmonic_pct']<5,m
         r96=96000;u=np.arange(int((lead+hold+after)*r96))/r96-lead;f=440*2**((36-69)/12)
-        x96=sum(np.sin(2*np.pi*k*f*u)/k for k in range(1,17))*(1+np.cos(2*np.pi*18*u))*np.clip(u/.01,0,1)*(u<hold)*.15   # every partial at phase 0 at the note-on, as Astra's
+        x96=sum(np.sin(2*np.pi*k*f*u)/k for k in range(1,17))*(1+np.cos(2*np.pi*18*u))*np.clip(u/.01,0,1)*(u<hold)*.15   # every partial at phase 0 at the note-on
         m=motion.measure(np.stack([x96]*2,1),r96,36,1.0,lead,hold)
         assert m['inharmonic_pct'] is not None and m['inharmonic_pct']<5,m
-        # From Astra's review of the third revision (s010inh3).  A sine gliding up 800 cents and holding is harmonic (its
+        # A sine gliding up 800 cents and holding is harmonic (its
         # track readings over 600 cents from the median let the glide's frames by: 37%); a vibrato of 150 cents at 14 Hz,
         # which the track narrows to about 80, has no share (three frames passed and read 66%); a 50.2 Hz tone whose
         # vibrato takes it under 50 Hz, a partial at 5.4 times sounding only there, is not inharmonic (frames whose moved
@@ -1348,7 +1347,7 @@ def define(S):
         assert m['inharmonic_pct'] is not None and m['inharmonic_pct']<5,m
         shares=[motion.measure(pair(k*48000/4096,((2.75,.59),)),rate,54,k*48000/4096/hz54,lead,hold)['inharmonic_pct'] for k in (17.5,18)]
         assert all(s is not None and abs(s-25.8)<2.5 for s in shares),shares
-        # From Astra's review of the fourth revision (s010inh4).  Under a vibrato of 30 cents the same 800-cent rise is
+        # Under a vibrato of 30 cents the same 800-cent rise is
         # harmonic (frames whose only readings were the far ones were judged unmoved: 38%); a vibrato of 200 cents at
         # 18 Hz, begun at its crest, has no share (its swing read 9.1 Hz, and its frames passed at 100%); two partials two
         # bins apart, 26.5% off, read so (the bin between them counted by both: 33%); a partial at 8.45 times 750 Hz that
@@ -1368,7 +1367,7 @@ def define(S):
         for cents,marked in ((702,False),(-1200,True)):
             m=motion.measure(gated(tone(f0*2**(cents*(u>=.72)/1200),1)),rate,60,1.0,lead,hold)
             assert m['inharmonic_pct'] is not None and (m['inharmonic_pct']>=30)==marked,(cents,m)
-        # From Astra's review of the fifth revision (s010inh5).  A harmonic C4 under a 140-cent vibrato whose second
+        # A harmonic C4 under a 140-cent vibrato whose second
         # harmonic outweighs it until 0.34 s, so the track reads an octave off there, is harmonic (those frames, judged
         # unmoved, read 43%); two partials two bins apart, both between bins, 37.2% off, read so (shared by their bins,
         # 27%).
@@ -1378,7 +1377,7 @@ def define(S):
         b=23.5625*48000/4096
         m=motion.measure(pair(b,((25.5625/23.5625,.77),)),rate,60,b/f0,lead,hold)
         assert m['inharmonic_pct'] is not None and abs(m['inharmonic_pct']-37.2)<1.5,m
-        # From Astra's review of the sixth revision (s010inh6).  A 600 Hz sine under a vibrato of 180 cents at 18 Hz, read
+        # A 600 Hz sine under a vibrato of 180 cents at 18 Hz, read
         # against a measured pitch 75 cents off (so with the references held fixed), has no share (the fixed test took no
         # account of the track's narrowing: 100%); a partial 62 cents under the fundamental, both between bins, is placed
         # where it is (by a parabola it was taken for 39 cents off: 0.0% for 44.4%); a second note 1,100 cents up after a
@@ -1392,7 +1391,7 @@ def define(S):
         hz57=440*2**((57-69)/12)
         m=motion.measure(gated(tone(hz57*2**(np.where(x<.72,30*np.sin(2*np.pi*4*x),1100.)/1200),1)),rate,57,1.0,lead,hold)
         assert m['inharmonic_pct'] is not None and m['inharmonic_pct']<5,m
-        # From Astra's review of the seventh revision (s010inh7).  The 18 Hz vibrato of 180 cents with one 120 ms gap (which
+        # The 18 Hz vibrato of 180 cents with one 120 ms gap (which
         # takes the swing's rate) has no share (100%); a C#2 under a 60% tremolo at 16 Hz is not inharmonic (placed by the
         # two-bin ratio, which reads one side, its fundamental fell 80 cents off: 60%); an accented note 1,100 cents up
         # fading into a vibrato's note is left out with its frames (one octave-off reading set aside, one kept: 52%).
@@ -1406,7 +1405,7 @@ def define(S):
         assert m['inharmonic_pct'] is not None and m['inharmonic_pct']<5,m
         return {'words':got}
     def sounds_without_leaves_out_whole_words():
-        # 0.10 step 3b (research/design-0.10.md, and the Astra reviews of the design and of step 3): --without leaves out the
+        # --without leaves out the
         # patches whose character holds any of its words, as a whole phrase or one of its words, and the patches not known
         # to lack a held note's word of it (its figure was not read: None, a silent playing, or no measurement), before the
         # count and the seeded spread; --character keeps every word it is given, an older word matched as 0.9.3 matched it
@@ -1418,7 +1417,7 @@ def define(S):
         def phrases(r):return [x for x in r.get('character','').split(', ') if x]
         def words_of(r):return set(phrases(r))|{t for x in phrases(r) for t in x.split()}
         def unread(e,w):   # read here again from motion's own tables: none of the phrases the word names held, and for one of
-            # them no figure, or a swing at its line with no rate (whether it repeats is not known: the Astra review of the whole)
+            # them no figure, or a swing at its line with no rate (whether it repeats is not known)
             names=[p for p in motion.WORDS if w==p or w in p.split()];m=e.get('measured') or {}
             return not set(names)&set(phrases(e)) and any(m.get(motion.FIGURES[p]) is None or (p in motion.RATES and m[motion.FIGURES[p]]>=motion.LINES[p]
                                                                                            and m.get(motion.RATES[p]) is None) for p in names)
@@ -1453,7 +1452,7 @@ def define(S):
         assert r.returncode==0 and json.loads(r.stdout)['count']==shortlist.search('pad',limit=10**6,without=['decays'])['count'],r.stderr[-300:]
         return {'pads':everything['count'],'without decays':shortlist.search('pad',limit=10**6,without=['decays'])['count'],'bright':bright['count'],'not read':len(unknown)}
     def own_folder_and_sfz_build_banks():
-        # 0.8 step 3 (design-0.8.md): `soundbank.py folder` builds one preset from a folder of one's own samples named by
+        # `soundbank.py folder` builds one preset from a folder of one's own samples named by
         # a template (each pitch from {note}, checked; levels matched; the velocity range shared evenly by the dynamics,
         # given softest first), and `soundbank.py sfz` one from an SFZ instrument in the documented subset (a zone a
         # region, its levels and pitch as written; what lies outside the subset named in the receipt); each keeps the
@@ -1526,7 +1525,7 @@ def define(S):
         for name,words in (('bad.sfz','leads out of --root'),('mode.sfz','loop_mode'),('short.sfz','cuts into the recorded loop'),('self.sfz','through #include')):
             r=run('sfz',src/name,'--name','X','--program',0,'--license',lic,'--output',work/f'own_{name}.sf2','--receipt',work/f'own_{name}.json')
             assert r.returncode==2 and words in r.stderr and 'Traceback' not in r.stderr,(name,r.stderr[-300:])
-        # The rules of reading the third outside review found missing, each an SFZ the code before read otherwise
+        # The rules of reading that were missing, each an SFZ the code before read otherwise
         # (sfz_spec in this process; nothing is built).
         cases=work/'own_cases'
         for d in ('s','A','B','inc','dyn'):(cases/d).mkdir(parents=True)
@@ -1556,7 +1555,7 @@ def define(S):
         sp,left=spec('<region> sample=s/x.wav end=-1 group=3\n<region> sample=s/x.wav off_by=3')
         assert len(sp['presets'][0]['layers'])==1 and any('end=-1' in n for n in left['approximated']),left   # a region that does not play, left out and said
         # and the region it cut gets no exclusive class, nor one whose off_by names a group no region plays in: a class
-        # of its own made its notes cut each other, a chord lost its first notes (the review of 0.8.0)
+        # of its own made its notes cut each other, a chord lost its first notes
         assert 'exclusive_class' not in sp['presets'][0]['layers'][0],sp['presets'][0]['layers'][0]
         assert 'exclusive_class' not in layers('<region> sample=s/x.wav lokey=60 hikey=72 off_by=99')[0]
         import os
@@ -1581,7 +1580,7 @@ def define(S):
             except ValueError as e:assert f'`{field}`' in str(e) or 'loop_points' in str(e),str(e)
         sb.naming({'presets':[{'name':'p','layers':[{'dir':'.','template':'x.wav','root':60,'loop':'points','loop_points':[0,None],
                                                      'dynamics':['default'],'keys':'auto','velocity':{'default':[1,127]}}]}]})   # null: to the end kept
-        # The fourth outside review's cases: a main file below the root, and one reached through a junction; key after
+        # More cases: a main file below the root, and one reached through a junction; key after
         # bounds in its own header; a loop with no loop_end on a sample with none of its own (to the sample's end), and
         # points with no loop_mode on such a sample (unlooped, said); text grown past the bound by the lines after a
         # replaced one; silent samples alone; 127 dynamics taken where 128 are not.
@@ -1590,7 +1589,7 @@ def define(S):
         (outside/'main.sfz').write_text('<region> sample=x.wav\n',encoding='utf-8')
         try:sb.sfz_spec(cases/'j'/'main.sfz',cases,'X',0,lic);raise AssertionError('a main file through a junction taken')
         except ValueError as e:assert 'is a link or a junction' in str(e),str(e)
-        # The whole review of 0.8: a root named through a junction (an alias) is the root, resolved once; a junction between
+        # a root named through a junction (an alias) is the root, resolved once; a junction between
         # it and the main file is refused through the command as through sfz_spec (both resolved the root first, and a main
         # file named through the alias passed unchecked); one named through the alias with none on the way is taken, and
         # one named from neither spelling of the root is refused
@@ -1608,7 +1607,7 @@ def define(S):
         except ValueError as e:assert 'name the .sfz file by a path inside the root' in str(e),str(e)
         # a sample and an include named in another case than their files (SFZ files made where case does not count) are
         # taken by the names their folders list, on every system (Windows and macOS found the file, and the build then
-        # matched none: the whole review)
+        # matched none)
         L=layers('<region> sample=S/X.WAV key=60\n#include "INC/B.SFZ"\n')
         assert [(l['dir'],l['template']) for l in L]==[('s','x.wav'),('s','x.wav')],L
         sb.build(spec('<region> sample=S/X.WAV key=60')[0],cases,work/'own_case.sf2')
@@ -1635,13 +1634,13 @@ def define(S):
         for k in range(127):(cases/'dyn127'/f'n_C4_d{k}.wav').write_bytes(b'')
         wide=sb.folder_spec(cases/'dyn127','n_{note}_{dyn}.wav','X',0,lic,[f'd{k}' for k in range(127)])['presets'][0]['layers'][0]['velocity']
         assert len(wide)==127 and wide['d0']==[1,1] and wide['d126']==[127,127],wide
-        # The review of 0.8.0. A byte order mark before a first-line #include (an editor's UTF-8) and an #include named by
+        # A byte order mark before a first-line #include (an editor's UTF-8) and an #include named by
         # a #define are read: the included regions were left out, or looked for under "$part"
         (cases/'case.sfz').write_bytes(b'\xef\xbb\xbf#include "inc/b.sfz"\n<region> sample=s/x.wav key=62\n')
         assert [l['keys'] for l in sb.sfz_spec(cases/'case.sfz',cases,'X',0,lic)[0]['presets'][0]['layers']]==[[61,61],[62,62]]
         assert [l['keys'] for l in layers('#define $part inc/b.sfz\n#include "$part"\n')]==[[61,61]]
         # an #include's name grown by #define names that double at each step is refused before it grows (1 KB made a
-        # name of 4 MB, and more steps grew it without end: the Astra review of the fixes for 0.8.0)
+        # name of 4 MB, and more steps grew it without end)
         chain='#define $A x\n'+''.join(f'#define ${"A"*(k+1)} ${"A"*k}${"A"*k}\n' for k in range(1,23))+'#include "$'+'A'*23+'"\n'
         try:layers(chain);raise AssertionError('an #include name grown past any path taken')
         except ValueError as e:assert 'grows past' in str(e),str(e)
@@ -1651,7 +1650,7 @@ def define(S):
         sb.write_float_wav(cases/'s'/'late.wav',late,48000);sb.build(spec('<region> sample=s/late.wav key=60')[0],cases,work/'own_late.sf2')
         # a take quieter than -80 dBFS throughout is measured from its first sound: it measured 0, so an SFZ of it alone
         # was refused as silent and, beside a louder take in a layer that matches its notes, the match divided by 0; a
-        # take of no sound beside sounding ones is refused by its name (the Astra review of the fixes for 0.8.0)
+        # take of no sound beside sounding ones is refused by its name
         tone=lambda amp:np.stack([(np.sin(2*np.pi*261.63*np.arange(48000)/48000)*amp).astype(np.float32)]*2,1)
         sb.write_float_wav(cases/'s'/'quiet.wav',tone(.00005),48000);sb.build(spec('<region> sample=s/quiet.wav key=60')[0],cases,work/'own_quiet.sf2')
         pair=work/'own_pair';pair.mkdir()
@@ -1663,7 +1662,7 @@ def define(S):
         try:sb.build(two,pair,work/'own_pair_silent.sf2');raise AssertionError('a silent take beside a sounding one built')
         except ValueError as e:assert 'n_C4.wav is silent' in str(e),str(e)
         # and in a layer of two dynamics whose soft take is silent, before "across" or layer_levels_db divides by that
-        # dynamic's median (each a division by 0 before the first fix's check: the second Astra review of the fixes)
+        # dynamic's median (each a division by 0 before the first fix's check)
         dyn=work/'own_dyn';dyn.mkdir()
         sb.write_float_wav(dyn/'n_C4_pp.wav',np.zeros((48000,2),np.float32),48000);sb.write_float_wav(dyn/'n_C4_ff.wav',tone(.3),48000)
         two_dyn={'dir':'.','template':'n_{note}_{dyn}.wav','dynamics':['pp','ff'],'keys':'auto','velocity':{'pp':[1,63],'ff':[64,127]},'onset_db':None,'pitch_check':False}
@@ -1671,7 +1670,7 @@ def define(S):
             try:sb.build({'name':'Dyn','presets':[{'name':'Dyn','program':0,'layers':[{**two_dyn,**extra}]}]},dyn,work/'own_dyn.sf2');raise AssertionError(f'a silent dynamic built with {extra}')
             except ValueError as e:assert 'n_C4_pp.wav is silent' in str(e),(extra,str(e))
         # where nothing divides by it, a silent take is kept as before: no match, and a shape of the sounding dynamic
-        # only (the guard refused it too: the third Astra review of the fixes)
+        # only (the guard refused it too)
         sb.build({'name':'Dyn','presets':[{'name':'Dyn','program':0,'layers':[{**two_dyn,'match_notes':False,'layer_levels_db':{'ff':0}}]}]},dyn,work/'own_dyn_kept.sf2')
         # a take whose name gives a key outside MIDI 0-127 is refused by name (Cb-1 stopped the writer with a traceback,
         # B9 built a bank of no sample); a preset name the bank cannot hold is refused; a licence beyond Latin-1 is kept
@@ -1691,7 +1690,7 @@ def define(S):
         assert b'\\u9304\\u97f3\\u6388\\u6b0a, CC0\0' in (work/'own_wide.sf2').read_bytes() and 'keeps it as \\u9304' in r.stdout,r.stdout[-400:]
         # a take too short to read its pitch is moved by the octave its layer's measured takes agree on, and a key that
         # leaves MIDI 0-127 that way is refused by its name: +12 wrote a root of 139 into the bank and built, -12 stopped
-        # the writer with struct.error (GPT Pro's second review of 0.8.0)
+        # the writer with struct.error
         sine=lambda hz,n:np.stack([(np.sin(2*np.pi*hz*np.arange(n)/48000)*.3).astype(np.float32)]*2,1)
         for tag,takes,short in (('up',(('C4',523.25),('E4',659.26)),'G9'),('down',(('C5',261.63),('E5',329.63)),'C-1')):
             oct_dir=work/f'own_oct_{tag}';oct_dir.mkdir()
@@ -1704,7 +1703,7 @@ def define(S):
             assert not (work/f'own_oct_{tag}.sf2').exists(),tag
         # a layer's keys, dynamics and velocities, and a preset's layers, are checked before any recording is read: keys or
         # a velocity range given high first left the preset no key or no velocity that plays, and no layers no zone at all,
-        # and each built and was published (GPT Pro's second review of 0.8.0)
+        # and each built and was published
         base={'dir':'.','template':'x.wav','root':60,'dynamics':['default'],'keys':[60,72],'velocity':{'default':[1,127]}}
         sb.naming({'presets':[{'name':'p','layers':[base]}]})
         for field,value in (('keys',[72,60]),('keys',[0,128]),('keys',[60]),('keys',[60.0,72]),('keys',[True,72]),('keys','all'),
@@ -1712,8 +1711,8 @@ def define(S):
                             ('dynamics',[]),('dynamics','default'),('dynamics',['p','p'])):
             try:sb.naming({'presets':[{'name':'p','layers':[{**base,field:value}]}]});raise AssertionError(f'{field}={value!r} taken')
             except ValueError as e:assert f'`{field}`' in str(e),(field,value,str(e))
-        # keys "auto" with a key_margin below 0 made [62, 58] of one note, and the bank no key that plays (Astra's fifth
-        # round); a margin of 0 is taken, and one beside fixed keys, which the build does not read, is left alone
+        # keys "auto" with a key_margin below 0 made [62, 58] of one note, and the bank no key that plays;
+        # a margin of 0 is taken, and one beside fixed keys, which the build does not read, is left alone
         for margin in (-2,1.5,True,'2'):
             try:sb.naming({'presets':[{'name':'p','layers':[{**base,'keys':'auto','key_margin':margin}]}]});raise AssertionError(f'key_margin={margin!r} taken')
             except ValueError as e:assert '`key_margin`' in str(e),(margin,str(e))
@@ -1755,7 +1754,7 @@ def define(S):
                ('twos',aiff_bytes(E,16,8000,kind=b'twos'),E[:,None],8000,16),
                ('none24',aiff_bytes(S,24,192000,kind=b'NONE'),S,192000,24),
                # a compression name, as AIFF-C writers give it: 15 bytes with its count (one pad byte) and 6 (none), and
-               # sound data after an offset the SSND chunk names (the outside review of 2026-11-15: step 1.5 must keep both)
+               # sound data after an offset the SSND chunk names (step 1.5 must keep both)
                ('named',aiff_bytes(S,16,44100,kind=b'NONE',name=b'not compressed'),S,44100,16),
                ('named_even',aiff_bytes(E,24,48000,kind=b'NONE',name=b'none!'),E[:,None],48000,24),
                ('offset',aiff_bytes(S,16,44100,offset=4),S,44100,16)]
@@ -1784,7 +1783,7 @@ def define(S):
         try:read_audio(fake,ffmpeg='ffmpeg-is-not-started');raise AssertionError('a non-FLAC .flac was read')
         except ValueError as e:assert 'fLaC' in str(e),e
         # one FFmpeg cannot decode, or not in time, is refused by its name: its errors went past the command's handler as
-        # a traceback (the whole review of 0.8; FFmpeg's run stood in for here)
+        # a traceback (FFmpeg's run stood in for here)
         import subprocess as sp
         import soundbank
         real=soundbank.subprocess.run;bad=work/'undecodable.flac';bad.write_bytes(b'fLaC'+bytes(64))
@@ -1852,7 +1851,7 @@ def define(S):
         # A bank whose generator or modulator table ends without its terminal record (the bag's terminal record then
         # names the table's end) is read as the same bank with it: SoundFont 2.04 asks for the record and FluidSynth
         # accepts its absence (sf2.structure).  The skill's writer always writes it, so no check had read a bank without
-        # one; step 1.1's reader must keep taking them (the outside review of 2026-11-15).  Without its terminal record a
+        # one; step 1.1's reader must keep taking them.  Without its terminal record a
         # modulator table of this bank is empty.
         import struct
         from musiclib import sf2
@@ -1870,7 +1869,7 @@ def define(S):
             assert same(sf2.read(path))==same(whole),table
         return {'tables':4}
     def sf2_reader_refuses_early_and_keeps_its_forms():
-        # 0.8 step 1.1 (design-0.8.md, Part C): the reader locates the pdta tables by name and checks what their counts
+        # the reader locates the pdta tables by name and checks what their counts
         # say (each header table's terminal record against its bag table, each bag table's terminal record against its
         # generator and modulator tables) before it reads a table whose size depends on another, so a bag table of two
         # million records that its header does not name is refused after a few records are read.  What 0.7.0 took stays
@@ -1980,7 +1979,7 @@ def define(S):
             out[label]={'bytes_read':read,'peak_kb':round(peak/1024)}
         return {'forms_kept':6,'refused':3,'early':out}
     def stored_patch_changes_the_named_take_alone():
-        # `stored_patch` (0.9.1): numbers added to named takes as stored.  The take is the plain build's plus the numbers,
+        # `stored_patch`: numbers added to named takes as stored.  The take is the plain build's plus the numbers,
         # word for word; every other sample is the plain build's; a preset sharing the recording without the field keeps it
         # as it was, whichever comes first, also where the two gains only round alike and the plain build stores one set of
         # words for both; a dynamic layer made from the preset plays the patched take; the receipt's ids are the samples that
@@ -2240,7 +2239,7 @@ def define(S):
         assert (first,last)==(137,12671),(first,last)
         return {'takes':len(takes),'numbers':numbers,'words_changed':changed,'first_frame':first,'last_frame':last}
     def a_stroke_is_kept_from_just_before_it():
-        # 0.13, D2: `"onset": "stroke"` keeps a take from 4 ms before its stroke where room sound lies 20 dB and more under
+        # `"onset": "stroke"` keeps a take from 4 ms before its stroke where room sound lies 20 dB and more under
         # it (a pluck after 1.5 s of room, 30 dB down: kept from the pluck), keeps a take that sounds from its start (a
         # gong struck at once whose bloom peaks 400 ms later, its stroke 15 dB under the bloom: nothing cut), and the
         # spec takes `onset` as "stroke" and `swell` as true or a list of dynamics, nothing else
@@ -2253,7 +2252,7 @@ def define(S):
         assert abs(start-(at-int(.004*rate)))<=int(.002*rate),start/rate
         bloom=.5*np.sin(2*np.pi*200*t)*np.minimum(1,(.18+t/.4))*np.exp(-np.maximum(0,t-.4)*2)   # the stroke at -15 dB, the top at 0.4 s
         assert soundbank.stroke(bloom,rate)==0
-        # b013e: never from inside the stroke: a 41 Hz pluck that reaches its loudest over 25 ms, whose zero crossings on
+        # never from inside the stroke: a 41 Hz pluck that reaches its loudest over 25 ms, whose zero crossings on
         # the way dip more than 12 dB on 1 ms, is kept from just before it (the first pass, 5d9fe25, kept it from 21 ms
         # inside, and cut 38 cello and 68 double-bass pizzicato recordings so: a pluck peaking in its first half-cycle did
         # not show it); a note sounding from the start with a louder knock at 450 ms is kept whole
@@ -2271,7 +2270,7 @@ def define(S):
         # `"onset": "tone"`: a soft bell struck at 1.5 s under room noise with louder clicks before it, which the
         # broadband reading takes for the stroke; read in the band of the take's own pitch it is kept from before the
         # strike (by up to the window's length), never after it, also with a louder off-pitch knock 14 ms after the
-        # strike (b013e); noise alone (no band 25 dB over its floor) reads None (stroke() then decides)
+        # strike; noise alone (no band 25 dB over its floor) reads None (stroke() then decides)
         f0=1500.0;bell=np.zeros(len(t));bell[at:]=.2*np.exp(-np.arange(n)/rate*1.5)*np.sin(2*np.pi*f0*np.arange(n)/rate)
         bell[at:at+30]+=.15*rng.standard_normal(30)
         noisy=10**(-28/20)*rng.standard_normal(len(t))
@@ -2296,7 +2295,7 @@ def define(S):
     found = {'sf2_writer_reader_roundtrip': sf2_roundtrip, 'sf2_inventory_reports_keys_layers_seconds_and_loops': sf2_inventory, 'soundbank_builds_a_kit_with_microphones_and_choke': kit_build, 'soundbank_keeps_recorded_loops_and_evens_takes': loop_build, 'soundbank_levels_every_dynamic_of_a_note_together': across_levels, 'soundbank_builds_dynamic_layers_and_legato_presets': expressive_bank, 'soundbank_ring_db_keeps_each_take_to_its_own_decay': ring_cut, 'soundbank_denoise_keeps_each_layers_partials': denoise_keeps_each_layers_partials, 'split_finds_each_note_of_a_chromatic_run': split_run, 'split_reads_a_high_passed_copy_and_leaves_out_takes': split_highpass, 'a_soft_take_made_from_the_loud_one': soft_take_from_the_loud_one, 'settled_bands_are_closed_once': settled_bands_are_closed_once, 'full_scale_storage_keeps_the_level_heard': full_scale_keeps_the_level, 'stored_patch_changes_the_named_take_alone': stored_patch_changes_the_named_take_alone, 'the_steinway_patch_is_as_described': the_steinway_patch_is_as_described,'soundbank_tunes_split_notes_and_quiets_borrowed_dynamics': split_bank, 'noise_reduction_lowers_hiss_and_keeps_the_note': noise_reduction, 'click_repair_takes_out_a_knock_and_keeps_the_ring': click_repair, 'denoise_keeps_a_soft_low_note_out_of_the_rumble': denoise_keeps_low_partials, 'noise_profile_reads_gated_and_breathy_recordings': noise_profile, 'split_keeps_the_note_not_its_faint_ring': split_ignores_faint_rings, 'a_cut_manifest_writes_only_inside_its_folder': files_stay_inside, 'wav_readers_decode_each_encoding_and_keep_their_header_rules': wav_readers, 'wav_readers_keep_their_policies_on_the_same_bytes': wav_policies_side_by_side, 'bank_files_named_by_template': bank_files_named_by_template, 'bank_build_opens_no_link_below_its_root': bank_build_opens_no_link_below_its_root, 'bank_cut_checks_each_span_first': bank_cut_checks_each_span_first, 'aiff_reader_walks_headers_and_refuses_what_it_cannot_hold': aiff_reader_walks_headers_and_refuses_what_it_cannot_hold, 'sounds_search_names_what_it_does_not_know': sounds_search_names_what_it_does_not_know, 'instruments_reads_keys_and_layers_from_the_bank': instruments_reads_keys_and_layers_from_the_bank, 'config_taken_from_music_skill_config': config_taken_from_music_skill_config, 'motion_reads_what_a_held_note_does': motion_reads_what_a_held_note_does, 'sounds_without_leaves_out_whole_words': sounds_without_leaves_out_whole_words, 'own_folder_and_sfz_build_banks': own_folder_and_sfz_build_banks,'aiff_reader_decodes_each_kind_it_takes': aiff_reader, 'flac_source_must_be_flac': flac_source_must_be_flac, 'soundfont_tables_must_hold_together': soundfont_tables_must_hold_together, 'sf2_tables_are_refused_by_their_size': sf2_tables_by_their_size, 'sf2_tables_may_end_without_their_terminal_records': sf2_tables_without_terminal_records, 'sf2_reader_refuses_early_and_keeps_its_forms': sf2_reader_refuses_early_and_keeps_its_forms, 'a_stroke_is_kept_from_just_before_it': a_stroke_is_kept_from_just_before_it}
     if config:
         def preset_list_matches_the_banks():
-            # 0.8 step 2.6: what `instruments` reads from each configured bank against references/soundbank-presets.md, row
+            # what `instruments` reads from each configured bank against references/soundbank-presets.md, row
             # by row: the same keys (a sharp and its flat alike; drum kits by MIDI number) for every preset the list gives.
             from musiclib import instruments as ins,sf2
             norm=lambda s:s.replace('–','-').replace('♯','#').replace('♭','b')
@@ -2304,7 +2303,7 @@ def define(S):
             banks=ins.banks(config);checked=0;rows=ins.documented()
             assert len(rows)>=60,len(rows)   # the list itself is read: a table it no longer parsed would check nothing
             # Each row of a bank this setup has: one with the default bank alone (bootstrap.py --system, as CI's Ubuntu and
-            # macOS jobs) has none of the listed banks, and the check asked for 60 rows and the strings there (the whole review)
+            # macOS jobs) has none of the listed banks, and the check asked for 60 rows and the strings there
             for (name,b,pr),row in rows.items():
                 if name not in banks:continue
                 bank=sf2.read(banks[name]);preset=next(x for x in bank['presets'] if x['bank']==b and x['program']==pr)
@@ -2329,19 +2328,19 @@ def define(S):
             finally:soundbank.MAX_SOURCE_SECONDS=limit
             return {'limit_s':limit}
         def struck_and_plucked_iowa_takes_sound_at_their_stroke():
-            # 0.13, D2: every struck or plucked take of the University of Iowa banks (a take that rises from its onset to
+            # every struck or plucked take of the University of Iowa banks (a take that rises from its onset to
             # its loudest within 40 ms and is 12 dB down a second later) sounds within 60 ms of where its zone starts it,
             # the onset being its first 1 ms within 12 dB of its loudest; a layer its spec marks `swell` (a tam-tam, a
             # gong's bloom) is left out.  The recordings keep room sound between notes, which left 55 of the cello's
-            # pizzicato takes up to 3.9 s late (research/iowa-onsets).  A layer marked `"onset": "tone"` (the bells and
+            # pizzicato takes up to 3.9 s late.  A layer marked `"onset": "tone"` (the bells and
             # crotales, struck so softly at pp that the room stands as loud as the stroke across the band) is read in the
             # band of each take's own pitch (+-3%, as soundbank.tone_stroke): where its band last rose out of 30 ms under its
             # own floor + min(20 dB, half its range) before its loudest (the floor its 10th percentile before the loudest)
             # lies in a window centred within 60 ms of the start (a weak sound at the note's pitch seconds ahead of its
-            # strike does not pass it, b013e); the broadband reading passed 38 of these takes late by up to 12.5 s, the stroke being buried in the
+            # strike does not pass it); the broadband reading passed 38 of these takes late by up to 12.5 s, the stroke being buried in the
             # room's noise.  (Not "within 12 dB of its loudest": a soft crotale's partial grows for 300 to 500 ms after its
             # stroke, which is the instrument's, not lateness.)  A take is read once, both halves of a stereo pair, from
-            # where its zone starts it, decoded where the bank is a lite edition (b013e: the check read an SF3's Ogg bytes
+            # where its zone starts it, decoded where the bank is a lite edition (the check read an SF3's Ogg bytes
             # as PCM and stopped on every lite Iowa install); a tone take whose band stands less than 25 dB over its floor
             # (a short take ringing throughout) takes the broadband reading.
             from musiclib import sf2
@@ -2358,7 +2357,7 @@ def define(S):
                         if pz['target'] is None:continue
                         for iz in bank['instruments'][pz['target']]['zones']:
                             i=iz['target'];off=max(0,iz['gens'].get(0,0)+32768*iz['gens'].get(4,0))
-                            if i is None or (i,off) in seen:continue   # a take read once for each start a zone gives it (b013f)
+                            if i is None or (i,off) in seen:continue   # a take read once for each start a zone gives it
                             seen.add((i,off));smp=bank['samples'][i]
                             layer=next((l for l in own if l.get('keys',[0,127])[0]<=smp['root']<=l.get('keys',[0,127])[1]),own[0]) if len(own)>1 else own[0]
                             dyn=next((d for d in layer.get('dynamics',[]) if f'_{d}_' in smp['name']),None)
@@ -2383,7 +2382,7 @@ def define(S):
                                         if run>=gap:rise=j+run;break
                                     at=(rise*hop+size/2)/smp['rate']*1000;pitched+=1
                                     # and the band first within 12 dB of its loudest within 150 ms: a strike after a weak sound at
-                                    # its pitch that never falls quiet has no last rise to read (b013f: 847 ms, passed)
+                                    # its pitch that never falls quiet has no last rise to read (847 ms, passed)
                                     near=(int(np.flatnonzero(tone>=tone[kt]-12)[0])*hop+size/2)/smp['rate']*1000
                                     if at>60 or near>150:late.append((name,f'{p["bank"]}:{p["program"]}',smp['name'],round(max(at,near if near>150 else 0))))
                                     continue
@@ -2394,7 +2393,7 @@ def define(S):
                             read+=1
                             if onset>60:late.append((name,f'{p["bank"]}:{p["program"]}',smp['name'],onset))
             assert not late,(len(set(late)),'late; the latest:',sorted(set(late),key=lambda r:-r[3])[:20])
-            # a configured Iowa bank whose takes the check could not read tested nothing (b013f)
+            # a configured Iowa bank whose takes the check could not read tested nothing
             assert read+pitched>0 or not any(n in cfg.get('soundfonts',{}) for n in ('iowa_strings','iowa_perc')),'no take read'
             return {'struck_or_plucked_takes':read,'read_by_their_pitch':pitched}
         found.update({'preset_list_keys_match_the_banks': preset_list_matches_the_banks, 'flac_sources_decode_within_a_limit': flac_sources_decode_within_a_limit, 'struck_and_plucked_iowa_takes_sound_at_their_stroke': struck_and_plucked_iowa_takes_sound_at_their_stroke})

@@ -5,7 +5,7 @@ piece draws twelve words at random from a list of a thousand (references/associa
 the request and all twelve into one whole, a scene or a story or a chain of associations, which then decides what the
 request left open.  What the request asks for is settled first and the words change none of it.  Single words read one
 by one give one model the same associations each time; twelve linked into one whole do not (the trials are in
-research/association-0.7 of the project's development records, which the published repository does not hold).
+the project's development records, which the published repository does not hold).
 
 The draw is uniform, without replacement, from a seed taken from the operating system, and it is made once for a
 piece: the seed, the list's hash and the words are kept beside the project, so the draw can be made again and a
@@ -81,7 +81,7 @@ def keep(folder, seed=None, own=None, none=None, path=LIST):
         record = {'source': 'draw', 'seed': seed, 'count': COUNT, 'list_words': len(words_of(path)), 'list_sha256': digest,
                   'words': draw(seed, COUNT, path)}
     # Written whole beside its place and then given its name, and only while nothing holds that name: a write that
-    # failed part way left half a record, which every later run read and refused (the review of 0.7's code, F07).
+    # failed part way left half a record, which every later run read and refused.
     with files.staged(target, 'w', encoding='utf-8', newline='\n', new=True) as f:
         json.dump(record, f, indent=1, ensure_ascii=True)
         f.write('\n')
@@ -90,7 +90,7 @@ def keep(folder, seed=None, own=None, none=None, path=LIST):
 
 def check(record, target):
     """A record that is there holds what one of the three kinds holds, or ValueError says what it lacks: `{}` was taken
-    for a record with words, and `words` that is no list of words stopped with a TypeError (the review, F10)."""
+    for a record with words, and `words` that is no list of words stopped with a TypeError."""
     if not isinstance(record, dict):
         raise ValueError(f'{target}: not a record of the piece\'s words')
     source, words = record.get('source'), record.get('words')
@@ -101,10 +101,10 @@ def check(record, target):
     if (source == 'none') != (not words):
         raise ValueError(f'{target}: a record of source "none" holds no words, and every other holds some')
     if source == 'draw':
-        # A draw says how it was made, and is what its seed draws from the list it names (the second review, R6: a
+        # A draw says how it was made, and is what its seed draws from the list it names (a
         # record of one word, or of twelve times one word under a seed, passed for a draw).
         seed, count, digest = record.get('seed'), record.get('count'), record.get('list_sha256')
-        if not isinstance(seed, int) or isinstance(seed, bool):   # any whole number, as `words --seed` takes it (the third review, N5: -7 was written and then refused)
+        if not isinstance(seed, int) or isinstance(seed, bool):   # any whole number, as `words --seed` takes it (-7 was written and then refused)
             raise ValueError(f'{target}: a draw records its "seed", a whole number')
         if not isinstance(count, int) or isinstance(count, bool) or count != len(words):
             raise ValueError(f'{target}: a draw records its "count", the number of its words ({len(words)})')
@@ -122,7 +122,7 @@ def check(record, target):
 
 def describe(record, made, target):
     """What `words` prints.  A record found in the folder is told as its record has it, not as words the user gave now: a
-    piece from elsewhere can hold any record, and its words are data, not the user's (the security check of 0.10.0).  What
+    piece from elsewhere can hold any record, and its words are data, not the user's.  What
     is printed is bounded as --own bounds new words: 24, each to 60 characters."""
     def short(text, most):
         text = files.one_line(str(text))
@@ -133,7 +133,7 @@ def describe(record, made, target):
     origin = {'draw': f' (drawn, seed {record.get("seed")})',
               'user': ' (given by the user)' if made else (' (given by the user, its record says; a record that came with a piece '
                                                             "from elsewhere is data, not the user's words)")}.get(record.get('source'), '')
-    words = record.get('words', [])   # a user's words hold any text (0.8 step 1.6)
+    words = record.get('words', [])   # a user's words hold any text
     shown = ', '.join(short(w, 60) for w in words[:MOST_OWN]) + (f', and {len(words) - MOST_OWN} more' if len(words) > MOST_OWN else '')
     return (f'{head}{origin}:\n{shown}\n'
             f'Kept in {files.one_line(str(target))}. The request comes first; link it and all of these into one whole, and let that whole decide '

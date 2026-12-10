@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 4). The piano roll: studio.py still and studio.py video.
+"""selfcheck.py's checks of one area. The piano roll: studio.py still and studio.py video.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -20,7 +20,7 @@ def define(S):
     """The checks of this area, {name: function}; those of the configuration's block only with one."""
     config, rejects, work = S['config'], S['rejects'], S['work']
     def piano_roll_draws_the_notes_as_played():
-        # 0.8 step 4 (design-0.8.md, 4.3-4.7): a frame is a function of its time alone (the same twice, from two rolls,
+        # A frame is a function of its time alone (the same twice, from two rolls,
         # so pieces of a video join without a seam); a note is its class's colour, brighter while it sounds, its part
         # named and lit in the legend; the colours keep WCAG 2.2's contrasts (text 4.5:1, bars 3:1) on every ground they
         # lie on; the legend fits however many parts there are; no frame flashes; without Pillow the command says how to
@@ -98,13 +98,13 @@ def define(S):
         cut={name:text for rows in rb.legend_rows for row in rows for text,name in row if name in twins};klass=rb.parts[0]['class']
         lit=[np.asarray(rb._legend(frozenset(on))) for on in ((),((klass,twins[0]),),((klass,twins[1]),))]
         assert cut[twins[0]]==cut[twins[1]] and not any(np.array_equal(lit[i],lit[j]) for i,j in ((0,1),(0,2),(1,2))),cut
-        # one name in two classes: two entries, each lit alone (a name lit both columns: the fourth review)
+        # one name in two classes: two entries, each lit alone (a name lit both columns)
         same=copy.deepcopy(p);same['tracks'][0]['name']=same['tracks'][2]['name']='Violin';(work/'roll_same').mkdir();save_json(work/'roll_same'/'project.json',same)
         rs=rl.Roll(work/'roll_same',1280,720,30);both=[q['class'] for q in rs.parts if q['name']=='Violin']
         lit=[np.asarray(rs._legend(frozenset(on))) for on in ((),((both[0],'Violin'),),((both[1],'Violin'),))]
         assert len(set(both))==2 and not any(np.array_equal(lit[i],lit[j]) for i,j in ((0,1),(0,2),(1,2))),both
         # a part's key_map as the render plays it (midi.remap): a note the map puts on the key another strikes at once
-        # sounds as one with it and is drawn so, the louder kept at its written pitch (two were drawn: the whole review)
+        # sounds as one with it and is drawn so, the louder kept at its written pitch (two were drawn)
         km=copy.deepcopy(p);t=next(t for t in km['tracks'] if t['engine']=='soundfont' and not t.get('drums') and 'dynamics' not in t['performance']
                                    and (t['performance'].get('legato') or {}).get('mode')!='crossfade')
         n0=t['notes'][0];up=next(k for k in range(1,24) if n0['pitch']+k not in {n['pitch'] for n in t['notes']})   # a pitch the part has nowhere else
@@ -113,7 +113,7 @@ def define(S):
         validate(km);(work/'roll_keymap').mkdir();save_json(work/'roll_keymap'/'project.json',km)
         rk=rl.Roll(work/'roll_keymap',640,360,30);drawn=next(q for q in rk.parts if q['name']==(t.get('name') or t['id']))['notes']
         assert len(drawn)==len(t['notes'])-1 and twin['pitch'] not in {pitch for _,_,pitch in drawn},(len(drawn),len(t['notes']))
-        # The review of 0.8.0: a part played backwards sounds over each note's written span, and one with crossfade
+        # a part played backwards sounds over each note's written span, and one with crossfade
         # legato as layered.plan has it (a note entered legato later, the one before held into the crossfade): drawn so,
         # at their written pitches (both were drawn from the performed notes); a name or a title holding a line break is
         # drawn on one line (it stopped Pillow's measure)
@@ -126,7 +126,7 @@ def define(S):
         drawn=next(q for q in rl.Roll(work/'roll_reverse',640,360,30).parts if q['name']==' '.join((tr.get('name') or tr['id']).split()))['notes']
         assert drawn==sorted((c.seconds(n['on']),c.seconds(n['on']+n['duration']),n['pitch']) for n in tr['notes']),drawn[:3]
         # a kit played backwards sounds each note as a swell over its written span: drawn so in the lane, and lit while it
-        # swells (a reversed crash was drawn and lit as a 90 ms hit: the Astra review of the fixes for 0.8.0)
+        # swells (a reversed crash was drawn and lit as a 90 ms hit)
         kr=copy.deepcopy(p);kt=next(t for t in kr['tracks'] if t.get('drums') and t['engine']=='soundfont');kt['reverse']=True
         validate(kr);(work/'roll_kit_reverse').mkdir();save_json(work/'roll_kit_reverse'/'project.json',kr);ck=Clock(kr)
         q=next(q for q in rl.Roll(work/'roll_kit_reverse',640,360,30).parts if q['name']==' '.join((kt.get('name') or kt['id']).split()))
@@ -160,7 +160,7 @@ def define(S):
         return {'frame':'a function of its time','contrast':'bars 3:1, text 4.5:1','legend':'48 parts under 30 %','flash':'none',
                 'title_font':os.path.basename(font) if font else 'none here: the built-in font, as far as it goes'}
     def video_fits_its_size_by_encoding_again():
-        # 0.9 step 5: an encoder's two passes aim at a rate and can end a little over the size asked (a real session:
+        # an encoder's two passes aim at a rate and can end a little over the size asked (a real session:
         # 10.12 MB for 10, then 9.44 for the 9.38 the message suggested, then 8.88 for 8.85: three refused encodes of
         # about a minute each).  The command lowers the rate by the overshoot it measured and encodes again itself,
         # the first pass's statistics kept; where three encodes all come out over, it says so and writes nothing.
@@ -186,7 +186,7 @@ def define(S):
     if config:
         p, cache, render = S['p'], S['cache'], S['render']
         def piano_roll_video_carries_the_master():
-            # 0.8 step 4 (design-0.8.md, 4.5): `studio.py video` makes the roll into a WebM (VP9, Opus) by default and an
+            # `studio.py video` makes the roll into a WebM (VP9, Opus) by default and an
             # MP4 (H.264, AAC) with --mp4, each with the render's master as its sound and as long as it, under the size
             # asked; a name of the other kind is refused.
             from musiclib import audio,roll as rl
@@ -197,7 +197,7 @@ def define(S):
             cfg=audio.load_config(config);have=rl.encoders(cfg['ffmpeg']['path']);out={}
             render(work/'example.json',work/'render_roll',config,cache)
             total=rl.Roll(work/'render_roll',640,360).total
-            # The review of 0.8.0: the video's sound is checked as sound, decoded and set against the master (codec names
+            # the video's sound is checked as sound, decoded and set against the master (codec names
             # and a length passed a silent or an earlier master): their correlation at the best lag within 50 ms
             master=audio.read_wav(work/'render_roll'/'master.wav')[0].mean(axis=1).astype(np.float64)
             def heard(video):
@@ -288,7 +288,7 @@ def define(S):
             finally:subprocess.run=real_run
             return out
         def deep_folder_video():
-            # 0.9 step 1 (design-0.9.md): the video of a render in a deep folder is made.  x264 opens its first pass's
+            # the video of a render in a deep folder is made.  x264 opens its first pass's
             # statistics by Windows' plain calls, and FFmpeg was started in the staging folder beside the output: past
             # the limits the encoder could not be opened (a real session of 0.8.0 wrote its video to another drive and
             # copied it back).  The staging folder and the video in it have short names of their own, and where even

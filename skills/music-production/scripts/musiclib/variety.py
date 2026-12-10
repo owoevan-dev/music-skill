@@ -1,4 +1,4 @@
-"""Variety for the parts the characters do not reach (0.13, D1): a piece's own pick among presets the guides give as
+"""Variety for the parts the characters do not reach: a piece's own pick among presets the guides give as
 equivalents for one job, and its own small colour.  Builder side only (`Song.part(..., vary=<family>)`): it writes the
 part's preset and a `mix.eq`, ordinary fields the render plays as written; a preset or an EQ the script names wins.
 
@@ -35,7 +35,7 @@ EQ_BANDS = (120, 1000, 5000)
 
 def _timbre(style):
     """The entry ("family/sub-style") that governs a project's timbre, as styles.governing reads it: the one its `style`
-    borrows for `timbre`, else its primary; None without a style (b013d: a lo-fi piece borrowing rock's timbre found no
+    borrows for `timbre`, else its primary; None without a style (a lo-fi piece borrowing rock's timbre found no
     bass, the primary alone being read)."""
     if isinstance(style, dict):
         borrowed = style.get('borrow')

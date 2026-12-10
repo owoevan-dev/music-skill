@@ -55,7 +55,7 @@ def highpass_cut(t):
 
 def most_of(counts):
     """The key counted most, or those tied for it, as words: two parts with one note each were said to be "most in" the
-    first (the walkthrough of 0.9.1)."""
+    first."""
     counts=dict(counts);top=max(counts.values());tied=[k for k,v in counts.items() if v==top]
     return ' and '.join(tied[:3])+(' and others' if len(tied)>3 else '')
 
@@ -81,7 +81,7 @@ def unpitched(t):
     Surge patches that the catalog measured as having no clear pitch (its flag; 245 of the 3,008): their notes set a
     sweep or a hit, not a pitch heard against chords.  A Surge part is read as the patch it names: on a machine
     without Surge XT it plays its fallback, a built-in preset that may have a pitch, and the render's receipt and
-    analyze say that it did (the review of 0.9's step 5; a fallback without a pitch for such patches is not built)."""
+    analyze say that it did (a fallback without a pitch for such patches is not built)."""
     if t.get('drums') or t['engine'] in ('noise','drum_synth'):return True
     if kit_patch(t):return True   # a kit's patch without the flag
     if t['engine']=='surge':
@@ -105,7 +105,7 @@ def vertical(p,clock,limit=40,sustain_beats=.75,overlap_beats=.5,widest=127,dige
     review counts up to 13 (style-maps.json) and gives the wider ones apart: see review().  `digest` adds `places`, a digest
     of where every counted pair lies, those past the examples too (revision.answered_moved).
 
-    0.8 step 1.2: the pairs are counted, not looked at one by one where they are many (0.7 looked at every pair, and
+    the pairs are counted, not looked at one by one where they are many (0.7 looked at every pair, and
     two parts of 250,000 notes hold 62,500,000,000).  The results are 0.7's to the last example.  A pair is two notes
     1, 13, 25... semitones apart, each lasting overlap_beats or more, overlapping by overlap_beats as 0.7 computed it
     (the earlier end less the later onset, in floats), one of them sustained (its end less its onset at least
@@ -370,7 +370,7 @@ def exposed(p,clock,widest=13,beats=1.0,limit=40):
 
     Places and lengths are read as written, on the grid the piece is played on (TPQ ticks a quarter), one way for the
     place, its name and the length: a note a rounding error before the bar line is on it and is named by its bar,
-    and a length that a tick does not tell from a beat is a beat (the review of 0.9's step 4: read as floats, a
+    and a length that a tick does not tell from a beat is a beat (read as floats, a
     place and its name disagreed).  The performance's timing and gates are not read.
 
     Counted from how many notes sound at each strong beat, not pair by pair: at a strong beat B the clashes are a
@@ -383,7 +383,7 @@ def exposed(p,clock,widest=13,beats=1.0,limit=40):
     downs=halves=None
     if not clock.uniform:
         # under `clock.meters` each bar's own line and its half-bar where its meter has one (3/4 none), from the clock's
-        # written bars: bar 1's meter called beat 3 of a later 3/4 bar a half-bar (0.12; Astra's review b012a)
+        # written bars: bar 1's meter called beat 3 of a later 3/4 bar a half-bar
         count_bars=p['clock']['bars']
         downs=np.array([round(clock.bar_beat(k)*TPQ) for k in range(count_bars)],dtype=np.int64)
         halves=np.array([round((clock.bar_beat(k)+h)*TPQ) for k in range(count_bars) if (h:=_meter_of(clock.meter_of(k))[1]) is not None],dtype=np.int64)
@@ -464,7 +464,7 @@ def _merge(notes,apart=None):
     or less is one event, one gesture; `sounding` is the time the pitch sounds in it, its notes' (start, end) joined
     where they overlap, so a rest inside it is not taken for sound and a note struck again over the held pitch is not
     counted twice.  Notes that only meet stay apart: a pitch struck again as the last one ends keeps its attack.  With
-    `apart`, a rest of that many beats or more ends the gesture instead (0.12, B2.5's second reading)."""
+    `apart`, a rest of that many beats or more ends the gesture instead (B2.5's second reading)."""
     out=[]
     for n in notes:
         e=n['on']+n['duration']
@@ -566,7 +566,7 @@ def outside_chord(p,clock,limit=40):
     starts=[x[0] for x in spans];unknown=sorted({h['symbol'] for h in p['harmony'] if harmony.parse(h['symbol']) is None})
     def on_beat(x):
         # a whole beat from the start, or under `clock.meters` from its own bar's line (a 7/8 bar before it moved every
-        # later beat by half: Astra's review b012a)
+        # later beat by half)
         y=x if clock.uniform else clock.split(x)[1]
         return abs(y-round(y))<1e-6
     tracks={};found=[]
@@ -574,7 +574,7 @@ def outside_chord(p,clock,limit=40):
         if not t['notes'] or unpitched(t):continue
         entries=_outside_scan(t,spans,starts,on_beat,clock)
         if line_of(t) is None:
-            # 0.12 (B2.5): in a chordal part the released finder reads a pitch repeated across a rest of up to a beat as
+            # in a chordal part the released finder reads a pitch repeated across a rest of up to a beat as
             # one held voice, so a neighbour figure around it (C4-Bb3-C4) read as approached from a rest and left by a
             # leap.  A second reading splits the repeat at a rest of half a beat or more; a note stays unresolved only
             # where that reading finds the same figure unresolved too, and otherwise takes the kind it gives, or none.
@@ -585,7 +585,7 @@ def outside_chord(p,clock,limit=40):
                 held=[x for x in same if x['kind'] is None]
                 if held:
                     # reported as the split reading finds it: the first reading's held voice began at an earlier note
-                    # (a pickup), and its row named that note and beat (Astra's review b012b)
+                    # (a pickup), and its row named that note and beat
                     e['row']=held[0]['row'] or e['row']
                 else:
                     e['kind'],e['row']=(same[0]['kind'] if same else 'none'),None
@@ -620,7 +620,7 @@ def parallels(p,clock,window=8,doubled_share=.75,limit=40,run=4):
             joined=lambda L,u:L[u]['on']+L[u]['duration']>=L[u+1]['on']-.5-1e-9
             # the length of the run of octaves each shared attack lies in (0 outside one): attacks the two parts
             # share one after another, neither with a note of its own between (two pairs of octaves with such notes
-            # between them were read as one run of four: the review of 0.9's step 5)
+            # between them were read as one run of four)
             runs=[0]*len(size);m=0
             while m<len(size):
                 e=m
@@ -677,7 +677,7 @@ def low_intervals(p,clock,limit=40):
     worst=max(found,key=lambda x:(x['below_limit'],-x['beat']),default=None)
     return {'count':len(found),'by_parts':dict(Counter(' / '.join(x['parts']) for x in found).most_common()),'furthest_below':worst,'examples':found[:limit],'places':place_digest(found)}
 
-# 'sabi' is the chorus as Japanese songwriting names it (anime-opening.md: A-melo, B-melo, sabi; 0.11)
+# 'sabi' is the chorus as Japanese songwriting names it (anime-opening.md: A-melo, B-melo, sabi)
 ARRIVALS=('chorus','hook','drop','climax','peak','summit','final','refrain','sabi')
 # Sections named as a verse or its build (a verse, the A- and B-melo, a pre-chorus), set against an arrival by `unchanging`
 VERSES=('verse','melo')
@@ -691,7 +691,7 @@ def _arrival(name):
 def _bar_contents(t,clock):
     """{bar: the part's written notes in it as (position, pitch, length)}; performance (velocity, timing) left out, so
     a bar changes only when its notes do.  With `clock.meters` a bar's contents carry its meter too: bars of two meters
-    are never alike (0.12, B4)."""
+    are never alike."""
     out=defaultdict(list)
     if clock.uniform:
         bpb=clock.beats_per_bar
@@ -700,7 +700,7 @@ def _bar_contents(t,clock):
         return {b:tuple(sorted(v)) for b,v in out.items()}
     for n in t['notes']:
         b,off=clock.split(n['on']);out[b].append((round(off,3),n['pitch'],round(n['duration'],3)))
-    return {b:(tuple(clock.meter_of(b)),)+tuple(sorted(v)) for b,v in out.items()}   # its meter: 3/4 and 6/8 are both three beats (Astra's review b012a)
+    return {b:(tuple(clock.meter_of(b)),)+tuple(sorted(v)) for b,v in out.items()}   # its meter: 3/4 and 6/8 are both three beats
 
 def _energy(p,clock):
     """Per section: written notes per bar, the parts that play, the mean performed velocity."""
@@ -801,7 +801,7 @@ def repetition(p,clock,static_bars=16,pitched_loop_bars=24,percussion_loop_bars=
         else:b+=1
     if processes_vary:
         for s in static:
-            moving=[processes(p,clock.bar_beat(k),clock.bar_beat(k+1)) for k in range(s['from_bar']-1,s['to_bar'])];runs=[];start=None   # (bar 1's length scanned the wrong beats under clock.meters: Astra's review b012a)
+            moving=[processes(p,clock.bar_beat(k),clock.bar_beat(k+1)) for k in range(s['from_bar']-1,s['to_bar'])];runs=[];start=None   # (bar 1's length scanned the wrong beats under clock.meters)
             for k,m in enumerate(moving+[['end']]):
                 if not m and start is None:start=k
                 elif m and start is not None:
@@ -866,7 +866,7 @@ def attack_kinds(onsets,bpb,meter,end,clock=None):
     return out
 
 def _attack_kinds_by_bar(onsets,end,clock):
-    """attack_kinds under `clock.meters` (0.12, B4): each attack's metric weight and the stronger position after it are
+    """attack_kinds under `clock.meters`: each attack's metric weight and the stronger position after it are
     read in its own bar's meter, and the next bar's downbeat is the strongest place past the bar."""
     out=[]
     for k,on in enumerate(onsets):
@@ -978,7 +978,7 @@ def unchanging(a,share=.9,order=None):
     two kinds of section or more (`_section_kind`), and in each the same commonest rhythm over `share` of the section's
     bars, the same chords or none (one shape over `share` of the chords, where chords are half its attacks or more), about
     the same register and note length, the short sections between (`short`) too: one it rests in or plays otherwise
-    breaks the stretch (Astra's review b011c); or (`verse_and_arrival`) an arrival (ARRIVALS) is played as a verse or build of its
+    breaks the stretch; or (`verse_and_arrival`) an arrival (ARRIVALS) is played as a verse or build of its
     own approach was, the sections after the arrival before it: the same commonest rhythm over `share` of the bars of each,
     chords in both or neither and then the same kind over `share` of them, the register within REGISTER_APART semitones and
     the note lengths within LENGTH_APART of each other.  `order` is the piece's sections in order (all of them); without it
@@ -1034,7 +1034,7 @@ def transposition(bank,bank_no,program,spent=None):
 def sample_maps(p,config):
     """transposition() for every pitched SoundFont part, reading each configured bank once."""
     from . import audio,sf2
-    banks,maps,made={},{},{}   # each preset's map made once, the pairs it looks at bounded a bank (the fourth review)
+    banks,maps,made={},{},{}   # each preset's map made once, the pairs it looks at bounded a bank
     for t in p['tracks']:
         if t['engine']!='soundfont' or t.get('drums') or t.get('key_map'):continue
         _,font=audio.soundfont_for(config,t)
@@ -1061,7 +1061,7 @@ def stretched(p,clock,maps,limit=4,examples=40):
     return {'limit_semitones':limit,'count':len(far),'by_track':dict(sorted(by.items(),key=lambda kv:-kv[1]['notes'])),'examples':far[:examples],'places':place_digest(far),'outside_preset':silent[:examples],'outside_count':len(silent)}
 def sfz_outside(p,clock,config,st,examples=40):
     """Add to stretched()'s figures the notes of each sfizz part on keys no region of its registered instrument plays
-    (sfizz.covered_keys: none where a region-choosing opcode was left unread), each marked `sfz` (0.14, Astra p014b)."""
+    (sfizz.covered_keys: none where a region-choosing opcode was left unread), each marked `sfz`."""
     from . import sfizz
     for t in p['tracks']:
         runs=sfizz.covered_keys(config,t) if t['engine']=='sfizz' else None
@@ -1071,7 +1071,7 @@ def sfz_outside(p,clock,config,st,examples=40):
                 if len(st['outside_preset'])<examples:st['outside_preset'].append({'track':t['id'],'at':where(clock,n['on']),'pitch':n['pitch'],'key_ranges':runs,'sfz':True})
 def outside_keys(st):
     """review's question on notes no zone of their preset covers (stretched()): the count, the first three by part, place
-    and name with the keys their preset has, and the fix (0.8 step 2.1: it gave the count alone)."""
+    and name with the keys their preset has, and the fix (it gave the count alone)."""
     runs=lambda r:', '.join(note_name(a) if a==b else f'{note_name(a)} to {note_name(b)}' for a,b in r)
     named=[f'{x["track"]} at {x["at"]}, {note_name(x["pitch"])}'+(f' (its {"SFZ instrument has regions" if x.get("sfz") else "preset has samples"} for {runs(x["key_ranges"])})' if x.get('key_ranges') else '')
            for x in st['outside_preset'] if 'pitch' in x][:3]
@@ -1090,7 +1090,7 @@ def identifier(kind,*names):
     after a colon is written %20, so that no two questions about different names share an identifier and none holds
     a colon followed by a space: the text before a decision's first colon and space is one identifier.  The section
     "answer: reprise" gives "plan:answer:%20reprise" and "answer:reprise" gives "plan:answer:reprise" (with the space
-    taken out the two were one: the third review, N3); the pairs ("a+b", "c") and ("a", "b+c") give
+    taken out the two were one); the pairs ("a+b", "c") and ("a", "b+c") give
     "sections_alike:a%2Bb+c" and "sections_alike:a+b%2Bc" (escaped after joining, both were a+b+c: the fourth, T1)."""
     qid=kind+(':'+'+'.join(str(n).replace('%','%25').replace('+','%2B') for n in names) if names else '')
     while ': ' in qid:qid=qid.replace(': ',':%20')
@@ -1114,7 +1114,7 @@ def piano_choice(p,installed):
     decision beginning with the identifier says which.  Parts without notes, drum parts and parts with a key map are
     left out, and so is everything where the bank is not installed: there is nothing to move the part to.  `installed`
     is own_banks(config): program 0 of a default bank that someone configured themselves may be an organ, and was
-    asked about as the Acoustic Grand (the second review, R5)."""
+    asked about as the Acoustic Grand."""
     if 'vcsl' not in installed:return []
     asked=[]
     for t in p['tracks']:
@@ -1158,10 +1158,10 @@ def bend_question(t,clock,actual=None):
     if not across:return None
     off=max((v for _,v in across),key=abs)*100
     return (identifier('bend',t['id']),f'{t["id"]}: {len(across)} note{"s stay" if len(across)!=1 else " stays"} a quarter-tone or more off the written pitch through most of {"their" if len(across)!=1 else "its"} length because of `performance.bend` (first at {where(clock,across[0][0])}; up to {abs(off):.0f} cents {"flat" if off<0 else "sharp"}). The wheel runs straight from each point to the next and holds the last: a scoop written as one point before its note ramps across the notes before it, and a bend not brought back leaves the notes after it off. Put a point at 0 just before each scoop and where a bend ends. If this is meant (a held bend, a long glide), say so in decisions.')
-SUSTAINED=('harmony','texture','pad')   # the roles whose notes are held for the sound to fill the time (0.10, sound_decay)
+SUSTAINED=('harmony','texture','pad')   # the roles whose notes are held for the sound to fill the time (sound_decay)
 PROBE_HOLD=1.2   # seconds the catalog's probe note is held (scripts/surge_catalog.py): how far `decays` was measured
 def sound_of(t,config=None):
-    """What a Surge or built-in synth part sounds like as it plays (0.10 step 3d): {'what': its name, 'attack_s': seconds
+    """What a Surge or built-in synth part sounds like as it plays: {'what': its name, 'attack_s': seconds
     to half its level, 'decays': whether it dies 12 dB away within the probe's 1.2 s hold, 'from': where the figures come
     from, 'track': the part as its engine plays it}, a figure None where nothing gives it; None for another engine.  With
     a configuration under which Surge XT does not play the part (surge_plays: surge.locate's checks short of its hashes) a
@@ -1170,11 +1170,11 @@ def sound_of(t,config=None):
     copy of its file may be played at another octave); with `swell`, macros, `velocity_to_cutoff`, or a mod wheel (CC1)
     moved on a patch whose wheel moves anything, neither, as each plays the patch otherwise than at the saved settings and
     the wheel at rest it was measured at, nor on a patch whose envelopes a note's velocity, its key or another source that
-    differs from note to note moves, as the catalog measured one note at velocity 100 (the Astra reviews of step 3 and of
-    the whole of 0.10, GPT Pro's reviews of 0.10).  A built-in preset: the amplitude envelope of the patch as the synth builds it
+    differs from note to note moves, as the catalog measured one note at velocity 100.
+    A built-in preset: the amplitude envelope of the patch as the synth builds it
     (synth.patch_of: a part's own `amp` replaces the preset's whole), half its attack time, as it rises in a straight line
     to full level, and its level at the end of the hold against the most it reached by then, so a slow attack still
-    rising is not taken for dying away (the Astra review of step 3)."""
+    rising is not taken for dying away."""
     from . import surge,synth
     if t['engine']=='surge':
         spec=t.get('surge') or {};name=spec.get('preset');found=surge.entry(name)
@@ -1190,16 +1190,16 @@ def sound_of(t,config=None):
         # The figures are the patch at its saved settings.  `swell` sets the envelopes' attacks to the notes' length; a macro
         # may move an envelope (bright_pad's Attack macro shortens its 0.32 s rise to about 0.03 s), and velocity_to_cutoff
         # moves filter 1 by the notes' velocity: with any of them the saved patch's figures do not describe the part, and
-        # neither question reads them (GPT Pro's review of 0.10, after the Astra reviews of step 3 and of the whole).  The
+        # neither question reads them.  The
         # figures are also of the mod wheel at rest: a part that moves CC1 on a patch whose wheel moves anything (the catalog
         # lists what it moves; a curated patch's is not listed) plays it otherwise (verb_pad's wheel takes its amplitude
-        # attack from about 0.9 s to 0.52 s: GPT Pro's second full review of 0.10).
+        # attack from about 0.9 s to 0.52 s).
         wheel=any(c==1 and v>0 for _,c,v in ((t.get('performance') or {}).get('cc') or []))
         moves=(surge.catalog().get(name) or {}).get('wheel') if curated is None else None
         # And they are of one note at velocity 100: a patch whose envelopes a note's velocity, its key or another source
         # that differs from note to note moves (the catalog's per_note; a curated patch's is its file's in the catalog, and
         # a patch with none listed counts as one that has) sounds otherwise on a part's other notes (bright_pad's velocity
-        # shortens its attack, so that a 0.275 s note at 127 passes half its level: GPT Pro's last review of 0.10).
+        # shortens its attack, so that a 0.275 s note at 127 passes half its level).
         twin=surge.catalog().get(name) if curated is None else next((e for e in surge.catalog().values() if e.get('sha256')==curated.get('sha256')),None)
         per_note=(twin or {}).get('per_note')
         if spec.get('swell') or spec.get('macros') or 'velocity_to_cutoff' in spec or (wheel and moves!=[]) or per_note!={}:attack=decays=None
@@ -1219,14 +1219,14 @@ def surge_plays(config,found):
     """Whether Surge XT plays a part of the patch `found` (surge.entry) with this configuration, by the checks surge.locate
     makes short of its hashes: the binary is the plugin that loads (or inside its bundle), the plugin's file, the
     pedalboard package inside its folder, the full patch set for a catalog patch, the patch's file.  surge.installed alone
-    took a folder without pedalboard in it for Surge XT, where the renderer played the fallback (the Astra review of the
-    whole of 0.10); a configuration without a field the check reads plays the fallback, as in the renderer."""
+    took a folder without pedalboard in it for Surge XT, where the renderer played the fallback;
+    a configuration without a field the check reads plays the fallback, as in the renderer."""
     import os
     from pathlib import Path as _Path
     s,board=config.get('surge'),config.get('pedalboard')
     if not isinstance(s,dict) or not isinstance(board,dict) or not s.get('path') or not board.get('path'):return False
     plugin,binary=_Path(s['path']),_Path(s.get('binary',s['path']))
-    # the binary checked must be the plugin that loads, or inside its bundle, as locate asks (the Astra review of the fixes)
+    # the binary checked must be the plugin that loads, or inside its bundle, as locate asks
     same=lambda a,b:os.path.normcase(os.path.realpath(a))==os.path.normcase(os.path.realpath(b))
     if not (same(binary,plugin) or any(same(plugin,up) for up in binary.parents)):return False
     if not binary.is_file() or not (_Path(board['path'])/'pedalboard').is_dir():return False
@@ -1257,8 +1257,8 @@ def started(track,actual,clock):
     one of them is called: a built-in synth part's voices as synth.render makes them (synth.line_voices: a mono patch's
     notes that run on into each other are one voice, an arpeggio's chord is one), a Surge part with `glide_ms` its notes
     merged where one overlaps the one before (Surge's single-trigger mono mode, surge.played_as, does not start the
-    envelope again there; a note that only touches the one before is struck afresh), else one span a note (the Astra
-    review of step 3: review's own grouping of touching notes missed what the synth did).  A Surge part's span let go
+    envelope again there; a note that only touches the one before is struck afresh), else one span a note
+    (review's own grouping of touching notes missed what the synth did).  A Surge part's span let go
     while its sustain pedal is down is left out, as Surge holds it on to an end review does not know (pedal_down)."""
     from . import synth
     if track['engine']=='synth' and clock is not None:
@@ -1271,20 +1271,20 @@ def started(track,actual,clock):
     if track['engine']=='surge':
         # Surge XT gets the part's sustain pedal (CC64, surge.render) and holds a key let go while the pedal is down until
         # it comes up, so where such a span ends review does not know: a span let go under the pedal, or within 20 ms of
-        # its going down or up, counts for neither question (GPT Pro's review of 0.10: a pad's 0.25 s note under a pedal
+        # its going down or up, counts for neither question (a pad's 0.25 s note under a pedal
         # held to 4 s was asked about as ending at 0.25 s).  The built-in synth, which plays a fallback, takes no pedal.
         down=pedal_down(track,clock)
         if down is None:return [],'notes'
     def pedalled(b):
         """Where a key let go at b sounds to, if it is let go under the pedal: the latest coming up of every stretch it falls
         in, as a pedal let up and pressed again within 20 ms falls in both (the first alone ended a C4 let go at 2.015 s, under
-        a pedal pressed again at 2.01 s and held to 3 s, at 2.015 s: GPT Pro's second check of the fixes); else None."""
+        a pedal pressed again at 2.01 s and held to 3 s, at 2.015 s); else None."""
         ups=[max(hi,b) for lo,hi in down if lo-.02<=b<hi+.02]
         return max(ups) if ups else None
     if track['engine']=='surge' and 'glide_ms' in (track.get('surge') or {}):
         # The phrases first, each note held on to where it sounds (a note let go under the pedal to the pedal's coming up),
         # then a phrase with such a note left out whole: leaving the note out first made the phrase's later notes a fresh
-        # start (GPT Pro's check of the fixes: a C4 held 2 s under the pedal and a D4 gliding on from 1.9 s were asked about
+        # start (a C4 held 2 s under the pedal and a D4 gliding on from 1.9 s were asked about
         # as a 0.3 s phrase).
         merged=[]
         for a,b in spans:
@@ -1294,13 +1294,13 @@ def started(track,actual,clock):
         return [(a,b) for a,b,p in merged if not p],'phrases (notes that overlap glide on one voice)'
     return [(a,b) for a,b in spans if pedalled(b) is None],'notes'
 def sound_questions(t,actual,info,clock=None,config=None):
-    """The questions of a part's sound against its notes (0.10 step 3d, research/design-0.10.md), as [(identifier, text)]:
+    """The questions of a part's sound against its notes, as [(identifier, text)]:
     a quarter or more of the spans its sound is started in (started()) ending before it reaches half its level
     (`sound_attack`), and a part in a sustained role, half or more of whose sounding time lies in spans held past the
     probe's 1.2 s, on a sound that dies away within it (`sound_decay`).  A length within 10 ms of the attack or of the
     hold is neither shorter nor longer: lengths read off the clock differ from it by a rounding, and a note of a key
-    struck again is cut a tick short (eight quarter notes of 0.6 s were three "shorter" than 0.6 s: the Astra review of
-    step 3).  Neither is a fault in itself (a plucked chord left to
+    struck again is cut a tick short (eight quarter notes of 0.6 s were three "shorter" than 0.6 s).
+    Neither is a fault in itself (a plucked chord left to
     ring is a choice): each puts the choice in front of the composer, and a decision answers it.  The figures go into the
     part's entry as `sound`."""
     s=sound_of(t,config)
@@ -1313,14 +1313,14 @@ def sound_questions(t,actual,info,clock=None,config=None):
         if short*4>=len(spans):
             asked.append((identifier('sound_attack',t['id']),f'{t["id"]}: {short} of its {len(spans)} {kind} end before {s["what"]} reaches half its level (its attack, {s["attack_s"]:.2f} s, {s["from"]}), so they end while it is still rising. A sound with a faster attack (studio.py sounds --attack), longer notes, or say in decisions that it is meant.'))
     if s['decays'] and t.get('role') in SUSTAINED:
-        # by time, not by count: one long drone among many short notes is most of what the part plays (the Astra review of
-        # the design); time as it passes, each moment once, not each voice of a chord apart (a two-second chord of four
-        # notes and four seconds of short notes was "67%": the Astra review of the whole of 0.10)
+        # by time, not by count: one long drone among many short notes is most of what the part plays;
+        # time as it passes, each moment once, not each voice of a chord apart (a two-second chord of four
+        # notes and four seconds of short notes was "67%")
         held=held_time([(a,b) for a,b in spans if b-a>PROBE_HOLD+eps]);total=held_time(spans)
         if total>0 and held*2>=total:
             asked.append((identifier('sound_decay',t['id']),f'{t["id"]}: a {t["role"]} part on {s["what"]}, which dies away while a note is held (12 dB down or more within {PROBE_HOLD:g} s, {s["from"]}); {held/total:.0%} of the time its sound plays lies in {kind} held longer than that. A sound that holds its level (studio.py sounds --without decays), shorter notes, or say in decisions that it is meant.'))
     return asked
-ANSWER_RULES='0.12'   # how an answered question records what it counted (0.12, B5: 0.11.0's #10)
+ANSWER_RULES='0.12'   # how an answered question records what it counted
 CITATION=re.compile(r'\([^()]*[A-Za-z][^()]*\b(?:1[89]|20)\d{2}[a-z]?\b[^()]*\)')   # an author and a year in brackets
 
 def answer_fields(text):
@@ -1338,12 +1338,12 @@ def places(summary,qid):
     key={'vertical':'vertical_minor_seconds_ninths','parallels':'parallel_fifths_octaves','low_intervals':'low_intervals','transposed_samples':'transposed_samples'}.get(kind)
     return (summary.get(key) or {}).get('places') if key else None
 def review(p,out,config=None):
-    playable=p   # the copy the render plays (a prepared passage's own), for the checks of what sounds (Astra p014f)
+    playable=p   # the copy the render plays (a prepared passage's own), for the checks of what sounds
     prep=(p.get('performance') or {}).get('prepared')
     if isinstance(prep,dict) and isinstance(prep.get('authored'),dict):
         # A passage cut from a version-2 piece is reviewed by its written score, beside the copy it plays, with the
         # passage's own decisions: the copy holds what the defaults add (notes a pedal holds re-attacked at the cut), and
-        # review asks of the score as written (Astra's review b012d 11: five notes counted for one, two questions raised).
+        # review asks of the score as written (five notes counted for one, two questions raised).
         p={**prep['authored'],'decisions':p.get('decisions',prep['authored'].get('decisions',[]))}
     out=Path(out);out.mkdir(parents=True,exist_ok=True);clock=Clock(p)
     from . import ears;headphones=ears.wanted(p)
@@ -1363,9 +1363,9 @@ def review(p,out,config=None):
         An identifier holds no colon followed by a space: a section named "answer: reprise" gives
         "plan:answer:%20reprise" (identifier(), which every question about a named part or section is given by).  So the identifier a decision answers is the text before its first colon and space, that
         one and no other, in this round and in every later one.  Matched by how a decision begins, one for the
-        section "answer: reprise" also answered the question of the section "answer" (the review of 0.7's code, F04);
+        section "answer: reprise" also answered the question of the section "answer";
         matched by the longest identifier the review asks, it moved to "answer" in the round where the longer
-        question had gone (the second review, R3)."""
+        question had gone."""
         if qid in reason_of:answered.append({'id':qid,'text':text,'reason':reason_of[qid],**answer_fields(text)})
         else:summary['prompts'].append(text);questions.append({'id':qid,'text':text})
     reason_of={}
@@ -1422,7 +1422,7 @@ def review(p,out,config=None):
         if t['mix'].get('level_mode')=='peak' and kit(t) and hits>p['clock']['bars']:
             # A kit, hats or a shaker levelled by its peak: the loudest hit takes the level and the rest lies far
             # under it.  Eight of the nine real pieces of 0.8.0 had drums, and three revision logs name this as the
-            # round they lost (design-0.9/real-use-2026-11-18.md): asked before the first render, once, and a
+            # round they lost: asked before the first render, once, and a
             # decision answers it.  Asked of a pattern: a part that plays more than once a bar on average, whose
             # loudness is not its hardest hit's (a kit, hats, a shaker).  A part of rare hits (a crash, a tam-tam, a
             # triangle, on however many keys) is what `peak` is for and is not asked; the line of once a bar is this
@@ -1458,7 +1458,7 @@ def review(p,out,config=None):
             notes=[n for n in t['notes'] if lo<=n['on']<hi]
             if notes:tracks.append(t['id']);roles[t.get('role')]+=len(notes)
         summary['sections'].append({**s,'start_seconds':round(clock.seconds(lo),3),'end_seconds':round(clock.seconds(hi),3),'active_tracks':tracks,'onsets_by_role':dict(roles)})
-    # The clashes between sounding notes (0.9 step 4).  Counted: the minor second and the minor ninth, the rule the
+    # The clashes between sounding notes.  Counted: the minor second and the minor ninth, the rule the
     # guides state (arrangement.md).  0.8 counted the semitone at every octave; in 272 projects of 50 real pieces a
     # third of its count lay two octaves or more apart, and the agents answered those as meant.  They are given
     # apart and not asked about: by Sethares's (1993) model of roughness between the partials of two harmonic tones,
@@ -1473,7 +1473,7 @@ def review(p,out,config=None):
     clash=L('clash');exposed_count,found=exposed(p,clock,L('vertical').get('widest',13),clash['beats']) if v['count'] else (0,[])
     v['exposed_count']=exposed_count;v['exposed']=[{k:x[k] for k in x if k!='tracks'} for x in found]
     # a question of its own for each, by the two notes: a note's id is its part's own, so each is named with its part,
-    # and the two names stand in one order whichever note is the lower (the review of 0.9's step 4)
+    # and the two names stand in one order whichever note is the lower
     named=lambda x:sorted(f'{part}.{i}' if i else f'{part}@{x["beat"]:g}@{pitch}' for i,part,pitch in zip(x['ids'],x['tracks'],x['pitches']))
     few=0<exposed_count<=clash['one_by_one'] and ask('clash')
     singly=found if ask('vertical') and few else []
@@ -1547,13 +1547,13 @@ def review(p,out,config=None):
     if stiff['no_pushes_anywhere'] and ask('pushes'):
         put('pushes','No melody or accompaniment attack anticipates a downbeat or half-bar. Rock and pop melodies anticipate strong beats (Tan, Lustig and Temperley 2019), and moderate syncopation goes with the most groove (Witek et al. 2014; development-and-groove.md); if the style calls for drive, try a few pushes.')
     # Surge XT's mono single-trigger legato keeps the velocity of the note a slide starts from: SurgeVoice::legato (Surge
-    # XT 1.3.4) does not take the new note's, so velocity_to_cutoff does not reach a note that glides in, as played (GPT's
-    # review of 0.5, SA01: an accented note's cutoff stayed where the note before it had set it).
+    # XT 1.3.4) does not take the new note's, so velocity_to_cutoff does not reach a note that glides in, as played
+    # (an accented note's cutoff stayed where the note before it had set it).
     for t in p['tracks']:
         sp=t.get('surge') if t['engine']=='surge' else None
         if sp and 'glide_ms' in sp and 'velocity_to_cutoff' in sp:
             # A note glides in when any note begun before it still sounds, not only the one just before it: a long
-            # note held under a short one is still down when the next begins (GPT's second re-review of 0.5, R06).
+            # note held under a short one is still down when the next begins.
             ns=sorted(performed(t,clock),key=lambda n:(n['start_seconds'],n['pitch']))
             slid,down,began=[],float('-inf'),[]  # the latest end of the notes begun before; those begun with this one
             for n in ns:
@@ -1592,20 +1592,20 @@ def review(p,out,config=None):
         if st['count'] and ask('transposed_samples'):
             worst=most_of({k:v['notes'] for k,v in st['by_track'].items()})
             put('transposed_samples',f'{st["count"]} notes play a sample transposed more than {st["limit_semitones"]} semitones, most in {worst}; the tone and the vibrato rate change with it. Move them, give them to another instrument, or accept the change.')
-        # 0.14: an sfizz part's notes on keys no region of its registered instrument plays, asked as a SoundFont part's are;
-        # nothing where a region-choosing opcode was left unread (design S3; Astra's review p014b: none were counted)
+        # an sfizz part's notes on keys no region of its registered instrument plays, asked as a SoundFont part's are;
+        # nothing where a region-choosing opcode was left unread (none were counted)
         from . import sfizz as sfizz_engine,vst3 as vst3_engine
         sfz_outside(p,clock,config,st)
         if st['outside_count']:put('outside_keys',outside_keys(st))
         from . import audio,layered
-        # (of the copy the render plays, every engine's: a passage's own sound, set after it was cut, is what renders: Astra p014h)
+        # (of the copy the render plays, every engine's: a passage's own sound, set after it was cut, is what renders)
         cannot=summary['cannot_render']=[m for t in playable['tracks'] if t['engine']=='soundfont' for m in [layered.unsupported(t,audio.soundfont_for(config,t)[1]['path'])] if m]
         cannot+=[m for t in playable['tracks'] for m in ([sfizz_engine.part_problem(config,t)] if t['engine']=='sfizz' else [])+vst3_engine.part_problems(config,t) if m]
         for m in cannot:put('cannot_render','Cannot render: '+m)
-        # 0.14 (design V5): a vst3 part is asked about notes vst3 check found silent in the part's own performance, played
+        # a vst3 part is asked about notes vst3 check found silent in the part's own performance, played
         # twice as the render plays it, each confirmed by playing the part without it, while the part's messages and length
-        # are still those it measured and its state the one it measured: nothing is asked anywhere else (Astra p014g: probes
-        # at other times could not speak for a note under a free-running modulation; p014h: a note's echo or pedal comes
+        # are still those it measured and its state the one it measured: nothing is asked anywhere else (probes
+        # at other times could not speak for a note under a free-running modulation; a note's echo or pedal comes
         # later than its own window, and a part's length changes what its last notes ring into)
         from . import vst3check
         import tempfile
@@ -1615,26 +1615,26 @@ def review(p,out,config=None):
                 comp=((config.get('vst3') or {}).get(t['vst3']['plugin']) or {}).get('component')
                 prof=vst3check.profile_of(config,t['vst3']['plugin'],t['vst3']['state'],comp)
                 if not prof:
-                    # said, never asked: no profile of this state where review looks (the 0.14 walkthrough: a check written
+                    # said, never asked: no profile of this state where review looks (a check written
                     # with --profiles elsewhere left review silent about the part)
                     summary.setdefault('vst3_unchecked',[]).append(t['id']);continue
                 got=vst3check.performed(playable,t['id'],config,scratch)
                 if got is None:continue
                 use=vst3check.wheel_use(got[1])
-                # the performance measured of the part as it now plays, at the render's length (Astra p014h): none, unknown;
-                # nothing is asked of a part as it was not measured, its octave and bend readings included (Astra r014a: an
+                # the performance measured of the part as it now plays, at the render's length: none, unknown;
+                # nothing is asked of a part as it was not measured, its octave and bend readings included (an
                 # octave read at one part's keys was asked of the sound reused at a key between them, across a split)
                 perfs=prof.get('performances') if isinstance(prof.get('performances'),dict) else {}
                 measured=perfs.get(vst3check.performance_key(got[2],got[3]))
                 if measured is None:
                     # said, never asked: the state was checked, the part as it now plays was not (an edit or another tail
-                    # since; the third walkthrough of 0.14 found review silent about it)
+                    # since; review had been silent about it)
                     summary.setdefault('vst3_unmeasured',[]).append(t['id']);continue
                 # the sound read an octave off at every key the check tried (the part's lowest, middle and highest when it was
                 # checked), by both readings in both runs, while the part's notes stay within those keys; other keys unknown
-                # (design V5; Astra p014i: a reading across a keyboard split was asked of keys on its other side).  The readings
+                # (a reading across a keyboard split was asked of keys on its other side).  The readings
                 # are the part's own, kept with its performance; a profile's latest are another part's where two parts share the
-                # sound (Astra r014b), and a performance measured before they were kept with it has none: nothing is asked then
+                # sound, and a performance measured before they were kept with it has none: nothing is asked then
                 own=measured if isinstance(measured,dict) else {}
                 pitch=own.get('pitch') if isinstance(own.get('pitch'),dict) else {}
                 tried=[k for k in pitch.get('keys') or [] if isinstance(k,int)]
@@ -1642,9 +1642,9 @@ def review(p,out,config=None):
                     up=pitch['octave']=='over'
                     put(identifier('vst3_octave',t['id']),f"{t['id']}: vst3 check read this sound an octave {'above' if up else 'below'} the keys it plays, at every key it tried ({', '.join(str(k) for k in tried)}) by both of its readings in both runs (keys between them were not read: a sound split across the keyboard can differ there); if that is not meant, move the part's notes an octave {'down' if up else 'up'} or set another sound (studio.py vst3 setup), then check it again.")
                 # the plugin's own bend range against the part's, each way the part moves the wheel off its centre, measured at
-                # a key it bends that way: the skill sends a plugin no bend-range message, so it bends by its own range (design
-                # V5; Astra p014i: an upward range at one key had been read for a downward bend and for another register, and
-                # centre-only messages had counted as bends; r014a: within an octave of the key measured crossed a split)
+                # a key it bends that way: the skill sends a plugin no bend-range message, so it bends by its own range
+                # (an upward range at one key had been read for a downward bend and for another register, and
+                # centre-only messages had counted as bends; within an octave of the key measured crossed a split)
                 bend=own.get('bend_range') if isinstance(own.get('bend_range'),dict) else {}
                 want,at=(t.get('performance') or {}).get('bend_range',2),bend.get('key')
                 wrong=[]
@@ -1659,21 +1659,21 @@ def review(p,out,config=None):
                 hits=measured['silent']
                 put(identifier('vst3_silent',t['id']),f"{t['id']}: {len(hits)} notes made no sound where vst3 check played this part as the render plays it: its two takes were the same with each of them left out (the first at {hits[0][0]:.2f} s, key {hits[0][1]}, velocity {hits[0][2]}); move them, change their velocity, or set another sound (studio.py vst3 setup), then check it again.")
         for qid,text in piano_choice(p,own_banks(config)):put(qid,text)
-        # 0.12 (C2): a sustained part on a preset with one recorded dynamic, where its bank records several for others:
+        # a sustained part on a preset with one recorded dynamic, where its bank records several for others:
         # described, never asked (its crescendos change level and not tone; the swells of version 2 pass it by)
         from . import swells
         one=swells.single_dynamic(p,{t['id']:audio.soundfont_for(config,t)[1] for t in p['tracks'] if t['engine']=='soundfont'})
         if one:summary['one_recorded_dynamic']=one
-    # 0.13 (B4.3): a part whose character is set past the range listening has passed: described, never asked.  Its
+    # a part whose character is set past the range listening has passed: described, never asked.  Its
     # family is its listed preset's where a configuration names the bank, else one that draws no vibrato: the words and
-    # parameters decide it either way (b013b: the score-only review left the line out)
+    # parameters decide it either way (the score-only review left the line out)
     from . import characters as chars
     past={}
     for t in p['tracks']:
         if t['engine']!='soundfont' or not isinstance(t.get('character'),dict):continue
         if t['character'].get('makeover'):continue   # a part made over has its own line (character_makeovers)
         family={'vibrato':'none'}
-        entry=chars.listed_by_patch(t)   # without a configuration the table's entry by bank, bank number and program (b013c)
+        entry=chars.listed_by_patch(t)   # without a configuration the table's entry by bank, bank number and program
         if entry and entry['family'] in chars.table()['families']:family=chars.table()['families'][entry['family']]
         if config is not None:
             from . import audio,sf2 as banks
@@ -1683,7 +1683,7 @@ def review(p,out,config=None):
         beyond=chars.past_measured(chars.resolve(t['character'],family,t['id']),family)
         if beyond:past[t['id']]=beyond
     if past:summary['character_past_measured']=past
-    # 0.13 (B6): a part made over is described with the purpose it states, never asked
+    # a part made over is described with the purpose it states, never asked
     made={t['id']:{'makeover':t['character']['makeover'],'purpose':t['character'].get('purpose','')} for t in p['tracks']
           if t['engine']=='soundfont' and isinstance(t.get('character'),dict) and t['character'].get('makeover')}
     if made:summary['character_makeovers']=made
@@ -1704,8 +1704,8 @@ def review(p,out,config=None):
     from . import plan as score_plan
     compared=summary['plan']=score_plan.compare(p,clock)
     for qid,asked in score_plan.questions(compared):put(qid,asked)
-    # A rhythm or harmony part that does not change where its sections should (0.11, after Astra's reviews of the design,
-    # d011a, and of the build, b011a; unchanging): the count is in the views for every piece; the question is asked only
+    # A rhythm or harmony part that does not change where its sections should (unchanging):
+    # the count is in the views for every piece; the question is asked only
     # where the style governing the form says that its sections differ in texture (the pop, J-pop and rock families:
     # Summach 2012; Koozin 2011).  Not from the plan: its `differs` is the author's words and does not say what changes
     # (a plan that keeps the guitar steady and adds a melody was asked about the guitar), and what it states it reads
@@ -1716,7 +1716,7 @@ def review(p,out,config=None):
     looped={x for g in (rep['part_loops'] if ask('repetition') else ()) for x in g['tracks']}
     static=[(s['from_bar']-1,s['to_bar']) for s in (rep['static_spans'] if ask('static_texture') else ())]
     bars_of={s['id']:(s['start_bar'],s['start_bar']+s['bars']) for s in p['sections']}
-    # 0.12 (B2.3): the styles whose map names them (riff-based rock) are not asked where the bass or the kit changes
+    # the styles whose map names them (riff-based rock) are not asked where the bass or the kit changes
     # between the sections compared (_witnessed); the setting rides in the family's check, which keeps its `ask`
     unchanging_params=dict(L('unchanging_part'));witness_styles=unchanging_params.pop('witnesses',())
     form_entry=styles.governing(styles.parse(p.get('style')),'form') if witness_styles else None
@@ -1737,11 +1737,11 @@ def review(p,out,config=None):
             '(another strum, an arpeggio), its chords (power chords against triads, open strings that add sevenths or ninths), its register by a '
             f'fifth or more ({REGISTER_APART} semitones of median pitch) or its note lengths by half again (held chords against short strokes), '
             'as this check reads them; or say in decisions that it is meant.')
-    # A part without a kind of treatment that the map of the style governing the mix calls usual for its role (0.11, the
+    # A part without a kind of treatment that the map of the style governing the mix calls usual for its role (the
     # second part; treatment): the view (views.treatment) is there for every piece; the question is asked of no family until
-    # a rule passes its calibration (Astra's review d011b, point 8; research/effects-0.11/calibration-treatment.md), since an
+    # a rule passes its calibration, since an
     # entry may concern one instrument of a role.  Where asked: not of a part without notes or a part whose effects are not
-    # read (a Surge XT part's preset, a VST3 instrument's state, the plugins of mix.vst3_fx: 0.14), and not before the piece
+    # read (a Surge XT part's preset, a VST3 instrument's state, the plugins of mix.vst3_fx), and not before the piece
     # is treated at all (no part with any tool beyond its level, pan and sends, nor any VST3 effect, as at an early review).
     # Its identifier names the part, the kind and the family: a decision answers that alone.
     tv=summary['views']['treatment']
@@ -1760,7 +1760,7 @@ def review(p,out,config=None):
     from . import association
     for qid,asked in association.questions(p):put(qid,asked)
     # Everything is composed before the first file is written, and what was written is recorded whatever stops the
-    # review, so clean can take it (a failure part way left two files and no record; found by GPT Pro's third review).
+    # review, so clean can take it (a failure part way left two files and no record).
     lines=[f'# {p["title"]}', '',p.get('brief',''),'', '| Section | Bars (1-based) | Time | Function |','|---|---:|---:|---|']
     for s in summary['sections']:
         lines.append(f'| {s["id"]} | {s["start_bar"]+1}–{s["start_bar"]+s["bars"]} | {s["start_seconds"]:.1f}–{s["end_seconds"]:.1f}s | {s.get("intent","")} |')
@@ -1775,7 +1775,7 @@ def review(p,out,config=None):
         # A text cell a spreadsheet would read as a formula (one starting with =, +, -, @, a tab or a carriage
         # return) gets a leading apostrophe, as OWASP's CSV injection guidance advises: a project's names stay text.
         # A score without a note has the file too, its header alone: the summary names it, and one an earlier review
-        # left in the folder would list notes that are gone (the reviews of 0.9).
+        # left in the folder would list notes that are gone.
         safe=lambda v:"'"+v if isinstance(v,str) and v[:1] in ('=','+','-','@','\t','\r') else v
         with files.staged(out/'notes.csv','w',encoding='utf-8',newline='') as f:  # whole or not at all
             w=csv.DictWriter(f,fieldnames=NOTE_COLUMNS);w.writeheader();w.writerows({k:safe(v) for k,v in r.items()} for r in csv_rows)

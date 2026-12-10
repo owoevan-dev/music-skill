@@ -142,7 +142,7 @@ def arch_shape(x):
 def phrase_positions(track, sections, melodic, beats_per_bar=4.0, clock=None):
     """Position 0..1 of each note inside its phrase: rests of a beat or more for melodic parts, four-bar
     blocks from each section start otherwise (`beats_per_bar` quarter notes to a bar; under `clock.meters` the clock's
-    written bars, 0.12)."""
+    written bars)."""
     notes = sorted(track['notes'], key=lambda n: n['on'])
     pos = {}
     if melodic:
@@ -187,7 +187,7 @@ def profile_for(track, overrides):
 
 
 def apply(project, overrides=None, seed=1, drift='notes', keep=None):
-    """Shape every part's performance (the module's notes say how).  `keep` (0.12, B3.7: musiclib/keep.py) is the
+    """Shape every part's performance (the module's notes say how).  `keep` (musiclib/keep.py) is the
     previous song, or the path of its file: under version 2 a note whose own digest and phrase digest are the previous
     song's keeps its velocity, timing and gate, the neighbours on its key are checked as played, and the report says
     what was kept and released.  Without it the shaping is 0.11's, draws and all."""
@@ -227,7 +227,7 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
             # not on how many notes it has: the distance from the beat and the gates as a player keeping to the beat
             # (kept_to_the_beat, four values to the quarter note), the loudness as 1/f noise (lrc).  A
             # note in the last half of the score's last sixteenth rounds into the slot past it, which had grown the
-            # grid by one and redrawn every note (GPT's review of 0.5, E04): the grid takes the slot a note starts in,
+            # grid by one and redrawn every note: the grid takes the slot a note starts in,
             # and the note the nearest slot inside the grid.
             span = max(1, int(round((project['clock']['bars'] * meter[0] * 4 / meter[1] if not project['clock'].get('meters')
                                      else _bar_starts(project)[-1]) * GRID)),
@@ -240,7 +240,7 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
             # Each onset's motor delay, independent of the others, keyed by the onset itself (not by its slot of the
             # grid, which onsets nearer than a sixteenth share): a note added or removed changes no other onset's.  The
             # key is the onset in whole millionths of a beat, so that one beat written 1 or 1.0, or reached by another
-            # sum, is one key (the third review of 0.6.0 found 1 and 1.0 drawing apart).
+            # sum, is one key (1 and 1.0 drew apart).
             fast_t = {o: float(rng_for(seed, f'{t["id"]}:short:{int(round(o * 1_000_000))}').standard_normal()) for o in onsets}
         else:
             # One value per onset in order, drawn in this order, each as far from the last as the onsets are in beats.
@@ -301,8 +301,8 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
                 moved.append(dt)
         settled = _settle_strikes(project, t, before)
         if (project.get('performance') or {}).get('version') == 2:
-            # 0.12 (C0.5): what this baked into the notes, so that the render's defaults leave it (perform.effective reads
-            # it); a saved song had lost it (Astra's review b012a)
+            # what this baked into the notes, so that the render's defaults leave it (perform.effective reads
+            # it); a saved song had lost it
             baked = set(t['performance'].get('shaped') or [])
             if strokes['down'] + strokes['up']:
                 baked.add('strum')
@@ -349,7 +349,7 @@ def _settle_strikes(project, t, before):
     """Two notes the drawn timings leave where validation refuses them (_strike_clashes) both take the timing they had
     before the shaping; returns their ids.  An opening grace a 32nd before its note on the same key, the grace held at
     the piece's start and the note drawn early, left one seed in 300 a project that did not validate, with or without
-    `keep` (Astra's review b012c 12).  A valid result is left as it was."""
+    `keep`.  A valid result is left as it was."""
     from .played import Clock
     clock = Clock(project)
     perf = t['performance']['notes']

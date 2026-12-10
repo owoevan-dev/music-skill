@@ -1,7 +1,7 @@
-"""studio.py still and studio.py video (0.8 step 4): a render's score as a piano roll, drawn from the render's own
+"""studio.py still and studio.py video: a render's score as a piano roll, drawn from the render's own
 project.json (as_played: the notes as the part's renderer played them), with the render's master.wav as the sound.
 
-What it shows (design-0.8.md, 4.6): the notes' own properties alone, pitch, onset, duration and part, with the bar
+What it shows: the notes' own properties alone, pitch, onset, duration and part, with the bar
 lines, the sections, a legend and a moving playhead; nothing is coloured or marked by interval, chord or harmony.
 Time runs right to left past the playhead; pitch runs upward; unpitched parts (a kit, noise) have a lane beneath.
 
@@ -87,27 +87,27 @@ class Roll:
             raise ValueError(f'{render} is not a render folder (project.json is missing): still and video take the --output of studio.py render'
                              + files.path_limit_hint(project))
         # its own files alone, as analyze and compare read a render folder: a link in it (its project, its master) led
-        # the picture and the video's sound to files elsewhere (the whole review of 0.8); refused before Pillow is needed
+        # the picture and the video's sound to files elsewhere; refused before Pillow is needed
         from .analysis import no_links_in
         no_links_in(render)
         Image, ImageDraw, ImageFont = pillow()
         self.Image, self.ImageDraw = Image, ImageDraw
         from .model import load_project
         from . import plugins
-        with plugins.reading('data'):   # 0.14: a finished render's project, read as data (design P3.3)
+        with plugins.reading('data'):   # a finished render's project, read as data
             p = plugins.resolve_for_reading(load_project(project), Path(project).parent)
         from .perform import played_clock
         clock = played_clock(render, p)   # the render's own clock, a version-2 render's as it played (C1)
         if not (320 <= width <= 3840 and 240 <= height <= 2160 and width % 2 == 0 and height % 2 == 0):
             raise ValueError(f'a picture of {width}x{height}: from 320x240 to 3840x2160, even numbers (video codecs halve the colour)')
         self.W, self.H, self.fps = width, height, fps
-        # one line each: a valid name or title holding a line break stopped Pillow's measure (the review of 0.8.0)
+        # one line each: a valid name or title holding a line break stopped Pillow's measure
         self.title = ' '.join(p['title'].split())
         self.parts = []
         for t in p['tracks']:
             # a kit's hits are short marks in the lane; noise there sounds as long as it is written (a riser of
-            # seconds was drawn and lit for 90 ms: the third outside review), and so does a kit played backwards, each
-            # note a swell over its written span (a reversed crash was drawn as a hit: the Astra review of the fixes)
+            # seconds was drawn and lit for 90 ms), and so does a kit played backwards, each
+            # note a swell over its written span (a reversed crash was drawn as a hit)
             kit = bool(t.get('drums')) or t['engine'] == 'drum_synth'
             hits = kit and not (t['engine'] == 'soundfont' and t.get('reverse'))
             lane = kit or t['engine'] == 'noise'
@@ -163,7 +163,7 @@ class Roll:
                 lo, hi = (mid, hi) if width(name[:mid].rstrip() + '…') <= room else (lo, mid - 1)
             return name[:lo].rstrip() + '…'
         # each row holds (the text drawn, the part's name): two names cut to one text stay two parts (the text alone
-        # lit both from the later one: the third outside review); "+N more" names none
+        # lit both from the later one); "+N more" names none
         self.legend_rows = []
         for bus, names in self.groups:
             shown = [(fit(name), name) for name in names]
@@ -239,7 +239,7 @@ class Roll:
             i, j = bisect.bisect_left(q['starts'], left - q['longest']), bisect.bisect_right(q['starts'], right)
             for s, e, pitch in q['notes'][i:j]:
                 # a hit sounds and is drawn as a short mark; noise sounds as long as it is written and is drawn at least
-                # that mark's width (its sounding not lengthened by it: a 20 ms noise lit at 50 ms, the fourth review)
+                # that mark's width (its sounding not lengthened by it: a 20 ms noise lit at 50 ms)
                 sounds = s + LANE_HIT_S if q['hits'] else e
                 e = max(sounds, s + LANE_HIT_S) if q['lane'] else e
                 x0, x1 = self.x_of(s, t), self.x_of(e, t)
@@ -250,7 +250,7 @@ class Roll:
                     sounding.add((q['class'], q['name']))
                 fill = brighter(colour) if on else colour
                 # bounds kept in order where a row or a note is under two pixels (Pillow refuses a rectangle whose end
-                # comes before its start: a full register at 320x240, the third outside review)
+                # comes before its start: a full register at 320x240)
                 if q['lane']:
                     y0 = self.lane_top + 2 + self.lane_row[pitch] * row_h
                     end = round(x0) + max(6, int(self.H * .012)) if q['hits'] else max(round(x0) + 2, round(x1) - 2)
@@ -315,8 +315,8 @@ def as_played(t, clock):
     mixbus.held_spans takes their times: a sampled part played backwards over each note's written span
     (render.reversed_notes); one on its recorded dynamics or with crossfade legato as layered.plan has them (a note
     entered legato later, the one before held into the crossfade); one with a key_map as midi.remap leaves them (notes
-    the map puts on one key at once sound as one, a retrigger there cuts the note before: the whole review); else as
-    performed.  The roll drew every part from the performed notes, which the first two do not play (the review of 0.8.0)."""
+    the map puts on one key at once sound as one, a retrigger there cuts the note before); else as
+    performed.  The roll drew every part from the performed notes, which the first two do not play."""
     from . import layered
     if t['engine'] == 'soundfont' and t.get('reverse'):
         return [{'start_seconds': clock.seconds(n['on']), 'end_seconds': clock.seconds(n['on'] + n['duration']), 'pitch': n['pitch']} for n in t['notes']]
@@ -342,7 +342,7 @@ def unlinked(render):
 def master_of(render):
     """The render's master: master.wav, which every render writes and checks, full or draft (as analyze and compare
     read it).  Its FLAC was taken first, and a draft resumed over a full render leaves the full render's FLAC beside
-    the new WAV: the video carried the earlier master (the review of 0.8.0)."""
+    the new WAV: the video carried the earlier master."""
     if (Path(render) / 'master.wav').is_file():
         return Path(render) / 'master.wav'
     raise ValueError(f'{render} has no master.wav: still and video take the --output of studio.py render')
@@ -351,7 +351,7 @@ def master_of(render):
 def still(render, at, output, width=1280, height=720):
     files.fresh(output)
     # held while it is read, as analyze and compare hold a render: one a render is still writing is refused, and a clean
-    # leaves it alone meanwhile (the whole review of 0.8)
+    # leaves it alone meanwhile
     with files.working(unlinked(render)):
         roll = Roll(render, width, height)
         if not 0 <= at <= roll.total:
@@ -407,7 +407,7 @@ def video(render, output, config, mp4=False, size_mb=10.0, fps=30, width=1280, h
 
 def _video(render, output, config, mp4, size_mb, fps, width, height):
     from . import audio
-    # absolute: FFmpeg runs in the staging folder, where a relative render's master named nothing (the third review)
+    # absolute: FFmpeg runs in the staging folder, where a relative render's master named nothing
     render, output = Path(render).absolute(), Path(output).absolute()
     files.fresh(output)
     if output.suffix.lower() != ('.mp4' if mp4 else '.webm'):
@@ -434,13 +434,13 @@ def _video(render, output, config, mp4, size_mb, fps, width, height):
     vbr = int(size_mb * 8e6 * .96 / seconds) - abr
     # The staging folder and the video in it have short names of their own, not the output's twice over: with those
     # they were the longest path outside the cache (87 characters below the piece for an output named after it, our
-    # measurement), and the names matter to nothing: the finished file takes the output's name (0.9 step 1).
+    # measurement), and the names matter to nothing: the finished file takes the output's name.
     staging = files.staging_folder(output.with_name('roll'))
     stats = staging
     try:
         # x264 opens its first pass's statistics itself, by Windows' plain calls, which stop at 260 characters (it names
         # up to 18 past the name given: -0.log.mbtree.temp), and FFmpeg is started in the folder that holds them, which
-        # Windows refuses at 259.  Beside an output in a deep folder the encoder could not be opened (0.9 step 1: "Could
+        # Windows refuses at 259.  Beside an output in a deep folder the encoder could not be opened ("Could
         # not open encoder before EOF"), so there the statistics go to a folder of their own in the system's temporary
         # folder.  VP9's are written by FFmpeg, at any length (measured to 280): for a WebM only the folder counts.
         too_deep = (lambda folder: files.past_path_limit(folder / 'passlog-0.log.mbtree.temp')) if mp4 else files.past_folder_limit
@@ -489,7 +489,7 @@ def _video(render, output, config, mp4, size_mb, fps, width, height):
             if not again:
                 one_pass(1, vbr, [], ['-an', '-f', 'null', os.devnull])
             # the master read as WAV and from a file alone, as every other input of FFmpeg here: a render folder from
-            # elsewhere may hold any file by that name (the security check of 0.10.0)
+            # elsewhere may hold any file by that name
             one_pass(2, vbr, ['-protocol_whitelist', 'file', '-f', 'wav', '-i', str(master)], ['-map', '0:v', '-map', '1:a', '-map_metadata', '-1', '-c:a', acodec, '-b:a', str(abr), '-shortest', str(out)])
             return out.stat().st_size
         vbr, size, made = fit_size(encode, vbr, size_mb * 1e6)

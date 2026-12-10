@@ -64,9 +64,9 @@ def load(folder):
     report = read('report.json')
     if isinstance(report.get('failed'), dict):
         raise ValueError(f'{folder} is not a finished render (it stopped: {report["failed"].get("error")})')
-    from . import contract, plugins   # 0.14: its report's map of what it wrote is honoured (Astra p014b)
+    from . import contract, plugins   # its report's map of what it wrote is honoured
     contract.require(folder, ['master.wav', 'project.json', 'stem_receipts.json'], 'compare:')
-    with plugins.reading('data'):   # 0.14: two revisions pinned to two versions of a pack compare (design P3.3, Astra d014c)
+    with plugins.reading('data'):   # two revisions pinned to two versions of a pack compare
         project = load_project(folder / 'project.json')
     return {'folder': folder, 'report': report, 'project': project,
             'receipts': {r['track']: r for r in read('stem_receipts.json')}}
@@ -95,7 +95,7 @@ def bar_beat(clock, beats, step=.01):
 
 def position(clock, seconds):
     """'bar:beat' of a time in a render, to a twentieth of a beat (the windows are 10 ms); after the last bar, in the
-    tail, 'end+<seconds>s' (it was named by bars the piece does not have: the walkthrough of 0.9)."""
+    tail, 'end+<seconds>s' (it was named by bars the piece does not have)."""
     beats = clock.beat(seconds)
     if round(beats / .05) * .05 >= clock.total_beats - 1e-9:   # at the end, after it, or rounding to it
         return f'end+{max(0.0, round(seconds - clock.end, 2)):g}s'
@@ -122,7 +122,7 @@ def _leaves(x, y, path):
 def _diff(x, y, skip=()):
     """{field: [before, after]} for each field that differs.  A field holding objects or lists is named down to the places
     that changed in it, `surge_fx[1].params.output_mix` [20, 40], the first eight of them and how many more: two chains
-    alike in their first 57 characters were shown as the same shortened text (Astra's reviews d011b and b011d)."""
+    alike in their first 57 characters were shown as the same shortened text."""
     out = {}
     for k in sorted((set(x) | set(y)) - set(skip)):
         if x.get(k) == y.get(k):
@@ -141,7 +141,7 @@ def _diff(x, y, skip=()):
 def written_score(project):
     """The score a render's project.json holds as written: a passage prepared from a version-2 piece keeps it in
     performance.prepared.authored, beside the copy it plays, whose defaults (a strum, the conductor's line) are not
-    edits; anything else is its own (Astra's review b012c 10: a title change redrew a passage's strum, reported as 12
+    edits; anything else is its own (a title change redrew a passage's strum, reported as 12
     note timing edits)."""
     prep = (project.get('performance') or {}).get('prepared')
     return prep['authored'] if isinstance(prep, dict) and isinstance(prep.get('authored'), dict) else project
@@ -173,8 +173,7 @@ def project_changes(a, b):
                  'notes_changed': []}
         for i, n in ny.items():
             if i in nx:
-                # (keep's digests, `in`, are bookkeeping, not an edit: an edited phrase listed every note of it: the
-                # walkthrough of 0.12's fourth build)
+                # (keep's digests, `in`, are bookkeeping, not an edit: an edited phrase listed every note of it)
                 d = {**_diff(nx[i], n, skip=('id',)), **_diff(vx.get(i, {}), vy.get(i, {}), skip=('in',))}
                 if d:
                     entry['notes_changed'].append({'id': i, 'at': at(cb, n['on']), 'changes': d})
@@ -203,7 +202,7 @@ def synthesis(a, b):
             (from_cache if rb.get('cache_hit') is True else retake).append(tid)   # an earlier take from the cache is no new take
         else:
             # other audio: synthesized for this render, or taken from the cache where an earlier render of this
-            # version of the part had put it (versions A, B, then A again: the review of 0.9's step 5)
+            # version of the part had put it (versions A, B, then A again)
             (from_cache if rb.get('cache_hit') is True else again).append(tid)
     return {'synthesized_again': again, 'same_inputs_new_take': retake, 'changed_from_cache': from_cache, 'reused': same,
             'same_audio_synthesized_again': same_again}
@@ -426,7 +425,7 @@ def _files(render):
            'headphones': {'headphones': f / 'headphones.wav'}}
     listed = (render['report'].get('outputs') if isinstance(render.get('report'), dict) else None) or {}
     if isinstance(listed, dict) and listed:
-        # 0.14: a stem the render's report says it did not write is not read as its own (Astra p014d)
+        # a stem the render's report says it did not write is not read as its own
         out['stems'] = {k: p for k, p in out['stems'].items() if listed.get(f'stems/{k}.wav') is not False}
     return {g: {k: p for k, p in files.items() if p.is_file()} for g, files in out.items()}
 
@@ -662,8 +661,8 @@ def first_change(result):
 
 
 # What a note or its performance plays, for the change clip's anchor: not the digests keep reads (`in`: an edit at bar 7
-# changed the phrase digest of every note of its phrase and put the clips at bar 1, Astra's review b012b), nor a
-# `comment` (one added at bar 1 put the clips there, before a repitch at bar 7: b012c 13).
+# changed the phrase digest of every note of its phrase and put the clips at bar 1), nor a
+# `comment` (one added at bar 1 put the clips there, before a repitch at bar 7).
 NOT_PLAYED = ('in', 'comment')
 
 
@@ -675,7 +674,7 @@ def changed_anchor(a, b):
     """The earliest written position (beats) among the notes that changed from project a to project b, in the parts
     both hold: a removed note at its old position, an added one at its new, a moved one at the earlier of the two, a
     repitch or a new length, velocity, gate or timing where it stands; None where no note changed (a mix edit, a whole
-    new part, a retake).  (0.12, B3.5)"""
+    new part, a retake)."""
     ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
     found = []
     for tid in (i for i in tb if i in ta):
@@ -694,7 +693,7 @@ def changed_anchor(a, b):
 def changed_place(a, b):
     """(bar, beat), both from 1, of the earliest note that changed from project a to project b, as changed_anchor finds
     them, each position read in the bars of its own project: a revision that changes a meter moves the bar lines after
-    it, and one count of beats then names two places in the music (Astra's review b012b).  None where no note changed."""
+    it, and one count of beats then names two places in the music.  None where no note changed."""
     from .model import Clock
     ca, cb = Clock(a), Clock(b)
     where = lambda clock, beat: tuple(round(x, 6) for x in clock.place(beat))
@@ -736,7 +735,7 @@ def clip_window(before, after, anchor, lead_in=1.5):
     """(the written start in beats, (its time in the render before, in the render after)): the anchor less the larger of
     the two spans of beats that `lead_in` seconds cover before it on each clock, so that each clip has at least the lead
     before the change and both begin at one place in the music (a revision from 120 to 90 BPM started its clips at one
-    time and so at two places).  (0.12, B3.5)"""
+    time and so at two places)."""
     def span(clock):
         return anchor - clock.beat(max(0.0, clock.seconds(anchor) - lead_in))
     written = max(0.0, anchor - max(span(before), span(after)))
@@ -793,7 +792,7 @@ def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
             both *= .89 / peak
         audio.write_wav(work / 'clip.wav', both.astype(np.float32))
         # Encoded in its own folder, then given the clip's name only if nothing has taken it since it was found free
-        # (it took the name whatever held it; found by GPT Pro's fourth review of 0.4.0).
+        # (it took the name whatever held it).
         encoded = work / ('clip' + out.suffix)
         audio.ffmpeg(cfg, ['-i', work / 'clip.wav', '-c:a', 'libmp3lame', '-b:a', '256k', encoded], work, 'clip_mp3')
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -802,7 +801,7 @@ def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
         shutil.rmtree(work, ignore_errors=True)
     clock, earlier = played_clock(after), played_clock(before)
     # each render names the written start in its own bars: a revision that changes a meter puts one beat at two bar:beat
-    # places (Astra's review b012b: both were labelled by the later clock)
+    # places (both were labelled by the later clock)
     return {'file': str(out), 'start_s': round(starts[1], 2), 'starts_s': [round(x, 2) for x in starts],
             'seconds': round(seconds, 2), 'from': position(clock, starts[1]),
             **({'anchor': f'{int(anchor[0])}:{round(anchor[1], 2):g}', 'written_start': bar_beat(clock, written[1]),

@@ -14,7 +14,7 @@ from musiclib import files  # noqa: E402
 def main(argv):
     files.escape_unprintable()   # a path or a word its console cannot encode is printed as an escape
     path = Path(argv[0]) if argv else vocabulary.FILE
-    if not path.is_file():   # (an absent file read as an empty vocabulary and was called valid: Astra's review b012c)
+    if not path.is_file():   # (an absent file read as an empty vocabulary and was called valid)
         print(f'ERROR: {path.name}: no such file', file=sys.stderr)
         return 2
     data = vocabulary.load(path)

@@ -38,7 +38,7 @@ def parse_sound(text):
     """('surge', preset) | ('surge', preset, settings) | ('synth', preset) | ('soundfont', bank, bank number, program),
     checked against the lists.  A Surge patch takes the part's Surge settings after it, each after a '+':
     `surge:a_liv/basses/bonsai_808+glide_ms=80`, `+velocity_to_cutoff=24`, `+swell`; review names patches with the
-    settings that play the part, and they are heard with them (they were not: GPT's review of 0.5, SA02)."""
+    settings that play the part, and they are heard with them (they were not)."""
     kind, _, rest = text.strip().partition(':')
     if kind == 'surge':
         rest, *extra = rest.split('+')
@@ -61,18 +61,18 @@ def parse_sound(text):
         return ('surge', rest, tuple(sorted(settings.items()))) if settings else ('surge', rest)
     if kind == 'synth':
         from . import plugins
-        if not plugins.has_preset(rest):   # 0.14: a plugin's preset `<plugin>:<name>` of the held snapshot too
+        if not plugins.has_preset(rest):   # a plugin's preset `<plugin>:<name>` of the held snapshot too
             if plugins.split(rest):
                 raise ValueError(f'No synth preset {rest!r}: no plugin this configuration enables provides it (studio.py plugin list)')
             raise ValueError(f'No built-in synth preset {rest!r}; they are listed in references/synth-presets.json')
         return ('synth', rest)
-    if kind == 'sfizz':   # 0.14 (design S3): an SFZ instrument the configuration registered, by its name
+    if kind == 'sfizz':   # an SFZ instrument the configuration registered, by its name
         import re
         if not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', rest):
             raise ValueError(f'An sfizz sound is sfizz:<the name studio.py add-sfz registered>, not {text!r}')
         return ('sfizz', rest)
     if kind == 'character':
-        # 0.13 (B4.2): the part's own preset with a character of these words (joined by '/', a strength after '@')
+        # the part's own preset with a character of these words (joined by '/', a strength after '@')
         return ('character', character_words(rest, text))
     if kind == 'soundfont':
         rest, *extra = rest.split('+')
@@ -138,7 +138,7 @@ def label(sound):
         return f'soundfont_{sound[1]}_{sound[2]}_{sound[3]}_{extra}'.replace('/', '.')
     if sound[0] == 'synth' and ':' in sound[1]:
         from . import plugins
-        return 'synth_' + plugins.safe_name(sound[1])   # a plugin's preset: no ':' in a folder name (0.14, design P3.9)
+        return 'synth_' + plugins.safe_name(sound[1])   # a plugin's preset: no ':' in a folder name
     return '_'.join(str(x) for x in sound).replace('/', '.')
 
 
@@ -174,7 +174,7 @@ def with_sound(track, sound):
         track['engine'] = 'synth'
         track['synth'] = {'preset': sound[1]}
         from . import plugins
-        if plugins.split(sound[1]):   # a plugin's preset plays as its patch, no plugin named (0.14, design P3.8)
+        if plugins.split(sound[1]):   # a plugin's preset plays as its patch, no plugin named
             track['synth'] = plugins.resolved_track(track)['synth']
     else:
         track['engine'] = 'soundfont'
@@ -190,10 +190,10 @@ def with_sound(track, sound):
     if had_character and track['engine'] != 'soundfont':
         left.append('character')   # a sampled part's own: another engine plays without it
     if track['engine'] != 'soundfont' and track.pop('reverse', None) is not None:
-        left.append('reverse')  # a SoundFont part's own: another engine refused it (GPT's review of 0.5, SA04)
+        left.append('reverse')  # a SoundFont part's own: another engine refused it
     if track['engine'] != 'soundfont' and track.pop('strings', None) is not None:
-        # played by string is a sampled part's: on another engine the notes play as written (the review of 0.9 step 3:
-        # the strings stayed, and the whole audition was refused before its first version)
+        # played by string is a sampled part's: on another engine the notes play as written
+        # (the strings stayed, and the whole audition was refused before its first version)
         track['notes'] = [{k: v for k, v in n.items() if k not in ('string', 'mute')} for n in track['notes']]
         left.append('strings')
     return left
@@ -201,7 +201,7 @@ def with_sound(track, sound):
 
 def alone(q, track_id):
     """The passage with the auditioned part alone, in the copy it plays and, for a passage prepared from a version-2
-    piece, in its written score and records beside it (Astra's review b012c 9: a solo's written MIDI held two bass
+    piece, in its written score and records beside it (a solo's written MIDI held two bass
     notes)."""
     q['tracks'] = [t for t in q['tracks'] if t['id'] == track_id]
     prep = (q.get('performance') or {}).get('prepared')
@@ -209,7 +209,7 @@ def alone(q, track_id):
         prep['authored']['tracks'] = [t for t in prep['authored']['tracks'] if t['id'] == track_id]
         for t in prep['authored']['tracks']:
             # its duck follows a part the solo leaves out, as the copy's does (the caller says so): the written score
-            # would otherwise name a part it no longer holds (Astra's review b012d 3)
+            # would otherwise name a part it no longer holds
             (t.get('mix') or {}).pop('duck', None)
         for key in ('repeats', 'tempos'):
             if key in prep:
@@ -218,7 +218,7 @@ def alone(q, track_id):
 
 def substitute_prepared(q, track_id, sound, cfg):
     """The part a sound auditioned on a passage prepared from a version-2 piece plays: the part as written (the passage's
-    authored copy, without what the defaults gave the old sound: Astra's review b012c 8, an FM bell inherited a guitar's
+    authored copy, without what the defaults gave the old sound, an FM bell inherited a guitar's
     strum), on the new sound, its Surge tempo the whole piece's, then the defaults that sound takes (perform.part_defaults,
     on the passage's played clock, the conductor's line already in it), as the whole piece would give it; left as written
     where they leave it invalid.  Returns (the part, the settings left out)."""
@@ -232,11 +232,11 @@ def substitute_prepared(q, track_id, sound, cfg):
     tempo = (prep.get('tempos') or {}).get(track_id)
     if part['engine'] == 'surge' and tempo and 'tempo_bpm' not in part['surge']:
         part['surge']['tempo_bpm'] = float(tempo)
-    # the written score names the new sound too, so a comparison of two versions says so (Astra's review b012d 8)
+    # the written score names the new sound too, so a comparison of two versions says so
     prep['authored']['tracks'][written] = copy.deepcopy(part)
     if not holds_pedal(part):
         # a note the cut kept only because the sustain pedal held it into the passage is not held by a sound that takes no
-        # pedal (b012f 1; Surge XT takes it, so a Surge sound auditioned on a saved passage keeps it: b012h 1): it goes, from
+        # pedal (Surge XT takes it, so a Surge sound auditioned on a saved passage keeps it): it goes, from
         # the written score too
         drop = set((prep.get('pedal_held') or {}).get(track_id, ()))
         if drop:
@@ -255,15 +255,15 @@ def substitute_prepared(q, track_id, sound, cfg):
         record['applied'].pop(track_id, None)
         record['skipped'][track_id] = {'defaults': f'left as written: with them the part did not validate ({e})'}
     if isinstance(prep.get('record'), dict):
-        # the record its render writes is the piece's with this part as the new sound takes it (b012d 8: it said nothing
+        # the record its render writes is the piece's with this part as the new sound takes it (it said nothing
         # was applied while the new piano's pedal played)
         for key in ('applied', 'skipped'):
             prep['record'][key].pop(track_id, None)
             if track_id in record[key]:
                 prep['record'][key][track_id] = record[key][track_id]
     if any(str(x).startswith('piano') for x in record['applied'].get(track_id, [])):
-        # a saved passage holds only its bars: what the new sound's pedal would hold into them from before is not there
-        # (b012d 7); auditioned from the piece, it is
+        # a saved passage holds only its bars: what the new sound's pedal would hold into them from before is not there;
+        # auditioned from the piece, it is
         left.append('notes a pedal would hold into the passage from before it (audition the bars from the piece to hear them)')
     return part, left
 
@@ -303,7 +303,7 @@ def note_figures(folder, q, track_id, cache):
     clock = played_clock(folder / 'render', q)
     part = next(t for t in q['tracks'] if t['id'] == track_id)
     rate = audio.RATE
-    # the longest written note whose middle sounds (b013b: a gate of 0.25 left the longest written note's middle silent,
+    # the longest written note whose middle sounds (a gate of 0.25 left the longest written note's middle silent,
     # and its zeros were measured), at the key its key_map plays
     fr = int(.05 * rate)
     loud = float(np.max(np.sqrt(np.mean(x[:len(x) // fr * fr].reshape(-1, fr) ** 2, axis=1)))) if len(x) >= fr else 0.0
@@ -354,11 +354,11 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
         raise ValueError('Name at least one sound to audition against the part as written')
     from . import ears
     # (an audition compares sounds in the ordinary mix: the passage's headphone version is not made)
-    # (a saved passage of a version-2 piece is cut with its written score and its place in the piece: b012c 9)
+    # (a saved passage of a version-2 piece is cut with its written score and its place in the piece)
     passage = ears.without((recut if perform.prepared(p) else extract)(p, first_bar, last_bar - first_bar + 1))
     cfg = audio.load_config(config_file)
-    # a version-2 piece sounds in its bars what its copy plays there: notes its pedal holds into them count (Astra's
-    # review b012d 9: four keys a default pedal held rang there, and the bars were refused as holding none)
+    # a version-2 piece sounds in its bars what its copy plays there: notes its pedal holds into them count
+    # (four keys a default pedal held rang there, and the bars were refused as holding none)
     sounding = (ears.without(extract_played(copy.deepcopy(p), first_bar, last_bar - first_bar + 1, fonts_of(p, cfg), cfg))
                 if perform.version(p) == 2 and not perform.prepared(p) else passage)
     if not any(n for t in sounding['tracks'] if t['id'] == track_id for n in t['notes']):
@@ -367,7 +367,7 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
     for sound in sounds:   # an alternative's bank, before the first version is rendered
         if sound[0] == 'soundfont':
             refuse_unsafe(audio.soundfont_for(cfg, {'id': track_id, 'soundfont': sound[1]})[1]['path'])
-    # 0.13 (B4.2): a +character_file is read from the project's folder; a part written with a character is also heard
+    # a +character_file is read from the project's folder; a part written with a character is also heard
     # without it, the recording every version's figures are read against
     resolved = []
     for sound in sounds:
@@ -380,7 +380,7 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
     sounds = resolved
     if isinstance(track.get('character'), dict) and ('without_character',) not in sounds:
         sounds = [('without_character',)] + list(sounds)
-    # each version's character as its render will check it, before the first version renders (b013b: a flute recorded
+    # each version's character as its render will check it, before the first version renders (a flute recorded
     # with vibrato, given a vibrato word, was refused after two versions had rendered)
     from . import characters
     for sound in sounds:
@@ -398,7 +398,7 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
     versions = []
     for i, sound in enumerate([None] + list(sounds)):
         if perform.version(p) == 2 and not perform.prepared(p):
-            # 0.12 (C0.1): a version-2 piece is played whole with this version's sound, then cut, so the passage plays
+            # a version-2 piece is played whole with this version's sound, then cut, so the passage plays
             # as those bars of the piece do (the conductor's line, a strum the preset allows) and nothing is applied again
             whole = copy.deepcopy(p)
             left_out = with_sound(next(t for t in whole['tracks'] if t['id'] == track_id), sound) if sound is not None else []
@@ -420,8 +420,8 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
                 part, left_out = substitute_prepared(q, track_id, sound, cfg)
             else:
                 # the whole piece on the new sound, then cut, as the piece would play it: what the cut keeps of a note
-                # held into the bars depends on the sound (a synth takes no sustain pedal: b012f 1), and every passage's
-                # Surge parts keep the whole part's tempo (b012c 8)
+                # held into the bars depends on the sound (a synth takes no sustain pedal), and every passage's
+                # Surge parts keep the whole part's tempo
                 whole = copy.deepcopy(p)
                 left_out = with_sound(next(t for t in whole['tracks'] if t['id'] == track_id), sound)
                 q = ears.without(extract(whole, first_bar, last_bar - first_bar + 1))
@@ -471,7 +471,7 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
                 for k, tail in enumerate(tails):
                     q['clock']['tail_seconds'] = tail
                     validate(q)
-                    from . import vst3   # 0.14 (design V2): a version's project carries its states, copied before it is written (Astra p014d)
+                    from . import vst3   # a version's project carries its states, copied before it is written
                     vst3.copy_states(q, Path(project_file).resolve().parent, folder)
                     save_json(folder / 'song.json', q)
                     try:
@@ -489,15 +489,15 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
                         if [c for c, ok in checks.items() if not ok] != ['tail_quiet']:
                             raise
                         if k == len(tails) - 1:
-                            # the render's advice names more seconds of tail, past the 15 s a project takes (a release
-                            # walkthrough of 0.10 was sent there): say what is left to do instead
+                            # the render's advice names more seconds of tail, past the 15 s a project takes, and
+                            # would send the user there: say what is left to do instead
                             raise ValueError(f'{current}: its master still sounds at the end of a {tail:g} s tail, the longest a '
                                              'project takes, so no tail ends it here (its own reverb or delay rings on): hear '
                                              'the other sounds without it, or this one on a passage that ends in a rest; '
                                              f'{folder / "render" / "report.json"} has how loud it still is') from None
                         # This run's own render, made again with a longer tail: only what its record lists goes; a file
                         # put there meanwhile keeps it, and the audition stops rather than remove it (the whole folder
-                        # went; found by GPT Pro's fifth review of 0.4.0).
+                        # went).
                         if not files.remove_own(folder / 'render'):
                             raise ValueError(f'{folder / "render"} holds files the render did not write, or another run is '
                                              'working in it; move them away and run the audition again') from None
@@ -512,8 +512,8 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
                        'part_brightness': brightness(stem, rate)}
                 if left_out:
                     row['performance_left_out'] = left_out
-                # 0.13 (B4.2): what a character changed, on the part's longest held note in its raw take, for every engine;
-                # the receipt's parameters and range exception even where no note can be measured (b013b); they describe
+                # what a character changed, on the part's longest held note in its raw take, for every engine;
+                # the receipt's parameters and range exception even where no note can be measured; they describe
                 own = next((r.get('character') for r in receipts if r.get('track') == track_id), None)
                 figures = {'past_measured': own.get('past_measured', []), 'params': own.get('params')} if own else {}
                 with contextlib.suppress(OSError, ValueError, StopIteration, KeyError):
@@ -556,9 +556,9 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
             current = 'the A/B'
             # The passage's length as played, plus a short ring-out; the quietest cut's loudness for all.  Each cut is
             # measured as it plays: the whole master's loudness counts a ring-out the cut leaves out, which played a
-            # long release up to 2 LU above the version it was matched to (GPT Pro's eighth review of 0.4.0, Y01).
+            # long release up to 2 LU above the version it was matched to.
             # (each version as its render played it: a version-2 passage's clock carries the conductor's line, and the
-            # authored clock cut a slowed close's last note off: Astra's review b012e 2)
+            # authored clock cut a slowed close's last note off)
             from .perform import played_clock
             n = max(int((played_clock(folder / 'render', v[2]).end + TAIL_S) * audio.RATE) for (_, folder), v in zip(cuts, versions))
             fade = int(.03 * audio.RATE)

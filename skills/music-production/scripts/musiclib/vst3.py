@@ -1,4 +1,4 @@
-"""MIT. The skill's side of the general VST3 host (0.14, research/design-0.14.md part V): a part of engine `vst3` played by
+"""MIT. The skill's side of the general VST3 host: a part of engine `vst3` played by
 a configured VST3 instrument from a saved state.  The host, scripts/vst3_host.py (GPL-3.0-or-later, as the Surge XT
 hosts), runs as its own program and exchanges only files with the skill.
 
@@ -58,7 +58,7 @@ def entry(cfg, name, where='vst3.plugin'):
 
 def part_problems(cfg, t):
     """Why a configuration cannot play a part's VST3 instrument or effects, by their names alone (nothing is loaded): a
-    plugin it does not name, or a part or slot with no state yet (render refuses both; Astra's review p014c: validate
+    plugin it does not name, or a part or slot with no state yet (render refuses both; validate
     and review passed an unknown instrument and an unknown effect).  [] where it can."""
     out = []
     if t.get('engine') == 'vst3' and isinstance(t.get('vst3'), dict):
@@ -123,7 +123,7 @@ def check_state(folder, sha, where):
 def states_of(project, skip=None):
     """The state hashes a project's parts reference: a vst3 part's and each effect slot's (mix.vst3_fx).  `skip`: one
     reference left out, (part id, None) for the part's instrument or (part id, slot from 1) for an effect, as `vst3
-    setup` replaces it; a state another part or slot shares is still named (Astra p014e)."""
+    setup` replaces it; a state another part or slot shares is still named."""
     out = set()
     for t in project.get('tracks') or []:
         if not isinstance(t, dict):
@@ -141,7 +141,7 @@ def copy_states(project, source, dest):
     """Copy the states `project` references from the folder `source` to `dest`/vst3 (a round's, a render's, an audition
     version's, an excerpt's or a new project file's folder), every one checked in `source` before any is copied, in the
     same folder too; one already there with the same bytes is kept.  A caller copies before it writes the project that
-    references them, so a command that cannot carry a state writes nothing (Astra's review p014c: a revised copy was
+    references them, so a command that cannot carry a state writes nothing (a revised copy was
     written without its state and did not render)."""
     shas = states_of(project)
     sources = {sha: check_state(source, sha, f'state {sha[:12]}') for sha in shas}
@@ -163,7 +163,7 @@ def copy_states(project, source, dest):
 def events(project, track, folder):
     """The part's timed messages for the plugin: its synthesis MIDI, every channel message in its order but bank select
     (CC0, CC32), program change and the bend-range RPN transaction (CC101/100 at 0/0, its data entry 6/38, and the null
-    RPN 127/127): design V3."""
+    RPN 127/127)."""
     from . import midi
     from .surge import _seconds
     path = Path(folder) / f'{track["id"]}.vst3.mid'
@@ -175,17 +175,17 @@ def events(project, track, folder):
 def forwarded(song, seconds):
     """The messages of a read MIDI file the host forwards, [[hex, seconds]] in order.  Of the parameter-number messages,
     only the bend-range RPN transaction is left out: its selectors (CC101, CC100 at 0/0) and its data entry (CC6, CC38,
-    CC96, CC97); a null selection (127/127), which selects nothing, always goes through (Astra p014g).  Each channel's RPN selectors are held until both bytes of
-    the selection have come, whatever comes between them, so the transaction is told whole (Astra's review p014d), and a
-    whole selection is told before the next one is held (p014e); each message keeps its place in the file.  An NRPN
-    (CC99, CC98) and its data go through, and so does any other RPN (p014c, p014d).  The selector bytes the host has
+    CC96, CC97); a null selection (127/127), which selects nothing, always goes through.  Each channel's RPN selectors are held until both bytes of
+    the selection have come, whatever comes between them, so the transaction is told whole, and a
+    whole selection is told before the next one is held; each message keeps its place in the file.  An NRPN
+    (CC99, CC98) and its data go through, and so does any other RPN.  The selector bytes the host has
     received are followed, so that data reaches the parameter the file selects: a selector byte the host lacks (one
-    left out with a bend-range transaction, or a selection cancelled by a null) is sent just before the data (p014f), and
-    Reset All Controllers (CC121) sets the selection to null as a receiver does (p014g).
-    Bank select and program change are left out too (design V3)."""
+    left out with a bend-range transaction, or a selection cancelled by a null) is sent just before the data, and
+    Reset All Controllers (CC121) sets the selection to null as a receiver does.
+    Bank select and program change are left out too."""
     out, chan = [], {}
     stamp = lambda tick: seconds(tick, song['tempos'], song['division'])
-    order = iter(range(1 << 62))   # each message keeps its place in the file: a held selector goes back to it (Astra p014e)
+    order = iter(range(1 << 62))   # each message keeps its place in the file: a held selector goes back to it
 
     def send(st, messages):
         for m in messages:
@@ -219,7 +219,7 @@ def forwarded(song, seconds):
                 if cc in (101, 100):
                     if st['pending'] and (st['fresh'] >= {101, 100} or cc in st['fresh']):
                         # a new selection begins, or a byte of this one is written again: the selection before it is told
-                        # first, in its place, kept unless it is the bend range (Astra p014e; p014i: a second low-byte edit
+                        # first, in its place, kept unless it is the bend range (a second low-byte edit
                         # that reselected the bend range had swallowed a coarse-tuning selection before a note); a byte the
                         # file has not written is the host's
                         flush(st, [s if s is not None else h for s, h in zip(st['sel'], st['host'])] != [0, 0])
@@ -229,13 +229,13 @@ def forwarded(song, seconds):
                     st['pending'].append(message)
                     if st['sel'] == [127, 127]:
                         # the null selection selects nothing, so it always goes through, in its place: a host that still
-                        # had an NRPN or another RPN selected must lose it (Astra p014g: an NRPN survived a cancelled bend range)
+                        # had an NRPN or another RPN selected must lose it (an NRPN survived a cancelled bend range)
                         flush(st, True)
                     continue
                 if cc == 121:
                     # Reset All Controllers sets a receiver's parameter selection to null (MIDI RP-015): the selection the
-                    # data later reaches is followed from there (Astra p014g: a byte was invented after a reset)
-                    # (a selection before it that is not the bend range goes first, a single byte that changes it too: p014h)
+                    # data later reaches is followed from there (a byte was invented after a reset)
+                    # (a selection before it that is not the bend range goes first, a single byte that changes it too)
                     flush(st, bool(st['pending']) and st['sel'] != [0, 0])
                     st.update(sel=[127, 127], host=[127, 127], mode=None, pending=[], fresh=set())
                     out.append(message)
@@ -273,7 +273,7 @@ def module_hash():
 
 def dependencies(cfg, project, track, project_folder, scratch):
     """What a vst3 part's take depends on beside the track: the binary and component, the state, the host, this module,
-    pedalboard, the rate, buffer and priming, and the messages forwarded (design V3)."""
+    pedalboard, the rate, buffer and priming, and the messages forwarded."""
     name = track['vst3']['plugin']
     plugin, binary, component, pylib = locate(cfg, name)
     state = check_state(project_folder, track['vst3'].get('state'), f'{track["id"]}.vst3.state')
@@ -284,7 +284,7 @@ def dependencies(cfg, project, track, project_folder, scratch):
             'rate': RATE, 'buffer': BUFFER, 'prime_seconds': PRIME_SECONDS, 'events': digest(evts)}, (plugin, component, pylib, state, evts)
 
 
-HOSTS_AT_ONCE = threading.BoundedSemaphore(2)   # design V3: at most two host processes at once (Astra p014c: four ran)
+HOSTS_AT_ONCE = threading.BoundedSemaphore(2)   # at most two host processes at once (four ran)
 
 
 SETUP_SECONDS = 900   # a setup loads the plugin, sets its parameters (Surge XT describes its 2,855 in one to five minutes) and checks the state anew
@@ -350,7 +350,7 @@ def render(track, raw, folder, frames, located):
         data = np.array(mapped, dtype=np.float32)
         del mapped
         os.remove(out)
-        # stereo float32 as the host writes it, and the length asked within a frame of rounding (Astra p014c: a take of
+        # stereo float32 as the host writes it, and the length asked within a frame of rounding (a take of
         # another length had been padded or cut and published)
         if (info.get('format'), info.get('bits'), info.get('channels')) != (3, 32, 2) or not np.isfinite(data).all():
             raise ValueError(f'{track["id"]}: the VST3 host\'s take is not finite stereo float32 audio')
@@ -374,11 +374,11 @@ def setup(cfg, name, project_folder, state_in, label_folder, preset=None, params
     a number on a grid of steps takes the nearest step)."""
     plugin, binary, component, pylib = locate(cfg, name)
     if preset:
-        # by its absolute path: the host runs in the skill's own folder, and a relative name was read from there (Astra p014c)
+        # by its absolute path: the host runs in the skill's own folder, and a relative name was read from there
         preset = Path(preset).absolute()
         if not files.regular_file(preset):
             raise ValueError(f'--preset {preset}: a .vstpreset file')
-    # a scratch folder of this run's own beside the states, so two setups at once do not share one (Astra p014c)
+    # a scratch folder of this run's own beside the states, so two setups at once do not share one
     base = Path(label_folder)
     base.mkdir(parents=True, exist_ok=True)
     work = base / f'.setup-{os.getpid()}-{time.monotonic_ns()}'
@@ -411,7 +411,7 @@ def setup(cfg, name, project_folder, state_in, label_folder, preset=None, params
 def parameters(cfg, name, state_in=None, label_folder=None, find=None):
     """`vst3 params`: every parameter of the configured plugin `name` (its state restored from `state_in`, a checked
     state file, where given) as [{"name", "shown", "takes", "choices"}], read by the host; nothing is saved.  With
-    `find`, the host describes only the parameters whose name holds it (0.15: describing one sweeps its values, and
+    `find`, the host describes only the parameters whose name holds it (describing one sweeps its values, and
     Surge XT has 2,855)."""
     plugin, binary, component, pylib = locate(cfg, name)
     base = Path(label_folder) if label_folder else Path(tempfile.gettempdir())
@@ -432,7 +432,7 @@ def parameters(cfg, name, state_in=None, label_folder=None, find=None):
         shutil.rmtree(work, ignore_errors=True)
 
 
-# --- effects on a part's chain (design V7): mix.vst3_fx, a chain of VST3 effects alone ---------------------------------------
+# --- effects on a part's chain: mix.vst3_fx, a chain of VST3 effects alone ---------------------------------------
 
 FX_TAKE = 'vst3_fx_take'   # the chain's kept output in the part's cache entry: FX_TAKE.f32 and FX_TAKE.json
 FX_FORMAT = 1
@@ -440,7 +440,7 @@ FX_FORMAT = 1
 
 def fx_identity(track, cfg):
     """What a part's VST3 effect chain gives, for the stem's key: per slot in order its binary, component and state, and
-    the host, this module, pedalboard, the rate, the buffer and the finishing path; the labels are left out (design V7)."""
+    the host, this module, pedalboard, the rate, the buffer and the finishing path; the labels are left out."""
     slots = []
     for slot in track['mix'].get('vst3_fx') or []:
         e = entry(cfg, slot['plugin'], f'{track["id"]}.mix.vst3_fx')
@@ -476,8 +476,8 @@ def _kept(folder, key, frames, count=None):
         return None
     if data.stat().st_size != frames * 2 * 4 or _sha(data) != record.get('sha256'):
         return None
-    # one report a slot, each the shape the host writes (Astra p014c: a reader takes the kept reports as the take's)
-    # (and as many as the chain has slots, each field of its type: Astra p014d)
+    # one report a slot, each the shape the host writes (a reader takes the kept reports as the take's)
+    # (and as many as the chain has slots, each field of its type)
     slots = record.get('slots')
     shaped = isinstance(slots, list) and slots and (count is None or len(slots) == count) and all(_report_shape(r) for r in slots)
     if not shaped or record.get('repeat') not in ('exact', 'varying'):
@@ -487,9 +487,9 @@ def _kept(folder, key, frames, count=None):
 
 def take_is_kept(folder, key, frames, sha=None, count=None):
     """Whether the chain's take kept under `key` in the cache entry `folder` is whole and the one its run would use again: a
-    cached stem whose chain varies is used only beside it, so the headphone version plays that take too (Astra p014c);
+    cached stem whose chain varies is used only beside it, so the headphone version plays that take too;
     `sha`, the take's digest the stem was made from, where its receipt records it (two takes of one key from two runs
-    are told apart: Astra p014d)."""
+    are told apart)."""
     found = _kept(folder, key, frames, count)
     return found is not None and (sha is None or found[1].get('sha256') == sha)
 
@@ -521,7 +521,7 @@ def apply_fx(src, dst, track, cfg, project_folder, logs, keep=None):
         work.mkdir(parents=True, exist_ok=True)
         entry_wav = work / f'{tid}.vst3_fx.in.wav'
         audio.write_wav(entry_wav, x)
-        outs = []   # (the output, the slot reports of the same run): each run's own (Astra p014c)
+        outs = []   # (the output, the slot reports of the same run): each run's own
         try:
             for k in range(2):
                 out, report = work / f'{tid}.vst3_fx.{k}.wav', work / f'{tid}.vst3_fx.{k}.json'
@@ -548,7 +548,7 @@ def apply_fx(src, dst, track, cfg, project_folder, logs, keep=None):
         y, reports = outs[0]
         repeat, reused = ('exact' if np.array_equal(outs[0][0], outs[1][0]) else 'varying'), False
     # the level returned before anything is kept: a chain that leaves the part silent fails and the entry keeps the take it
-    # had (Astra p014c: a failed edit replaced a valid take, and the headphone version then played another)
+    # had (a failed edit replaced a valid take, and the headphone version then played another)
     mode, change = track['mix'].get('level_mode', 'active_rms'), None
     try:
         before = audio.level_of(x, mode)
@@ -558,7 +558,7 @@ def apply_fx(src, dst, track, cfg, project_folder, logs, keep=None):
         try:
             change = audio.level_of(y, mode) - before
         except ValueError:
-            # the first slot whose report shows it gave no output, where the reports say so (Astra p014e)
+            # the first slot whose report shows it gave no output, where the reports say so
             mute = next((k for k, r in enumerate(reports or [], 1) if isinstance(r, dict) and r.get('first_output_frame') is None), None)
             where = f' (slot {mute}, {track["mix"]["vst3_fx"][mute - 1]["plugin"]}, gives no output)' if mute else ''
             raise ValueError(f'{tid}: its mix.vst3_fx chain leaves it silent{where}: check the slots\' sounds') from None

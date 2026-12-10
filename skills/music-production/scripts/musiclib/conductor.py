@@ -1,4 +1,4 @@
-"""The conductor's tempo line (0.12, design C1): under version 2 the effective copy is given explicit `clock.rubato` spans
+"""The conductor's tempo line: under version 2 the effective copy is given explicit `clock.rubato` spans
 drawn from the score, one line for every part, as a conductor shapes the tempo of a whole band.
 
 - The final ritardando: to 0.8 over the last four bars in the orchestral and horror (film) families, to 0.92 over the last
@@ -13,7 +13,7 @@ drawn from the score, one line for every part, as a conductor shapes the tempo o
 
 The ratios are this skill's choice: the KTH summary gives the arch's amount as a matter of style and taste, and the
 ritardandi it cites from measured performances (Repp 1992) are larger than these, kept small so that a pop or band piece is
-not pulled about (research/notes-0.12/tempo.md).  The depth (perform.depth, C6) scales every ratio's distance from 1; a plan
+not pulled about.  The depth (perform.depth, C6) scales every ratio's distance from 1; a plan
 section's `feel` "free" scales it by 1.3 more, and "grid" leaves the section without spans; a grid style (every electronic
 style but ambient, every beats style) has none but where a section says "free".  On overlap the final ritardando is kept,
 then the boundaries, then the phrase ends, then the pushes, the larger push first; a span overlapping a kept one is left
@@ -62,8 +62,8 @@ def why_not(project):
 def feel_factor(project):
     """beat -> C6's multiplier for the defaults that play inside a part (the strum's milliseconds, the drums' offsets and
     steps, the piano's melody step): 0 in a section on the grid (the plan's `feel` "grid", or a section of a grid style the
-    plan does not call "free"), FREE in one the plan calls "free", 1 elsewhere (design C6; Astra's review b012b found the
-    strum the same in "grid" and "free")."""
+    plan does not call "free"), FREE in one the plan calls "free", 1 elsewhere (the strum had been the
+    same in "grid" and "free")."""
     from .played import Clock
     clock = Clock(project)
     grid = grid_style(project)
@@ -79,7 +79,7 @@ def feel_factor(project):
 
 def _leads(project):
     """(beat -> the part that leads there, the parts that may): the plan's (a section's `leads` part, or the part whose
-    span carries the lead there: plan.lead_regions, 0.12 B3.8) where it names a part with notes, else the first melody
+    span carries the lead there: plan.lead_regions) where it names a part with notes, else the first melody
     part with notes."""
     from .plan import lead_of, lead_regions
     tracks = {t['id'] for t in project['tracks'] if t['notes']}
@@ -143,7 +143,7 @@ def candidates(project, depth):
 
     def inside(a, b):
         """The span's part that lies in the sections the line is drawn in, up to its end: a span reaching back into a
-        section on the grid starts where that section ends (b012c 4: a two-bar final ritardando of a one-bar free coda
+        section on the grid starts where that section ends (a two-bar final ritardando of a one-bar free coda
         slowed the grid verse before it)."""
         k = max(0, bisect.bisect_right(bounds, b - 1e-6) - 1)
         if not on(secs[k]['id']):
@@ -202,14 +202,14 @@ def draw(played, record, depth):
     spans = settle(played, candidates(played, depth))
     swellers = [t for t in played['tracks'] if t.get('engine') == 'surge' and (t.get('surge') or {}).get('swell') and t['notes']]
     changed = True
-    while changed:   # until no swell part breaks: spans withdrawn for one part can break another's lengths (b012c 3)
+    while changed:   # until no swell part breaks: spans withdrawn for one part can break another's lengths
         changed = False
         for t in swellers:
             if _swell_breaks(played, spans, t):
                 over = [(n['on'], n['on'] + n['duration']) for n in t['notes']]
                 left = [s for s in spans if not any(s[1] < e - 1e-9 and a < s[2] - 1e-9 for a, e in over)]
                 if len(left) < len(spans):   # (only a withdrawal is a change: notes of unequal written lengths break with no
-                    spans = left             # span over them, and the loop ran on forever: Astra's review b012d 2)
+                    spans = left             # span over them, and the loop ran on forever)
                     record['skipped'].setdefault(t['id'], {})['tempo'] = ('the conductor\'s spans withdrawn over its notes: a '
                                                                           'swell part plays one length of note')
                     changed = True

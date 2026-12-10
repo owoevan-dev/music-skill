@@ -162,8 +162,8 @@ def prose_of(text):
     """The text without its code and comments, each taken where it opens first, as a reader of the page meets them: a fenced
     block (to its closing fence, or to the end), an HTML comment (to its close, or to the end), an inline span of backticks
     (to the next run of as many, within its paragraph).  A fence opened inside a comment is the comment's, a comment opened
-    inside code is the code's, and a "<!--" shown in inline code opens nothing (the Astra reviews of 0.10's whole and of its
-    fixes: taken one kind after another, each order lost a real link)."""
+    inside code is the code's, and a "<!--" shown in inline code opens nothing
+    (taken one kind after another, each order lost a real link)."""
     out, i, n = [], 0, len(text)
     while i < n:
         if i == 0 or text[i - 1] == '\n':
@@ -201,8 +201,8 @@ def linked_files(text):
     without "./", angle brackets or an anchor; not text inside code (fenced blocks, an unclosed one to the end, indented
     blocks after a blank line, inline spans of any number of backticks, across lines), an HTML comment, an image (inline
     or by reference), a bracket escaped by an odd run of backslashes or an attribute that only ends in "href", and not a
-    name written as plain text, which no reader can follow (GPT Pro's final review of 0.9.3; the Astra reviews of 0.10's
-    step 2, step 3, the whole and its fixes)."""
+    name written as plain text, which no reader can follow
+    (the whole and its fixes)."""
     prose = re.sub(r'(?m)(?:^[ \t]*\n|\A)(?:(?: {4}|\t)[^\n]*(?:\n|\Z))+', '\n', text)        # indented blocks
     prose = prose_of(prose)                                                                    # fences, comments, inline code
     prose = re.sub(r'(?<!\\)((?:\\\\)*)\\\[', r'\1', prose)                                    # an escaped bracket
@@ -295,7 +295,7 @@ def test_no_hidden_characters():
             continue
         translation = p.parent == ROOT and re.fullmatch(r'README\..+\.md', p.name)
         # split on LF alone: splitlines() also breaks at U+2028, U+2029, U+0085, VT, FF and FS to RS, and so would drop
-        # the very separators this looks for (the Astra review of the fixes for 0.8.0); CR is a line ending's part
+        # the very separators this looks for; CR is a line ending's part
         for i, line in enumerate(p.read_text(encoding='utf-8', errors='replace').split('\n'), 1):
             line = line.removesuffix('\r')
             bad = sorted({f'U+{ord(c):04X} {unicodedata.name(c, "")}'.rstrip() for k, c in enumerate(line)
@@ -383,7 +383,7 @@ def test_readmes_name_every_download_host():
     fetches the pedalboard wheel itself."""
     import ast
     hosts = set()
-    # 0.14: `plugin add` (musiclib/pluginstall.py) and the trusted list's items (`install`) fetch too, on the user's word
+    # `plugin add` (musiclib/pluginstall.py) and the trusted list's items (`install`) fetch too, on the user's word
     for name in ('bootstrap.py', 'fetch_soundbanks.py', 'musiclib/pluginstall.py'):
         found = re.search(r'^HOSTS\s*=\s*([({].*?[)}])', (SCRIPTS / name).read_text(encoding='utf-8'), re.M | re.S)
         assert found, name

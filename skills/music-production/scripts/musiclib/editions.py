@@ -1,4 +1,4 @@
-"""The banks' lite editions (0.13, C3): the lock's `prebuilt.lite`, read once per process.
+"""The banks' lite editions: the lock's `prebuilt.lite`, read once per process.
 
 A lite edition holds its full bank's presets, zones and loops, every take encoded alone as Ogg Vorbis and played at the
 full bank's levels (sf3.normalized), so a table that picks behaviour by a bank's SHA-256 (amp.BANK_FILES, kits.GM_KITS

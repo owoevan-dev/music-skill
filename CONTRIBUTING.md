@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for wanting to help. music-skill is maintained by one person and has a fairly fixed direction, so here is how help works best.
+Thanks for wanting to help. music-skill is maintained by one person and has a fairly fixed direction, so here is how help works best. Replies come as early as the maintainer can manage. Everyone who takes part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Questions and ideas: Discussions
 
@@ -49,9 +49,36 @@ Small pull requests to the text are welcome, in stages, and so are new translati
 - Sound banks under NC, ND or unclear licences, or samples taken from commercial libraries.
 - Reference melodies, grooves or recordings copied from existing music.
 
+## Where things are
+
+Everything the skill runs is in `skills/music-production/scripts/`. `studio.py` is the entry point and holds every command. The work is done in the modules of `musiclib/`. The checks are in `selfchecks/`, one file for each area, and `selfcheck.py` runs them in one order. An agent working on the repository starts from [AGENTS.md](AGENTS.md).
+
+| Command or program | Where its work is done, in `scripts/musiclib/` | Checked in `scripts/selfchecks/` |
+|---|---|---|
+| `start`, and what a composition script calls | `starter.py`; `builder.py`, `expression.py`, `voicing.py`, `harmony.py`, `blocks.py` | `writing.py` |
+| `words` | `association.py` | `validation.py`, `review.py` |
+| `validate` | `model.py` | `validation.py` |
+| `review`, `profile` | `review.py`, `views.py`, `plan.py`, `profile.py` | `review.py` |
+| `vocabulary` | `scripts/vocabulary.py` | `validation.py` |
+| `round`, `revise`, `compare`, `audition`, and `scripts/excerpt.py` | `revision.py`, `compare.py`, `audition.py` (`revise` is in `studio.py` itself) | `revision.py` |
+| `render`: each part's audio | `render.py`, `perform.py`, and an engine each (`synth.py`, `drums.py`, `surge.py`, `layered.py`, `strung.py`) | `render.py`, `characters.py` |
+| `render`: the mix and the master | `mixbus.py`, `production.py`, `limiter.py`, `stage.py` | `mix.py` |
+| `render`: a game loop | `loop.py` | `loop.py` |
+| `analyze` | `analysis.py`, `measure.py` | `mix.py` |
+| `export-midi`, `inspect-midi` | `midi.py`, `perform.py` | `midi.py` |
+| `sounds`, `instruments` | `sounds.py`, `shortlist.py`, `instruments.py`, `characters.py` | `banks.py`, `characters.py` |
+| `effects` | `effectscatalog.py` | `mix.py` |
+| `still`, `video` | `roll.py` | `roll.py` |
+| `clean`, and every file the tools write | `clean.py`, `files.py` | `files.py` |
+| `doctor`, `configure`, `add-soundfont`, and the setup (`scripts/bootstrap.py`, `scripts/fetch_soundbanks.py`) | `bankcheck.py`, `sf2.py`, `audio.py` | `setup.py`, `banks.py` |
+| Building a bank (`scripts/soundbank.py`) | `sf2.py`, `sf3.py`, `sfz.py`, `wavfile.py` | `banks.py` |
+| `plugin`, `install`, `run`, `add-sfz`, `add-tool`, `add-vst3`, `vst3` | `plugins.py`, `pluginstall.py`, `trusted.py`, `coderun.py`, `sfizz.py`, `vst3.py`, `vst3check.py`, and the host programs `scripts/vst3_host.py`, `scripts/surge_host.py`, `scripts/surgefx_host.py` | `plugins.py` |
+
+A check's name says what it holds true, and `selfcheck.py` lists them all in the order they run (`ROSTER`, and `ROSTER_CONFIG` for those that need a renderer). A few are named after the review that brought their cases, such as `fixes_of_review_p014a`: the name is a label the reports and `--only` use, and nothing more.
+
 ## Paths under `research/`
 
-Comments in the scripts and a few lines of the guides name files under `research/` (a design note, a measurement script, a trial). Those are the project's development records. They are kept outside this repository, so such a path names where a figure came from and is not a file here; what the skill relies on is stated where it is cited, and the checks that guard it are in `scripts/selfcheck.py`, which runs them, and `scripts/selfchecks/`, which holds them by area.
+A few comments in the scripts and a few lines of the guides name files under `research/` (a design note, a measurement script, a trial). Those are the project's development records. They are kept outside this repository, so such a path names where a figure came from and is not a file here; what the skill relies on is stated where it is cited, and the checks that guard it are in `scripts/selfcheck.py`, which runs them, and `scripts/selfchecks/`, which holds them by area.
 
 ## Running the tests
 
@@ -60,6 +87,14 @@ python3 -m venv .venv && . .venv/bin/activate        # Windows: py -m venv .venv
 python -m pip install -r skills/music-production/requirements.txt
 python -m pip install pyyaml pytest
 python -m pytest -q tests
+```
+
+The skill's own checks are among those tests, and they also run alone, into a new or empty folder:
+
+```bash
+python skills/music-production/scripts/selfcheck.py --work <new folder>                          # 245 checks without a renderer, about five minutes
+python skills/music-production/scripts/selfcheck.py --work <new folder> --only "review_*"        # only the checks whose names match
+python skills/music-production/scripts/selfcheck.py --work <new folder> --config <config.json>   # with a renderer: 315 checks, 20 to 40 minutes
 ```
 
 On your fork the same tests run from the Actions tab: enable workflows there once, then start `tests` on your branch. Without a renderer configuration the render checks are skipped. To include them, run the bootstrap from the README and set `MUSIC_SKILL_CONFIG` to the configuration file.

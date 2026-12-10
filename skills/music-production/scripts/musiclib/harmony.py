@@ -30,8 +30,7 @@ NAMES = 'C C# D Eb E F F# G Ab A Bb B'.split()   # as review spells pitches
 def parse(symbol, transpose=0):
     """'F#m7/A' -> {'root': 6, 'bass': 9, 'pcs': {...}, 'quality': 'm7'}; None when the quality is unknown.  `pcs`
     includes a slash bass; QUALITIES[quality] gives the chord's own intervals above the root.  A slash starts a bass
-    only before a note name, so the quality 6/9 keeps its slash (C6/9, C6/9/E; it was read as a bass of 9 and refused:
-    GPT Pro's eighth review of 0.4.0, Y03)."""
+    only before a note name, so the quality 6/9 keeps its slash (C6/9, C6/9/E; it was read as a bass of 9 and refused)."""
     m = re.fullmatch(r'([A-Ga-g][#b♯♭]?)(.*?)(?:/([A-Ga-g][#b♯♭]?))?', symbol.strip().replace('Δ', 'maj'))
     if not m or m.group(2) not in QUALITIES:
         return None
@@ -46,7 +45,7 @@ def parse(symbol, transpose=0):
 def timeline(project, bars=None, beats_per_bar=None):
     """Sorted [(beat, chord or None)] from project['harmony'] entries {bar, beat?, symbol}.  `bars` is the project's clock
     (its bar lookups read `clock.meters`) or, as before 0.12, a number of beats to a bar; 0.11's keyword
-    `beats_per_bar=` is taken as well (Astra's review b012a)."""
+    `beats_per_bar=` is taken as well."""
     if bars is None:
         if beats_per_bar is None:
             raise TypeError('timeline() takes the clock, or the beats to a bar')

@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.13, B2 and C1): SF3's compressed samples read as their streams say, a part's
+"""selfcheck.py's checks of one area: SF3's compressed samples read as their streams say, a part's
 `character` checked, and a part with a character playing its own small bank (musiclib/characters.py).
 
 Each check is defined in define(S), closed over the names it shares with the others (selfcheck.checks' work folder,
@@ -130,7 +130,7 @@ def define(S):
     config, rejects, work, xf_bank = S['config'], S['rejects'], S['work'], S['xf_bank']
 
     def sf3_samples_count_their_streams():
-        # 0.13, C1: a compressed sample's start and end are its Ogg stream's bytes, its length the stream's last granule,
+        # a compressed sample's start and end are its Ogg stream's bytes, its length the stream's last granule,
         # its loop counted from its own start; 0.12 read the Ogg bytes as PCM and counted bytes as frames
         from musiclib import sf2
         stream = ogg_page(0, b'\x01vorbis header') + ogg_page(-1, b'a packet that ends on no page') + ogg_page(3000, b'audio', eos=True, seq=2)
@@ -169,7 +169,7 @@ def define(S):
         assert any('colour' in w for w in warned), warned   # a misspelt field of the character is named
         for bad in ({'words': ['a'] * 7}, {'words': ['warm:2']}, {'params': {'body_db': 'loud'}}, {'toward': {'soundfont': 'erhu', 'patch': [0]}},
                     {'toward': {'soundfont': 'erhu', 'patch': [0, 110], 'share': 2}}, {'seed': True}, {'makeover': 'Big!'}, 'warm',
-                    # the table's own (b013b: validate passed these, and only the render refused them)
+                    # the table's own (validate passed these, and only the render refused them)
                     {'words': ['warmer']}, {'params': {'vibrato_rate': 5}}, {'params': {'bow_noise_db': 14}}, {'params': {'bow_noise_db': [1, 2]}},
                     {'params': {'body_db': [1, 2]}}, {'makeover': 'big'}):
             q = copy.deepcopy(p)
@@ -216,7 +216,7 @@ def define(S):
         assert all(np.array_equal(a['data'], (-b['data'].astype(np.int32)).clip(-32768, 32767).astype(np.int16)) for a, b in zip(flipped, samples))
         assert rejects(lambda: characters.subset(src, keep, take=lambda k, s, w: w[:-1]))
         # the presets kept are those the part plays: a drum part with no patch plays the kit at bank 128 (midi.py), and a layered
-        # part the consecutive layers from banks 16 and 32 only (layered.banks); others play their own preset alone (b013a)
+        # part the consecutive layers from banks 16 and 32 only (layered.banks); others play their own preset alone
         one = [{'name': 'x', 'data': np.zeros(64, dtype=np.int16), 'rate': 48000, 'root': 60}]
         sf2.write(work / 'kept_presets.sf2', 'kept', one, [{'name': 'i', 'zones': [{'gens': {}, 'sample': 0}]}],
                   [{'name': f'p{b}', 'bank': b, 'program': 0, 'zones': [{'gens': {}, 'instrument': 0}]} for b in (0, 16, 18, 32, 128)])
@@ -226,7 +226,7 @@ def define(S):
         assert banks_of({'patch': {'bank': 0, 'program': 0}, 'performance': {'dynamics': [[0, 40], [4, 100]]}}) == [0, 16, 32]
         assert banks_of({'drums': True, 'program': 0, 'performance': {}}) == [128]
         # the seed's draws (B3.2): the same for the same seed and part whatever else the piece holds, other for another part,
-        # inside the ranges measured for the family (0.13 Part G); a vibrato drawn only for a family that plays with one and
+        # inside the ranges measured for the family; a vibrato drawn only for a family that plays with one and
         # has a measured range (the strings, the flutes; not the oboe); nothing drawn where nothing was measured (the body)
         fams = characters.table()['families']
         lead = characters.resolve({'seed': 'A piece'}, fams['strings'], 'lead')
@@ -257,7 +257,7 @@ def define(S):
         return {'presets': len(got['presets']), 'samples': len(got['samples']), 'estimate_bytes': estimate}
 
     def sms_rebuilds_keep_seams_levels_and_vibratos():
-        # 0.13, B1 (design section B1's tests): the model's resynthesis, its noise, a rebuilt take's loop seam, whole periods,
+        # the model's resynthesis, its noise, a rebuilt take's loop seam, whole periods,
         # level and peak, and a take with a recorded vibrato rebuilt colour-only reading back the same vibrato
         from musiclib import sms
         rate = 48000
@@ -305,7 +305,7 @@ def define(S):
         assert not seam_clean(x, clicked, loop, rate), seam_db(clicked, loop, rate)
         assert np.max(np.abs(y)) <= .98 + 1e-4 and abs(stats['level_db_vs_recording']) < .1, stats
         assert np.array_equal(words[loop[1]:loop[1] + 16], words[loop[0]:loop[0] + 16])
-        # a take whose balance darkens before its loop: its loop kept at its level (b013b: levelled from the attack's end,
+        # a take whose balance darkens before its loop: its loop kept at its level (levelled from the attack's end,
         # a loop came back 1 dB under while 0.0 was reported)
         fade_in = np.clip(1 - t / .4, 0, 1)
         moving = sum((.3 / h) * (1 + 2 * fade_in * (h > 3)) * np.sin(2 * np.pi * f0 * h * t + h) for h in hs) * np.minimum(1, t / .05)
@@ -328,7 +328,7 @@ def define(S):
                 'vibrato_read_back': [[round(s0, 1), r0], [round(s1, 1), r1]]}
 
     def makeovers_are_checked_and_keep_seams_levels_and_pitch():
-        # 0.13, B6 (the owner, 2026-12-03: an agent may make a part over, for a purpose it states): what validation and the
+        # An agent may make a part over, for a purpose it states: what validation and the
         # table refuse, what a makeover resolves to, and each makeover on a synthetic looped take: the seam as clean as the
         # recording's, the level over the loop within 0.1 dB, no peak past 0.98, the 16 words after the loop its first 16,
         # the same take from the same seed, and the pitch held (the first partial for glass, whose stretch moves a comb's
@@ -392,7 +392,7 @@ def define(S):
             raise AssertionError('a makeover played an unlooped take')
         except ValueError as e:
             assert 'looped takes' in str(e), e
-        # b013d, finding 4: the reference take of middle loudness is read as it plays, its words less its zones'
+        # the reference take of middle loudness is read as it plays, its words less its zones'
         # attenuation: three takes played at 0.04, 0.6 and 0.2 and stored as a lite bank stores them (each raised to
         # near full scale, its zones attenuated by as much), whose words alone would name the loud one
         from musiclib import characters as ch
@@ -407,7 +407,7 @@ def define(S):
         return rows
 
     def variety_draws_equivalents_and_colour():
-        # 0.13, D1: a piece's own pick among the guides' equivalents its configuration has, drawn from the title and the part
+        # a piece's own pick among the guides' equivalents its configuration has, drawn from the title and the part
         # (the same seed the same pick, two seeds two picks where the list has more than one), the Steinway outside lo-fi and
         # an upright with its decision in it, nothing for a style no guide names, and a colour of three bands within 1.5 dB
         from musiclib import variety
@@ -428,7 +428,7 @@ def define(S):
         eq = variety.colour(['T', 'p'])
         assert [b for b, _ in eq] == [120, 1000, 5000] and all(-1.5 <= g <= 1.5 for _, g in eq) and eq == variety.colour(['T', 'p']) != variety.colour(['T', 'q'])
         assert rejects(lambda: variety.choose(every, 'harp', None, ['T', 'h']))
-        # b013d, finding 7: the style that governs the timbre draws (a lo-fi piece borrowing rock's timbre has rock's basses
+        # the style that governs the timbre draws (a lo-fi piece borrowing rock's timbre has rock's basses
         # and the Steinway), as styles.governing reads it
         hybrid = {'primary': 'beats/lo-fi', 'borrow': {'timbre': 'rock/alternative'}}
         assert variety.choose(every, 'bass', hybrid, ['T', 'b'])[0] in {'bass_darkblack 0:33', 'bass_pick 0:0'}
@@ -445,7 +445,7 @@ def define(S):
         return {'bass_picks_in_rock': sorted(picks), 'colour': eq}
 
     def audition_names_hears_and_leaves_out_characters():
-        # 0.13, B4.2: audition's character forms (words joined by '/', a strength after '@'), their labels, and what each
+        # audition's character forms (words joined by '/', a strength after '@'), their labels, and what each
         # sound does to a part's character: `character:` keeps the part's bank, patch and key map; an explicit SoundFont
         # sound clears the old character before taking its own; another engine leaves it out and says so
         from musiclib import audition, synth
@@ -476,7 +476,7 @@ def define(S):
         left = audition.with_sound(t, audition.parse_sound(f'synth:{next(iter(synth.presets()))}'))
         assert 'character' in left and 'legato' in left and 'character' not in t, (left, t)
         assert rejects(lambda: audition.with_sound({**copy.deepcopy(part), 'engine': 'synth', 'synth': {'preset': 'pluck'}}, a))
-        from musiclib import starter   # (b013b: start took the sound and left its character out)
+        from musiclib import starter   # (start took the sound and left its character out)
         assert rejects(lambda: starter.start(work / 'start_with_character', 'A line', ['a:2'], ['solo melody soundfont:default:0:40+character=warm']))
         assert not (work / 'start_with_character').exists()
         return {'labels': [audition.label(x) for x in (a, b, c)]}
@@ -509,7 +509,7 @@ def define(S):
         out = {}
         # the default bank (MS Basic, SF3): each take decodes to its granule's frames with the libvorbis decoder, take 1500
         # among them, which FFmpeg's default decoding leaves 128 frames short; without libvorbis a compressed take is refused
-        # with the reason (FFmpeg's own decoder misplaced takes: Astra's review b013a)
+        # with the reason (FFmpeg's own decoder misplaced takes)
         msb = sf2.read(cfg['soundfont']['path'])
         if any(sf2.compressed(s) for s in msb['samples']) and sf2.has_libvorbis(ffmpeg):
             for i in (0, 117, 211, 1500):
@@ -534,7 +534,7 @@ def define(S):
         tone = (.5 * np.sin(2 * np.pi * 240 * t)).astype(np.float32)
         pluck = (.6 * np.exp(-3 * t) * np.sin(2 * np.pi * 330 * t)).astype(np.float32)
         loop = (50 * 200, 150 * 200)   # whole periods of 240 Hz at 48 kHz: a seamless loop
-        # a soft take 12 dB under the loud one, and a stereo pair whose right side lies 12 dB under its left (b013a: a player
+        # a soft take 12 dB under the loud one, and a stereo pair whose right side lies 12 dB under its left (a player
         # that scales each compressed take to its peak played such takes 0.004 dB apart and lost the pair's balance)
         samples = [{'name': 'tone', 'data': tone, 'rate': rate, 'root': 59, 'loop': loop}, {'name': 'pluck', 'data': pluck, 'rate': rate, 'root': 64},
                    {'name': 'L', 'data': tone * .9, 'rate': rate, 'root': 59, 'loop': loop, 'type': 4, 'link': 3},
@@ -696,7 +696,7 @@ def define(S):
             q['mix'] = {'chain': 'bus', 'dynamics': 'wide', 'target_lufs': -20}
             save_json(piece / 'song.json', q)
             audition(piece / 'song.json', 'leg', [('character', ('bright', 'singing:0.5')), ('synth', 'supersaw_lead')], 1, 2, piece / 'audition', cfg_file)
-            # an alternative its render would refuse is refused before the first version renders (b013b): the fixture's
+            # an alternative its render would refuse is refused before the first version renders: the fixture's
             # layer preset listed for this check as a take recorded with vibrato, given a vibrato word
             from musiclib import sf2
             layer = next(x['name'] for x in sf2.read(xf_bank())['presets'] if (x['bank'], x['program']) == (16, 48))
@@ -712,9 +712,9 @@ def define(S):
             past['tracks'][0]['character'] = {'seed': 'a held line', 'params': {'vibrato_cents': 40}}
             cfg = audio.load_config(cfg_file)
             r_in, r_past = review(q, piece / 'review_in', cfg), review(past, piece / 'review_past', cfg)
-            r_score = review(past, piece / 'review_score', None)   # the score alone describes it too (b013b)
+            r_score = review(past, piece / 'review_score', None)   # the score alone describes it too
             # a seed whose drawn vibrato `wide` carries past the measured width: the strings' range names the width alone, and
-            # the score alone reads the family from the table (b013c: it took one that draws none; read as one, the vibrato's
+            # the score alone reads the family from the table (it took one that draws none; read as one, the vibrato's
             # rate would be named as unmeasured too)
             strings = characters.table()['families']['strings']
             seed = next(f'seed {i}' for i in range(500) if characters.past_measured(characters.resolve({'seed': f'seed {i}', 'words': ['wide']}, strings, 'leg'), strings) == ['vibrato_cents'])
@@ -725,7 +725,7 @@ def define(S):
         finally:
             table['presets'], table['default_on'] = saved
         assert on == {'lead': {'seed': 'A slurred line'}, 'chords': None, 'layer': None, 'own': {'words': ['warm']}, 'out': None,
-                      'fields': {'seed': 'A slurred line'}}, on   # a preset given as fields too (b013c)
+                      'fields': {'seed': 'A slurred line'}}, on   # a preset given as fields too
         assert off == unmarked == {**on, 'lead': None, 'fields': None}, (off, unmarked)
         rows = {r['sound']: r for r in json.loads((piece / 'audition' / 'audition.json').read_text(encoding='utf-8'))['versions']}
         assert list(rows) == ['as_written', 'without_character', 'character_bright-singing_p05', 'synth_supersaw_lead'], list(rows)
@@ -747,7 +747,7 @@ def define(S):
         return {'figures': {k: {x: f.get(x) for x in ('vibrato_cents_spread', 'vibrato_hz', 'distance_db_from_recording')} for k, f in fig.items()}}
 
     def every_listed_preset_rebuilds_its_takes_cleanly():
-        # 0.13, B5: each listed preset the configuration has, its lowest, middle and highest takes (at each root the take of
+        # each listed preset the configuration has, its lowest, middle and highest takes (at each root the take of
         # middle loudness) rebuilt with a seed's character as a part plays them: the seam no worse than the recording's by
         # 1.5 dB (seam_clean), the level within 0.1 dB, no peak past 0.98, the pitch held (below); a take recorded with
         # vibrato reads back its own (vibrato_kept)
@@ -808,12 +808,12 @@ def define(S):
                or ('vibrato' in r and not vibrato_kept(*r['vibrato']))]
         if bad:
             failure = AssertionError(bad)
-            failure.rows = rows   # every take's figures, for research/sms-0.13/vsco_takes.py
+            failure.rows = rows   # every take's figures
             raise failure
         return {'takes': len(rows), 'rows': rows}
 
     def every_makeover_rebuilds_its_takes_cleanly():
-        # 0.13, B6: each makeover on each preset it plays on that the configuration has, the lowest, middle and highest
+        # each makeover on each preset it plays on that the configuration has, the lowest, middle and highest
         # takes (at each root the take of middle loudness), read beside what it reads (the body, the erhu): the seam no
         # worse than the recording's by 1.5 dB, the level within 0.1 dB, no peak past 0.98, the pitch held (within 25 cents,
         # found on at least half the frames; glass by its first partial within 10 cents, measured within 5.3; breath, a tone
@@ -900,7 +900,7 @@ def define(S):
         return {'takes': len(rows), 'rows': rows, 'skipped': skipped}
 
     def a_made_over_part_renders_and_review_names_it():
-        # 0.13, B6: a melody on the Iowa violin made over as glass renders from its own small bank (the receipt's parameters
+        # a melody on the Iowa violin made over as glass renders from its own small bank (the receipt's parameters
         # the makeover's), its render reuses that bank, and review describes the part with the purpose it states
         from musiclib import audio, summary
         from musiclib.review import review
@@ -928,7 +928,7 @@ def define(S):
         row = lambda r: json.loads((piece / r / 'stem_receipts.json').read_text(encoding='utf-8'))[0]
         made, again = row('with'), row('again')
         assert made['character']['params'] == {'makeover': 'glass'} and not made['character']['reused'] and made['character']['peak_cuts'] == 0, made['character']
-        assert made['character']['past_measured'] == ['makeover'], made['character']   # past what is measured by design (b013c)
+        assert made['character']['past_measured'] == ['makeover'], made['character']   # past what is measured by design
         assert again['character']['reused'] and again['character']['sha256'] == made['character']['sha256'], again['character']
         r = review(q, piece / 'review', cfg)
         assert r['character_makeovers'] == {'v': {'makeover': 'glass', 'purpose': 'a glassy, unreal line for a dream'}}, r.get('character_makeovers')

@@ -1,11 +1,11 @@
-"""SFZ files read as a documented subset (0.8 step 3.2; the SFZ format documentation, sfzformat.com): the regions of
+"""SFZ files read as a documented subset (the SFZ format documentation, sfzformat.com): the regions of
 SFZ 1 with their key and velocity ranges and crossfades, pitch centre, tune and transpose, volume, offset and end, loop
 mode and points, amplitude envelope, and group and off_by, under the headers and directives that carry their defaults
 (<control> default_path, <global>, <master>, <group>, #define, #include; <master> is ARIA's level between <global> and
 <group>, found in the official legato tutorial's programs).  Every other header and opcode is counted and named as
 not used: soundbank.py sfz writes them into its receipt, so nothing of a region's sound is dropped without a word.
 
-Read as the documentation has it (each rule found missing by the third outside review of 0.8, or in its pages):
+Read as the documentation has it:
 - a header or an opcode may follow another on a line with or without a space between;
 - a comment is // to the line's end or /* ... */, whichever begins first (a /* inside a line comment starts nothing);
 - `key` sets lokey, hikey and pitch_keycenter where it stands; a pitch_keycenter its own header sets wins (ARIA);
@@ -80,8 +80,8 @@ def _fold(name):
 def spelled(folder, part, listed):
     """`part` as `folder` lists it: itself where it is listed, else the one name there that differs from it only in case
     or Unicode form, else itself (then no file is found by it).  SFZ files made where case does not count name PIANO.WAV
-    for Piano.wav: Windows and macOS find it, and the build, which looks a sample up by its listed name, did not (the
-    whole review of 0.8); taken so on every system, an instrument reads alike everywhere.  `listed` keeps each folder's
+    for Piano.wav: Windows and macOS find it, and the build, which looks a sample up by its listed name, did not;
+    taken so on every system, an instrument reads alike everywhere.  `listed` keeps each folder's
     names for the file being read."""
     names = listed.get(folder)
     if names is None:
@@ -104,7 +104,7 @@ def _text(path, root, start, seen, size, listed, defines):
     """The file's text with each #include pulled in (named from the main file's folder, `start` below the root) and
     comments left out; the size is counted before a file is read, so none is taken whole to learn it is too large.  A
     file's byte order mark is read as one (it hid a first-line #include or #define, and the regions it brought were
-    left out: the review of 0.8.0); an #include's name takes the #define names before it ("$part", as sfizz takes it)."""
+    left out); an #include's name takes the #define names before it ("$part", as sfizz takes it)."""
     if len(seen) >= MAX_INCLUDES:
         raise ValueError(f'{path.name}: more than {MAX_INCLUDES} SFZ files through #include (or one that includes itself)')
     size[0] += path.stat().st_size
@@ -126,7 +126,7 @@ def _text(path, root, start, seen, size, listed, defines):
         name = m[1]
         for k in sorted(defines, key=len, reverse=True):   # the longest first ($PIANO before $PIAN), as _tokens does
             # bounded before it grows, as _tokens bounds the opcodes: names doubling at each step made a name of 4 MB
-            # from 1 KB (the Astra review of the fixes for 0.8.0); no system takes a path this long
+            # from 1 KB; no system takes a path this long
             n = name.count(k)
             if n and len(name) + n * (len(defines[k]) - len(k)) > MAX_NAME:
                 raise ValueError(f'{path.name}: #include "{m[1]}" grows past {MAX_NAME:,} characters once its #define names are replaced')
@@ -153,7 +153,7 @@ def _tokens(text):
             if n and len(line) + n * (len(defines[name]) - len(name)) > MAX_BYTES - grown:
                 raise ValueError(f'more than {MAX_BYTES:,} characters of SFZ text once its #define names are replaced')
             line = line.replace(name, defines[name])
-        grown += len(line)   # the text so far, replaced: lines after a grown one count too (3.9 MB made 7.8: the fourth review)
+        grown += len(line)   # the text so far, replaced: lines after a grown one count too (3.9 MB made 7.8)
         if grown > MAX_BYTES:
             raise ValueError(f'more than {MAX_BYTES:,} characters of SFZ text once its #define names are replaced')
         marks = sorted([(mm.start(), mm.end(), 'h', mm[1]) for mm in re.finditer(r'<(\w+)>', line)]
@@ -172,11 +172,11 @@ def read(path, root, visited=None):
     path below `root` it names (from the
     main file's folder and the default_path in force); and what was not used:
     {'regions': [...], 'not_used': {'headers': {...}, 'opcodes': {...}}}.  The file itself lies inside `root`.  With
-    `visited` (0.14, the sfizz engine), that list is given every SFZ file the text was read from, an #include as often as
+    `visited` (the sfizz engine), that list is given every SFZ file the text was read from, an #include as often as
     it was pulled in."""
     # the file named, and each folder between the root and it, no link (the root itself may be one, resolved once): a
-    # link resolved first was never seen (the fourth review), nor one behind a root resolved before it came here (the
-    # whole review: the command resolved it), so the file is named from the root as given or as resolved, or refused
+    # link resolved first was never seen, nor one behind a root resolved before it came here
+    # (the command resolved it), so the file is named from the root as given or as resolved, or refused
     given, top = Path(path).absolute(), Path(root).absolute()
     if files.linked(given):
         raise ValueError(f'{given.name} is a link or a junction; give the .sfz file itself')

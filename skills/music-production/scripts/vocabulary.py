@@ -1,4 +1,4 @@
-"""The writing vocabulary (0.12, design D): for each family of the style maps, the progressions, cadences, voicings,
+"""The writing vocabulary: for each family of the style maps, the progressions, cadences, voicings,
 devices, textures and rhythms its sources document, each marked documented (with the source and pages it rests on) or
 the skill's choice (with why), in references/vocabulary.json; read-only and outside musiclib, so that the renderer's
 identity (render.engine_hash) does not change with it.
@@ -10,7 +10,7 @@ shortlist(style, ...) gives the entries for a style entry ("rock/punk") or a fam
 entries it is for, or "*" for every style of its family.  They are filtered by function and kind, put in an order the
 piece's seed draws (documented and chosen entries alike, each marked which it is), then interleaved by function, so that
 the first few cover different functions (lift, darken, arrive, drive and the rest) rather than one: a fixed order put the
-same entries first in every piece, and agents take from the top (the owner, 2026-11-30).  The same seed gives the same
+same entries first in every piece, and agents take from the top.  The same seed gives the same
 list.  A device a piece uses is recorded as `vocab:<id>` in a decision, which the sameness count reads.
 
 check(data) lists what makes a vocabulary file invalid; vocabulary_check.py runs it on the file."""
@@ -32,7 +32,7 @@ LIMIT, MOST = 12, 50
 
 
 def _snapshot():
-    """The plugin snapshot this command holds (0.14, musiclib/plugins.py), or None."""
+    """The plugin snapshot this command holds (musiclib/plugins.py), or None."""
     try:
         from musiclib import plugins
     except ImportError:
@@ -107,7 +107,7 @@ def check(data, families=None, styles=None):
             if not (isinstance(st, list) and st and (st == ['*'] or all(s in styles for s in st))):
                 bad.append(f'{where}: styles is ["*"] (every style of its family) or style entries of the maps')
             elif st != ['*'] and any(s.split('/')[0] != fam for s in st):
-                # an entry is for styles of its own family (Astra's review b012c: a borrowed child style passed)
+                # an entry is for styles of its own family (a borrowed child style passed)
                 bad.append(f'{where}: its styles are of the family {fam}, not {", ".join(s for s in st if s.split("/")[0] != fam)}')
             if 'example' in e and not _text(e['example']):
                 bad.append(f'{where}: example is text')
@@ -187,7 +187,7 @@ def summary(found):
         lines = [f'Vocabulary for {found["style"]}: {len(found["entries"])} of {found["total"]} entries, in the order the seed drew'
                  + (f' ({found["seed"]})' if found.get('seed') is not None else ' (no --seed: by id)') + ', interleaved by function:']
         for e in found['entries']:
-            # a plugin's entry (0.14) is its author's choice, not the skill's
+            # a plugin's entry is its author's choice, not the skill's
             chooser = (f'the {e["id"].split(":", 1)[0]} author' if ':' in e['id'] else 'the skill') + "'s choice"
             mark = (f'documented: {e["source"]["author"]} {e["source"]["year"]}, {e["source"]["pages"]}' if e['status'] == 'documented'
                     else f'{chooser}: {e["why"]}')

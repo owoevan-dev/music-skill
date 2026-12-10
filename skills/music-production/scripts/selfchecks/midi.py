@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). MIDI: the performed and the notated file, ports, controllers, bends, ticks, the bounded reader and inspect-midi.
+"""selfcheck.py's checks of one area. MIDI: the performed and the notated file, ports, controllers, bends, ticks, the bounded reader and inspect-midi.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -38,7 +38,7 @@ def define(S):
         good=work/'roundtrip.mid';rejects(lambda:midi.read(good,max_bytes=10))
         # The skill reads its own exports back bounded by their size, not by the limits for MIDI from elsewhere: a
         # project may hold 500,000 notes, a million note events before its controllers, which is the million a file
-        # from elsewhere may hold.  (Found by a review of 0.4.0.)
+        # from elsewhere may hold.
         p=example();p.pop('harmony',None);p['clock']['bars']=64;p['sections']=[{'id':'a','start_bar':0,'bars':64}];t=p['tracks'][0];p['tracks']=[t]
         t['notes']=[{'id':f'x{k}','on':round(k*.08,2),'duration':.05,'pitch':48+k%12} for k in range(3000)]
         t['performance']={'notes':{n['id']:{'velocity':80} for n in t['notes']},'cc':[]};validate(p);midi.write(p,work/'many.mid')
@@ -77,7 +77,7 @@ def define(S):
         assert not any(e[1]>>4==14 for x in midi.read(work/'bend_score.mid')['tracks'] for e in x['events'])
         # The additive synth plays the curve the MIDI holds: no bend before its first point (a note on beats 0-2 under a
         # first point on beat 4 sounds its own pitch, as the wheel rests until then), and a ramp under a tempo change
-        # reaches at a beat the value the MIDI gives that beat; controllers alike.  (Found by a review of 0.4.0.)
+        # reaches at a beat the value the MIDI gives that beat; controllers alike.
         from musiclib.model import bend_events,cc_events
         c=Clock({'clock':{'bars':2,'meter':[4,4],'tempo':[[0,60],[2,120]]},'sections':[]})
         a={'engine':'additive','performance':{'bend':[[4,2],[6,2]],'cc':[]}}
@@ -121,8 +121,8 @@ def define(S):
     def one_tempo():
         # FluidSynth leaves a small rounding behind at each tempo event, so a synthesis file with tempo changes is played
         # from its copy at one tempo (steady.py): the same messages in the same order, each at the time the file's own
-        # tempo map gives it.  A file at one tempo is played as it is, also where it names that tempo twice (found by the
-        # review b0121a), and what is no MIDI file is left to FluidSynth.
+        # tempo map gives it.  A file at one tempo is played as it is, also where it names that tempo twice,
+        # and what is no MIDI file is left to FluidSynth.
         from musiclib import steady
         from musiclib.surge import _seconds
         p=example();t=p['tracks'][0];beats=int(Clock(p).total_beats)

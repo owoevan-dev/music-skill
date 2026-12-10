@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). Mixing and mastering: buses, the room and the stage, loudness, the limiter, the production tools, automation, range control, the master, analysis.
+"""selfcheck.py's checks of one area. Mixing and mastering: buses, the room and the stage, loudness, the limiter, the production tools, automation, range control, the master, analysis.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -73,7 +73,7 @@ def define(S):
         assert abs(calibrated+3.01)<.05 and abs(k_level(x)-in_time)<.05,(calibrated,k_level(x),in_time)
         return {'sine_997hz_0dbfs_lufs':round(calibrated,3),'frequency_vs_time_domain_db':round(float(k_level(x)-in_time),4)}
     def loudness_measures():
-        # The measures analyze and the mix's rules of version 2 read (0.6): momentary and gated loudness by BS.1770,
+        # The measures analyze and the mix's rules of version 2 read: momentary and gated loudness by BS.1770,
         # the clarity of a response, and what a project writes of how much each part sounds.
         from musiclib import measure,mixbus
         R=audio.RATE;t=np.arange(10*R)/R;rng=np.random.default_rng(11)
@@ -101,7 +101,7 @@ def define(S):
         loud=rng.standard_normal((2*R,2))*.2;quiet=rng.standard_normal((8*R,2))*.2*10**(-30/20)
         both=np.concatenate([loud,quiet]);alone=measure.integrated(loud);gated=measure.integrated(both);ungated=measure.k_level(both)
         assert abs(gated-alone-10*np.log10(18.5/20))<.05 and gated-ungated>6,(alone,gated,ungated)
-        # How near a mix is heard, as one room (0.6): C80 from the response the mix gives its parts, in the octaves of
+        # How near a mix is heard, as one room: C80 from the response the mix gives its parts, in the octaves of
         # 500, 1000 and 2000 Hz.  A direct sound with reflections of half its amplitude at 20 ms and at 100 ms: each
         # reflection has a quarter of the energy sent, in every octave, so early is 1 + 0.25 and late 0.25, and the
         # clarity 10 log10(5) = 6.9897 dB.  It is the room's: the notes played through it do not enter.
@@ -183,7 +183,7 @@ def define(S):
         assert abs(quieter[1]['hall']-10**-3*1*10**-1)<2e-3*quieter[1]['hall']
         # A part played backwards fills its written span whatever its notes' gates say (render.reversed_notes), so
         # it counts for the written span: the same for a gate of 0.1 as for 1.0 (it had followed the gate, and the
-        # clarity of a piece moved by 7 dB with a field the renderer does not read: a review of 0.6.0).
+        # clarity of a piece moved by 7 dB with a field the renderer does not read).
         backwards=[]
         for gate in (.1,1.0):
             held(two_,[(0,4)]);two_['reverse']=True;two_['performance']['notes'][two_['notes'][0]['id']]['gate']=gate
@@ -191,7 +191,7 @@ def define(S):
         assert backwards[0]==backwards[1] and abs(backwards[0]-10**-3*2*10**-1)<2e-3*backwards[0],backwards
         two_.pop('reverse')
         # The time a part counts for is the time its renderer holds its notes, each worked out here by hand at 120 to
-        # the minute (the third review of 0.6.0 found the performed notes counted where the renderer plays others):
+        # the minute (the performed notes had been counted where the renderer plays others):
         # - a drum hit of four beats on key 35 that the part's key map moves onto key 36, where a louder hit of half a
         #   beat starts with it: the renderer keeps the louder and drops the other, so 0.25 s, as without the long hit;
         # - a slur, notes of 0.45 beat at beats 0 and 0.5: one note from 0 to 0.475 s, the gap filled; and with notes
@@ -219,7 +219,7 @@ def define(S):
         # - a Surge patch built an octave down is played an octave up, and a key past 127 at 127: notes of four beats
         #   and of half a beat written on 116 and 117 both play key 127, so the first is cut one tick before the second
         #   strikes at beat 1 (959 of the beat's 960 ticks) and the second holds 0.25 s; written on 48 and 49 they play
-        #   60 and 61 and the first holds its 2 s (a last review of 0.6.0 found the written keys counted).
+        #   60 and 61 and the first holds its 2 s (the written keys had been counted).
         for name_,keys_ in (('surge_top',(116,117)),('surge_mid',(48,49))):
             bass_=span_part([(0,4,keys_[0]),(1,.5,keys_[1])],engine='surge',surge={'preset':'sub_bass_3'});bass_.pop('program');spans_[name_]=counted(bass_)
         by_hand_={'mapped':.25,'alone':.25,'slur':.475,'wide_slur':.35,'crossfade0':.475,'crossfade-80':.475,'mono4':.75,'mono1':.75,'surge_top':959/960*.5+.25,'surge_mid':2.0}
@@ -230,7 +230,7 @@ def define(S):
         # The project's keys: rules 1 or 2, version 2 only on the bus chain, a clarity only with version 2.
         q=example();q['mix'].update(chain='bus',rules=2,c80_db=6);validate(q)
         # A clarity is set on the reverbs' returns: a project that sends nothing to a reverb is refused, not rendered
-        # with the clarity passed over (a review of 0.6.0); one part sending is enough.
+        # with the clarity passed over; one part sending is enough.
         q=example();q['mix'].update(chain='bus',rules=2,c80_db=6);[t['mix'].pop('reverb_db',None) for t in q['tracks']]
         try:validate(q);raise AssertionError('a clarity with no reverb send was accepted')
         except ValueError as e:assert 'mix.c80_db' in str(e) and 'reverb' in str(e),e
@@ -259,7 +259,7 @@ def define(S):
         # The interpolation is the curve through the samples.  Worked out here term by term, not by the transform it
         # uses: for N samples (N even) with spectrum X, x(t) = (1/N) [sum over |k| < N/2 of X_k e^(2 pi i k t / N)
         # + X_(N/2) cos(pi t)], the term at half the rate being a cosine through its samples.  Every fourth value is a
-        # sample again.  (Until a review of 0.6.0 the term at half the rate went up doubled, and this check compared
+        # sample again.  (The term at half the rate once went up doubled, and this check compared
         # the function with the same mistake.)
         s=rng.standard_normal((64,2));N=len(s);X=np.fft.fft(s,axis=0);tt=np.arange(4*N)/4;k=np.arange(-N//2+1,N//2)
         curve=((X[k%N][None,:,:]*np.exp(2j*np.pi*k[None,:,None]*tt[:,None,None]/N)).sum(axis=1).real+X[N//2].real[None,:]*np.cos(np.pi*tt)[:,None])/N
@@ -351,7 +351,7 @@ def define(S):
         q={'tracks':[kick],'clock':p['clock']};pad={'id':'pad','mix':{'duck':{'by':'kick','depth_db':9,'attack_ms':4,'hold_ms':20,'release_ms':200}}}
         g,_=production.duck(np.ones((n,2)),q,pad,clock);hit=int(clock.seconds(1)*48000)
         assert abs(20*np.log10(g[hit+int(.01*48000),0])+9)<.1 and g[hit+int(.45*48000),0]>.97,(g[hit+480,0],g[hit+21600,0])
-        # (a review of 0.9) a duck's `keys` is a list of keys: one number passed validate and stopped the render with
+        # a duck's `keys` is a list of keys: one number passed validate and stopped the render with
         # a traceback ('int' object is not iterable)
         dq=example();dq['tracks'][0]['mix']['duck']={'by':dq['tracks'][3]['id'],'keys':36}
         try:validate(dq);raise AssertionError('duck keys as one number')
@@ -392,7 +392,7 @@ def define(S):
         folded=rel(audio.RATE-5*7000)
         assert folded<-80,folded  # measured: -146.6 dB
         out[7000]['folded_fifth_db']=round(folded,1)
-        # 0.11: as an object, a curve at a drive on the same path: tanh is the number to the bit; each curve keeps the
+        # as an object, a curve at a drive on the same path: tanh is the number to the bit; each curve keeps the
         # loudness and its folded fifth under -80 dB (measured: atan -124.2, alg -113.1, erf -168.7); the softest knee
         # (atan) makes the weakest third harmonic, the firmest (erf) the strongest
         x=np.stack([.5*np.sin(2*np.pi*7000*t)]*2,axis=1);thirds={}
@@ -406,7 +406,7 @@ def define(S):
             assert abs(kept)<.01 and rel(audio.RATE-5*7000)<-80 and receipt=={'drive':1.0,'curve':curve},(curve,kept,rel(audio.RATE-5*7000))
             thirds[curve]=round(rel(21000),1)
         assert min(thirds,key=thirds.get)=='atan' and max(thirds,key=thirds.get)=='erf',thirds
-        # a drive of 0 is no saturation in either form, an empty object the defaults (b011a)
+        # a drive of 0 is no saturation in either form, an empty object the defaults
         assert [production.saturating({'saturate':v}) for v in (0,.2,{},{'drive':0},{'drive':0,'curve':'erf'},{'curve':'atan'})]==[False,True,True,False,False,True]
         default,receipt=production.saturate(x,{'mix':{'saturate':{}}})   # drive 0.5, tanh
         assert receipt=={'drive':.5,'curve':'tanh'} and np.array_equal(default,production.saturate(x,{'mix':{'saturate':.5}})[0])
@@ -480,23 +480,23 @@ def define(S):
         assert len(cut)==1 and cut[0]['track']==c['id'] and cut[0]['suggested_cut_db']==3.0,cut
         c['role']='bass';assert analysis.balance(q,levels,group)==[]  # a bass may sit 3 dB under the tune
         # A lead that rests through a section has no active frames there and no figures, not a masked share of 0/0
-        # (NaN, which a report cannot hold); one that plays gets them.  (Found by a review of 0.4.0.)
+        # (NaN, which a report cannot hold); one that plays gets them.
         rate=audio.RATE;n=4*rate;tone=(np.sin(2*np.pi*440*np.arange(n)/rate)*.1)[:,None].repeat(2,axis=1)
         rows=analysis.lead_presence(np.zeros((n,2)),tone,[('a',0,n)])
         assert rows==[{'section':'a','lead_active_frames':0}] and json.dumps(rows,allow_nan=False),rows
         rows=analysis.lead_presence(tone,tone*.5,[('a',0,n)])
         assert rows[0]['lead_active_frames']>5 and all(np.isfinite(v) for k,v in rows[0].items() if k!='section'),rows
-        # the guides read the fields as they are (Astra's reviews b011g and b011h: a bare `lead_minus_accompaniment` in four
+        # the guides read the fields as they are (a bare `lead_minus_accompaniment` in four
         # guides, and "each section's" fields where a section without the lead has `lead_active_frames` alone)
         import re
         refs=Path(__file__).resolve().parents[2]/'references'
         bare=[(f.name,m.start()) for f in sorted(refs.glob('*.md')) for m in re.finditer(r'`lead_minus_accompaniment`',f.read_text(encoding='utf-8'))]
         assert not bare,bare
-        said=(refs/'outputs.md').read_text(encoding='utf-8')   # and an empty list without a lead or anything to set it against (b011j)
+        said=(refs/'outputs.md').read_text(encoding='utf-8')   # and an empty list without a lead or anything to set it against
         assert 'has `lead_active_frames` alone' in said and 'the list is empty where the render has no lead' in said
         # Analysis regions by names of their own: a --span named as a section is, or one label given twice, is refused
         # before anything is read (they shared their figures, and a section's came out 19.6 dB wrong with a cut
-        # suggested on it; GPT Pro's seventh review of 0.4.0); a round asks before its render.
+        # suggested on it); a round asks before its render.
         from musiclib.revision import revision_round
         analysis.region_names(['intro','verse'],[('focus',1,2),('other',3,4)])
         assert rejects(lambda:analysis.region_names(['span:focus','tail'],[('focus',3,4)]))
@@ -518,7 +518,7 @@ def define(S):
         assert audio.automated(x,[[0,0],[16,0]],clock) is None
         return {'points':len(many)}
     def a_part_moves_by_one_gain_for_each_channel():
-        # mix.move (0.9 step 3): a part's place along a path or a swing, the two gains of that one place applied to each
+        # mix.move: a part's place along a path or a swing, the two gains of that one place applied to each
         # sample of the part folded to a point; what is refused; what an excerpt and a review make of it.
         from musiclib import move
         from musiclib.review import review
@@ -612,7 +612,7 @@ def define(S):
         visit=move.summary({'type':'path','points':[[1,0],[1.03125,1],[1.0625,0]]},0,c120);assert visit['highest']==1 and abs(visit['fastest_pan_per_second']-64)<.7,visit
         fast=move.summary({'type':'swing','beats':.25,'width':1,'phase_beats':.03125},0,c120)
         assert fast['lowest']<-.999 and fast['highest']>.999 and abs(fast['fastest_pan_per_second']-2*np.pi/.125)<.6,fast
-        # (the second review) a swing's ends are read where they fall, not at the nearest millisecond: a quarter-beat
+        # a swing's ends are read where they fall, not at the nearest millisecond: a quarter-beat
         # triangle of width 1 at 120 turns at 31.25 ms and 93.75 ms and read 0.992
         tri=move.summary({'type':'swing','beats':.25,'width':1,'shape':'triangle'},0,c120);assert tri['lowest']==-1 and tri['highest']==1,tri
         tri2=move.summary({'type':'swing','beats':.25,'width':.6,'shape':'triangle','phase_beats':.1},.2,c120);assert tri2['lowest']==-.4 and tri2['highest']==.8,tri2
@@ -661,7 +661,7 @@ def define(S):
         said=processes(q,0,16);assert f'{q["tracks"][0]["id"]}: movement across the image' in said and 'kick: movement across the image' in said and not any(x.startswith(q['tracks'][1]['id']+': movement') for x in said),said
         return {'refused':len(refused)+4,'mono_dip_db':facts['mono_dip_db'],'fold_loss_db':part['fold_loss_db'],'fastest':facts['fastest_pan_per_second']}
     def an_amplifier_makes_one_signal_of_a_parts_notes():
-        # mix.amp (0.9 step 3): a part's notes through one chain of filters and memoryless curves, at eight times the
+        # mix.amp: a part's notes through one chain of filters and memoryless curves, at eight times the
         # rate.  What that must do, on made signals: tones together make products that the same tones through separate
         # chains do not; the alias residue is small; silence stays silence; the block size does not matter; a change in
         # one place leaves the rest; and what is refused.
@@ -781,7 +781,7 @@ def define(S):
         assert not [x for x in review(qm,work/'amp_review_measured')['questions'] if x['id'].startswith('amp_level')]
         return {'products_db':products,'alias_8x_db':round(res8,1),'alias_1x_db':round(res1,1),'block_sizes_db':round(blocks,1),'hard_case_db':[round(v,1) for v in hard_db],'elsewhere_db':[round(before,1),round(after,1)],'refused':len(refused)}
     def a_part_played_by_string_is_checked_and_strummed_by_string():
-        # Playing by string (0.9 step 3): what a part's strings and its notes' string and mute must be, the damping of a
+        # Playing by string: what a part's strings and its notes' string and mute must be, the damping of a
         # muted note band by band, the fade that ends a string's note, a strum's order by string, the builder's frets.
         from musiclib import strung, expression
         from musiclib.builder import Song
@@ -866,11 +866,11 @@ def define(S):
         # as played, everywhere the notes are read: the roll, review, an excerpt, the exported MIDI
         q=strung_part([(0,1,40,{'string':6}),(1,.25,43,{'string':6}),(0,8,45,{'string':5})]);q['clock']['tempo']=[[0,120]];q['tracks'][0]['performance']['notes']['n0']['gate']=1.6;validate(q)
         got={e['id']:(e['end_tick'],bool(e.get('string_ended'))) for e in performed(q['tracks'][0],Clock(q))};assert got=={'n0':(TPQ,True),'n1':(TPQ+TPQ//4,False),'n2':(8*TPQ,False)},got
-        # (the second review) a note is written no longer than its string lets it sound, so the readers of written
+        # a note is written no longer than its string lets it sound, so the readers of written
         # lengths (the views by section, review's intervals) say what sounds; the builder shortens a ringing note
         said=message(strung_part([(0,6,40,{'string':6}),(1,1,41,{'string':6})]));assert 'begins at beat 1' in said and 'write it 1 beats long' in said,said
         validate(strung_part([(0,1,40,{'string':6}),(1,1,41,{'string':6}),(0,6,45,{'string':5})]))
-        # (the third review) the length the message gives is one that is accepted: in full, and no shorter than a tick
+        # the length the message gives is one that is accepted: in full, and no shorter than a tick
         said=message(strung_part([(0,1,40,{'string':6}),(.1171875,1,41,{'string':6})]));assert 'write it 0.1171875 beats long' in said,said
         validate(strung_part([(0,.1171875,40,{'string':6}),(.1171875,1,41,{'string':6})]))
         third=1/3;said=message(strung_part([(third,3.9,40,{'string':6}),(4,1,43,{'string':6})]));told=float(said.split('write it ')[1].split(' beats')[0])
@@ -892,7 +892,7 @@ def define(S):
         q3=strung_part([(4,.08,40,{'string':6}),(4.08,1,43,{'string':6})]);q3['clock']['tempo']=[[0,120]]
         for k in ('n0','n1'):q3['tracks'][0]['performance']['notes'][k]['timing_ms']=-100
         validate(q3);two=cut_tool.extract(q3,2,1);validate(two);assert len(two['tracks'][0]['notes'])==1,two['tracks'][0]['notes']
-        # (the third review) the excerpt of a valid part is a valid part: a note carried over the cut by its gate, its
+        # the excerpt of a valid part is a valid part: a note carried over the cut by its gate, its
         # string's next note written a quarter beat into the bar and played 100 ms late, is written to that note and
         # still plays to the stroke; a note that sounds a sixteenth of a second into the bar before another pitch on
         # its string is kept; a pickup played after the bar's first stroke of its string leaves a valid excerpt
@@ -1078,7 +1078,7 @@ def define(S):
         from musiclib.render import retrigger_trims
         q=on_two_strings(under,2);assert retrigger_trims(q['tracks'][0],Clock(q))==0 and sum(n.get('retrigger_trimmed',False) for n in performed(q['tracks'][0],Clock(q)))==1
         plain=example();assert retrigger_trims(plain['tracks'][0],Clock(plain))==sum(n.get('retrigger_trimmed',False) for n in performed(plain['tracks'][0],Clock(plain)))
-        # (the second review with a place to run code) The same over many seeded cuts: two or three strings, some on
+        # The same over many seeded cuts: two or three strings, some on
         # one pitch, held across the cut or struck within a few ticks of it, as written or by their timing, under a
         # part offset of up to 300 ms either way, swing and a tempo change at the cut.  A string that sounds across
         # the cut and a quarter beat on is in the passage, to where the piece ends it.  (Placed clear of the other
@@ -1117,8 +1117,8 @@ def define(S):
         return {'refused':len(refused)+8,'palm_low_db':round(low,1),'palm_high_db':round(high,1),'widest_reach':got['widest_reach']['frets']}
     def a_stem_too_faint_to_measure_is_silent():
         # A stem with a peak but no half second above a millionth has no level: it is silent, as a stem without a peak is,
-        # and is named so (the percentile of no blocks raised IndexError, a traceback: found by the review of 0.9's
-        # movement in the level meter of every release).
+        # and is named so (the percentile of no blocks raised IndexError, a traceback, in the
+        # level meter of every release).
         x=np.zeros((audio.RATE,2),dtype=np.float32);x[100]=3.6e-5;audio.write_wav(work/'faint.wav',x)
         try:audio.reference_level(work/'faint.wav')
         except ValueError as e:assert str(e)=='Silent stem',e
@@ -1126,7 +1126,7 @@ def define(S):
         assert audio.reference_level(work/'faint.wav','peak')<-88
         return {'peak':3.6e-5}
     def processing_catalog_matches_the_table():
-        # The processing catalog (0.11, references/processing-catalog.json): one entry for each of the table's Surge XT
+        # The processing catalog (references/processing-catalog.json): one entry for each of the table's Surge XT
         # Effects types and Airwindows algorithms and for each of the skill's own tools; every fragment validates in a
         # project, on a part of a role the entry serves; every fallback is a tool of the skill's own, every source cited is in
         # the catalog's list, every effect measured; the repeat and varies_when are the table's.
@@ -1157,8 +1157,8 @@ def define(S):
         import re
         assert not re.search(r'\b[A-Za-z]:[\\/]|/(?:home|Users)/',text),'a local path in the catalog'   # (written so that the source names none)
         from musiclib import production
-        assert production.wanted({'mix':{'wow_flutter':{}}}) and by_id['mix.wow_flutter']['fragment']['mix']['wow_flutter']   # {} plays its defaults (b011d)
-        # ... on a part and on the whole mix, as the explicit defaults do (Astra's review b011e: the mix's {} played nothing);
+        assert production.wanted({'mix':{'wow_flutter':{}}}) and by_id['mix.wow_flutter']['fragment']['mix']['wow_flutter']   # {} plays its defaults
+        # ... on a part and on the whole mix, as the explicit defaults do (the mix's {} played nothing);
         # another value that is not an object, false among them, plays none and raises nothing, as before 0.11
         from musiclib import mixbus
         x=(np.random.default_rng(3).standard_normal((24000,2))*.1).astype(np.float32)
@@ -1171,7 +1171,7 @@ def define(S):
         assert mixbus.premix_production({'mix':{'wow_flutter':{}}}) and np.array_equal(on_bus({}),on_bus(defaults)) and not np.allclose(on_bus({}),x)
         return {'tools':len(by_id),'surge_fx':sum(i.startswith('surge_fx.') for i in by_id),'airwindows':sum(i.startswith('airwindows.') for i in by_id),'sources':len(cat['sources'])}
     def the_report_check_reads_what_the_plugin_shows():
-        # 0.11, the second part (Astra's review d011b, point 2): the host's report is accepted only as the chain asked.  The
+        # the host's report is accepted only as the chain asked.  The
         # plugin's texts are read in the table's units (a ratio "1 : 6.12" or "6.12 : 1", ms beside s, kHz beside Hz); a right
         # report passes; another type, another algorithm, two thresholds swapped, a control missing or every control read back
         # as zero is refused; Nimbus's density and texture, shown centred or not by its mode (check_report_random.py found it),
@@ -1204,7 +1204,7 @@ def define(S):
             out['configuration_mode']=mode;out.update(shown)
             return [{'type':'Nimbus','shown':out}]
         assert spec['grain_density']['shown_by_mode']=={'Granularizer':True,'Pitch Shifter':False,'Looping Delay':False,'Spectral Madness':True}
-        # each read as the mode the report shows formats it, and in that formatting alone (Astra's review b011d: density 50 passed for 0)
+        # each read as the mode the report shows formats it, and in that formatting alone (density 50 passed for 0)
         surgefx.check_report(nimbus('Pitch Shifter',grain_density=0.03,grain_texture=93.75),report('Pitch Shifter',grain_density='50.02 %',grain_texture='87.50 %'))
         surgefx.check_report(nimbus('Granularizer',grain_density=-40,grain_texture=50),report('Granularizer',grain_density='-40.00 %',grain_texture='50.00 %'))
         surgefx.check_report(nimbus('Spectral Madness',grain_density=-40,grain_texture=50),report('Spectral Madness',grain_density='-40.00 %',grain_texture='0.00 %'))
@@ -1215,7 +1215,7 @@ def define(S):
             else:raise AssertionError(f'{mode}: {shown} accepted for {asked}')
         return {'refused':9,'nimbus_read_by_its_mode':True}
     def effects_search_fits_spreads_and_names_what_it_does_not_know():
-        # studio.py effects (0.11): a search keeps only the tools that fit (role, kind, character words), shows the skill's own
+        # studio.py effects: a search keeps only the tools that fit (role, kind, character words), shows the skill's own
         # tools beside the plugin's whatever their numbers, takes each kind before any twice, lets the seed choose the
         # rows and their order (without one the same rows each time), always ends with `nothing`, ranks first what the
         # style's map documents for the role, and refuses a word it does not know with the nearest; --describe gives a
@@ -1266,7 +1266,7 @@ def define(S):
         assert code==0 and len(lines)==6 and lines[0].startswith(f'{fx.search("drums")["count"]} of {len(fx.catalog()["tools"])} tools fit') and lines[-1].lstrip().startswith('nothing'),out
         code,out,_=run('--role','drums','--limit','4','--seed','9','--json');assert code==0 and [r['id'] for r in json.loads(out)['rows']]==[x.split(' ',3)[2] for x in lines[1:]],out[:300]
         code,_,err=run('--kind','spacey');assert code==2 and "did you mean 'space'?" in err and err.count('\n')==1,err
-        # Astra's review b011d: a tool the map names for the role stays though its own roles leave the role out (jazz's piano
+        # a tool the map names for the role stays though its own roles leave the role out (jazz's piano
         # compressor), its row naming every source; within a kind the families take turns (three rows of one kind, three families)
         jazz=fx.search('harmony',style='jazz/swing',kind='dynamics',everything=True)
         row=next((r for r in jazz['rows'] if r['id']=='mix.compressor'),None)
@@ -1277,7 +1277,7 @@ def define(S):
             three=fx.search('melody',kind='colour',seed=s,limit=3)['rows'][:-1]
             assert len({fx.family(fx.tools()[r['id']]) for r in three})==3,(s,[r['id'] for r in three])
         # the skill's own tools that stand in for a plugin's where Surge XT Effects is missing (their `prefer` names it) take
-        # the last turn in their kind and come after the other rows of their group (0.11's completion: the test pieces' agents
+        # the last turn in their kind and come after the other rows of their group (the test pieces' agents
         # took the skill's chorus from the list, none the plugin's); before, 7 of these 12 seeds showed one before another
         # row, and every pop list showed one of the map's rows before the plugin's
         assert {i:fx.stands_in(e) for i,e in fx.tools().items() if fx.stands_in(e)}=={'mix.saturate':['airwindows.ToTape6','airwindows.BussColors4','surge_fx.tape'],
@@ -1289,7 +1289,7 @@ def define(S):
             named=[r for r in fx.search('harmony',style='pop',seed=s)['rows'][:-1] if r['why'].startswith('the map of pop documents it')]
             ids=[r['id'] for r in named];assert last(named)==sorted(last(named)) and ids.index('surge_fx.chorus')<ids.index('effects.chorus'),(s,ids)
         # J-pop's band entries read the rock and pop maps for the roles their own map leaves empty (style-maps.json's
-        # treatments_from, the skill's choice with its reason; 0.11's completion: a test piece's agent saw nothing ranked for
+        # treatments_from, the skill's choice with its reason; a test piece's agent saw nothing ranked for
         # J-pop), each row naming the map; the family's other entries and the family alone borrow nothing, nor a lender's
         # entries for its own styles; a word `sounds` takes as a role is refused with the part's role it most often plays
         jd=fx.search('drums',style='jpop/anime-opening',seed=3)
@@ -1302,7 +1302,7 @@ def define(S):
         else:raise AssertionError('--role keys was taken')
         assert fx.describe('nothing')['id']=='nothing' and fx.summary(fx.describe('nothing')).startswith('nothing: ')
         assert 'Measured at its defaults: level' in fx.summary(fx.describe('ToTape6'))
-        # every description has `controls`, as outputs.md says (Astra's review b011e: the skill's own tools had no key)
+        # every description has `controls`, as outputs.md says (the skill's own tools had no key)
         for i in fx.tools():
             d=fx.describe(i)
             if i.startswith(('surge_fx.','airwindows.')):assert isinstance(d['controls'],dict) and d['controls'],i
@@ -1317,7 +1317,7 @@ def define(S):
     found['the_report_check_reads_what_the_plugin_shows'] = the_report_check_reads_what_the_plugin_shows
     found['effects_search_fits_spreads_and_names_what_it_does_not_know'] = effects_search_fits_spreads_and_names_what_it_does_not_know
     def top_end_parts():
-        # 0.9 step 4.  analyze said how far the master's top lies from its line and, against a genre's published
+        # analyze said how far the master's top lies from its line and, against a genre's published
         # slope, to "look there first": at the cymbals, the low-passes, the patches.  It now says which parts carry
         # the band from 6 to 16 kHz, from the stems (each part after its own processing, before the buses, the shared
         # reverbs and the master), and beside each what bounds its top: a low-pass inside the band, an amplifier's
@@ -1336,7 +1336,7 @@ def define(S):
         line=summary.top_end_line({'top_end':t})
         assert line.startswith('Top end (6-16 kHz) by part, from the stems: ') and f'{kit} 75%' in line and 'drum parts 75%' in line and f'{ids[0]} 5% (low-pass 9000 Hz)' in line and f'{ids[1]} 0% (low-pass 14000 Hz, amp bass)' in line and f'{ids[2]} 15%,' in line,line
         assert summary.top_end_line({})=='' and summary.top_end_line({'top_end':top_end(q,{})})==''
-        # The second review.  (1) A stem's power is its two channels' power: a part panned hard to one side at equal
+        # (1) A stem's power is its two channels' power: a part panned hard to one side at equal
         # power had half the share of the same part in the middle (the stem was folded to one channel first), and
         # a top out of phase between the sides had none.
         from musiclib.analysis import top_power
@@ -1355,14 +1355,14 @@ def define(S):
         # no `drums` flag, it was not counted with the drums.
         by_role=copy.deepcopy(q);kit_part=next(t for t in by_role['tracks'] if t.get('drums'));kit_part.pop('drums');kit_part['role']='drums'
         assert top_end(by_role,power)['drums_share_pct']==75.0
-        # the third review: a drum part is one by what it is (the flag, a drum machine, the role, a kit's patch),
+        # a drum part is one by what it is (the flag, a drum machine, the role, a kit's patch),
         # wherever the mix sends it: a kit sent to another bus is still the drums' share.  And a share is given to
         # three decimals, so that the summary's "other parts" is right to its one: eight parts of 11.116% and a
         # ninth of 11.072% (it printed 11.0 for 11.1).
         sent=copy.deepcopy(q);next(t for t in sent['tracks'] if t.get('drums'))['mix']['bus']='fx';assert top_end(sent,power)['drums_share_pct']==75.0
         nine2=copy.deepcopy(q);nine2['tracks']=[{**copy.deepcopy(q['tracks'][2]),'id':f'p{k}'} for k in range(9)]
         assert 'the other 1 parts 11.1%' in summary.top_end_line({'top_end':top_end(nine2,{**{f'p{k}':11116.0 for k in range(8)},'p8':11072.0})})
-        # the third review: the files a draft removes are those a finished full render's own report says it delivered
+        # the files a draft removes are those a finished full render's own report says it delivered
         from musiclib.render import earlier_delivery
         layer=lambda lid,*kinds:{lid:{'tracks':['a'],'files':{k:f'layers/{lid}.{k}' for k in kinds}}}
         done={'status':'TECHNICAL_PASS_AUDITION_PENDING','draft':False,'checks':{'tail_quiet':True},
@@ -1398,7 +1398,7 @@ def define(S):
     found['an_amplifier_makes_one_signal_of_a_parts_notes'] = an_amplifier_makes_one_signal_of_a_parts_notes
     found['a_part_played_by_string_is_checked_and_strummed_by_string'] = a_part_played_by_string_is_checked_and_strummed_by_string
     def a_headphone_version_places_every_part():
-        # mix.headphones (0.9 step 3, musiclib/ears.py): the responses as shipped, a point heard from a direction by two
+        # mix.headphones (musiclib/ears.py): the responses as shipped, a point heard from a direction by two
         # gains ahead of fixed filters, the room's first reflections as one fixed pair, a part as one point or two, its
         # place from its pan, its movement or mix.around, what is refused, and what the mix leaves out for two ears.
         import hashlib
@@ -1539,7 +1539,7 @@ def define(S):
         every=sorted(f'{t["id"]}.wav' for t in qd['tracks'])
         assert sorted(n for d,n,ch in seen['wrote'][:2*len(every)] if (d,ch)==('stems',2))==every and sorted(n for d,n,ch in seen['wrote'][:2*len(every)] if (d,ch)==('mixin',4))==every,seen['wrote']
         assert delivered['left_out']==['mono_below_hz',"the buses' saturation"] and delivered['file']=='headphones.wav'
-        # (the owner's review: this read a literal empty mix and could not fail) the parts as the mixer got them hold no stage position, and the project's own still does
+        # (this read a literal empty mix and could not fail) the parts as the mixer got them hold no stage position, and the project's own still does
         assert len(seen['tracks'])==len(qd['tracks']) and all('depth_m' not in m for m in seen['tracks']) and qd['tracks'][-1]['mix']['depth_m']==6,seen['tracks']
         # the mix's graph for two ears, with stand-ins for FFmpeg: one input a part (four channels: placed, and before its
         # place for the sends), the sends from channels 2 and 3, a stage depth raising no send; the ordinary graph as ever
@@ -1571,7 +1571,7 @@ def define(S):
         whole_text=(real/good['data']).read_bytes()
         try:
             for name,kw in (('null',{'note':'null'}),('zeros',{'array':zeros}),('short',{'array':b''}),('words',{'array':whole_text.replace(b' ',b' x ',1)}),
-                            ('reshaped',{'note':json.dumps({**good,'shape':[36,2,512]})}),   # the third review: the same samples in another shape pass the hash
+                            ('reshaped',{'note':json.dumps({**good,'shape':[36,2,512]})}),   # the same samples in another shape pass the hash
                             ('cut',{'array':whole_text[:len(whole_text)//2]}),('large',{'array':whole_text.replace(whole_text.split()[0],b'99999999',1)}),
                             ('unsourced',{'note':json.dumps({**good,'source':None})}),('unhashed',{'note':json.dumps({k:v for k,v in good.items() if k!='array_sha256'})})):
                 ears.ASSET=spoiled(name,**kw);ears._cache.clear()
@@ -1696,8 +1696,7 @@ def define(S):
             from musiclib import summary as told
             assert 'Top end (6-16 kHz) by part, from the stems: ' in told.analysis(a,work/'render_bus'/'analysis.json')
             # A report from elsewhere may say anything: a bus that is none of the mix's six is refused before its name
-            # becomes a file's (returns/bus_<name>.wav was read from wherever a path in the name led; GPT's security
-            # audit of 0.5, L01).
+            # becomes a file's (returns/bus_<name>.wav was read from wherever a path in the name led).
             odd=work/'render_bus_odd';shutil.rmtree(odd,ignore_errors=True);shutil.copytree(work/'render_bus',odd)
             told=json.loads((odd/'report.json').read_text(encoding='utf-8'))
             for assigned in ({t['id']:'../../../../beside' for t in p['tracks']},{'no_such_part':'lead'},{p['tracks'][0]['id']:['lead']},['lead']):
@@ -1711,7 +1710,7 @@ def define(S):
             assert any('number ones they tag pop' in w for w in b['warnings'])==(pg['difference']<-analysis_mod.STEEPER_THAN_GENRE),(pg,b['warnings'])
             return {'sections':len(a['sections']),'lead_presence':a['lead_presence'],'published_genre':pg}
         def rules_2_render():
-            # The mix's rules of version 2 (0.6): the buses' chains of version 1 with the saturation between two
+            # The mix's rules of version 2: the buses' chains of version 1 with the saturation between two
             # resamplers, a master with one true-peak limiter and no delay, and a clarity where a project asks one,
             # set from the project file.  None of these is set from a measurement of the audio.  The same project under
             # version 1 stays as it was (render_bus above: checked there).
@@ -1784,7 +1783,7 @@ def define(S):
             w=render(work/'rules2_wide.json',work/'render_rules2_wide',config,cache,draft=True)
             assert all(w['checks'].values()) and 'alimiter' not in w['mastering']['delivery_chain'] and w['mastering']['rules']==2 and w['buses']['rules']['reverb'] is None,w['mastering']
             # A wide mix compresses no bus: its record names no lead threshold and its summary says none (it named the
-            # threshold of a compressor that was not there: a review of 0.6.0).
+            # threshold of a compressor that was not there).
             assert w['buses']['rules']['lead_threshold_dbfs'] is None and 'lead compressor' not in said.render(w,work/'render_rules2_wide') and '[sum_lead]anull[bus_lead]' in (work/'render_rules2_wide'/'mix.filtergraph.txt').read_text(encoding='utf-8')
             # Layers of a loop under version 2 read what the full mix set, add up to the loop, and need no delay: the
             # master has no look-ahead to trail by (under version 1 the master trails its layers by some 10 ms).
@@ -1794,7 +1793,7 @@ def define(S):
             mix=np.asarray(audio.read_wav(lo_/'loop.wav')[0],dtype=np.float64);both=parts[0]+parts[1]
             corr=float(np.sum(both*mix)/np.sqrt(np.sum(both**2)*np.sum(mix**2)))
             assert all(lr['checks'].values()) and corr>.98 and abs(lp['layers']['sum_minus_loop_db'])<3 and lp['layers']['aligned_frames']==0,(corr,lp['layers'])
-            # What a review of 0.6.0 found, on the mix alone (stems written here, no notes rendered).
+            # Faults once found, on the mix alone (stems written here, no notes rendered).
             from musiclib import limiter
             from musiclib.model import Clock
             R=audio.RATE;cfg_=audio.load_config(config);click=np.zeros((2*R,2),dtype=np.float32);click[R]=1.0
@@ -2080,7 +2079,7 @@ def define(S):
             e2,a2,g2=tone(yc,82.41)-tone(yn,82.41),tone(yc,110.0)-tone(yn,110.0),tone(yc,98.0)-tone(yn,98.0)
             assert e2<-20 and abs(a2)<3 and abs(g2)<3 and rc['strung']['ended_by_next_stroke']==1,(e2,a2,g2,rc['strung'])   # the string's next note sounds as it would
             # E2 carried past G2 on its string by its gate, A2 a beat after G2: E2 does not come back under A2 (found
-            # before the first review with E2 written for four beats, which is now refused: a string's notes were
+            # with E2 written for four beats, which is now refused: a string's notes were
             # synthesized alternately in two passes, and what a note still sounded when its pass's next note began
             # was left as it was: +92 dB there)
             longer=[(0,1,40,{'string':6},{'gate':1.6}),(1,1,43,{'string':6},{'gate':1.6}),(2,2,45,{'string':6})]   # each still held when its string's next comes
@@ -2117,7 +2116,7 @@ def define(S):
             assert fall_m>fall_o+15 and rm['strung']['palm']==1 and rm['strung']['passes']==1,(fall_m,fall_o,rm['strung'])
             return {'apart_minus_plain':same,'tail_seconds':tail,'e2_back_under_the_note_after_next_db':round(back,1),'first_under_third':under,'e2_after_its_strings_next_db':round(e2,1),'a2_db':round(a2,1),'palm_falls_db':round(fall_m,1),'open_falls_db':round(fall_o,1)}
         def analysis_names_the_lead_the_span_and_the_peak():
-            # 0.9.2 (design-0.9.2.md, M2, M4, M5, T12), on the bus render a check above made.
+            # 0.9.2, on the bus render a check above made.
             import shutil
             from musiclib import audio,summary as sm
             from musiclib.analysis import analyze
@@ -2169,7 +2168,7 @@ def define(S):
             assert analyze(work/'render_bus')['lead_source']=='buses'   # a render with a lead bus reads it, as before
             return {'lead_stems':len(melody)}
         def analysis_reads_each_lead_span():
-            # 0.12 (B3.8): where the plan hands the lead from one part to another inside a section, each span is read as
+            # where the plan hands the lead from one part to another inside a section, each span is read as
             # its carrier's stem against the sum of every other stem there, under its own id, in the file and on the
             # summary; the sections keep their rows (the lead bus against the rest) and a span that cannot be read says why.
             import shutil
@@ -2224,7 +2223,7 @@ def define(S):
             assert np.array_equal(audio.read_wav(ran)[0],audio.read_wav(work/'render_fields_011'/rec['processed_stem'])[0])
             return {'filters':len(want),'stem_is_the_chain':True}
         def surge_fx_chain():
-            # A part's Surge XT Effects chain (0.11, musiclib.surgefx).  On a configuration without the plugin the part
+            # A part's Surge XT Effects chain (musiclib.surgefx).  On a configuration without the plugin the part
             # plays without it, and its receipt, the report (also when the stem comes from the cache) and the printed
             # summary say so.  With the plugin the chain is applied, every parameter of each type shown as the plugin read
             # it back, the part brought back to the level it entered the chain at, the stem made the same twice and kept by
@@ -2245,7 +2244,7 @@ def define(S):
             fxc=work/'cache_fx';receipt=lambda name:json.loads((work/name/'stem_receipts.json').read_text(encoding='utf-8'))[0]
             dry=render(work/'surge_fx.json',work/'render_fx_missing',work/'no_fx_config.json',fxc);rec=receipt('render_fx_missing')
             assert rec['surge_fx']['state']=='bypassed' and 'not installed' in rec['surge_fx']['reason'] and 'surge_fx' not in rec['filter_chain'],rec.get('surge_fx')
-            # bypassed is as without the field, to the sample (no pass split round a chain that does nothing: b011a)
+            # bypassed is as without the field, to the sample (no pass split round a chain that does nothing)
             nofx=copy.deepcopy(q);nofx['tracks'][0]['mix'].pop('surge_fx');save_json(work/'surge_fx_none.json',nofx)
             render(work/'surge_fx_none.json',work/'render_fx_none',work/'no_fx_config.json',work/'cache_fx_none')   # (a cache entry keeps one stem)
             stem_of=lambda name:audio.read_wav(work/name/'stems'/f'{t["id"]}.wav')[0]
@@ -2284,12 +2283,12 @@ def define(S):
                 finally:audio.run=real
                 rf=receipt('render_fx_failed')
                 assert rf['surge_fx']['state']=='bypassed' and rf['surge_fx']['cached'] is False and 'failed' in rf['surge_fx']['reason'] and t['id'] in f['surge_fx']['bypassed'],rf['surge_fx']
-                # made again without the chain from its raw take: as without the field, to the sample (Astra's review b011c)
+                # made again without the chain from its raw take: as without the field, to the sample
                 assert 'surge_fx' not in rf['filter_chain'] and np.array_equal(stem_of('render_fx_failed'),stem_of('render_fx_none')),rf['filter_chain']
                 render(work/'surge_fx.json',work/'render_fx_retried',config,work/'cache_fx_failing');rg=receipt('render_fx_retried')
                 assert not rg['stem_reused'] and rg['surge_fx']['state']=='applied' and rg['stem_sha256']==ra['stem_sha256'],rg.get('surge_fx')
                 # the headphone version runs the chain again: a run that fails there alone, the speaker stem from the cache,
-                # is said in the receipt, the report and the summary (Astra's review b011a)
+                # is said in the receipt, the report and the summary
                 hq=copy.deepcopy(q);hq['mix'].update(chain='bus',headphones=True);save_json(work/'surge_fx_phones.json',hq)
                 render(work/'surge_fx_phones.json',work/'render_fx_phones',config,work/'cache_fx_phones')
                 def phones_fail(argv,folder,label,*rest,**named):
@@ -2302,7 +2301,7 @@ def define(S):
                 assert rh['stem_reused'] and rh['surge_fx']['state']=='applied' and rh['surge_fx_headphones']['state']=='bypassed',rh
                 assert hp['surge_fx']['bypassed']=={t['id']+' (headphone version)':rh['surge_fx_headphones']['reason']},hp['surge_fx']
                 assert f'{t["id"]} (headphone version) (' in summary.render(hp,work/'render_fx_phones_failed')
-                # and the other way: the speaker stem's run fails, the headphone version's applies (Astra's review b011c)
+                # and the other way: the speaker stem's run fails, the headphone version's applies
                 def speaker_fail(argv,folder,label,*rest,**named):
                     if str(label).startswith('surge_fx_') and 'headphones' not in str(folder):raise RuntimeError('the host stopped (a check)')
                     return real(argv,folder,label,*rest,**named)
@@ -2316,7 +2315,7 @@ def define(S):
                 # An exact chain keeps no take of its own; one set to vary plays once for the part's audio into it: its take is
                 # kept in the part's cache entry, the headphone version plays it too, and so do later renders while that audio
                 # and the chain are the same (a pan changes neither); a take whose samples are not those kept is made again;
-                # compare names a part that played its chain anew, and a chain's changed control with both values (d011b).
+                # compare names a part that played its chain anew, and a chain's changed control with both values.
                 from musiclib import compare as comparing
                 assert fx['repeat']=='exact' and 'take_reused' not in fx and not (fxc/ra['cache_key']/f'{surgefx.TAKE}.f32').exists(),fx
                 vq=copy.deepcopy(hq);vt=vq['tracks'][0]
@@ -2347,7 +2346,7 @@ def define(S):
                 assert f'Played anew through Surge XT Effects set to vary (part of a change there is the effect\'s own): {vt["id"]} (tape (degrade_depth)).' in summary.compare(fresh,work/'compare_fx.json')
                 deeper=copy.deepcopy(vq);deeper['tracks'][0]['mix']['surge_fx'][0]['params']['degrade_depth']=60
                 assert comparing.project_changes(vq,deeper)['tracks'][vt['id']]['mix']=={'surge_fx[0].params.degrade_depth':[40,60]}
-                # Astra's review b011d: an edit whose chain fails after the host ran (there, a fully wet echo left the part silent)
+                # an edit whose chain fails after the host ran (there, a fully wet echo left the part silent)
                 # kept its take over the one the cached stem was made from, and the project put back played two takes. Now the
                 # failed run keeps no take: put back, the stem comes from the cache with its own take, and the headphone version
                 # plays that take too; a take that is not the stem's (another key) has the part made again, both versions alike.
@@ -2371,12 +2370,12 @@ def define(S):
                 assert not b2['stem_reused'] and 'take it was made from' in b2.get('cache_rejected',{}).get('stem',''),(b2['stem_reused'],b2.get('cache_rejected'))
                 assert np.array_equal(centre('render_fx_revert_2'),stem_of('render_fx_revert_2'))   # one take for both versions again
                 # a take whose samples changed under the stem's own key is not one the chain would use again: the stem is made
-                # again with the take, both versions alike (Astra's review b011e: the headphone version had taken a new one)
+                # again with the take, both versions alike (the headphone version had taken a new one)
                 sound=work/'cache_fx_revert'/b2['cache_key']/f'{surgefx.TAKE}.f32';damaged=bytearray(sound.read_bytes());damaged[1001]^=1;sound.write_bytes(bytes(damaged))
                 render(work/'surge_fx_varies.json',work/'render_fx_revert_3',config,work/'cache_fx_revert');b3=receipt('render_fx_revert_3')
                 assert not b3['stem_reused'] and 'take it was made from' in b3.get('cache_rejected',{}).get('stem',''),(b3['stem_reused'],b3.get('cache_rejected'))
                 assert np.array_equal(centre('render_fx_revert_3'),stem_of('render_fx_revert_3'))
-                # Tape before another effect varies: what follows can enlarge Tape's difference (Tape then DustBunny: Astra's review b011d)
+                # Tape before another effect varies: what follows can enlarge Tape's difference (Tape then DustBunny)
                 tdb={'id':'x','mix':{'surge_fx':[{'type':'tape'},{'type':'airwindows','algorithm':'DustBunny','params':{'amount':30}}]}}
                 assert surgefx.repeat(tdb)=='varies' and surgefx.varies(tdb)==['tape (before another effect)'] and surgefx.repeat({'id':'x','mix':{'surge_fx':tdb['mix']['surge_fx'][::-1]}})=='rounding'
                 out['with_the_plugin']=('applied, level kept, made the same twice and kept; a failed run kept nothing and is as without the field; '
@@ -2385,7 +2384,7 @@ def define(S):
                                         'stem is used only beside its own; compare names it and the control')
             return out
         def effects_table_matches_the_plugin():
-            # The table against the plugin (0.11, the second part; design section 6): every Surge XT Effects type and every
+            # The table against the plugin: every Surge XT Effects type and every
             # Airwindows algorithm is set at its defaults on a short tone, four to a chain, and the host's report of each is
             # accepted (surgefx.check_report: the type, the algorithm and every control the table names, each value the plugin
             # shows within its tolerance of the default asked); a plugin that took another algorithm or read a knob otherwise
@@ -2408,7 +2407,7 @@ def define(S):
                 done=surgefx.apply(here/'in.wav',here/f'out{k:03d}.wav',track,cfg,here/'stems',here/'logs')   # check_report runs inside
                 assert [c['type'] for c in done['chain']]==[c['type'] for c in chain] and all(c.get('algorithm')==e.get('algorithm') for c,e in zip(done['chain'],chain)),done['chain']
                 runs+=1
-            # an end of a control is the end itself (Astra's review b011d: Fracture's mix of 0 % was set at raw 0.003 and still
+            # an end of a control is the end itself (Fracture's mix of 0 % was set at raw 0.003 and still
             # processed, 49 dB under the dry signal): at 0 it gives the part back as the exciter at a mix of 0 does, sample for sample
             dry={}
             for name,chain in (('exciter',[{'type':'exciter','params':{'output_mix':0}}]),('fracture',[{'type':'airwindows','algorithm':'Fracture','params':{'mix':0}}])):
@@ -2489,7 +2488,7 @@ def define(S):
         found['a_part_played_by_string_renders_string_by_string'] = a_part_played_by_string_renders_string_by_string
         found['a_headphone_version_renders_beside_the_master'] = a_headphone_version_renders_beside_the_master
         def a_failed_pass_leaves_no_scratch_file():
-            # 0.9 step 5 (left by the reviews of 0.8 and 0.9): where an FFmpeg pass fails in the middle of a part's
+            # where an FFmpeg pass fails in the middle of a part's
             # chain or of a loud delivery, the files the pass before it wrote for it stayed in the render's folder (a
             # chorus's intermediate stem, clipped.wav, limited.wav).  FFmpeg is made to fail at a named pass.
             from musiclib.render import render
@@ -2517,7 +2516,7 @@ def define(S):
             left=stopped('loud2',loud2,'deliver_0');assert 'limited.wav' not in left and 'clipped.wav' not in left,left
             loud1=copy.deepcopy(base);loud1['mix'].update(chain='bus',loudness='loud',target_lufs=-9);loud1['mix'].pop('rules',None)
             left=stopped('loud1',loud1,'deliver_0');assert 'limited.wav' not in left and 'clipped.wav' not in left,left
-            # the third review: a loop's float copy, written to measure its peak, when that measurement fails
+            # a loop's float copy, written to measure its peak, when that measurement fails
             looped=copy.deepcopy(base);looped['loop']={'start_bar':0};validate(looped)
             left=stopped('looped',looped,'measure_loop_float');assert not [x for x in left if 'loop_float' in x],left
             # the confirmation review: a loop layer's premix, when the pass that masters it fails

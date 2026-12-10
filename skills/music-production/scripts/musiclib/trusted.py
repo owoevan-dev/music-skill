@@ -1,4 +1,4 @@
-"""MIT. `studio.py install` (0.14, research/design-0.14.md P6): a program or a plugin from the trusted list
+"""MIT. `studio.py install`: a program or a plugin from the trusted list
 (references/trusted-sources.json), each pinned per system by its file's size and SHA-256 and its binary's SHA-256, run
 only when the user asked for that item.  Without `--yes` nothing is fetched: the entry holds the size and the hash in
 advance, so the item is described from the list alone.  With `--yes`, on the user's word: the pinned file is fetched (or
@@ -242,14 +242,14 @@ def _tree(folder):
         if p.is_file():
             out[p.relative_to(folder).as_posix()] = _sha(p)
         elif p.is_dir():
-            out[p.relative_to(folder).as_posix() + '/'] = None   # an added empty folder is a difference too (Astra p014d)
+            out[p.relative_to(folder).as_posix() + '/'] = None   # an added empty folder is a difference too
         else:
             return None
     return out
 
 
 def install(ident, runtime, config, output, yes=False, archive_cache=None, offline=False, items=None, system_key=None):
-    """Describe a trusted item, or with `yes` install it and write the new configuration (design P6)."""
+    """Describe a trusted item, or with `yes` install it and write the new configuration."""
     from .audio import absolute_paths
     from .model import save_json
     items = items if items is not None else load()
@@ -286,7 +286,7 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
             raise ValueError(f'{entry["executable"]} in the archive is not the pinned binary')
         if files.occupied(target):
             # a retry after an interruption: a folder holding exactly the archive's files is adopted; another is refused
-            # (Astra's review p014b: a changed file beside the pinned binary had been adopted)
+            # (a changed file beside the pinned binary had been adopted)
             if _tree(target) != _tree(staging):
                 raise ValueError(f'{target} holds something other than the pinned files of {ident}: move it aside to install {ident} there')
         else:

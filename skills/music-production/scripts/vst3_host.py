@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The general VST3 host (0.14, research/design-0.14.md part V): plays one part through a VST3 instrument, or one
+"""The general VST3 host: plays one part through a VST3 instrument, or one
 part's audio through a VST3 effect, with pedalboard, and writes a 32-bit float WAV; or sets a plugin's sound and saves
 its state.
 
@@ -103,7 +103,7 @@ def play(plugin, job, np):
     """The part's messages through an instrument: (frames x 2 at the job's length, the latency the plugin reports).  The
     plugin is primed with silence, then plays without a reset, so pedalboard does not take its reported latency out (it does
     so only in a call that resets): the host renders that much longer and drops it from the start, the latency the plugin
-    reports and no more (a sound's own attack stays; design V7.3's rule, met for instruments on 2026-12-06)."""
+    reports and no more (a sound's own attack stays)."""
     rate, buffer = job['rate'], job['buffer']
     prime = int(round(job.get('prime_seconds', 0) * rate))
     if prime:
@@ -137,7 +137,7 @@ DC_HZ = 5.0   # the first-order high-pass a chain ends with, as the Surge XT Eff
 
 def process(plugin, x, rate, buffer, np):
     """`x` (frames x 2) through an effect: (its output at the input's frames, the flushes it needed).  The whole part goes in
-    one call with the plugin reset, so that pedalboard takes out the latency the plugin reports, as design V7.3 counted on:
+    one call with the plugin reset, so that pedalboard takes out the latency the plugin reports:
     fed in buffers with no reset after the first, a plugin reporting 2,048 samples put the part 2,048 samples late
     (2026-12-06).  A plugin that still returns fewer frames than it was given is flushed with silence, as before."""
     frames = len(x)
@@ -188,7 +188,7 @@ def effect(job, np):
     for k, slot in enumerate(slots, 1):
         try:
             y, report = through(job, slot, y, rate, np)
-        except SystemExit as e:   # which slot failed, counted from 1 as mix.vst3_fx is (Astra p014c)
+        except SystemExit as e:   # which slot failed, counted from 1 as mix.vst3_fx is
             raise SystemExit(f'slot {k} ({Path(slot["plugin"]).name}): {e}') from None
         except Exception as e:
             raise SystemExit(f'slot {k} ({Path(slot["plugin"]).name}): {type(e).__name__}: {e}') from None
@@ -202,7 +202,7 @@ def effect(job, np):
 
 def settle(plugin, np, rate, buffer, blocks=4):
     """Let the plugin take up what was restored, loaded or set: a plugin applies a state, a preset or a parameter on its
-    audio thread, so the raw_state read before it processes a block is the one before (Astra's review p014c: Surge XT
+    audio thread, so the raw_state read before it processes a block is the one before (Surge XT
     saved its default state for a preset, and Surge XT Effects its old type).  A few silent buffers are processed."""
     if getattr(plugin, 'is_instrument', False):
         for _ in range(blocks):
@@ -261,7 +261,7 @@ def _number(text):
 
 def takes(par):
     """What a parameter takes, in words: its listed values, or its range with its units (pedalboard's own message printed
-    a range with no units as "0.0None": the 0.14 walkthrough)."""
+    a range with no units as "0.0None")."""
     ranges = getattr(par, 'ranges', None) or {}
     if ranges:
         values = [str(v) for v in ranges.values()]
@@ -277,8 +277,8 @@ def takes(par):
 
 
 def describe(plugin, find=None):
-    """Every parameter, or those whose name holds `find`: its name, what it shows now and what it takes (vst3 params: the
-    0.14 walkthrough found no way to learn a plugin's names or values without its window)."""
+    """Every parameter, or those whose name holds `find`: its name, what it shows now and what it takes (vst3 params: there
+    had been no way to learn a plugin's names or values without its window)."""
     out = []
     for name in names(plugin):
         if find is not None and str(find).lower() not in name.lower():
@@ -286,7 +286,7 @@ def describe(plugin, find=None):
         par = plugin._get_parameter_by_python_name(name)
         ranges = getattr(par, 'ranges', None) or {}
         out.append({'name': name, 'shown': shown(plugin, name), 'takes': takes(par),
-                    'choices': [str(v) for v in ranges.values()] if ranges else None})   # every one (Astra r014a: 200 of 957)
+                    'choices': [str(v) for v in ranges.values()] if ranges else None})   # every one (200 of 957)
     return out
 
 
@@ -346,8 +346,8 @@ def choose(plugin, name, value, take_up):
     """Set one parameter; returns what a restore of the state must read back.  A value given as one of the parameter's
     listed values is set at the first raw value that shows it once the plugin has taken it up (`take_up`): the middle of
     its sampled raw range, then the sampled value itself.  A listed choice's edge, where pedalboard sets it, came back on a
-    restore as the choice before it (fx_type Distortion as Rotary Speaker: Astra's review p014c), while a continuous
-    control's text is a sample of it, its middle showing another value (a delay of 251.04 ms showed 252.18: p014d)."""
+    restore as the choice before it (fx_type Distortion as Rotary Speaker), while a continuous
+    control's text is a sample of it, its middle showing another value (a delay of 251.04 ms showed 252.18)."""
     par = parameter(plugin, name)
     ranges = getattr(par, 'ranges', None) or {}
     if isinstance(value, str) and ranges:
@@ -361,7 +361,7 @@ def choose(plugin, name, value, take_up):
                 raise SystemExit(f'the parameter {name!r} does not show {value!r} at the raw values pedalboard lists for it; nothing is saved')
     if ranges and numeric_grid(ranges):
         # a control shown on a grid of numbers (Surge XT's envelope times, delay times and detune: up to 1000 steps): the
-        # step nearest the number given, in the units it shows (the second 0.14 walkthrough: only the exact text of a step
+        # step nearest the number given, in the units it shows (only the exact text of a step
         # was taken, and 400 ms or a delay synced to the tempo could not be found)
         key, text = nearest_step(name, ranges, value)
         for raw in ((key[0] + key[1]) / 2, key[0]):
@@ -384,7 +384,7 @@ def choose(plugin, name, value, take_up):
 def away(par, was):
     """A raw value at which a parameter shows something other than at `was`: the middle of its listed range farthest from
     `was` (a switch's other end), else halfway round its range.  Halfway round put a switch at either end on its middle,
-    which a switch may read as the value it holds (Astra r014b: Surge XT's keytrack and retrigger, set again, refused)."""
+    which a switch may read as the value it holds (Surge XT's keytrack and retrigger, set again, refused)."""
     listed = [k for k in (getattr(par, 'ranges', None) or {}) if isinstance(k, tuple) and len(k) == 2]
     if len(listed) > 1:
         low, high = max(listed, key=lambda k: abs((k[0] + k[1]) / 2 - was))
@@ -461,7 +461,7 @@ def setup(job, np):
     if unkept:
         # A plugin may show a host none of a restored state's values: Surge XT, measured 2026-12-07, read its defaults after a
         # restore while the restored state played the change (global_volume -12 dB saved and restored: 12.0 dB lower), and
-        # this check refused every value it was given (the 0.14 walkthrough).  Where every value set reads, after the restore,
+        # this check refused every value it was given.  Where every value set reads, after the restore,
         # as it did before it was set, the readout says nothing: the state is checked instead, to hold a change (it differs
         # from the state before the values were set) and to restore unchanged.  A plugin that shows a different value, or a
         # state the values did not change, is refused as before.
@@ -469,15 +469,15 @@ def setup(job, np):
         if unshown and state != base_state and read_state(fresh) == state:
             checked = 'state'
         elif unshown and state == base_state and read_state(fresh) == state and held_already(plugin, job, base_state, take_up):
-            # the values asked for were the state's already (Astra r014a: the same setting applied again was refused): each
-            # moved away changes the state, and set again returns it to the same bytes; said so (r014b: "they changed it")
+            # the values asked for were the state's already (the same setting applied again was refused): each
+            # moved away changes the state, and set again returns it to the same bytes; said so ("they changed it")
             checked = 'held'
         else:
             name = unkept[0]
             raise SystemExit(f'the plugin did not keep {name} = {job["params"][name]!r} in its state (a fresh restore reads '
                              f'{read(name, expected[name][0])!r}); nothing is saved')
-    # (a preset or a state given is not compared with the plugin's default: a preset may be the default, and Astra p014d
-    # saw a genuine default preset refused so; the plugin is let to take it up before its state is read)
+    # (a preset or a state given is not compared with the plugin's default: a preset may be the default, and
+    # a genuine default preset was refused so; the plugin is let to take it up before its state is read)
     Path(job['save_state']).write_bytes(state)
     if job.get('report'):
         Path(job['report']).write_text(json.dumps({'checked': checked, 'unshown': unkept, 'chosen': chosen}, ensure_ascii=False), encoding='utf-8')

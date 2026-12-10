@@ -408,9 +408,11 @@ def setup(cfg, name, project_folder, state_in, label_folder, preset=None, params
         shutil.rmtree(work, ignore_errors=True)
 
 
-def parameters(cfg, name, state_in=None, label_folder=None):
+def parameters(cfg, name, state_in=None, label_folder=None, find=None):
     """`vst3 params`: every parameter of the configured plugin `name` (its state restored from `state_in`, a checked
-    state file, where given) as [{"name", "shown", "takes", "choices"}], read by the host; nothing is saved."""
+    state file, where given) as [{"name", "shown", "takes", "choices"}], read by the host; nothing is saved.  With
+    `find`, the host describes only the parameters whose name holds it (0.15: describing one sweeps its values, and
+    Surge XT has 2,855)."""
     plugin, binary, component, pylib = locate(cfg, name)
     base = Path(label_folder) if label_folder else Path(tempfile.gettempdir())
     base.mkdir(parents=True, exist_ok=True)
@@ -419,7 +421,8 @@ def parameters(cfg, name, state_in=None, label_folder=None):
     try:
         out = work / 'params.json'
         _run({'mode': 'params', 'plugin': str(plugin), 'component': component, 'pylib': str(pylib),
-              'state': str(state_in) if state_in else None, 'rate': RATE, 'buffer': BUFFER, 'out': str(out)}, work, 'vst3_params',
+              'state': str(state_in) if state_in else None, 'rate': RATE, 'buffer': BUFFER, 'out': str(out),
+              **({'find': find} if find else {})}, work, 'vst3_params',
              timeout=SETUP_SECONDS)
         rows = files.read_json(out) if files.regular_file(out) else None
         if not isinstance(rows, list):

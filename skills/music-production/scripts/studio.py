@@ -416,7 +416,7 @@ def main(args):
                 raise ValueError(f'--part {args.part} --slot {args.slot}: that slot of the part\'s mix.vst3_fx holds {slots[args.slot-1].get("plugin")!r}, not {args.name!r} (counted from 1)')
             spec=slots[args.slot-1] if t is not None and args.slot is not None else (t or {}).get('vst3')
             if spec and spec.get('plugin')==args.name and spec.get('state'):state_in=vst3.check_state(folder,spec['state'],f'{args.part} state')
-        rows=vst3.parameters(cfg,args.name,state_in,(folder/vst3.STATES) if folder else None)
+        rows=vst3.parameters(cfg,args.name,state_in,(folder/vst3.STATES) if folder else None,find=args.find)
         if args.find:rows=[r for r in rows if args.find.lower() in str(r.get('name','')).lower()]
         # escaped to ASCII, as every --json: a console's code page lacks letters a plugin's names hold, and its escape is no JSON
         # (Astra r014b: a preset "Digital Café" printed as Caf\xe9 on a CP950 pipe, and the whole answer failed to parse)

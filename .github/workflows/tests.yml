@@ -45,8 +45,24 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Decide whether this change is documentation only
+        id: scope
+        # A change of prose alone (tests/ci_scope.py says which files count) skips the renderer's setup and runs every
+        # repository test and the selfcheck without a configuration. Anything else, a manual run, or a base that cannot
+        # be fetched takes the full path. Both sides of every change are listed, a rename's too (--no-renames).
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ] || [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! git fetch --no-tags --depth=1 origin "$BASE"; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git diff --name-status --no-renames "$BASE" HEAD | python tests/ci_scope.py >> "$GITHUB_OUTPUT"
       - name: Install FluidSynth and FFmpeg (Ubuntu)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.scope.outputs.docs_only != 'true'
         # Without the recommended packages (qsynth, video drivers, a speech model and other extras the tests never use,
         # which also brought in the large General MIDI bank fluid-soundfont-gm) the download is 70 MB instead of 248 MB,
         # normally a few seconds. A slow mirror still stalls some downloads, so the packages are fetched first, each
@@ -61,7 +77,7 @@ jobs:
           done
           sudo apt-get install -y --no-install-recommends fluidsynth ffmpeg libarchive-tools
       - name: Install FluidSynth and FFmpeg (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && steps.scope.outputs.docs_only != 'true'
         run: brew install fluid-synth ffmpeg
       - name: Install the Python packages
         # requirements.txt pins NumPy by hash, which puts pip in hash-checking mode for everything that command
@@ -71,23 +87,34 @@ jobs:
           python -m pip install -r skills/music-production/requirements.txt
           python -m pip install pyyaml pytest pillow
       - name: Set up the renderer with the system tools
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && steps.scope.outputs.docs_only != 'true'
         run: python skills/music-production/scripts/bootstrap.py --system --runtime "$RUNNER_TEMP/runtime" --config "$RUNNER_TEMP/runtime/local-config.json"
+      - name: Keep the setup's downloaded archives between runs (Windows)
+        if: runner.os == 'Windows' && steps.scope.outputs.docs_only != 'true'
+        # The archives alone, never the installed runtime or its configuration: the setup still installs into a fresh
+        # runtime and checks each archive's size and SHA-256 against the lock, and the extracted executables again, so a
+        # cache can only save a download. The key follows the three files whose pins decide what the folder holds, and the
+        # Python whose pedalboard wheel it keeps. The action by its commit (v6.1.0).
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/archives
+          key: setup-archives-${{ runner.os }}-${{ runner.arch }}-py${{ matrix.python-version }}-${{ hashFiles('skills/music-production/references/runtime-lock.json', 'skills/music-production/references/surge-presets.json', 'skills/music-production/references/surge-catalog.json') }}
       - name: Set up the renderer with the pinned portable tools and Surge XT (Windows)
-        if: runner.os == 'Windows'
-        run: python skills/music-production/scripts/bootstrap.py --runtime "$RUNNER_TEMP/runtime" --config "$RUNNER_TEMP/runtime/local-config.json"
+        if: runner.os == 'Windows' && steps.scope.outputs.docs_only != 'true'
+        run: python skills/music-production/scripts/bootstrap.py --runtime "$RUNNER_TEMP/runtime" --config "$RUNNER_TEMP/runtime/local-config.json" --archive-cache "$RUNNER_TEMP/archives"
       - name: Compile every script
         run: python -m compileall -q skills tests examples
       - name: Run the tests, renders included
         env:
-          MUSIC_SKILL_CONFIG: ${{ runner.temp }}/runtime/local-config.json
+          # Empty on the documentation-only path, which the tests and the skill read as no configuration.
+          MUSIC_SKILL_CONFIG: ${{ steps.scope.outputs.docs_only != 'true' && format('{0}/runtime/local-config.json', runner.temp) || '' }}
           # A loop's Ogg Vorbis copy is optional for users; here it is required, so a missing encoder fails the run.
           # Not on macOS: Homebrew's ffmpeg lacks the libvorbis encoder (ffmpeg-full has it), so there the loop test notes
           # the copy as skipped, as it does for users with that FFmpeg.
-          MUSIC_SKILL_REQUIRE_OGG: ${{ runner.os != 'macOS' && '1' || '' }}
+          MUSIC_SKILL_REQUIRE_OGG: ${{ runner.os != 'macOS' && steps.scope.outputs.docs_only != 'true' && '1' || '' }}
           # Surge XT is optional for users too; the Windows job installs it, so there a setup that came out without it
           # fails the run instead of passing on the built-in fallback.
-          MUSIC_SKILL_REQUIRE_SURGE: ${{ runner.os == 'Windows' && '1' || '' }}
+          MUSIC_SKILL_REQUIRE_SURGE: ${{ runner.os == 'Windows' && steps.scope.outputs.docs_only != 'true' && '1' || '' }}
         run: python -m pytest -q tests
 
   # Figures to read, not a gate: this job cannot fail a build or hold up a pull request.

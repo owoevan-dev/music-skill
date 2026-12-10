@@ -429,17 +429,20 @@ def define(S):
         # A damaged cached wheel is set aside and the wheel fetched again from its locked address (bootstrap.download,
         # stood in for here), and that is the file handed back.
         import bootstrap,hashlib
-        good=b'pedalboard wheel';name=f'pedalboard-0.9.26-{bootstrap.wheel_tags()[0]}.whl';wc=work/'wheel_cache';wc.mkdir(exist_ok=True)
+        # A stated wheel tag, not this Python's: the check is of the cache and the download, and runs on a Python without
+        # pip too (0.15: it failed there on the empty ranking; a_python_without_pip_is_told_before_any_download).
+        tag='cp313-cp313-win_amd64'
+        good=b'pedalboard wheel';name=f'pedalboard-0.9.26-{tag}.whl';wc=work/'wheel_cache';wc.mkdir(exist_ok=True)
         (wc/name).write_bytes(b'damaged')
         lock={'optional':{'pedalboard':{'version':'0.9.26','wheels':{name:{'url':'https://files.pythonhosted.org/x/'+name,'bytes':len(good),'sha256':hashlib.sha256(good).hexdigest()}}}}}
-        real=bootstrap.download
+        real,real_tags=bootstrap.download,bootstrap.wheel_tags
         def fake(item,dest,offline):
             assert item['url'].endswith(name) and not offline
             dest.write_bytes(good)
         try:
-            bootstrap.download=fake
+            bootstrap.download=fake;bootstrap.wheel_tags=lambda:[tag]
             path,meta=bootstrap.pedalboard_wheel(lock,wc,False)
-        finally:bootstrap.download=real
+        finally:bootstrap.download=real;bootstrap.wheel_tags=real_tags
         assert path==wc/name and path.read_bytes()==good and file_hash(path)==meta['sha256'] and len(list(wc.glob(name+'.replaced-*')))==1
         # bootstrap.download tries a server error, a download cut short and a timeout again, after 3, 6 and 12 s, as
         # fetch_soundbanks.fetch does, and nothing else: one HTTP 504 from GitHub's servers stopped a whole install,
@@ -583,20 +586,91 @@ def define(S):
         # The wheel is the lock's best one for this Python by pip's own tag ranking, taken from the cache while its
         # bytes match the lock, else fetched from its locked address (bootstrap.download: at most its locked size,
         # hashed as it arrives); offline with nothing cached there is none, and a damaged copy is set aside.
-        import contextlib,hashlib,io
+        import contextlib,hashlib,importlib.util,io
         import bootstrap
-        tags=bootstrap.wheel_tags();assert tags,'pip ranks no wheel tags here'
+        # Where pip is here, its ranking must be readable (a pip whose tags moved would make the setup skip Surge XT).  The
+        # choice itself is tried on a stated ranking, so that the check runs on a Python without pip too, whose setup is
+        # told so instead (0.15: a_python_without_pip_is_told_before_any_download).
+        here=bootstrap.wheel_tags()
+        if importlib.util.find_spec('pip') is not None:assert here,'pip is here but ranks no wheel tags'
+        tags=['cp313-cp313-win_amd64','cp313-abi3-win_amd64','py3-none-any']
         name=f'pedalboard-0.0.0-{tags[0]}.whl';data=b'not a real wheel'
         lock={'optional':{'pedalboard':{'version':'0.0.0','wheels':{name:{'url':'https://files.pythonhosted.org/x/'+name,'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)},
+                                                                     'pedalboard-0.0.0-py3-none-any.whl':{'url':'https://files.pythonhosted.org/x/any.whl','sha256':'0'*64,'bytes':1},
                                                                      'pedalboard-0.0.0-cp27-cp27m-win32.whl':{'url':'https://files.pythonhosted.org/x/old.whl','sha256':'0'*64,'bytes':1}}}}}
         cache=work/'wheel_cache_lock';cache.mkdir()
-        assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
-        (cache/name).write_bytes(data);found,w=bootstrap.pedalboard_wheel(lock,cache,offline=True)
-        assert found==cache/name and w['bytes']==len(data)
-        (cache/name).write_bytes(b'damaged');said=io.StringIO()
-        with contextlib.redirect_stdout(said):assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
-        assert 'set aside' in said.getvalue() and len(list(cache.glob(name+'.replaced-*')))==1
-        return {'tag':tags[0]}
+        real_tags=bootstrap.wheel_tags;bootstrap.wheel_tags=lambda:list(tags)
+        try:
+            assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
+            # the best-ranked wheel is taken, not the one that also fits further down (py3-none-any)
+            (cache/name).write_bytes(data);found,w=bootstrap.pedalboard_wheel(lock,cache,offline=True)
+            assert found==cache/name and w['bytes']==len(data)
+            (cache/name).write_bytes(b'damaged');said=io.StringIO()
+            with contextlib.redirect_stdout(said):assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
+            assert 'set aside' in said.getvalue() and len(list(cache.glob(name+'.replaced-*')))==1
+        finally:bootstrap.wheel_tags=real_tags
+        return {'tag':here[0] if here else tags[0]}
+    def a_python_without_pip_is_told_before_any_download():
+        # 0.15 (a user's report against 0.12.1 to 0.14.0): pip installs the pedalboard wheel and ranks its tags, so a Python
+        # without it (a Debian or Ubuntu system python3, a virtual environment made without pip) is told so before any
+        # download, with what to do, and the setup skips Surge XT without fetching its archive.  Before, the archive came
+        # first and the line blamed the platform ("no pinned wheel for this Python and platform").  A Python started with -S
+        # has no site-packages, so no pip: the setup runs there with its downloads and system tools stood in for.
+        import importlib.util,subprocess
+        import bootstrap
+        probe=("import argparse,contextlib,io,json,sys\n"
+               "sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1])\n"
+               "from pathlib import Path\n"
+               "import bootstrap\n"
+               "calls=[]\n"
+               "class Stop(Exception):pass\n"
+               "def download(item,dest,offline):\n"
+               "    calls.append(item['url']);raise Stop()\n"
+               "bootstrap.download=download\n"
+               "bootstrap.system_tool=lambda name,given:{'path':name,'version':'0','sha256':'0'*64}\n"
+               "args=argparse.Namespace(no_surge=False,no_surge_catalog=False,archive_cache=None,offline=False,surge_vst3=None,fluidsynth=None,ffmpeg=None)\n"
+               "runtime=Path(sys.argv[2]);runtime.mkdir(parents=True,exist_ok=True)\n"
+               "setup=io.StringIO()\n"
+               "with contextlib.redirect_stdout(setup):\n"
+               "    try:bootstrap._install(args,True,runtime)\n"
+               "    except Stop:pass\n"
+               "before=len(calls);surge=io.StringIO();config={}\n"
+               "lock=json.loads((Path(sys.argv[1]).parent/'references'/'runtime-lock.json').read_text(encoding='utf-8'))\n"
+               "with contextlib.redirect_stdout(surge):bootstrap._install_surge(lock,runtime,runtime/'downloads',args,True,config)\n"
+               "print(json.dumps({'missing':bootstrap.pip_missing(),'setup':setup.getvalue(),'surge':surge.getvalue(),'before':before,'after':len(calls),'config':sorted(config)}))\n")
+        done=subprocess.run([sys.executable,'-I','-S','-B','-X','utf8','-c',probe,str(SCRIPTS),str(work/'nopip_runtime')],
+                            capture_output=True,text=True,encoding='utf-8',timeout=120)
+        assert done.returncode==0,done.stderr[-2000:]
+        got=json.loads(done.stdout.strip().splitlines()[-1])
+        missing=got['missing']
+        assert missing and 'has no pip' in missing and 'python -m venv' in missing and 'ensurepip' in missing and 'python3-pip' in missing,missing
+        lines=got['setup'].splitlines()
+        assert lines and lines[0].startswith('NOTE pedalboard | ') and missing in lines[0],lines[:3]   # said first
+        assert got['before']==1,got['before']   # the first download (the sound bank) came after the note and stopped the run here
+        assert got['surge'].startswith('SKIPPED surge_xt | ') and missing in got['surge'],got['surge']
+        assert got['after']==got['before'] and got['config']==[],(got['after'],got['config'])   # no Surge XT archive, nothing of it configured
+        # Where pip is here, the setup says nothing of it.
+        if importlib.util.find_spec('pip') is not None:assert bootstrap.pip_missing() is None,bootstrap.pip_missing()
+        return {'without_pip':'told first, before any download','surge_archive':'not fetched','configured':'nothing of Surge XT'}
+    def the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder():
+        # Everything a selfcheck writes belongs in --work.  Before, its temporary files went to the system's temporary
+        # folder and the programs it started compiled their bytecode beside the installed scripts.  This process and a
+        # program it starts must both take their temporary folder and their bytecode folder inside the work folder.
+        import subprocess,tempfile
+        top=Path(work).resolve()
+        inside=lambda p:bool(p) and top in Path(p).resolve().parents  # noqa: E731
+        assert sys.dont_write_bytecode and inside(tempfile.gettempdir()),(sys.dont_write_bytecode,tempfile.gettempdir())
+        for name in ('TMPDIR','TMP','TEMP','PYTHONPYCACHEPREFIX'):assert inside(os.environ.get(name)),(name,os.environ.get(name))
+        probe='import json,sys,tempfile;sys.path.insert(0,sys.argv[1]);import musiclib.homepath;print(json.dumps([tempfile.gettempdir(),sys.pycache_prefix,musiclib.homepath.__spec__.cached]))'
+        done=subprocess.run([sys.executable,'-c',probe,str(SCRIPTS)],capture_output=True,text=True)
+        assert done.returncode==0,done.stderr[-800:]
+        temp,prefix,cached=json.loads(done.stdout.strip().splitlines()[-1])
+        # The place the program keeps the bytecode of one of the skill's modules, not whether the file is there: a program
+        # told to write none (PYTHONDONTWRITEBYTECODE in the caller's environment) writes none anywhere, and neither does
+        # one whose place lies past 260 characters on a Windows without long paths (a deep --work with a deep skill folder),
+        # where Python leaves the bytecode unwritten and compiles again.
+        assert inside(temp) and inside(prefix) and inside(cached),(temp,prefix,cached)
+        return {'temporary':'the work folder\'s tmp','bytecode':'the work folder\'s pycache'}
     def surge_xt_effects_come_from_the_pinned_archive():
         # Surge XT Effects (mix.surge_fx, 0.11): the lock names, for each pinned Surge XT build, the effects bundle in the
         # same archive and its binary's own hash (a record of its own beside surge_xt's, never a list in one field); setup
@@ -851,7 +925,7 @@ def define(S):
         missing=[x for x in stated if x not in text]
         assert not missing,missing
         return {'full_download_gb':round((xz+mirrors)/1e9,2),'lite_download_gb':round((lb+mirrors)/1e9,2),'lite_installed_gb':round((lb+la)/1e9,3)}
-    found = {'a_bank_fluidsynth_is_not_safe_with_is_refused': a_bank_fluidsynth_is_not_safe_with_is_refused, 'archive_cannot_escape_destination': zip_traversal, 'surge_catalog_patch_by_id_search_and_install': surge_catalog, 'soundbank_lock_hosts_hashes_and_member_paths': soundbank_lock, 'prebuilt_banks_unpack_only_when_they_match_the_lock': prebuilt_bank, 'a_config_written_elsewhere_keeps_relative_banks': relative_banks, 'a_short_or_damaged_download_is_never_kept': short_downloads, 'bootstrap_receipts_set_aside_what_it_did_not_write': bootstrap_receipts_set_aside_what_it_did_not_write, 'delete_sources_takes_only_the_installers_files': delete_sources_takes_only_the_installers_files, 'pedalboard_checked_against_its_record': pedalboard_checked_against_its_record, 'source_listing_must_name_the_pinned_samples': source_listing_must_name_the_pinned_samples, 'pedalboard_wheel_fetched_by_its_lock': pedalboard_wheel_fetched_by_its_lock, 'surge_xt_effects_come_from_the_pinned_archive': surge_xt_effects_come_from_the_pinned_archive, 'lite_banks_install_only_by_their_locked_hash': lite_banks_install_only_by_their_locked_hash, 'lite_editions_are_read_as_their_full_banks': lite_editions_are_read_as_their_full_banks, 'setup_states_the_locked_sizes': setup_states_the_locked_sizes}
+    found = {'a_bank_fluidsynth_is_not_safe_with_is_refused': a_bank_fluidsynth_is_not_safe_with_is_refused, 'archive_cannot_escape_destination': zip_traversal, 'surge_catalog_patch_by_id_search_and_install': surge_catalog, 'soundbank_lock_hosts_hashes_and_member_paths': soundbank_lock, 'prebuilt_banks_unpack_only_when_they_match_the_lock': prebuilt_bank, 'a_config_written_elsewhere_keeps_relative_banks': relative_banks, 'a_short_or_damaged_download_is_never_kept': short_downloads, 'bootstrap_receipts_set_aside_what_it_did_not_write': bootstrap_receipts_set_aside_what_it_did_not_write, 'delete_sources_takes_only_the_installers_files': delete_sources_takes_only_the_installers_files, 'pedalboard_checked_against_its_record': pedalboard_checked_against_its_record, 'source_listing_must_name_the_pinned_samples': source_listing_must_name_the_pinned_samples, 'pedalboard_wheel_fetched_by_its_lock': pedalboard_wheel_fetched_by_its_lock, 'a_python_without_pip_is_told_before_any_download': a_python_without_pip_is_told_before_any_download, 'the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder': the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder, 'surge_xt_effects_come_from_the_pinned_archive': surge_xt_effects_come_from_the_pinned_archive, 'lite_banks_install_only_by_their_locked_hash': lite_banks_install_only_by_their_locked_hash, 'lite_editions_are_read_as_their_full_banks': lite_editions_are_read_as_their_full_banks, 'setup_states_the_locked_sizes': setup_states_the_locked_sizes}
     if config:
         def bad_hash():
             cfg=json.loads(Path(config).read_text(encoding='utf-8'))

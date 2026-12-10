@@ -2,20 +2,20 @@
 
 The renderer needs Python 3.10 or newer with NumPy, FluidSynth 2.x, FFmpeg 6.0 or newer with the MP3 encoder (libmp3lame), and at least one SoundFont. `scripts/bootstrap.py` sets these up in a folder you choose and writes the configuration file every render takes. Keep that folder, the sound banks and your projects outside the skill folder.
 
-Use a virtual environment for NumPy:
+Use a virtual environment, for NumPy and for the setup itself:
 
 ```text
-python -m venv <work>/.venv
+python -m venv <work>/.venv                                                  # python3 on Linux and macOS
 <work>/.venv/Scripts/python -m pip install -r <skill>/requirements.txt      # Windows
 <work>/.venv/bin/python -m pip install -r <skill>/requirements.txt          # Linux, macOS
 ```
 
-requirements.txt names every file PyPI publishes for the NumPy it pins, by SHA-256, so pip installs NumPy only as published (pip's hash-checking mode); install any other package with a pip command of its own. On a platform with no NumPy wheel, install NumPy as your platform provides it. The bootstrap itself needs only the standard library.
+requirements.txt names every file PyPI publishes for the NumPy it pins, by SHA-256, so pip installs NumPy only as published (pip's hash-checking mode); install any other package with a pip command of its own. On a platform with no NumPy wheel, install NumPy as your platform provides it. The bootstrap needs only the standard library, and for Surge XT the pip of the Python that runs it, which installs the pinned pedalboard wheel: run it with the virtual environment's Python, as below (one made by `python -m venv` has pip; one made by `uv venv` needs `--seed`). A Python without pip is told so before anything is downloaded, and the setup then leaves Surge XT out.
 
 ## Windows x64
 
 ```text
-python <skill>/scripts/bootstrap.py --runtime <work>/.runtime --config ~/.music-skill/local-config.json
+<work>/.venv/Scripts/python <skill>/scripts/bootstrap.py --runtime <work>/.runtime --config ~/.music-skill/local-config.json
 ```
 
 This downloads the pinned FluidSynth 2.6.3 (2.7 MB) and FFmpeg 9.0.2 essentials (115 MB) builds from their official GitHub releases and the MuseScore MS Basic SF3 (51 MB) from a pinned MuseScore commit. Every size and SHA-256 must match `runtime-lock.json`, or installation stops. Nothing runs an installer or changes the registry or PATH. With the archives already downloaded, add `--archive-cache <folder> --offline`. A setup run again with another FluidSynth (a new pin) changes the cache key of every part, as each names the FluidSynth build: the next render of a piece synthesizes every part again, a Surge part with other oscillator phases, so run it between pieces.
@@ -29,10 +29,12 @@ A piece's folder may lie deeper, as a session's temporary workspace does. In our
 Install the tools from your package manager, then bootstrap with `--system`:
 
 ```text
-sudo apt install fluidsynth ffmpeg libarchive-tools        # Debian 13, Ubuntu 24.04 or newer
-brew install fluid-synth ffmpeg                             # macOS
-python3 <skill>/scripts/bootstrap.py --system --runtime <work>/.runtime --config ~/.music-skill/local-config.json
+sudo apt install fluidsynth ffmpeg libarchive-tools python3-venv   # Debian 13, Ubuntu 24.04 or newer
+brew install fluid-synth ffmpeg                                    # macOS
+<work>/.venv/bin/python <skill>/scripts/bootstrap.py --system --runtime <work>/.runtime --config ~/.music-skill/local-config.json
 ```
+
+On Debian and Ubuntu the system `python3` has no pip until `python3-pip` is installed, and refuses `ensurepip`; `python3-venv` lets `python3 -m venv` make the environment above with pip in it.
 
 `--system` records the `fluidsynth` and `ffmpeg` found on PATH (or given with `--fluidsynth` and `--ffmpeg`) with their hash and version, and downloads MS Basic and its licence notice, checked against the lock, and, unless `--no-surge`, Surge XT, Surge XT Effects, pedalboard and the patches as below. It refuses FFmpeg older than 6.0. `libarchive-tools` provides `bsdtar` for the optional .7z banks. The repository's CI renders with FluidSynth 2.3.4 and FFmpeg 6.1 on Ubuntu 24.04 and with Homebrew's current FluidSynth and FFmpeg on macOS (2.6.2 and 9.0 in its run of 24 November 2026); other binary versions may produce slightly different samples.
 
@@ -45,7 +47,7 @@ Unless you pass `--no-surge`, the bootstrap also sets up Surge XT for `surge` pa
 - Windows and Linux on x86-64, and macOS: the pinned plugin-only Surge XT 1.3.4 release for that system (Windows 49 MB, Linux 97 MB, macOS 187 MB and universal for Intel and Apple silicon; the archive and each plugin's binary checked by hash; only its two VST3 bundles are kept, Surge XT and Surge XT Effects, each in a folder of its own), the pinned pedalboard 0.9.26 wheel for your Python (about 4 MB, fetched from its locked address no larger than its locked size and checked against the hash PyPI publishes as it arrives, installed into the runtime folder only, never into your Python), the fifty curated patches (1.8 MB) from Surge's pinned repository commit, each checked by hash, and every patch of the catalog (3,008, about 217 MB, eight downloads at a time) from the same commit, each checked by size and hash. `--no-surge-catalog` leaves the full set out: parts that name a catalog patch then play their fallback presets.
 - A Surge XT you installed yourself: pass `--surge-vst3 <bundle>`. On Linux on ARM, where no build is pinned, install Surge XT 1.3.4 from https://surge-synthesizer.github.io/ first, and the bootstrap finds `Surge XT.vst3` in the usual VST3 folders. Either way it records the plugin's hash, then installs pedalboard and the patches as above.
 
-Without Surge XT the bootstrap says so and carries on, and Surge parts play their fallback presets on the built-in synth. Surge XT and Surge XT Effects (GPL-3.0-or-later) and pedalboard (GPL-3.0) are GPL programs; for a part of engine `surge` and a part's `mix.surge_fx` chain (0.11) they run inside `scripts/surge_host.py` and `scripts/surgefx_host.py`, and where you configure them as VST3 plugins of your own (0.14: `add-vst3` or `install`, for engine `vst3` and `mix.vst3_fx`) inside the general host `scripts/vst3_host.py`, as any VST3 plugin you configure does: GPL-3.0-or-later programs the renderer, `vst3 setup` and `vst3 check` start as their own processes and exchange files with, so the rest of the skill stays MIT, and what you render with them is yours. Surge XT Effects comes from the same pinned archive as Surge XT, into its own folder, its binary checked by its own hash; without it a part plays without its `mix.surge_fx` chain, and the render says so. Its nineteen effect types and the 75 Airwindows algorithms inside it need nothing more downloaded. An optional piece that fails to install (no wheel for this Python, a changed file) is skipped with its reason and the configuration is still written. Loading the plugin and a patch takes under a second per part; afterwards the render cache keeps the part's take.
+Without Surge XT the bootstrap says so and carries on, and Surge parts play their fallback presets on the built-in synth. Surge XT and Surge XT Effects (GPL-3.0-or-later) and pedalboard (GPL-3.0) are GPL programs; for a part of engine `surge` and a part's `mix.surge_fx` chain (0.11) they run inside `scripts/surge_host.py` and `scripts/surgefx_host.py`, and where you configure them as VST3 plugins of your own (0.14: `add-vst3` or `install`, for engine `vst3` and `mix.vst3_fx`) inside the general host `scripts/vst3_host.py`, as any VST3 plugin you configure does: GPL-3.0-or-later programs the renderer, `vst3 setup` and `vst3 check` start as their own processes and exchange files with, so the rest of the skill stays MIT, and what you render with them is yours. Surge XT Effects comes from the same pinned archive as Surge XT, into its own folder, its binary checked by its own hash; without it a part plays without its `mix.surge_fx` chain, and the render says so. Its nineteen effect types and the 75 Airwindows algorithms inside it need nothing more downloaded. An optional piece that fails to install (no wheel for this Python, a Python without pip, a changed file) is skipped with its reason and the configuration is still written. Loading the plugin and a patch takes under a second per part; afterwards the render cache keeps the part's take.
 
 ## Where later sessions find the configuration
 

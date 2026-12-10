@@ -2416,7 +2416,74 @@ def define(S):
                 dry[name]=audio.read_wav(here/f'dry_{name}.wav')[0]
             assert np.array_equal(dry['exciter'],dry['fracture']),float(np.max(np.abs(dry['exciter']-dry['fracture'])))
             return {'effects':len(effects),'runs':runs,'an_end_is_the_end':True}
+        def rules_1_master_stops_a_stalled_gain_and_trims_a_last_peak():
+            # Rules 1's master (mixbus.master, the chain of projects made before the rules of version 2) has two branches
+            # that no render of the example reaches: a gain that only feeds the limiter goes back to the pass before it and
+            # stops (gain_stopped), and a true peak still over the ceiling after the fourth pass takes one gain after the
+            # limiter (trim_db).  Each is reached here with the real limiter, on a validated one-bar project, from an input
+            # found by searching generated signals for that branch (a fixed seed: the same passes every time).
+            import re
+            from musiclib import audio as au, mixbus, model
+            cfg=au.load_config(config);rate=48000;t=np.arange(2*rate)/rate
+            def master(name,x):
+                q=copy.deepcopy(p);q['clock']={'bars':1,'meter':[4,4],'tempo':[[0,240]],'tail_seconds':1}
+                q['sections']=[{'id':'s','start_bar':0,'bars':1}];part=q['tracks'][0];q['tracks']=[part]
+                part['notes']=[{'id':'n','on':0,'duration':1,'pitch':64}];part['performance']={'notes':{'n':{'velocity':80}},'cc':[]}
+                q['mix']={'chain':'bus','rules':1,'target_lufs':-10.0}
+                v=model.validate(q);assert v['seconds']==2 and not v['warnings'],v
+                out=work/name;(out/'logs').mkdir(parents=True)
+                au.write_wav(out/'premix.wav',np.stack([x,x],axis=1).astype(np.float32))
+                return mixbus.master(q,cfg,out)[1:]
+            def same_delivery(name,rec):
+                """Whether master.wav is what the record's delivery chain makes of mixed.wav, made again here by FFmpeg."""
+                out=work/name
+                au.ffmpeg(cfg,['-i',out/'mixed.wav','-af',rec['delivery_chain'],'-ar',str(mixbus.RATE),'-c:a','pcm_s24le',out/'master_again.wav'],out/'logs','deliver_again')
+                return np.array_equal(au.read_wav(out/'master.wav')[0],au.read_wav(out/'master_again.wav')[0])
+            # the stop: a quiet tone with short loud bursts asked for -10 LUFS; past a point more gain only raises the
+            # limiting, so the gain goes back to the pass before the stalled try, and no further
+            rec,_=master('rules1_stop',.001*np.sin(2*np.pi*440*t)+.8*np.sin(2*np.pi*1000*t)*(t%.5<.02))
+            ps=rec['passes']
+            assert rec.get('gain_stopped') is True and len(ps)>=3 and 'trim_db' not in ps[-1],ps
+            assert ps[-1]['gain_db']==ps[-3]['gain_db'] and ps[-2]['limit_dbfs']==ps[-3]['limit_dbfs'],ps
+            assert mixbus.stalled((ps[-3]['gain_db'],ps[-3]['lufs']),(ps[-2]['gain_db'],ps[-2]['lufs'])) and rec['missed_target_lu']<-.3,rec
+            # its delivery as FFmpeg was given it: one gain and the limiter, nothing after; the gain the pass before the
+            # stalled try's and the limit the record's (a rollback recorded but not applied passed a pattern alone)
+            applied=re.fullmatch(r'volume=(-?\d+\.\d{6})dB,alimiter=limit=(\d+\.\d{6}):attack=5:release=60:level=disabled',rec['delivery_chain'])
+            assert applied and round(float(applied[1]),3)==ps[-1]['gain_db']!=ps[-2]['gain_db'],(rec['delivery_chain'],ps)
+            assert abs(20*np.log10(float(applied[2]))-ps[-1]['limit_dbfs'])<=.001,(rec['delivery_chain'],ps)
+            # and the master is what that chain makes of the mixed file, sample for sample (FFmpeg given the stalled
+            # gain while the chain and the record said the rollback's passed the chain's text; loudness and true peak could
+            # not tell, the limiter holding both gains to the same level)
+            assert same_delivery('rules1_stop',rec),'the stop master is not what its recorded chain makes of the mix'
+            stop,missed=[x['gain_db'] for x in ps],rec['missed_target_lu']
+            # the trim: a low tone with three gated bright bursts whose true peak the fourth pass leaves over the ceiling;
+            # that pass again, with one gain after the limiter, brings it 0.05 dB under
+            ii=np.arange(2*rate);rng=np.random.default_rng(52);rng.choice([-14.,-12.,-10.,-10.])   # the search drew a target first
+            y=np.sin(2*np.pi*t*rng.choice([35,60,200,800]))*10**rng.uniform(-3.8,-1.3)
+            for _ in range(3):
+                gap=rng.integers(1300,11000);dur=rng.integers(4,1600);phase=rng.integers(0,gap);f=rng.choice([200,500,1600,8000,12000,18000])
+                y+=rng.uniform(.03,.9)*np.sin(2*np.pi*f*t+rng.uniform(0,3))*((ii+phase)%gap<dur)
+            y=y/(1.05*abs(y).max())
+            rec,m=master('rules1_trim',y);ps=rec['passes'];ceiling=rec['true_peak_ceiling_dbtp']
+            assert 'gain_stopped' not in rec and len(ps)==5 and ps[3]['true_peak_dbtp']>ceiling and not any('trim_db' in x for x in ps[:4]),ps
+            assert ps[4].get('trim_db') is not None and (ps[4]['gain_db'],ps[4]['limit_dbfs'])==(ps[3]['gain_db'],ps[3]['limit_dbfs']),ps
+            assert abs(ps[4]['trim_db']-round(ceiling-.05-ps[3]['true_peak_dbtp'],3))<=.001,ps
+            # one gain, the limiter and one trim, the trim the one computed, and the master 0.05 dB under the ceiling to the
+            # meter's 0.01 (a second trim gain of the same size took the master to -2.35 and passed a looser test)
+            chain=re.fullmatch(r'volume=(-?\d+\.\d{6})dB,alimiter=limit=(\d+\.\d{6}):attack=5:release=60:level=disabled,volume=(-?\d+\.\d{6})dB',rec['delivery_chain'])
+            assert chain and chain[3]==f"{ceiling-.05-ps[3]['true_peak_dbtp']:.6f}",rec['delivery_chain']
+            assert round(float(chain[1]),3)==ps[4]['gain_db'] and abs(20*np.log10(float(chain[2]))-ps[4]['limit_dbfs'])<=.001,(rec['delivery_chain'],ps)
+            assert m['true_peak_dbtp']==ps[4]['true_peak_dbtp'] and abs(ps[4]['true_peak_dbtp']-(ceiling-.05))<=.01,ps
+            # a gain after the limiter moves the loudness by itself: the trimmed master measures the fourth pass's loudness
+            # plus the trim, to the meter's 0.02; and it is what its recorded chain makes of the mix, sample for sample
+            assert abs(ps[4]['lufs']-(ps[3]['lufs']+ps[4]['trim_db']))<=.02,ps
+            assert same_delivery('rules1_trim',rec),'the trimmed master is not what its recorded chain makes of the mix'
+            again,_=master('rules1_trim_again',y)
+            assert again['passes']==ps,(again['passes'],ps)   # the same passes every time
+            return {'stop_gains_db':stop,'stop_missed_lu':missed,'trim_true_peaks_dbtp':[ps[3]['true_peak_dbtp'],ps[4]['true_peak_dbtp']],
+                    'trim_db':ps[4]['trim_db']}
         found.update({'analysis_names_the_lead_the_span_and_the_peak': analysis_names_the_lead_the_span_and_the_peak, 'analysis_reads_each_lead_span_against_the_rest': analysis_reads_each_lead_span,'bus_chain_render_and_delivery_checks': bus_render, 'a_chorus_pass_never_shares_another_parts_log': chorus_pass_logs, 'effects_apply_in_the_order_listed': effects_in_listed_order, 'the_mix_fields_of_0_11_render_as_their_filters': mix_fields_of_0_11_render, 'a_surge_fx_chain_applies_or_is_named_left_out': surge_fx_chain, 'every_surge_effect_and_algorithm_reads_back_as_the_table_says': effects_table_matches_the_plugin, 'analysis_reports_sections_stems_and_lead': analysis, 'mix_rules_2_render_limiter_saturation_and_clarity': rules_2_render, 'wide_dynamics_master_keeps_the_mix_range': wide_render, 'stage_depth_and_range_control_render': stage_and_range, 'long_automation_renders': long_automation_renders})
+        found['rules_1_master_stops_a_stalled_gain_and_trims_a_last_peak'] = rules_1_master_stops_a_stalled_gain_and_trims_a_last_peak
         found['a_moving_part_renders_and_the_others_stay'] = a_moving_part_renders_and_the_others_stay
         found['a_part_through_an_amplifier_renders_and_the_others_stay'] = a_part_through_an_amplifier_renders_and_the_others_stay
         found['a_part_played_by_string_renders_string_by_string'] = a_part_played_by_string_renders_string_by_string

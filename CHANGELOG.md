@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] (0.15.0, in development)
+
+### Added
+
+- **A topic for plugin repositories**: `references/plugins.md` and the Plugins form of Discussions ask a plugin's author to give its repository the GitHub topic `music-skill-plugin`, so that GitHub's page for the topic lists it. Anyone can give a repository a topic, so that list is nobody's review, and the skill never searches it.
+
 ## [0.14.0] - 2026-12-08
 
 ### Added

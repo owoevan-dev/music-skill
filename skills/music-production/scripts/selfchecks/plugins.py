@@ -2247,6 +2247,43 @@ def define(S):
         assert found, f'no binary for this system inside {path}'
         return ['--path', str(path), '--executable', found[0].relative_to(path).as_posix()]
 
+    def surge_patch(state):
+        """The patch of a Surge XT VST3 state, parsed (xml.etree): the state's component is JUCE base64 (its byte count, a
+        dot, then 6-bit groups, least significant first), holding Surge XT's 'sub3' header (the patch XML's length at
+        bytes 4-8, the XML from byte 32)."""
+        import xml.etree.ElementTree as ET
+        found = re.search(rb'<IComponent>(\d+)\.([^<]*)</IComponent>', state)
+        assert found, 'no component in the state'
+        alphabet = '.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+'
+        blob, pos = bytearray(int(found[1])), 0
+        for ch in found[2].decode('ascii'):
+            v = alphabet.index(ch)
+            for b in range(6):
+                if v >> b & 1 and (pos + b) // 8 < len(blob):
+                    blob[(pos + b) // 8] |= 1 << ((pos + b) % 8)
+            pos += 6
+        assert blob[:4] == b'sub3', bytes(blob[:4])
+        return ET.fromstring(bytes(blob[32:32 + int.from_bytes(blob[4:8], 'little')]))
+
+    def patch_changes(a, b):
+        """Every difference between two Surge XT states' patches: [(element, attribute or 'text', in a, in b)]; the two
+        must hold the same elements at the same places, each named by its tag and its position under its parent all the
+        way up (a sequence of tags alone let an element moved inside its neighbour pass)."""
+        def placed(e, where):
+            yield where, e
+            for i, child in enumerate(e):
+                yield from placed(child, f'{where}/{i}:{child.tag}')
+        ra, rb = surge_patch(a), surge_patch(b)
+        x, y = dict(placed(ra, ra.tag)), dict(placed(rb, rb.tag))   # the root by its own tag too (a renamed root passed)
+        assert list(x) == list(y), 'the patches hold other elements, or hold them elsewhere'
+        out = []
+        for where, e in x.items():
+            f = y[where]
+            out += [(e.tag, k, e.attrib.get(k), f.attrib.get(k)) for k in sorted(set(e.attrib) | set(f.attrib)) if e.attrib.get(k) != f.attrib.get(k)]
+            if (e.text or '').strip() != (f.text or '').strip() or (e.tail or '').strip() != (f.tail or '').strip():
+                out.append((e.tag, 'text', e.text, f.text))
+        return out
+
     def vst3_instrument_through_the_general_host():
         # design V1-V3 with the installed Surge XT as the plugin: add-vst3 loads nothing; a part without a state is refused;
         # vst3 setup writes the state and the builder line; the render plays it through the general host, the first take
@@ -2308,6 +2345,24 @@ def define(S):
         assert r.returncode == 0 and 'checked as part of the saved state' in r.stdout and 'held them already' in r.stdout, (r.stdout, r.stderr)
         quiet = lambda f: next(t for t in json.loads((folder / f).read_text(encoding='utf-8'))['tracks'] if t['id'] == 'piano')['vst3']['state']
         assert quiet('song_quiet_again.json') == quiet('song_quiet.json')   # the same state: nothing changed
+        # A setup changes only what it is asked to set (0.15).  0.14's host built every parameter to set one, which left
+        # Surge XT's fx_disable at -2147483648 in every state set with a value, marked a patch that already held the
+        # value asked as changed, and read a filter subtype's choices before its type was set (and refused Clean).
+        default_state = vst3.state_file(folder, sha).read_bytes()
+        changed = patch_changes(default_state, vst3.state_file(folder, quiet('song_quiet.json')).read_bytes())
+        assert [(e, k) for e, k, _, _ in changed] == [('volume', 'value'), ('isDirty', 'v')], changed   # the value set, the patch marked edited
+        assert float(changed[0][3]) == -6.0 and changed[1][3] == '1', changed
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'unity', '--param', 'global_volume=0', '--config', str(cfg), '--output', str(folder / 'song_unity.json')],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        assert quiet('song_unity.json') == sha   # the value the patch holds: the default state, byte for byte
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'clean filter', '--param', 'a_filter_1_type=LP 12 dB', '--param', 'a_filter_1_subtype=Clean', '--config', str(cfg),
+                            '--output', str(folder / 'song_filter.json')], capture_output=True, text=True, env=env)
+        assert r.returncode == 0, (r.stdout, r.stderr)   # the subtype set after its type takes the type's choices
+        changed = patch_changes(default_state, vst3.state_file(folder, quiet('song_filter.json')).read_bytes())
+        assert [(e, k, v) for e, k, _, v in changed] == [('a_filter1_type', 'value', '1'), ('a_filter1_subtype', 'value', '2'), ('isDirty', 'v', '1')], changed
         # Astra r014b: two switches set again were refused: moved halfway round, a switch at either end sat on its middle,
         # which it read as the value it held; moved to its other end, it changes the state, and the same bytes are saved
         switches = ('--param', 'a_osc_1_keytrack=false', '--param', 'a_osc_1_retrigger=true')

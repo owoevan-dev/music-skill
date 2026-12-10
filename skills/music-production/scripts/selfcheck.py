@@ -1,10 +1,15 @@
 """Observable invariants and optional real render/revision tests. Not a taste test."""
+import sys
+# Nothing is compiled beside the skill's scripts by a selfcheck: everything it writes goes into --work, and the programs
+# it starts keep their bytecode there too (PYTHONPYCACHEPREFIX, set in checks()).
+sys.dont_write_bytecode = True
 import argparse
 import os
 import importlib
 import fnmatch
 import json
 from pathlib import Path
+import tempfile
 import time
 import traceback
 import numpy as np
@@ -244,6 +249,8 @@ ROSTER = (
     'selfcheck_work_must_be_new_or_empty',
     'source_listing_must_name_the_pinned_samples',
     'pedalboard_wheel_fetched_by_its_lock',
+    'a_python_without_pip_is_told_before_any_download',
+    'the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder',
     'surge_xt_effects_come_from_the_pinned_archive',
     'render_folders_are_read_without_links',
     'a_part_larger_than_the_machine_is_refused',
@@ -326,6 +333,7 @@ ROSTER_CONFIG = (
     'loop_render_folds_the_tail_into_wav_and_ogg',
     'loop_layers_render_and_add_up_to_the_mix',
     'mix_rules_2_render_limiter_saturation_and_clarity',
+    'rules_1_master_stops_a_stalled_gain_and_trims_a_last_peak',
     'wide_dynamics_master_keeps_the_mix_range',
     'layered_render_slurs_and_crossfades_dynamics',
     'take_dynamics_play_one_recorded_dynamic_per_note',
@@ -361,6 +369,22 @@ ROSTER_CONFIG = (
 )
 
 def checks(work,config=None,only=None,keep_going=False):
+    """Run the checks into `work` (_run says how).  Everything they write stays under `work`: temporary files go to
+    work/tmp (TMPDIR, TMP, TEMP and tempfile.tempdir, for this process and every program it starts) and the bytecode
+    those programs compile to work/pycache (PYTHONPYCACHEPREFIX); all four come back as they were afterwards."""
+    work=Path(work).resolve();work.mkdir(parents=True,exist_ok=True)
+    tmp=work/'tmp';tmp.mkdir(exist_ok=True)
+    names=('TMPDIR','TMP','TEMP','PYTHONPYCACHEPREFIX');held={k:os.environ.get(k) for k in names};held_dir=tempfile.tempdir
+    os.environ.update(TMPDIR=str(tmp),TMP=str(tmp),TEMP=str(tmp),PYTHONPYCACHEPREFIX=str(work/'pycache'));tempfile.tempdir=str(tmp)
+    try:
+        return _run(work,config,only,keep_going)
+    finally:
+        tempfile.tempdir=held_dir
+        for k,v in held.items():
+            if v is None:os.environ.pop(k,None)
+            else:os.environ[k]=v
+
+def _run(work,config,only,keep_going):
     """Run the checks into `work`.  `only`: fnmatch patterns; a check whose name matches none is skipped (its function
     is not called; the code between checks still runs, so what they share is still made), unless a selected check
     needs it (NEEDS).  `keep_going`: a failing check is recorded with its error and the run goes on, so one run names

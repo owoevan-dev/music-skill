@@ -40,7 +40,7 @@ builder.Song._preset = lambda self, ident, instrument: presets[instrument]
 sys.argv = [sys.argv[2], *sys.argv[3:]]
 runpy.run_path(sys.argv[0], run_name='__main__')
 '''
-CONFIG = os.environ.get('MUSIC_SKILL_CONFIG')
+CONFIG = os.environ.get('MUSIC_SKILL_CONFIG') or None   # empty, as CI's documentation-only path sets it: none
 
 
 def load(path):
@@ -436,4 +436,85 @@ def test_selfcheck(tmp_path):
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     report = load(work / 'selfcheck_report.json')
     assert report['status'] == 'PASS' and all(c['passed'] for c in report['checks'])
-    assert len(report['checks']) == (312 if CONFIG else 243), [c['name'] for c in report['checks']]
+    assert len(report['checks']) == (315 if CONFIG else 245), [c['name'] for c in report['checks']]
+
+
+def test_ci_scope_takes_only_prose_as_documentation():
+    # CI's fast path (tests/ci_scope.py) is for prose alone: code, a test, the workflow, a table, an example, the two
+    # Markdown files the code reads, a plugin pack's guide, either side of a rename into Markdown and an empty list take
+    # the full path.
+    sys.path.insert(0, str(ROOT / 'tests'))
+    import ci_scope
+    packs = ci_scope.pack_folders(ROOT)
+    example = next(p for p in packs if p.endswith('references/plugin-example/'))
+    judge = lambda *lines: ci_scope.docs_only(list(lines), packs)  # noqa: E731
+    prose = ('M\tREADME.md', 'A\tdocs/images/roll.png', 'M\t.github/DISCUSSION_TEMPLATE/ideas.yml',
+             'M\tskills/music-production/references/setup.md')
+    assert judge(*prose)
+    for line in ('M\tskills/music-production/scripts/studio.py', 'M\ttests/test_repository.py', 'M\t.github/workflows/tests.yml',
+                 'M\tskills/music-production/references/surge-presets.json', 'A\texamples/x/song.json',
+                 'M\tskills/music-production/SKILL.md', 'M\tskills/music-production/references/soundbank-presets.md',
+                 f'M\t{example}guides/example.md', 'D\tskills/music-production/scripts/old.py'):
+        assert not judge(*prose, line), line
+    assert not judge('D\tskills/music-production/references/x.py', 'A\tskills/music-production/references/x.md')
+    assert not judge() and not judge('not a status line')
+    out = subprocess.run([sys.executable, str(ROOT / 'tests' / 'ci_scope.py')], input='M\tREADME.md\n', capture_output=True,
+                         text=True, cwd=ROOT).stdout
+    assert out.strip() == 'docs_only=true', out
+
+
+# .md strings in the product's code that name no file the skill reads, each counted by its module
+DECLARED_MARKDOWN = {('musiclib/review.py', 'arrangement.md'): 2,   # review's output, written into its --output folder
+                     ('musiclib/builder.py', 'decisions.md'): 1}    # the project's own decisions, beside its script
+# strings that cannot be resolved to a file, each declared: a plugin manifest's guides must end in .md (the pack's own files)
+DECLARED_UNRESOLVED = {('musiclib/plugins.py', 'suffix', '.md'): 1}
+
+
+def test_runtime_markdown_list_matches_the_code():
+    # Every string in the product's code (scripts/*.py, scripts/musiclib/*.py) that is a whole file name or path ending in
+    # .md names a Markdown file the code reads, which CI's fast path must not skip: each such name, less the declared
+    # ones, is one file in the skill, and ci_scope.RUNTIME_MARKDOWN lists those files' paths and nothing else.  A string
+    # that only ends a built name (an f-string's or a sum's last part), a pattern or a bare suffix cannot be resolved and
+    # fails unless declared.  The selfchecks are left out: their prose assertions run on the fast path too.
+    import ast
+    sys.path.insert(0, str(ROOT / 'tests'))
+    import ci_scope
+    scripts = SKILL / 'scripts'
+    whole = re.compile(r'^[\w./\\-]+\.md$', re.I)
+    pattern = re.compile(r'^[\w./\\*?\[\]-]*[*?\[][\w./\\*?\[\]-]*\.md$', re.I)
+    names, unresolved, declared = {}, {}, {}
+
+    def count(table, key):
+        table[key] = table.get(key, 0) + 1
+    for f in sorted(list(scripts.glob('*.py')) + list((scripts / 'musiclib').glob('*.py'))):
+        rel = f.relative_to(scripts).as_posix()
+        for node in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                v = node.value
+                if whole.match(v):
+                    if (rel, v) in DECLARED_MARKDOWN:
+                        count(declared, (rel, v))
+                    else:
+                        names.setdefault(re.split(r'[/\\]', v)[-1], []).append(rel)
+                elif pattern.match(v):
+                    count(unresolved, (rel, 'pattern', v))
+                elif v.lower() == '.md':
+                    count(unresolved, (rel, 'suffix', v))
+            elif isinstance(node, ast.JoinedStr) and len(node.values) > 1:
+                last = node.values[-1]
+                if isinstance(last, ast.Constant) and isinstance(last.value, str) and last.value.lower().endswith('.md') \
+                        and ' ' not in last.value:
+                    count(unresolved, (rel, 'f-string', ast.unparse(node)))
+            elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and isinstance(node.right, ast.Constant) \
+                    and isinstance(node.right.value, str) and node.right.value.lower().endswith('.md') and ' ' not in node.right.value:
+                count(unresolved, (rel, 'sum', ast.unparse(node)))
+    assert declared == DECLARED_MARKDOWN, declared   # a declared string gone, or used more or less often
+    assert unresolved == DECLARED_UNRESOLVED, unresolved
+    found = set()
+    for name, where in sorted(names.items()):
+        files = sorted(p for p in SKILL.rglob(name) if p.is_file())
+        # one file of that name in the skill, or the classifier cannot know which a reader opens (a second
+        # soundbank-presets.md under references/banks/, read by the code, passed while the list named the other)
+        assert len(files) == 1, (name, where, [p.relative_to(SKILL).as_posix() for p in files])
+        found.add(files[0].relative_to(ROOT).as_posix())
+    assert found == set(ci_scope.RUNTIME_MARKDOWN), (found, ci_scope.RUNTIME_MARKDOWN)

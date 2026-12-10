@@ -1137,7 +1137,13 @@ def define(S):
             assert not (proj/'r1').exists() and (proj/'r2'/'render'/'master.wav').is_file() and (proj/'song.json').is_file() and (proj/'r1_r2.json').is_file()
             kinds=sorted(x['kind'] for x in done['listed']);left=len([d for d in (proj/'cache').iterdir() if d.is_dir()])
             assert kinds==['cache entry','render','round'] and left==entries-1==len(q['tracks']) and not done['dry_run'],(kinds,entries,left)
-            assert rejects(lambda:clean(proj,[])) and rejects(lambda:clean(proj,[work/'render_first']))
+            assert rejects(lambda:clean(proj,[]))
+            # A render outside the piece's folder is refused as one to keep for being outside, not for being no render: the
+            # check makes its own (0.15: it named render_first, which another check makes, and passed on the missing folder
+            # whenever that check had not run).
+            foreign=work/'rounds_foreign';render(proj/'song_r2.json',foreign,config)
+            try:clean(proj,[foreign]);raise AssertionError('a render outside the piece was taken to keep')
+            except ValueError as e:assert 'is not inside' in str(e),e
             after=render(proj/'song_r2.json',proj/'final',config)
             assert after['cache_hits']==after['stems_reused']==len(q['tracks']) and after['status']=='TECHNICAL_PASS_AUDITION_PENDING'
             return {'rounds':2,'removed':kinds,'cache_entries_kept':left,'final_reused_every_stem':True}

@@ -69,14 +69,13 @@ def load(job, state=None):
     """pedalboard and the plugin, its state restored from the job's file (or from `state`, bytes, where given)."""
     sys.path.insert(0, job['pylib'])
     import pedalboard
-    if not job.get('params') and job.get('mode') != 'params':   # parameters read or set by name need the description; otherwise it is skipped at load
-        try:
-            from pedalboard import _pedalboard as pb
-            describe = pb._PythonExternalPluginMixin.__set_initial_parameter_values__
-            pb._PythonExternalPluginMixin.__set_initial_parameter_values__ = (
-                lambda self, values: describe(self, values) if values else None)
-        except AttributeError:
-            pass
+    try:   # no description of every parameter at load: a parameter is built only where a job names it (names, parameter)
+        from pedalboard import _pedalboard as pb
+        describe = pb._PythonExternalPluginMixin.__set_initial_parameter_values__
+        pb._PythonExternalPluginMixin.__set_initial_parameter_values__ = (
+            lambda self, values: describe(self, values) if values else None)
+    except AttributeError:
+        pass
     kwargs = {'plugin_name': job['component']} if job.get('component') else {}
     plugin = pedalboard.load_plugin(job['plugin'], **kwargs)
     data = state if state is not None else Path(job['state']).read_bytes() if job.get('state') else None
@@ -219,9 +218,34 @@ def read_state(plugin):
     return prop.__get__(plugin) if prop is not None else plugin.raw_state
 
 
+def names(plugin):
+    """Each name a parameter goes by, mapped to the plugin's own name for it, without building any: as pedalboard's
+    `_get_parameters` names them (in the plugin's order, the names it ignores left out, a later duplicate in place of an
+    earlier).  Set as pedalboard's own map too, so that `getattr` and `setattr` build only the parameter they name:
+    building one sweeps its 1,001 raw values (0.09 s), and Surge XT has 2,855 (about 70 s for all, twice in a setup)."""
+    from pedalboard import _pedalboard as pb
+    found = {}
+    for p in plugin._parameters:
+        if any(r.match(p.name) for r in pb.PARAMETER_NAME_REGEXES_TO_IGNORE):
+            continue
+        python_name = pb.to_python_parameter_name(p)
+        if python_name:
+            found[python_name] = p.name
+    plugin.__python_to_cpp_names__ = found
+    return found
+
+
+def parameter(plugin, name):
+    """pedalboard's object for the parameter `name`, built alone, or None where the plugin has none so named; the map is
+    made again first, since a parameter can appear once another is set (an effect's type)."""
+    return plugin._get_parameter_by_python_name(name) if name in names(plugin) else None
+
+
 def shown(plugin, name):
     """A parameter as the plugin shows it (its text, units included), or None where it cannot be read."""
     try:
+        if name not in (getattr(plugin, '__python_to_cpp_names__', None) or {}):
+            names(plugin)   # so that pedalboard looks it up alone, not by building every parameter
         return str(getattr(plugin, name))
     except Exception:
         return None
@@ -252,11 +276,14 @@ def takes(par):
     return f'from {lo} to {hi}' + (f' {units}' if units else '')
 
 
-def describe(plugin):
-    """Every parameter: its name, what it shows now and what it takes (vst3 params: the 0.14 walkthrough found no way to
-    learn a plugin's names or values without its window)."""
+def describe(plugin, find=None):
+    """Every parameter, or those whose name holds `find`: its name, what it shows now and what it takes (vst3 params: the
+    0.14 walkthrough found no way to learn a plugin's names or values without its window)."""
     out = []
-    for name, par in plugin.parameters.items():
+    for name in names(plugin):
+        if find is not None and str(find).lower() not in name.lower():
+            continue
+        par = plugin._get_parameter_by_python_name(name)
         ranges = getattr(par, 'ranges', None) or {}
         out.append({'name': name, 'shown': shown(plugin, name), 'takes': takes(par),
                     'choices': [str(v) for v in ranges.values()] if ranges else None})   # every one (Astra r014a: 200 of 957)
@@ -267,7 +294,7 @@ def params(job, np):
     """The plugin's parameters, with the part's state restored where one is given, written as JSON to the job's `out`."""
     _, plugin = load(job)
     settle(plugin, np, job.get('rate', 48000), job.get('buffer', 512))
-    Path(job['out']).write_text(json.dumps(describe(plugin), ensure_ascii=False), encoding='utf-8')
+    Path(job['out']).write_text(json.dumps(describe(plugin, job.get('find')), ensure_ascii=False), encoding='utf-8')
 
 
 UNIT_SCALE = {'ms': 1e-3, 's': 1.0, 'hz': 1.0, 'khz': 1e3}   # units a grid may change between (3.91 ms ... 32.00 s)
@@ -321,7 +348,7 @@ def choose(plugin, name, value, take_up):
     its sampled raw range, then the sampled value itself.  A listed choice's edge, where pedalboard sets it, came back on a
     restore as the choice before it (fx_type Distortion as Rotary Speaker: Astra's review p014c), while a continuous
     control's text is a sample of it, its middle showing another value (a delay of 251.04 ms showed 252.18: p014d)."""
-    par = plugin.parameters[name]
+    par = parameter(plugin, name)
     ranges = getattr(par, 'ranges', None) or {}
     if isinstance(value, str) and ranges:
         for key, v in ranges.items():
@@ -370,7 +397,7 @@ def held_already(plugin, job, base_state, take_up):
     moved to another value, changes the state, and set again as asked returns it to the same bytes.  A plugin that keeps a
     parameter nowhere in its state fails the first, one that does not return fails the second."""
     for name, value in (job.get('params') or {}).items():
-        par = plugin.parameters[name]
+        par = parameter(plugin, name)
         was = float(par.raw_value)
         par.raw_value = away(par, was)
         take_up(plugin)
@@ -402,13 +429,14 @@ def setup(job, np):
     base_state = read_state(plugin) if job.get('params') else None
     expected, before, chosen = {}, {}, {}
     for name, value in (job.get('params') or {}).items():
-        if name not in plugin.parameters:
+        known = names(plugin)
+        if name not in known:
             import difflib
-            near = difflib.get_close_matches(name, list(plugin.parameters), n=8, cutoff=0.5)
+            near = difflib.get_close_matches(name, list(known), n=8, cutoff=0.5)
             raise SystemExit(f'the plugin has no parameter {name!r} (after what was set before it)'
                              + (f'; near it: {", ".join(near)}' if near else '')
-                             + f'; it has {len(plugin.parameters)}, which studio.py vst3 params lists (--find narrows them)')
-        par = plugin.parameters[name]
+                             + f'; it has {len(known)}, which studio.py vst3 params lists (--find narrows them)')
+        par = parameter(plugin, name)
         listed = getattr(par, 'ranges', None) or {}
         texty = bool(listed) and (isinstance(value, str) or numeric_grid(listed))   # as choose decides it
         before[name] = ('text', shown(plugin, name)) if texty else ('raw', float(par.raw_value))
@@ -422,7 +450,7 @@ def setup(job, np):
     settle(fresh, np, rate, buffer)
 
     def read(name, kind):
-        par = fresh.parameters.get(name)
+        par = parameter(fresh, name)
         return None if par is None else shown(fresh, name) if kind == 'text' else float(par.raw_value)
 
     def same(got, kind, want):

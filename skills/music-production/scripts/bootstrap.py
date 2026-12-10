@@ -253,6 +253,24 @@ def wheel_tags():
         return []
     return [str(t) for t in sys_tags()]
 
+PIP_HELP=('run the setup with a Python that has pip: a virtual environment made by `python -m venv` has it (one made by '
+          '`uv venv` needs `--seed`, or `uv pip install pip` in it), or add pip to this Python with `python -m ensurepip '
+          '--upgrade` (on Debian and Ubuntu, whose system Python refuses that: `sudo apt install python3-pip python3-venv`)')
+
+def pip_missing():
+    """Why this Python cannot install the pinned pedalboard wheel Surge XT runs through, or None.  pip installs the wheel
+    and ranks its tags (wheel_tags), so a Python without pip (a Debian or Ubuntu system python3, a virtual environment made
+    without it) is told so before any download, not after the Surge XT archive as "no pinned wheel" (a user's report
+    against 0.12.1 to 0.14.0)."""
+    import importlib.util
+    if importlib.util.find_spec('pip') is None:
+        return f'this Python ({sys.executable}) has no pip, which installs the pinned pedalboard wheel Surge XT runs through: {PIP_HELP}'
+    try:
+        from pip._vendor.packaging.tags import sys_tags  # noqa: F401  what wheel_tags reads
+    except ImportError as e:
+        return f"this Python's pip cannot rank wheel tags ({files.one_line(str(e))}), which the setup needs to choose the pedalboard wheel: {PIP_HELP}"
+    return None
+
 def pedalboard_wheel(lock,cache,offline):
     """The pinned pedalboard wheel for this Python and platform: of the wheels the lock lists, the one whose tags pip
     ranks first here, from the cache while its bytes match the lock (a cache shared by several Pythons or machines
@@ -281,6 +299,9 @@ def install_surge(lock,runtime,cache,args,system,config):
         print(f'SKIPPED surge_xt | {files.one_line(str(e))}; Surge parts use their fallback presets',flush=True)
 
 def _install_surge(lock,runtime,cache,args,system,config):
+    no_pip=pip_missing()   # before the Surge XT archive is downloaded: without pip nothing of it could be used
+    if no_pip:
+        print(f'SKIPPED surge_xt | {no_pip}; Surge parts use their fallback presets and parts play without their mix.surge_fx chains',flush=True);return
     plugin,binary,source=surge_plugin(lock,runtime,cache,args,system)
     if plugin is None:
         print('SKIPPED surge_xt | not found: install Surge XT 1.3.4 from https://surge-synthesizer.github.io/ or pass --surge-vst3; Surge parts use their fallback presets',flush=True);return
@@ -390,6 +411,10 @@ def main():
 def _install(args,system,runtime):
     lock=json.loads((Path(__file__).resolve().parents[1]/'references'/'runtime-lock.json').read_text(encoding='utf-8'))
     cache=args.archive_cache.resolve() if args.archive_cache else runtime/'downloads';cache.mkdir(parents=True,exist_ok=True)
+    # Said before any download, so that whoever runs the setup can stop it and use a Python with pip (install_surge
+    # skips Surge XT for the same reason when it comes to it).
+    no_pip=None if args.no_surge else pip_missing()
+    if no_pip:print(f'NOTE pedalboard | {no_pip}. Without it this setup skips Surge XT, Surge XT Effects and the patch catalog, and Surge parts play their fallback presets',flush=True)
     config={};receipts=[]
     if system:
         for name in ('fluidsynth','ffmpeg'):

@@ -209,34 +209,4 @@ where low frequencies gain the most loudness (ISO 226:2023).
 
 ## Sources
 
-- Berouti, M., Schwartz, R. and Makhoul, J. (1979). Enhancement of speech corrupted by acoustic noise. *Proceedings of
-  IEEE ICASSP 1979*, 208–211.
-- Boll, S. F. (1979). Suppression of acoustic noise in speech using spectral subtraction. *IEEE Transactions on
-  Acoustics, Speech, and Signal Processing* 27(2), 113–120.
-- Cappé, O. (1994). Elimination of the musical noise phenomenon with the Ephraim and Malah noise suppressor. *IEEE
-  Transactions on Speech and Audio Processing* 2(2), 345–349.
-- Ephraim, Y. and Malah, D. (1984). Speech enhancement using a minimum mean-square error short-time spectral amplitude
-  estimator. *IEEE Transactions on Acoustics, Speech, and Signal Processing* 32(6), 1109–1121.
-- Godsill, S. J. and Rayner, P. J. W. (1998). *Digital Audio Restoration: A Statistical Model Based Approach.* Springer.
-- IEC 61672-1:2013. Electroacoustics: Sound level meters, part 1: Specifications (A-weighting).
-- ISO 226:2023. Acoustics: Normal equal-loudness-level contours.
-- ITU-R BS.468-4 (1986). Measurement of audio-frequency noise voltage level in sound broadcasting.
-- ITU-R BS.1116-3 (2015). Methods for the subjective assessment of small impairments in audio systems.
-- Kinsler, L. E., Frey, A. R., Coppens, A. B. and Sanders, J. V. (2000). *Fundamentals of Acoustics* (4th ed.). Wiley.
-- Lukin, A. and Todd, J. (2007). Suppression of musical noise artifacts in audio noise reduction by adaptive 2D
-  filtering. *123rd AES Convention*, paper 7168.
-- Martin, R. (2001). Noise power spectral density estimation based on optimal smoothing and minimum statistics. *IEEE
-  Transactions on Speech and Audio Processing* 9(5), 504–512.
-- Plapous, C., Marro, C. and Scalart, P. (2006). Improved signal-to-noise ratio estimation for speech enhancement. *IEEE
-  Transactions on Audio, Speech, and Language Processing* 14(6), 2098–2108.
-- Scalart, P. and Vieira Filho, J. (1996). Speech enhancement based on a priori signal to noise estimation. *Proceedings
-  of IEEE ICASSP 1996*, vol. 2, 629–632.
-- Senior, M. Q. Do mixes benefit from low-pass filtering at mixdown? *Sound On Sound*, Q&A.
-  https://www.soundonsound.com/sound-advice/q-do-mixes-benefit-low-pass-filtering-mixdown
-- Tsoukalas, D. E., Mourjopoulos, J. N. and Kokkinakis, G. (1997). Speech enhancement based on audible noise
-  suppression. *IEEE Transactions on Speech and Audio Processing* 5(6), 497–514.
-- Wegel, R. L. and Lane, C. E. (1924). The auditory masking of one pure tone by another and its probable relation to the
-  dynamics of the inner ear. *Physical Review* 23(2), 266–285.
-- Wolfe, P. J. and Godsill, S. J. (2003). Efficient alternatives to the Ephraim and Malah suppression rule for audio
-  signal enhancement. *EURASIP Journal on Applied Signal Processing* 2003(10), 1043–1051.
-- Zwicker, E. and Fastl, H. (2007). *Psychoacoustics: Facts and Models* (3rd ed.). Springer.
+The works cited here by author and year are listed in full in [sources.md](sources.md#noisemd).

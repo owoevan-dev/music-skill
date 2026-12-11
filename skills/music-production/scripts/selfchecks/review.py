@@ -1718,7 +1718,7 @@ def define(S):
         assert rv.piano_choice(q,have)==[]
         return {'asked_of':6,'not_asked_of':5}
     def clashes_by_distance_and_place():
-        # 0.9 step 4.  review counted a semitone between two sounding notes at every octave: a third
+        # review counted a semitone between two sounding notes at every octave: a third
         # of what it counted in 272 real projects lay two octaves or more apart, and agents answered those as meant,
         # again and again.  It counts the minor second and the minor ninth, which is the rule its documents state,
         # and gives the wider ones apart, uncounted.  Of the counted, one that begins on a downbeat or a half-bar and

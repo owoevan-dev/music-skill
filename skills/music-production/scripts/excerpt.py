@@ -428,7 +428,7 @@ def extract(p,first_bar,bars,effective=False,held_out=None,pedal_out=None):
     if 'loop' in q:
         q.pop('loop')
         q.setdefault('decisions',[]).append('The excerpt plays as a passage, not a loop; the source keeps its loop.')
-    # The chord list moves to the passage's bars; an older free-form harmony object, which schema.md still accepts and
+    # The chord list moves to the passage's bars; an older free-form harmony object, which schema-plan.md still accepts and
     # does not check, stays as it is (it was read as a list and stopped extract).
     if isinstance(q.get('harmony'),list):
         # (the chord in force at the cut is the passage's first: with only the chords that begin in it, its first notes

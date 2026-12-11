@@ -36,6 +36,7 @@ PCS = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 
 
 def name(pitch):
+    """The name of a MIDI pitch, as pitch_of reads it back: name(60) is 'C4', name(54) is 'F#3'."""
     return f'{NAMES[pitch % 12]}{pitch // 12 - 1}'
 
 
@@ -58,7 +59,16 @@ def pitch_of(value, where='pitch'):
 
 
 class Song:
-    """A project being written: `song.project` is the dictionary saved."""
+    """A project being written: `song.project` is the dictionary saved.
+
+    `bars` is the piece's length in bars.  `tempo` is one quarter-note BPM, or a list of [beat, BPM] points from beat 0.
+    `meter` is (beats, unit), and `tail_seconds` the time kept after the last bar.  `config` is the renderer
+    configuration (its path, or the dictionary read from it): with it a part's `instrument` is found in the configured
+    banks and the project is validated with the plugins it enables.  `meters` changes the meter by bar, as
+    (bar, (beats, unit)) pairs in whole numbers, bar 1 taking `meter` unless a pair names it:
+    meters=[(9, (7, 8)), (10, (4, 4))].  `characters` is 'auto' in the script `studio.py start` writes, and is left as
+    written.  Any other field of the project may be given by name (brief=..., style=...) or written into
+    `song.project` before the save.  The mix starts as the bus chain with rules 2 at -14 LUFS."""
 
     def __init__(self, title, bars, tempo=120, meter=(4, 4), tail_seconds=4, config=None, meters=None, characters=None, **fields):
         self.config = config
@@ -196,7 +206,7 @@ class Song:
     def part(self, ident, role, instrument=None, engine=None, keys=None, mix=None, performance=None, vary=None, **fields):
         """A part.  `instrument`, for a SoundFont part: "<bank> <bank number>:<program>" or words that find one preset in
         the configured banks (studio.py instruments): the part plays it (`soundfont`, `patch`), exports its program
-        (`program`, the authored General MIDI one: an export leaves `patch` out, schema.md), and its notes must fall on
+        (`program`, the authored General MIDI one: an export leaves `patch` out, schema-sounds.md), and its notes must fall on
         keys it gives a sample (for a part with a `key_map`, a kit not on General MIDI's keys, the keys they are moved to).  Another engine is named with its own fields (engine='surge', surge={'preset': ...}), its
         keys given as (lowest, highest) where they matter.  `mix` adds to a level of -24 dBFS and a reverb send of
         -20 dB, so the project renders as it stands.  `vary` ('bass', 'guitar_distorted', 'guitar_clean', 'kit',
@@ -230,7 +240,7 @@ class Song:
                     self.answer(identifier(decision[0], ident), decision[1])
             if 'eq' not in (mix or {}):
                 t['mix']['eq'] = variety.colour([self.project['title'], ident])
-        if engine == 'additive' and isinstance(instrument, dict):   # the additive engine's own field of that name (schema.md)
+        if engine == 'additive' and isinstance(instrument, dict):   # the additive engine's own field of that name (schema-sounds.md)
             t['instrument'], instrument = instrument, None
         if instrument is not None:
             if engine not in (None, 'soundfont'):
@@ -400,7 +410,8 @@ def spans(keys):
 
 
 class Part:
-    """A part's notes, written by bar and beat.  `keys`: the keys its preset gives a sample, or None (no preset)."""
+    """A part's notes, written by bar and beat.  `keys`: the keys its preset gives a sample, or None (no preset).
+    `track` is the part's own dictionary in the project (its `notes`, `performance` and `mix`), there to read or change."""
 
     def __init__(self, song, track, preset=None, covered=None):
         self.song, self.track, self.preset = song, track, preset

@@ -37,7 +37,7 @@ Performers shape time by the music's grouping. Repp (1992) measured 28 recording
 - within a melodic gesture the slowing follows a smooth, parabolic curve.
 
 Inside those constraints each pianist's timing was individual. Here:
-- the shared tempo map carries the large changes: `clock.rubato` slows each section's last beats and the close (after Friberg and Sundberg 1999, [schema.md](schema.md)); add a broader ritardando by tempo points where a major section ends or a climax broadens;
+- the shared tempo map carries the large changes: `clock.rubato` slows each section's last beats and the close (after Friberg and Sundberg 1999, [schema-clock-and-loop.md](schema-clock-and-loop.md#clockrubato)); add a broader ritardando by tempo points where a major section ends or a climax broadens;
 - `musiclib.expression` adds the small, player-like timing of each part; keep the parts together where they play together;
 - phrase dynamics as arches with `musiclib.phrasing` (`sing`, `ramp`, `dynamics`).
 
@@ -48,7 +48,7 @@ Todd (1992) modelled phrases in which tempo and loudness rise and fall together,
 - **Ranges.** Write within each bank's recorded range ([soundbank-presets.md](soundbank-presets.md), [orchestration.md](orchestration.md)); `review --config` lists notes played far from their samples.
 - **Roles.** Layers of different prominence form a foreground and a background (McAdams, Goodchild and Soden 2022): give the lead one part at a time and the others sustained lines, counter-lines or accompaniment figures. A melody handed from one instrument to another is a timbral shift in their taxonomy; a phrase answered by another instrument or group is an antiphonal contrast, and one repeated in another colour a timbral echo.
 - **Keep lines apart.** A melody stands out when its register or timbre differs from what accompanies it (McAdams, Goodchild and Soden 2022; [climax-and-melody.md](climax-and-melody.md)): keep the piano's right hand out of the cello's register while the cello sings, or move the cello above it.
-- **Strings as players.** Single lines on sustained samples need connection: crossfade legato with `portamento_ms` on expressive leaps, `bow_change_s` on long notes, a dynamics curve per phrase (`dynamics_mode: "take"` for exposed solos) and `facing` and `depth_m` for placement ([orchestration.md](orchestration.md), [schema.md](schema.md)).
+- **Strings as players.** Single lines on sustained samples need connection: crossfade legato with `portamento_ms` on expressive leaps, `bow_change_s` on long notes, a dynamics curve per phrase (`dynamics_mode: "take"` for exposed solos) and `facing` and `depth_m` for placement ([orchestration.md](orchestration.md), [schema-performance.md](schema-performance.md), [schema-mix.md](schema-mix.md#depth_m-and-facing)).
 - **Balance.** If the piano masks a string line, find it by muting parts one at a time (Senior 2018, in [anime-opening.md](anime-opening.md)); thin the piano in that register or let the string line rise. Read `lead_presence` in `analyze` (`lead_minus_accompaniment_level_db`, in the sections where the lead sounds in five analysis frames or more: [outputs.md](outputs.md)).
 
 ## Symptoms and causes
@@ -65,15 +65,4 @@ Sources for the table: Repp (1992) and Friberg and Sundberg (1999) for timing, G
 
 ## Sources
 
-- Hidaka, T., Omoto, A. and Nishihara, N. (2024). Listener's quality in subjective evaluation of concert hall acoustics: comparison between musical experts' and students' judgment of reverberance for solo music. *Acoustical Science and Technology*, advance publication, [doi:10.1250/ast.e24.91](https://doi.org/10.1250/ast.e24.91) (the abstract read: preferred mid-frequency reverberation times for solo piano and solo violin).
-
-- Boyle, R., Boyle, R. and Booker, E. (2015). Pianist hand spans: gender and ethnic differences and implications for piano playing. *Proceedings of the 12th Australasian Piano Pedagogy Conference*, 8–29. Summarised by [PASK, Pianists' hand spans vary greatly](https://paskpiano.org/pianists-hand-spans-vary-greatly/), read 7 November 2026.
-- Yamaha. [How to Use Keyboard Pedals](https://hub.yamaha.com/keyboards/k-how-to/how-to-use-keyboard-pedals/). Yamaha Hub.
-- Repp, B. H. (1992). Diversity and commonality in music performance: an analysis of timing microstructure in Schumann's "Träumerei". *Journal of the Acoustical Society of America* 92(5), 2546–2568.
-- Todd, N. P. McA. (1992). The dynamics of dynamics: a model of musical expression. *Journal of the Acoustical Society of America* 91(6), 3540–3550.
-- Windsor, W. L. and Clarke, E. F. (1997). Expressive timing and dynamics in real and artificial musical performances: using an algorithm as an analytical tool. *Music Perception* 15(2), 127–152.
-- Eerola, T., Friberg, A. and Bresin, R. (2013). [Emotional expression in music: contribution, linearity, and additivity of primary musical cues](https://pmc.ncbi.nlm.nih.gov/articles/PMC3726864/). *Frontiers in Psychology* 4:487.
-- Friberg, A. and Sundberg, J. (1999). Does music performance allude to locomotion? A model of final ritardandi derived from measurements of stopping runners. *Journal of the Acoustical Society of America* 105(3), 1469–1484.
-- Goebl, W. (2001). Melody lead in piano performance: expressive device or artifact? *Journal of the Acoustical Society of America* 110(1), 563–572.
-- Lavengood, M. [Jazz Voicings](https://pressbooks.nebraska.edu/openmusictheory/chapter/jazz-voicings/). In Gotham, M. et al., *Open Music Theory*: spacing after the harmonic series, close low intervals muddy.
-- McAdams, S., Goodchild, M. and Soden, K. (2022). [A Taxonomy of Orchestral Grouping Effects Derived from Principles of Auditory Perception](https://doi.org/10.30535/mto.28.3.6). *Music Theory Online* 28(3).
+The works cited here by author and year are listed in full in [sources.md](sources.md#piano-and-chambermd).

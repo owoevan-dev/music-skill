@@ -147,7 +147,7 @@ def questions(p):
         return [('association.missing',
                  'The project records no words to associate from. Before what the request leaves open is decided, `studio.py words` '
                  'draws twelve words for the piece; the request and all twelve are linked into one whole, which decides what '
-                 'is open, and the project keeps the words and the whole (schema.md, association). Record them, or record '
+                 'is open, and the project keeps the words and the whole (schema-plan.md, association). Record them, or record '
                  '`"association": {"none": "<why>"}` where the user asked for none.')]
     if a.get('none'):
         return []

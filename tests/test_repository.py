@@ -518,3 +518,307 @@ def test_runtime_markdown_list_matches_the_code():
         assert len(files) == 1, (name, where, [p.relative_to(SKILL).as_posix() for p in files])
         found.add(files[0].relative_to(ROOT).as_posix())
     assert found == set(ci_scope.RUNTIME_MARKDOWN), (found, ci_scope.RUNTIME_MARKDOWN)
+
+
+# The skill's scripts that read their command line with argparse: a fenced line that runs one of them is parsed.
+DOC_SCRIPTS = ('studio.py', 'selfcheck.py', 'bootstrap.py', 'fetch_soundbanks.py', 'excerpt.py', 'soundbank.py', 'make_example.py')
+# Parses each argument list with the script's own parser and stops there: parse_args is replaced by one that parses and
+# then raises, so nothing a command would do is done.
+PARSE_ONLY = '''
+import argparse, contextlib, io, json, os, runpy, sys
+scripts = sys.argv[1]
+sys.path.insert(0, scripts)
+os.environ.pop('MUSIC_SKILL_CONFIG', None)
+class Parsed(Exception):
+    pass
+real = argparse.ArgumentParser.parse_args
+def parse_only(self, args=None, namespace=None):
+    real(self, args, namespace)
+    raise Parsed()
+argparse.ArgumentParser.parse_args = parse_only
+out = []
+for script, argv in json.load(sys.stdin):
+    sys.argv = [os.path.join(scripts, script), *argv]
+    said = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(said), contextlib.redirect_stdout(io.StringIO()):
+            runpy.run_path(sys.argv[0], run_name='__main__')
+        out.append('the script went on past its parser')
+    except Parsed:
+        out.append(None)
+    except SystemExit as e:
+        out.append(None if e.code in (0, None) else 'exit %s: %s' % (e.code, ' '.join(said.getvalue().split())[-300:]))
+    except Exception as e:
+        out.append('%s: %s' % (type(e).__name__, e))
+print(json.dumps(out))
+'''
+
+
+def without_comment(line):
+    """A command line without its trailing `# comment`: a `#` after a space, outside quotes."""
+    quote = None
+    for i, ch in enumerate(line):
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in '"\'':
+            quote = ch
+        elif ch == '#' and (i == 0 or line[i - 1].isspace()):
+            return line[:i]
+    return line
+
+
+def forms(line):
+    """Every form a synopsis stands for: each optional group `[...]` left out and put in, each alternative `a | b`
+    inside a group taken in turn."""
+    start = line.find('[')
+    if start < 0:
+        return [line]
+    depth = 0
+    for end in range(start, len(line)):
+        depth += {'[': 1, ']': -1}.get(line[end], 0)
+        if depth == 0:
+            break
+    else:
+        return [line]
+    inner, alternatives, depth, at = line[start + 1:end], [], 0, 0
+    for i, ch in enumerate(inner):
+        depth += {'[': 1, ']': -1}.get(ch, 0)
+        if depth == 0 and inner[i:i + 3] == ' | ':
+            alternatives.append(inner[at:i])
+            at = i + 3
+    alternatives.append(inner[at:])
+    out = []
+    for rest in forms(line[end + 1:]):
+        out.append(line[:start] + rest)
+        out += [line[:start] + chosen + rest for alternative in alternatives for chosen in forms(alternative)]
+    return out
+
+
+def documented_commands():
+    """Every fenced line of the repository's Markdown that runs one of DOC_SCRIPTS, as (document, line number, script,
+    the argument lists it stands for), and the lines that leave their arguments out with `...`.  A placeholder
+    `<...>` becomes `1`, which an option that takes a whole number, a number, a path or any text accepts."""
+    import shlex
+    found, elided = [], []
+    for md in sorted(p for p in ROOT.rglob('*.md') if p.name != 'CHANGELOG.md' and '.git' not in p.parts):
+        fenced = False
+        for number, line in enumerate(md.read_text(encoding='utf-8').split('\n'), 1):
+            if line.lstrip().startswith('```'):
+                fenced = not fenced
+                continue
+            if not fenced or not any(s in line for s in DOC_SCRIPTS):
+                continue
+            lists = {}
+            for form in forms(re.sub(r'<[^<>\n]+>', '1', without_comment(line))):
+                segment = []
+                for word in shlex.split(form) + [';']:
+                    if word in ('&&', ';', '{', '}') or word.endswith(';'):
+                        segment.append(word.rstrip(';'))
+                        at = next((i for i, w in enumerate(segment) if w.replace('\\', '/').split('/')[-1] in DOC_SCRIPTS), None)
+                        if at is not None:
+                            script, argv = segment[at].replace('\\', '/').split('/')[-1], [w for w in segment[at + 1:] if w]
+                            if '...' in argv:
+                                elided.append((md.relative_to(ROOT).as_posix(), number))
+                            else:
+                                lists.setdefault(script, []).append(argv)
+                        segment = []
+                    else:
+                        segment.append(word)
+            for script, argument_lists in lists.items():
+                found.append((md.relative_to(ROOT).as_posix(), number, script, argument_lists))
+    return found, sorted(set(elided))
+
+
+def test_documented_commands_parse():
+    # Every command line the documents show in a code block is one its script's own parser takes: an option that does
+    # not exist, a command that does not, a value of the wrong kind or a required argument left out fails here as it
+    # fails for whoever copies the line.  Nothing is run: each script stops once its parser has read the line.  The
+    # two lines of commands.md that show how to chain compose.py and a round leave the round's arguments out (`...`)
+    # and are not parsed.
+    found, elided = documented_commands()
+    assert len(found) >= 80, len(found)   # the documents show about ninety; far fewer means the lines were not found
+    assert [doc for doc, _ in elided] == ['skills/music-production/references/commands.md'] * 2, elided
+    jobs = [(doc, number, script, argv) for doc, number, script, lists in found for argv in lists]
+    done = subprocess.run([sys.executable, '-B', '-c', PARSE_ONLY, str(SCRIPTS)], input=json.dumps([[s, a] for _, _, s, a in jobs]),
+                          capture_output=True, text=True, encoding='utf-8', cwd=SCRIPTS)
+    assert done.returncode == 0, done.stderr[-2000:]
+    results = json.loads(done.stdout.strip().splitlines()[-1])
+    assert len(results) == len(jobs)
+    bad = [f'{doc}:{number}: {script} {" ".join(argv)} -> {said}' for (doc, number, script, argv), said in zip(jobs, results) if said]
+    assert not bad, bad[:12]
+
+
+def test_contributing_map_names_files_that_exist():
+    # CONTRIBUTING's "Where things are" and AGENTS.md name modules and checks by file: each is there, a module in
+    # scripts/musiclib/ (or in scripts/, or at the path given), a check in scripts/selfchecks/.
+    table = (ROOT / 'CONTRIBUTING.md').read_text(encoding='utf-8').split('## Where things are')[1].split('\n## ')[0]
+    rows = [[cell.strip() for cell in row.strip('|').split('|')] for row in table.split('\n') if row.startswith('| ') and '.py' in row]
+    assert len(rows) >= 15, len(rows)
+    missing = []
+    for _, modules, checks in rows:
+        for name in re.findall(r'`([\w/]+\.py)`', modules):
+            if not ((SCRIPTS / 'musiclib' / name).is_file() or (SCRIPTS / name).is_file()
+                    or (name.startswith('scripts/') and (SKILL / name).is_file())):
+                missing.append(name)
+        missing += [name for name in re.findall(r'`([\w/]+\.py)`', checks) if not (SCRIPTS / 'selfchecks' / name).is_file()]
+    for name in re.findall(r'`((?:scripts/)?[\w/]+\.py)`', (ROOT / 'AGENTS.md').read_text(encoding='utf-8')):
+        if not any(p.is_file() for p in (SKILL / name, SCRIPTS / name, SCRIPTS / 'musiclib' / name, ROOT / name)):
+            missing.append('AGENTS.md: ' + name)
+    assert not missing, missing
+
+
+# The pages of the project schema: schema.md and one page for each part of the project a piece may not need.
+SCHEMA_PAGES = ('schema.md', 'schema-plan.md', 'schema-sounds.md', 'schema-performance.md', 'schema-mix.md', 'schema-clock-and-loop.md')
+# The rows of schema.md's table "Where every field is", each by the name validation gives its object (model.KNOWN).
+SCHEMA_OBJECTS = {'the project': 'project', '`clock`': 'clock', "the project's `performance`": 'project performance',
+                  "the project's `mix`": 'mix', 'a part': 'track', 'a note': 'note', "a part's `performance`": 'performance',
+                  "a note's entry in `performance.notes`": 'played note', "a part's `mix`": 'track mix'}
+
+
+def known_fields():
+    """model.KNOWN, read from the module's text: the documentation-only path of CI imports nothing of the skill."""
+    import ast
+    for node in ast.parse((SCRIPTS / 'musiclib' / 'model.py').read_text(encoding='utf-8')).body:
+        if isinstance(node, ast.Assign) and any(getattr(target, 'id', '') == 'KNOWN' for target in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError('musiclib/model.py has no KNOWN')
+
+
+def code_of(text):
+    """What a page writes as code, as one text: its fenced examples and its code spans."""
+    fence = re.compile(r'^```.*?^```', re.S | re.M)
+    return '\n'.join(fence.findall(text) + re.findall(r'`([^`\n]+)`', fence.sub('', text)))
+
+
+def test_schema_pages_name_every_field():
+    # Every field validation knows (model.KNOWN) stands as code on a page of the schema, and the first page's table
+    # "Where every field is" names each field of the project, its clock, mix and performance, a part, its notes, its
+    # performance and its mix exactly once, with the page it stands on.  A field given to the validator without a line
+    # in the documents, or moved to another page without the table, fails here.
+    refs = SKILL / 'references'
+    pages = {name: code_of((refs / name).read_text(encoding='utf-8')) for name in SCHEMA_PAGES}
+    known = known_fields()
+
+    def stands(field, page):
+        return re.search(rf'(?<!\w){re.escape(field)}(?!\w)', pages[page]) is not None
+    missing = sorted((obj, field) for obj, fields in known.items() for field in fields if not any(stands(field, p) for p in pages))
+    assert not missing, missing
+    table = (refs / 'schema.md').read_text(encoding='utf-8').split('\n## Where every field is\n')[1].split('\n## ')[0]
+    rows = [[cell.strip() for cell in row.strip().strip('|').split('|')] for row in table.split('\n') if row.startswith('| ') and '`' in row]
+    seen = set()
+    for label, here, elsewhere in rows:
+        assert label in SCHEMA_OBJECTS and label not in seen, label
+        seen.add(label)
+        placed = {field: 'schema.md' for field in re.findall(r'`([^`]+)`', here)}
+        for part in filter(None, (p.strip() for p in elsewhere.split(' · '))):
+            m = re.fullmatch(r'\[([\w.-]+\.md)\]\(\1\): (.*)', part)
+            assert m, (label, part)
+            for field in re.findall(r'`([^`]+)`', m.group(2)):
+                assert field not in placed, (label, field)
+                placed[field] = m.group(1)
+        want = known[SCHEMA_OBJECTS[label]]
+        assert set(placed) == want, (label, sorted(set(placed) ^ want))
+        wrong = sorted((field, page) for field, page in placed.items() if page not in pages or not stands(field, page))
+        assert not wrong, (label, wrong)
+    assert seen == set(SCHEMA_OBJECTS), sorted(set(SCHEMA_OBJECTS) - seen)
+
+
+def test_every_guide_is_one_step_from_skill_md():
+    # A guide reached only through another guide is often read in part or not at all: every Markdown guide in
+    # references/ has its row in SKILL.md's reference map, which says when to read it.  The schema's pages are these
+    # six and no other, each also named by schema.md's table of pages.
+    refs = SKILL / 'references'
+    skill = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
+    linked = set(re.findall(r'\]\(references/([\w.-]+\.md)', skill.split('\n## Reference map\n')[1]))
+    unlinked = sorted(p.name for p in refs.glob('*.md') if p.name not in linked)
+    assert not unlinked, unlinked
+    assert sorted(p.name for p in refs.glob('schema*.md')) == sorted(SCHEMA_PAGES)
+    first = (refs / 'schema.md').read_text(encoding='utf-8').split('\n## ')[0]
+    assert all(f']({name})' in first for name in SCHEMA_PAGES[1:]), first[:400]
+
+
+def test_helper_reference_is_in_step_with_the_docstrings():
+    # references/compose-helpers.md and compose-helpers-blocks.md are written from the docstrings of the helpers a
+    # composition script calls (tests/helpers_reference.py --write): each is what that writes now, and every public
+    # function, class and method of the five modules is on a page or declared one of the modules' own working parts.
+    sys.path.insert(0, str(ROOT / 'tests'))
+    import helpers_reference
+    assert not helpers_reference.unlisted(SKILL), helpers_reference.unlisted(SKILL)
+    made = helpers_reference.pages(SKILL)
+    assert sorted(made) == ['compose-helpers-blocks.md', 'compose-helpers.md']
+    for name, text in made.items():
+        assert (SKILL / 'references' / name).read_text(encoding='utf-8') == text, f'{name} is out of step: python tests/helpers_reference.py --write'
+    # what the pages are for: each helper's call with its arguments, and the values an argument takes by name
+    assert 'part.note(bar, beat, pitch, beats, velocity=80, gate=None, timing_ms=None, id=None, **fields)' in made['compose-helpers.md']
+    assert '`m7b5`' in made['compose-helpers.md'] and '`afrocuban`' in made['compose-helpers-blocks.md'] and '`walking`' in made['compose-helpers-blocks.md']
+
+
+# A short citation in a guide: an author (or the first of several) and a year.
+CITATION = re.compile(r"\b([A-Z][A-Za-zÀ-ÿ\-]+)(?:'s|’s)?(?:,? (?:and|&) [A-Z][A-Za-zÀ-ÿ'’\-]+| et al\.?)?,? \(?((?:19|20)\d\d)[a-z]?\)?")
+# Capitalised words that stand before a year and are no author.
+NO_AUTHOR = {'In', 'On', 'By', 'From', 'Since', 'Until', 'Before', 'After', 'Version', 'December', 'November', 'October',
+             'September', 'August', 'July', 'June', 'May', 'April', 'March', 'February', 'January', 'Windows', 'Surge', 'Dexed',
+             'Python', 'The', 'Of', 'And', 'Around', 'Between', 'Read', 'Circa', 'Opus', 'Sonnet', 'Haiku', 'Recordings'}
+# Works a guide names through the work that reports them (which is in its list), and one title that reads as a citation.
+CITED_THROUGH = {
+    ('game-music.md', 'Bresin', '2011'),             # a production study as Eerola, Friberg and Bresin (2013) report it
+    ('rock-and-metal.md', 'Attas', '2015'),          # as cited in Hudson (2021)
+    ('electronic.md', 'Snoman', '2019'),             # as cited by Smith (2021)
+    ('style-map-electronic.md', 'McKinnon', '2007'), # the encyclopaedia article's own source, named with it
+    ('style-map-rock.md', 'Hagen', '2011'),          # as cited in Garza (2021)
+    ('style-map-beats.md', 'Dre', '2001'),           # the album 2001
+}
+
+
+def source_lists():
+    """references/sources.md by guide: {guide: [entry, ...]}."""
+    text = (SKILL / 'references' / 'sources.md').read_text(encoding='utf-8')
+    return {m.group(1): re.split(r'\n(?=- )', m.group(2).strip())
+            for m in re.finditer(r'^## ([\w.-]+\.md)\n(.*?)(?=^## |\Z)', text, re.S | re.M)}
+
+
+def test_guides_keep_their_sources_in_sources_md():
+    # A guide's list of sources stands in references/sources.md under the guide's name; the guide keeps the heading
+    # and one line that points to it.  A list written into a guide again, a section of sources.md for a guide that
+    # is gone, or a guide whose pointer finds no list, fails here.
+    refs = SKILL / 'references'
+    lists = source_lists()
+    assert len(lists) >= 40 and all(entries and entries[0].startswith('- ') for entries in lists.values()), sorted(lists)
+    pointing = set()
+    for guide in sorted(refs.glob('*.md')):
+        if guide.name == 'sources.md':
+            continue
+        text = guide.read_text(encoding='utf-8')
+        m = re.search(r'^## Sources[^\n]*\n(.*?)(?=^## |\Z)', text, re.S | re.M)
+        if m:
+            body = m.group(1).strip()
+            anchor = heading_anchor(guide.name)
+            assert body == f'The works cited here by author and year are listed in full in [sources.md](sources.md#{anchor}).', (guide.name, body[:200])
+            pointing.add(guide.name)
+    assert pointing == set(lists), sorted(pointing ^ set(lists))
+
+
+def test_short_citations_find_their_entries():
+    # A guide cites a work by author and year.  Each such citation finds an entry holding that name and year: in the
+    # guide's own list, in the list of a guide the same paragraph links to, or in a list the guide's own list points to
+    # ("...: in [other.md](other.md)").  A citation added without its reference fails here.
+    refs = SKILL / 'references'
+    lists = source_lists()
+
+    def has(guide, who, year):
+        return any(who in entry and year in entry for entry in lists.get(guide, []))
+    missing, seen = [], 0
+    for guide, own in lists.items():
+        body = (refs / guide).read_text(encoding='utf-8').split('\n## Sources')[0]
+        pointed = re.findall(r'\]\(([\w.-]+\.md)', '\n'.join(own))
+        for paragraph in re.split(r'\n\s*\n|\n(?=- |\| )', body):
+            linked = re.findall(r'\]\(([\w.-]+\.md)', paragraph)
+            for m in CITATION.finditer(paragraph):
+                who, year = m.group(1), m.group(2)
+                if who in NO_AUTHOR or (guide, who, year) in CITED_THROUGH:
+                    continue
+                seen += 1
+                if not (has(guide, who, year) or any(has(g, who, year) for g in linked + pointed)):
+                    missing.append(f'{guide}: {who} {year}')
+    assert seen > 800, seen   # the reading found the citations (913 when this was written)
+    assert not missing, missing

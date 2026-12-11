@@ -1,6 +1,6 @@
 """The plan of a piece, as data in the project, read against the score written from it.
 
-A plan (schema.md) says, before the notes: what identifies the piece, where its high point is and by what means, and
+A plan (schema-plan.md) says, before the notes: what identifies the piece, where its high point is and by what means, and
 for each section the commitments that can be read off a score: which parts sound, which part leads and which answer
 it, a part's register against where it last played, the harmony's pace and the dynamics against the section before.
 `compare` reads each commitment in the score and names the difference.
@@ -362,7 +362,7 @@ def questions(compared):
         return [('plan.missing',
                  'The project has no plan. A plan says, before the notes, what identifies the piece, where its high point is and '
                  'by what means, and for each section which parts sound, which leads and what differs from the section before '
-                 '(schema.md, plan); review then reads the score against it. Write one, or say in decisions why this piece '
+                 '(schema-plan.md, plan); review then reads the score against it. Write one, or say in decisions why this piece '
                  'needs none.')]
     if compared.get('passage'):
         return []                              # the plan is the piece's; nothing of it is asked of a passage

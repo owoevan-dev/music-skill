@@ -1302,13 +1302,24 @@ def define(S):
         else:raise AssertionError('--role keys was taken')
         assert fx.describe('nothing')['id']=='nothing' and fx.summary(fx.describe('nothing')).startswith('nothing: ')
         assert 'Measured at its defaults: level' in fx.summary(fx.describe('ToTape6'))
-        # every description has `controls`, as outputs.md says (the skill's own tools had no key)
+        # every description has `controls`, as outputs.md says (the skill's own tools had no key); a tool of the skill's
+        # own names the schema page that gives its fields, and that page names each field the tool's fragment writes
+        skill=Path(__file__).resolve().parents[2];named={}
         for i in fx.tools():
             d=fx.describe(i)
             if i.startswith(('surge_fx.','airwindows.')):assert isinstance(d['controls'],dict) and d['controls'],i
-            else:assert d['controls'] is None and d['fields'].startswith('references/schema.md'),(i,d.get('controls'),d.get('fields'))
-        guide=(Path(__file__).resolve().parents[2]/'references'/'outputs.md').read_text(encoding='utf-8')
-        assert "`null` for the skill's own tools, whose `fields` names where schema.md gives them" in guide
+            else:
+                page=d['fields'].split(' ',1)[0]
+                assert d['controls'] is None and page.startswith('references/schema') and (skill/page).is_file(),(i,d.get('controls'),d.get('fields'))
+                where=(d.get('fragment') or {}).get('mix') or (d.get('fragment') or {}).get('kit') or {}
+                names=[e['type'] for e in where['effects']] if 'effects' in where else list(where)
+                text=(skill/page).read_text(encoding='utf-8')
+                assert all(f'`{n}`' in text or f'"{n}"' in text for n in names),(i,page,names)
+                named[i]=(page,names)
+        assert named['mix.eq'][0]=='references/schema.md' and named['mix.compressor'][0]=='references/schema-mix.md' and named['kit.gated_reverb'][0]=='references/schema-sounds.md',named
+        assert sum(bool(n) for _,n in named.values())>=20,named   # the fragments were read: twenty-one tools write a field
+        guide=(skill/'references'/'outputs.md').read_text(encoding='utf-8')
+        assert "`null` for the skill's own tools, whose `fields` names the schema page that gives them" in guide
         return {'bass_rows':[r['id'] for r in bass['rows']],'seeded_first':[x[0] for x in seeded]}
     found = {'bus_assignment_and_validation': bus_settings, 'church_space_decays_as_specified_and_dynamics_validate': spaces_and_dynamics, 'k_weighting_matches_bs1770': k_weighting, 'loudness_measures_gate_and_compare': loudness_measures, 'true_peak_limiter_holds_the_ceiling': true_peak_limiter, 'tonal_balance_reads_noise_and_compares_with_a_reference': tonal_reference, 'a_bell_facing_back_sounds_darker_and_further': facing, 'production_delay_duck_gate_and_mono_low_end': production_tools, 'part_saturation_keeps_loudness_and_adds_harmonics': part_saturation, 'tape_wow_flutter_and_vinyl_noise': worn_media, 'chorus_reads_its_moving_delay_between_samples': chorus_effect, 'stage_depth_moves_reflections_and_hall': stage_depth, 'range_control_lifts_soft_passages_only': range_master, 'analysis_groups_octave_doublings_and_suggests_cuts': melody_group_and_balance, 'automation_applies_per_sample_with_held_ends': automation_applies_per_sample_with_held_ends}
     found['a_part_moves_by_one_gain_for_each_channel'] = a_part_moves_by_one_gain_for_each_channel

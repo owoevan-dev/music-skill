@@ -1,6 +1,6 @@
 # Instrument characters
 
-A part's `character` (schema.md, render-side sound selection) gives a sampled solo line an instrument of its own: the
+A part's `character` ([schema-sounds.md](schema-sounds.md#character)) gives a sampled solo line an instrument of its own: the
 recorded takes of its preset are rebuilt from a harmonic-plus-noise model (spectral modeling synthesis: Serra 1989; Serra
 and Smith 1990) with another body, another bow or breath noise and, where the instrument plays with one, another vibrato.
 The notes, timing, velocities and level of the part stay as written; each note keeps its recorded attack, coloured like
@@ -9,6 +9,9 @@ the rest.
 Use it on a **sustained solo line** (a melody or countermelody) on a listed preset, every piece its own: two pieces that
 both use the Iowa violin then sound like two players on two instruments. Leave a section or a short, struck or plucked
 part as it is: the model is for held notes.
+
+Contents: [the presets that take one](#the-presets-that-take-one) · [how a part's values are settled](#how-a-parts-values-are-settled) ·
+[the words](#the-words) · [the parameters](#the-parameters) · [makeovers](#makeovers) · [costs](#costs)
 
 ## The presets that take one
 

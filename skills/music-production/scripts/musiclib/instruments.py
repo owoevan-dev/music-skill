@@ -2,7 +2,7 @@
 their bank, each with the keys its samples cover and its velocity ranges, both read from the bank itself, and what the
 skill's preset list (references/soundbank-presets.md) gives for it (notes outside an instrument's range
 were the 0.7 agents' most frequent failure, 7 of 43).  The bank and program it reports are what a part's `soundfont`
-and `patch` take (schema.md), so a part need not guess them."""
+and `patch` take (schema-sounds.md), so a part need not guess them."""
 import difflib
 import functools
 import json
@@ -256,15 +256,18 @@ def search(config_file, words, bank=None):
         if named or theirs:
             hint = []   # the word names a preset of the synthesizers: a near word of the banks would only mislead
         raise ValueError(f'No configured preset matches {asked!r}' + (f'; did you mean {hint[0]!r}?' if hint else '.')
-                         + (f' {named[0]!r} is a built-in synth preset: "engine": "synth", "synth": {{"preset": "{named[0]}"}}.' if named else '')
-                         + (f' {files.one_line(theirs[0])!r} is a synth preset of an enabled plugin: "engine": "synth", "synth": {{"preset": "{files.one_line(theirs[0])}"}}.' if theirs else '')
+                         # each as a project writes it and as start --part and audition --sounds take it
+                         + (f' {named[0]!r} is a built-in synth preset: "engine": "synth", "synth": {{"preset": "{named[0]}"}}'
+                            f' (start and audition take it as synth:{named[0]}).' if named else '')
+                         + (f' {files.one_line(theirs[0])!r} is a synth preset of an enabled plugin: "engine": "synth", "synth": {{"preset": "{files.one_line(theirs[0])}"}}'
+                            f' (start and audition take it as synth:{files.one_line(theirs[0])}).' if theirs else '')
                          + ' Words match a preset\'s name, its family (' + ', '.join(FAMILIES) + ') or its bank; a bank number and '
                          'program are written 0:41. A kit\'s single sounds (a tambourine, a cabasa) are keys of its preset: '
                          'references/soundbank-presets.md has the kits\' key maps. The synthesizers are not in the banks: references/synth-presets.json lists the '
                          'built-in presets, and studio.py sounds finds the Surge XT patches.')
     rows.sort(key=lambda r: (r['bank'], r['patch']['bank'], r['patch']['program']))
     return {'count': len(rows), 'every_word': every or bool(sfz or plugged), 'words': len(words), 'presets': rows, 'sfz': sfz, 'vst3': plugged,
-            'note': ('A part plays one with "soundfont": <bank> and "patch": {"bank": ..., "program": ...} (schema.md). keys: the '
+            'note': ('A part plays one with "soundfont": <bank> and "patch": {"bank": ..., "program": ...} (schema-sounds.md). keys: the '
                      'notes its samples cover (MIDI 60 is C4), read from the bank; write inside them, and nearer the middle for an '
                      'even tone. family is General MIDI\'s name for the program number, which a bank of one instrument need not '
                      'follow (a guitar on program 0 is listed under piano). velocity_ranges counts the ranges of velocity its '

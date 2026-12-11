@@ -1073,6 +1073,7 @@ def define(S):
         line=mi2.summary(whole).splitlines()[1];assert '(GM family of program 36: bass)' in line and '(bass)' not in line,line
         assert 'General MIDI' in whole['note'] and 'takes by the velocity' in whole['note'],whole['note']
         code,err=ins('fm_epiano');assert code==2 and "'fm_epiano' is a built-in synth preset" in err and 'studio.py sounds' in err and err.count('\n')==1,err
+        assert 'start and audition take it as synth:fm_epiano' in err,err   # as a part is named, not only as a project writes it
         code,err=ins('qqqq');assert code==2 and 'studio.py sounds' in err and 'built-in synth preset' not in err,err
         # a preset zone and an instrument zone sound together only where their keys and their
         # velocities both overlap, each zone taking its global zone's ranges; the keys come as runs (holes kept); a

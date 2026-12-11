@@ -89,7 +89,4 @@ an orchestra like an American jazz band. `chinese/shidaiqu`
 
 ## Sources
 
-- Wikipedia, read 9 November 2026: [Jiangnan sizhu](https://en.wikipedia.org/wiki/Jiangnan_sizhu),
-  [Chinese orchestra](https://en.wikipedia.org/wiki/Chinese_orchestra), [Guoyue](https://en.wikipedia.org/wiki/Guoyue),
-  [Erhu](https://en.wikipedia.org/wiki/Erhu), [Gufeng music](https://en.wikipedia.org/wiki/Gufeng_music),
-  [Mandopop](https://en.wikipedia.org/wiki/Mandopop).
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-chinesemd).

@@ -97,4 +97,12 @@ python skills/music-production/scripts/selfcheck.py --work <new folder> --only "
 python skills/music-production/scripts/selfcheck.py --work <new folder> --config <config.json>   # with a renderer: 315 checks, 20 to 40 minutes
 ```
 
+Some of those tests hold the documents to the code, and say what to do when they fail:
+
+- `references/compose-helpers.md` and `compose-helpers-blocks.md` are written from the docstrings of the helpers a composition script calls. Change the docstring, then run `python tests/helpers_reference.py --write`.
+- A field given to the validator (`musiclib/model.py`'s `KNOWN`) needs its line on a page of the schema and its place in `schema.md`'s table "Where every field is".
+- A guide in `references/` needs its row in `SKILL.md`'s reference map.
+- A work a guide cites by author and year needs its entry under the guide's name in `references/sources.md`.
+- A command line shown in a fenced block must parse as its script parses it.
+
 On your fork the same tests run from the Actions tab: enable workflows there once, then start `tests` on your branch. Without a renderer configuration the render checks are skipped. To include them, run the bootstrap from the README and set `MUSIC_SKILL_CONFIG` to the configuration file.

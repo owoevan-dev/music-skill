@@ -4,9 +4,36 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased] (0.15.0, in development)
 
+No new commands, options or project fields: this version makes what is there faster to check, easier to read and easier to look up.
+
 ### Added
 
+- **The project schema in six pages** (`references/schema.md` and five `schema-*.md`): the first page holds what every project has and is enough for a plain piece; the plan and the piece's words, the fields of each sound engine, a part's performance, the mix beyond levels, and the clock's options and loops each have a page, read when it applies. Every field has a heading, and the first page ends with a table of every field and its page. Nothing was taken out: the pages are built from the old guide's sentences, each used once. Six sentences that gave limits by position (the compressor, the effects, the noise gate, the tape wobble) now name each value, and the effects table adds the bitcrush's limits and the chorus's and phaser's defaults.
+- **A reference of the helpers a composition script calls** (`references/compose-helpers.md`, and `compose-helpers-blocks.md` for the blocks): each call of `musiclib.builder`, `expression`, `voicing`, `harmony` and `blocks` with every argument and its default, and the values arguments take by name (the drum feels, the bass and accompaniment figures, the chord qualities). Both pages are written from the docstrings, and a test fails while they differ.
+- SKILL.md's list of commands shows what its steps ask for and only `commands.md` showed: `sounds` (it takes no `--config`), `audition`, `vocabulary`, and the one-line call that prints the piece's seed. The comments say that `--role` is a kind of sound for `sounds` and the part's role for `effects`.
+- **Four look-up guides set out as lists** (`commands.md`, `outputs.md`, `performance-and-mix.md`, `setup.md`): a command, a key or a sentence a line where there were paragraphs of up to 8,700 characters, so that a search finds the line it wants. Their words, sections and links are as they were.
+- **Three things the documents did not say:** a `filter_sweep` or a level automation that ends a loop elsewhere than it began jumps at the seam (`game-music.md`); a `filter_sweep` runs straight in Hz from point to point, so an opening written as two points passes nearly half of its octaves in its first eighth (write a point a beat or so along the curve you want); and `clock.rubato` spans are not added together, so a span that begins inside another puts the tempo back up before it slows.
+- **The guides' sources in one file** (`references/sources.md`): each guide keeps its citations by author and year and one line that points to its list. Fourteen references were missing from the lists and are added: four that stood in no list, four that only the vocabulary's data held, and six lines that point to the guide whose list has the entry.
+- **For contributors**: `AGENTS.md`, a code of conduct (Contributor Covenant 2.0) and, in `CONTRIBUTING.md`, a map of which module and which check hold each part of the skill.
+- **Repository tests** for the documents: every command line a guide shows parses as its script parses it; every field the validator knows stands on a schema page and in the first page's table; every guide has its row in SKILL.md's reference map; the helper page is what its tool writes; a guide's list stands in `sources.md`; every citation by author and year finds its entry.
 - **A topic for plugin repositories**: `references/plugins.md` and the Plugins form of Discussions ask a plugin's author to give its repository the GitHub topic `music-skill-plugin`, so that GitHub's page for the topic lists it. Anyone can give a repository a topic, so that list is nobody's review, and the skill never searches it.
+
+### Changed
+
+- **`vst3 setup` and `vst3 params` no longer describe every parameter of a plugin before they set or list one.** On Surge XT, which has 2,855 parameters, a setup took about two minutes and takes about a second.
+- **After the upgrade, once:** every stem is processed again, to the same samples. A part of engine `vst3` is synthesized again (Surge XT through the VST3 host with new random detail, a repeatable plugin to the same audio), a part's VST3 effects take a new take, and a `vst3 check` measurement is out of date until the check runs again (`review` notes such a part as unchecked).
+- `studio.py start` gives each VST3 part its two commands (`vst3 setup`, `vst3 check`) with the plugin, the part, the project and the configuration filled in, where it gave one line for all such parts with the names left to work out. `studio.py instruments` that finds no bank preset but a synth preset names it as `start` and `audition` take it (`synth:<name>`).
+- `studio.py effects --describe` and the messages that named `schema.md` name the page that now holds the field.
+- The code's comments say what the code does; notes on how a line came to be are no longer in the public files, but for the files whose bytes are part of a cache key, which are left as they were so that no part is synthesized again for a comment.
+- **A plugin pack that declares it needs a skill before 0.15** (`"skill": ">=0.14,<0.15"`) is refused by this version, as its author declared: install and enable a version of the pack that takes 0.15 and pin the project to it (`studio.py plugin pin`, or the script's `song.pin(...)` line), or keep 0.14 for that project.
+- The selfcheck with a configuration takes about 37 minutes where it took about 65, with the same 315 checks and assertions, and keeps its temporary files and the bytecode Python compiles for it under `--work`. CI runs a change that touches only prose on a short path in each of its five setups, and keeps the Windows downloads between runs.
+
+### Fixed
+
+- **`vst3 setup` left two marks in a Surge XT state that nothing had asked for**: one of the patch's own values overwritten in every state set with a value, and the patch marked as edited where a setup changed nothing. A fresh setup now saves the value set and no more. A state saved before keeps what it holds.
+- **A parameter that exists only once another is set** (a filter's subtype after its type) is set in the order given; it was refused.
+- SKILL.md's reference map names `plugins.md`, the one guide it had left out.
+
 
 ## [0.14.0] - 2026-12-08
 

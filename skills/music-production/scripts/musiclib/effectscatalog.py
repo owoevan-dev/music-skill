@@ -190,7 +190,7 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
                 else f'; the map of {read} documents no treatment for {role} parts, so none is ranked by it')
     note = (f'{len(fitting)} of {len(cat["tools"])} tools fit' + (f'; {len(rows)} shown' if not everything else '') + unranked
             + ". --describe <id> gives one in full: its fragment, its controls (a Surge XT effect's; the skill's own tools "
-              'name where schema.md gives their fields), fallback and sources.')
+              'name the schema page that gives their fields), fallback and sources.')
     nothing = dict(NOTHING)
     little = [t for t in found if t.get('none')]
     if little:
@@ -278,7 +278,7 @@ def spread(group, room, rng, kind=None):
 
 def describe(tid):
     """One tool in full: the catalog's entry, its controls (a Surge XT effect's or algorithm's from references/surge-fx.json;
-    null for the skill's own tools, whose `fields` names where schema.md gives them), and its sources cited.  `airwindows`
+    null for the skill's own tools, whose `fields` names the schema page that gives them), and its sources cited.  `airwindows`
     alone lists the 75 algorithms by group."""
     from . import surgefx
     table = surgefx.table()['types']
@@ -318,10 +318,23 @@ def describe(tid):
         e['controls'] = _controls(spec['params'])
     else:   # every description has the key (reading it as the guide says raised KeyError)
         e['controls'] = None
-        e['fields'] = "references/schema.md (a track's " + ('kit' if tid.startswith('kit.') else 'mix') + ')'
+        e['fields'] = fields_page(tid)
     sources = catalog()['sources']
     e['sources'] = [{'key': k, **sources[k]} for k in e['sources']]
     return e
+
+
+# The tools of the skill's own whose fields stand on the schema's first page, with a part's level, pan, EQ and sends.
+FIELDS_ON_THE_FIRST_PAGE = ('mix.eq', 'mix.highpass', 'mix.lowpass', 'mix.reverb_send', 'mix.delay_send')
+
+
+def fields_page(tid):
+    """The schema page that gives a tool of the skill's own its fields and their limits, and the object they stand in."""
+    if tid.startswith('kit.'):
+        return "references/schema-sounds.md (a part's kit)"
+    if tid in FIELDS_ON_THE_FIRST_PAGE:
+        return "references/schema.md (a part's level, pan, EQ and sends)"
+    return "references/schema-mix.md (a part's mix)"
 
 
 def part_tools(track):
@@ -418,7 +431,7 @@ def describe_lines(e):
                      + (f', and otherwise each time the part is processed anew where {" or ".join(e["varies_when"])} (the cache keeps one take)'
                         if e.get('varies_when') else '') + '.')
     if not e.get('needs'):
-        lines.append("Its fields and their limits: references/schema.md (a track's mix" + (', kit' if e['id'].startswith('kit.') else '') + ').')
+        lines.append('Its fields and their limits: ' + fields_page(e['id']) + '.')
     if e.get('measured'):
         m = e['measured']
         lines.append(f'Measured at its defaults: level {m["level_db"]:+g} dB, brightness x{m["brightness_ratio"]:g}, width {m["width_db"]:g} dB, '

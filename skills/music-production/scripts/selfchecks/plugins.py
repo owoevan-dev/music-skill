@@ -1667,6 +1667,7 @@ def define(S):
             raise AssertionError('a word no bank has was found')
         except ValueError as e:
             assert "'night-keys:night_pad' is a synth preset of an enabled plugin" in str(e) and 'did you mean' not in str(e), e
+            assert 'start and audition take it as synth:night-keys:night_pad' in str(e), e   # as a part is named, not only as a project writes it
         finally:
             plugins.snapshot_for, instruments.banks = real, real_banks
         # F5: where a part's processing is chosen, the configuration's VST3 plugins are named for mix.vst3_fx (none without one)
@@ -1783,7 +1784,13 @@ def define(S):
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'start', str(piece), '--title', 'W', '--section', 'a:4',
                             '--part', 'keys melody vst3:synth_a', '--part', 'pad harmony synth:warm_pad', '--config', str(cfg)],
                            capture_output=True, text=True, env=env)
-        assert r.returncode == 0 and 'keys: set its sound with studio.py vst3 setup <name>' in r.stdout and 'vst3 check before round one' in r.stdout, (r.stdout, r.stderr)
+        # each of the two commands with what start knows filled in: the plugin, the part, the project and the configuration
+        # (it printed <name> and <id> for an agent to work out); the label is left to the user, and the synth part gets no line
+        song = piece / 'song.json'
+        assert r.returncode == 0 and (f'keys: set its sound with studio.py vst3 setup synth_a --project "{song}" --part keys --sound "<label>" '
+                                      f'--config "{cfg}", and measure it with studio.py vst3 check synth_a --project "{song}" --part keys '
+                                      f'--config "{cfg}" before round one') in r.stdout, (r.stdout, r.stderr)
+        assert '<name>' not in r.stdout and '<id>' not in r.stdout and 'pad: set its sound' not in r.stdout, r.stdout
         # excerpt.py and selfcheck.py answer --help with an example, as every command does
         for script in ('excerpt.py', 'selfcheck.py'):
             r = subprocess.run([sys.executable, str(SCRIPTS / script), '--help'], capture_output=True, text=True, env=env)

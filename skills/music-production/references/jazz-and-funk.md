@@ -152,13 +152,4 @@ A relaxed kind of samba born in late-1950s Rio de Janeiro, bossa nova is played 
 
 ## Sources
 
-- Friberg, A. and Sundström, A. (2002). Swing ratios and ensemble timing in jazz performance: evidence for a common rhythmic pattern. *Music Perception* 19(3), 333–349. [KTH summary with the ensemble-swing rule](https://www.speech.kth.se/music/performance/Texts/ensemble_swing.htm).
-- Levine, M. (1989). *The Jazz Piano Book*. Sher Music.
-- Berliner, P. F. (1994). *Thinking in Jazz: The Infinite Art of Improvisation*. University of Chicago Press. How jazz musicians learn and build solos, comping and walking lines.
-- Danielsen, A. (2006). *Presence and Pleasure: The Funk Grooves of James Brown and Parliament*. Wesleyan University Press.
-- Vincent, R. (1996). *Funk: The Music, the People, and the Rhythm of the One*. St. Martin's Griffin.
-- van der Merwe, P. (1989). *Origins of the Popular Style: The Antecedents of Twentieth-Century Popular Music*. Clarendon Press. Quoted in Wikipedia, [Blue note](https://en.wikipedia.org/wiki/Blue_note), on the order of the blue degrees.
-- Weisethaunet, H. (2001). [Is there such a thing as the 'blue note'?](https://www.cambridge.org/core/journals/popular-music/article/is-there-such-a-thing-as-the-blue-note/EE4A6BCF75165945F6024E01D7F56C31) *Popular Music* 20(1), 99–116.
-- Wikipedia, read 6 November 2026: [Blues](https://en.wikipedia.org/wiki/Blues), [Twelve-bar blues](https://en.wikipedia.org/wiki/Twelve-bar_blues) and [Bossa nova](https://en.wikipedia.org/wiki/Bossa_nova), with the sources they cite.
-- TalkingBass (2019). [Bossa nova bass lines: a beginner's guide](https://www.talkingbass.net/bossa-nova-bass-lines-beginners/). The two-feel and the dotted-quarter–eighth figure on root and fifth, read 6 November 2026.
-- Danielsen, A., Johansson, M., Brøvig, R., Sandvik, B. and Bøhler, K. K. (2023). [Shaping rhythm: timing and sound in five groove-based genres](https://doi.org/10.1017/S0261143023000041). *Popular Music* 42(1).
+The works cited here by author and year are listed in full in [sources.md](sources.md#jazz-and-funkmd).

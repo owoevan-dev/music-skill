@@ -161,7 +161,7 @@ def define(S):
             spec=lambda x:np.abs(np.fft.rfft(x))[(np.fft.rfftfreq(len(x),1/audio.RATE)>30)&(np.fft.rfftfreq(len(x),1/audio.RATE)<150)]
             side_db=20*np.log10(np.linalg.norm(spec(both[:,0]-both[:,1]))/max(np.linalg.norm(spec(both[:,0]+both[:,1])),1e-12))
             assert side_db<-30,side_db
-            # 0.9 step 5.  A draft taken up over a full render left that render's
+            # A draft taken up over a full render left that render's
             # master.flac, loop.ogg and layers beside its own master.wav, in a folder whose report says a draft leaves
             # them out: files of an earlier master that a delivery could take.  They go with the draft, which says
             # so, and a full render taken up after it makes them again.

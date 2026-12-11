@@ -111,22 +111,4 @@ How they were taken: each song counts once, by its median or its share, and the 
 
 ## Sources
 
-- de Clercq, T. and Temperley, D. (2011). [A corpus analysis of rock harmony](https://rockcorpus.midside.com/2011_paper/declercq_temperley_2011.pdf). *Popular Music* 30(1), 47–70. The annotations: [A Corpus Study of Rock Music](https://rockcorpus.midside.com/), version 2.1 (the RS 200), CC BY 4.0; the counts above are this skill's, from the harmonic analyses alone.
-- Burgoyne, J. A., Wild, J. and Fujinaga, I. (2011). An Expert Ground Truth Set for Audio Chord Recognition and Music Analysis. *ISMIR 2011*. The annotations: [The McGill Billboard Project](https://ddmal.ca/research/The_McGill_Billboard_Project_(Chord_Analysis_Dataset)/), DDMAL, CC0; the counts above are this skill's.
-
-- Gotham, M., Gullings, K., Hamm, C., Hughes, B., Jarvis, B., Lavengood, M. and Peterson, J. *Open Music Theory*, version 2. VIVA Pressbooks, read 7 November 2026:
-  - [Introduction to Harmony, Cadences, and Phrase Endings](https://viva.pressbooks.pub/openmusictheory/chapter/intro-to-harmony/)
-  - [Performing Harmonic Analysis Using the Phrase Model](https://viva.pressbooks.pub/openmusictheory/chapter/performing-harmonic-analysis-using-the-phrase-model/)
-  - [Strengthening Endings with Strong Predominants](https://viva.pressbooks.pub/openmusictheory/chapter/strong-predominants/)
-  - [Strengthening Endings with Cadential 6/4](https://viva.pressbooks.pub/openmusictheory/chapter/cadential-64/)
-  - [Tonicization](https://viva.pressbooks.pub/openmusictheory/chapter/tonicization/)
-  - [Extended Tonicization and Modulation to Closely Related Keys](https://viva.pressbooks.pub/openmusictheory/chapter/extended-tonicization-and-modulation-to-closely-related-keys/)
-  - [Modal Mixture](https://viva.pressbooks.pub/openmusictheory/chapter/modal-mixture/)
-  - [Chromatic Modulation](https://viva.pressbooks.pub/openmusictheory/chapter/reinterpreting-augmented-sixth-chords/)
-  - [Diatonic Sequences in Middles](https://viva.pressbooks.pub/openmusictheory/chapter/diatonic-sequences/)
-  - [Substitutions](https://viva.pressbooks.pub/openmusictheory/chapter/substitutions/)
-  - Lavengood, M., [Jazz Voicings](https://viva.pressbooks.pub/openmusictheory/chapter/jazz-voicings/)
-  - [The Phrase, Archetypes, and Unique Forms](https://viva.pressbooks.pub/openmusictheory/chapter/phrase-archetypes-unique-forms/)
-- de Clercq, T. and Temperley, D. (2011). [A corpus analysis of rock harmony](https://doi.org/10.1017/S026114301000067X). *Popular Music* 30(1), 47–70.
-- Sloboda, J. A. (1991). Music structure and emotional response: some empirical findings. *Psychology of Music* 19(2), 110–120.
-- Wikipedia, read 7 November 2026: [Motif (music)](https://en.wikipedia.org/wiki/Motif_(music)) and [Development (music)](https://en.wikipedia.org/wiki/Development_(music)), with the sources they cite.
+The works cited here by author and year are listed in full in [sources.md](sources.md#harmonymd).

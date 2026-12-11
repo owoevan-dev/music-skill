@@ -6,7 +6,7 @@ Contents: [Presets in the built banks](#presets-in-the-built-banks) · [Dynamic 
 
 ## Presets in the built banks
 
-A track selects one with `soundfont` and `patch` ([schema.md](schema.md)); `studio.py instruments <words> --config <config.json>` finds a configured bank's presets by name, General MIDI family or bank and reads each one's keys and velocity ranges from the bank itself. Long and short articulations are separate presets: write short notes on a staccato or pizzicato track and long notes on the sustained one.
+A track selects one with `soundfont` and `patch` ([schema-sounds.md](schema-sounds.md#sampled-parts-soundfont-patch-and-key_map)); `studio.py instruments <words> --config <config.json>` finds a configured bank's presets by name, General MIDI family or bank and reads each one's keys and velocity ranges from the bank itself. Long and short articulations are separate presets: write short notes on a staccato or pizzicato track and long notes on the sustained one.
 
 | Bank | Patch (bank:program) | Preset | Keys | Velocity layers |
 |---|---|---|---|---|
@@ -116,7 +116,7 @@ A track selects one with `soundfont` and `patch` ([schema.md](schema.md)); `stud
 
 ## Dynamic layers and legato presets
 
-The sustained presets below also come in two more forms on the same program, for `performance.dynamics` and crossfade legato ([schema.md](schema.md), [orchestration.md](orchestration.md)):
+The sustained presets below also come in two more forms on the same program, for `performance.dynamics` and crossfade legato ([schema-performance.md](schema-performance.md#performancedynamics), [orchestration.md](orchestration.md)):
 
 - **Dynamic layers**, bank 16 + k: the k-th recorded dynamic alone, from the softest (k = 0), deaf to velocity. A layer with fewer recorded dynamics than its preset's richest maps onto the same scale, so one key range may repeat a dynamic.
 - **Legato**, bank 32 + k: the same takes entered past their attack, at the first 10 ms frame within 2 dB of the take's steady level plus 20 ms (at most 0.6 s), faded in over 10 ms.

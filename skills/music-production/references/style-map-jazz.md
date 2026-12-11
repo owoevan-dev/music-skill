@@ -242,25 +242,4 @@ What published sources document of this family's processing, by a part's role (`
 
 ## Sources
 
-- Christodoulou, C. (2020), quoting Danielsen, A. (2006, *Presence and Pleasure*, p. 164): in
-  [style-map-electronic.md](style-map-electronic.md).
-- Friberg, A. and Sundström, A. (2002); Weisethaunet, H. (2001); van der Merwe, P. (1989): in
-  [jazz-and-funk.md](jazz-and-funk.md).
-- Pfleiderer, M., Frieler, K., Abeßer, J., Zaddach, W.-G. and Burkhart, B. (eds.) (2017). [*Inside the Jazzomat: New
-  Perspectives for Jazz Research*](https://schott-campus.com/jazzomat/). Schott Campus, CC BY-NC-ND 4.0. In it:
-  Pfleiderer, M., The Weimar Jazz Database; Pfleiderer, M. and Abeßer, J., Statistical feature selection: searching
-  for musical style.
-- Wikipedia, read 9 November 2026: [Swing music](https://en.wikipedia.org/wiki/Swing_music),
-  [Big band](https://en.wikipedia.org/wiki/Big_band), [Bebop](https://en.wikipedia.org/wiki/Bebop),
-  [Cool jazz](https://en.wikipedia.org/wiki/Cool_jazz), [Hard bop](https://en.wikipedia.org/wiki/Hard_bop),
-  [Modal jazz](https://en.wikipedia.org/wiki/Modal_jazz), [Jazz fusion](https://en.wikipedia.org/wiki/Jazz_fusion),
-  [Smooth jazz](https://en.wikipedia.org/wiki/Smooth_jazz), [Gypsy jazz](https://en.wikipedia.org/wiki/Gypsy_jazz),
-  [Delta blues](https://en.wikipedia.org/wiki/Delta_blues), [Chicago blues](https://en.wikipedia.org/wiki/Chicago_blues),
-  [Funk](https://en.wikipedia.org/wiki/Funk), [Soul music](https://en.wikipedia.org/wiki/Soul_music),
-  [Neo soul](https://en.wikipedia.org/wiki/Neo_soul), [Afrobeat](https://en.wikipedia.org/wiki/Afrobeat); read 6 November: [Blues](https://en.wikipedia.org/wiki/Blues),
-  [Twelve-bar blues](https://en.wikipedia.org/wiki/Twelve-bar_blues).
-- Villez, P. (1994). [Recording A Jazz Quartet On A Budget](https://www.soundonsound.com/techniques/recording-jazz-quartet-budget). *Sound On Sound*, Sep 1994.
-- Robjohns, H. (2003). [Recording A Jazz Band On Location: Part 1](https://www.soundonsound.com/techniques/recording-jazz-band-location-part-1). *Sound On Sound*, Jul 2003.
-- White, P. (1996). [Producing & Recording Electric Guitar Styles](https://www.soundonsound.com/node/4925459). *Sound On Sound*, November 1996.
-- Ortiz, J., Ortiz, P. (1993). [Making Classic Funk](https://www.muzines.co.uk/articles/funky-stuff/10715). *Sound On Sound*, September 1993.
-- Senior, M. (2008). [Mix Rescue: Jazz-Trio](https://www.soundonsound.com/techniques/mix-rescue-jazz-trio-audio-files). *Sound On Sound*, Apr 2008.
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-jazzmd).

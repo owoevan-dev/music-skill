@@ -651,7 +651,7 @@ def define(S):
         t['notes'][2]['on']=bpb+.02;t['performance']['notes']['blip']['timing_ms']=-80;validate(p)
         q=extract(p,2,1);played={x['id']:x for x in performed(q['tracks'][0],Clock(q),True)}
         assert 'blip' in played and played['blip']['tick']==0,played
-        # An older free-form harmony object, which schema.md still accepts, stays as it is (it stopped extract).
+        # An older free-form harmony object, which schema-plan.md still accepts, stays as it is (it stopped extract).
         p=example();p['harmony']={'changes':'C major then G major'};validate(p)
         assert extract(p,2,1)['harmony']=={'changes':'C major then G major'}
         # A one-line part whose note a same-key move puts inside the one before

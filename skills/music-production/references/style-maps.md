@@ -61,7 +61,7 @@ literature distinguishes this way, no fixed number.
 
 ## Combining entries
 
-`style` names one entry, or a primary entry and entries borrowed for some axes ([schema.md](schema.md)):
+`style` names one entry, or a primary entry and entries borrowed for some axes ([schema-plan.md](schema-plan.md#style)):
 
 ```json
 "style": {"primary": "jpop/anime-opening", "borrow": {"rhythm": "electronic/drum-and-bass"}}
@@ -150,13 +150,4 @@ what `review` asks differently there.
 
 ## Sources
 
-- Boden, M. A. (2004). *The Creative Mind: Myths and Mechanisms*, 2nd ed. Routledge. Read in the extract the author
-  published in *Computational Creativity: An Interdisciplinary Approach*, Dagstuhl Seminar Proceedings 09291 (2009),
-  [doi:10.4230/DagSemProc.09291.21](https://doi.org/10.4230/DagSemProc.09291.21), CC BY 4.0: combinational,
-  exploratory and transformational creativity; a combination valued for an intelligible link.
-- Fabbri, F. (1981). Una teoria dei generi musicali: due applicazioni. Paper at the first conference of IASPM,
-  Amsterdam; in English as "A theory of musical genres: two applications", in Horn and Tagg (eds.), *Popular Music
-  Perspectives*, 1982. Read in the Italian original on [the author's site](https://www.francofabbri.net/files/Testi_per_Studenti/Teoria_dei_generi.pdf):
-  the definition, the five kinds of norm, sub-genres as subsets, a musical fact in the intersection of genres.
-- Pachet, F. and Cazaly, D. (2000). [A taxonomy of musical genres](https://www.francoispachet.fr/wp-content/uploads/2021/01/pachet-00-RIAO.pdf).
-  *Content-Based Multimedia Information Access (RIAO)*, Paris: three catalogues' genres compared.
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-mapsmd).

@@ -67,6 +67,4 @@ Official references: [FluidSynth features](https://www.fluidsynth.org/wiki/Fluid
 
 ## Sources
 
-- De Man, B., Leonard, B., King, R. and Reiss, J. D. (2014). [An analysis and evaluation of audio features for multitrack music mixtures](https://archives.ismir.net/ismir2014/paper/000293.pdf). *Proceedings of the 15th ISMIR Conference*, 137–142. The lead vocal's loudness against the mix in eight engineers' mixes of eight songs.
-- De Man, B., McNally, K. and Reiss, J. D. (2017). [Perceptual evaluation and analysis of reverberation in multitrack music production](https://doi.org/10.17743/jaes.2016.0062). *Journal of the Audio Engineering Society* 65(1/2), 108–116. Open access (CC BY). Relative reverb loudness, the mixes called too reverberant and too dry, and the 5–6 dB it cites as the just-noticeable difference of the direct-to-reverberant ratio.
-- Robjohns, H. (2014). [MeterPlugs Perception](https://www.soundonsound.com/reviews/meterplugs-perception). *Sound On Sound*, July 2014. Loudness-matched comparison of processed and unprocessed audio.
+The works cited here by author and year are listed in full in [sources.md](sources.md#measuringmd).

@@ -145,7 +145,7 @@ def references(project):
 
 def pins_shape(record):
     """A project's `plugins` record: {"<name>": {"version", "manifest_sha256", "source", "commit"}}."""
-    form = 'plugins is {"<name>": {"version", "manifest_sha256", "source", "commit"}} (schema.md)'
+    form = 'plugins is {"<name>": {"version", "manifest_sha256", "source", "commit"}} (schema-plan.md)'
     if not isinstance(record, dict):
         raise ValueError(form)
     for name, pin in record.items():
@@ -794,7 +794,7 @@ def validate_presets(plugin, data):
             else:
                 extra = set(entry['patch']) - (KNOWN['synth'] - {'preset'})
                 if extra:
-                    bad.append(f'patch: unknown field {sorted(extra)[0]!r} (references/schema.md, synth)')
+                    bad.append(f'patch: unknown field {sorted(extra)[0]!r} (references/schema-sounds.md, synth)')
                 else:
                     try:
                         synth.validate({'id': 'plugin_test', 'engine': 'synth', 'synth': copy.deepcopy(entry['patch'])})

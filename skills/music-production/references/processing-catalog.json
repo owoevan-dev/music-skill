@@ -369,7 +369,7 @@
     }
    },
    "repeat": "exact",
-   "watch": "Judge its shape, not its loudness: a fast attack softens the hits, a release too fast pumps. It acts after the part's level is set and is not undone: the louder notes come down, so the part comes out quieter unless makeup_db or a higher threshold makes up for it (schema.md).",
+   "watch": "Judge its shape, not its loudness: a fast attack softens the hits, a release too fast pumps. It acts after the part's level is set and is not undone: the louder notes come down, so the part comes out quieter unless makeup_db or a higher threshold makes up for it (schema-mix.md).",
    "sources": [
     "processing.md",
     "kinds:S1",

@@ -151,33 +151,4 @@ What published sources document of this family's processing, by a part's role (`
 
 ## Sources
 
-- de Clercq, T. and Temperley, D. (2011); Dalla Riva, M. (2022, 2025); Léveillé Gauvin, H. (2018); Senior, M.
-  (2024); Summach, J. (2011, 2012); Tan, I., Lustig, E. and Temperley, D. (2019): in
-  [pop-and-ballad.md](pop-and-ballad.md) and [anime-opening.md](anime-opening.md).
-- Hughes, B. and Lavengood, M. [Four-Chord Schemas](https://viva.pressbooks.pub/openmusictheory/chapter/4-chord-schemas/)
-  and [Verse-Chorus Form](https://viva.pressbooks.pub/openmusictheory/chapter/verse-chorus-form/). In Gotham, M. et
-  al., *Open Music Theory*, version 2.
-- Nieto, O., McCallum, M., Davies, M. E. P., Robertson, A., Stark, A. and Egozy, E. (2019). [The Harmonix Set: Beats,
-  Downbeats, and Functional Segment Annotations of Western Popular Music](https://archives.ismir.net/ismir2019/paper/000068.pdf).
-  *Proceedings of ISMIR 2019*, 565–572: 912 full tracks annotated by professional musicians, chosen for rhythm
-  games with a lean toward EDM and danceable pop; the annotations under the MIT licence. The tempos and section
-  lengths by the set's genre labels are measured here: the metadata's BPM, and the downbeats from each section's
-  start to the next.
-- Wikipedia, read 9 November 2026: [Pop music](https://en.wikipedia.org/wiki/Pop_music),
-  [Dance-pop](https://en.wikipedia.org/wiki/Dance-pop),
-  [Sentimental ballad](https://en.wikipedia.org/wiki/Sentimental_ballad) (with the power ballad),
-  [Soft rock](https://en.wikipedia.org/wiki/Soft_rock),
-  [Disco](https://en.wikipedia.org/wiki/Disco), [Synth-pop](https://en.wikipedia.org/wiki/Synth-pop),
-  [Hyperpop](https://en.wikipedia.org/wiki/Hyperpop).
-- Doyle, T. (2016). [Classic Tracks: ABC 'The Look Of Love'](https://www.soundonsound.com/techniques/classic-tracks-abc-look-love). *Sound On Sound*, July 2016.
-- Sasso, L. (2016). [Rhodes Hog](https://www.soundonsound.com/techniques/rhodes-hog). *Sound On Sound*, January 2016.
-- Hastings, T. (1989). [Born Again: Rhodes MK80 Piano](https://www.muzines.co.uk/articles/born-again/5676). *Sound On Sound*, October 1989.
-- The Rhodes Super Site, Effects (an enthusiast site; named examples only). https://www.fenderrhodes.com/history/effects.html
-- White, P. (1985). [Getting Excited](https://www.muzines.co.uk/articles/getting-excited/6381). *Home & Studio Recording*, May 1985.
-- Reid, G. (2002). [Roland RS202 & Multivox MX202 (Retrozone)](https://www.soundonsound.com/reviews/roland-rs202-multivox-mx202-retrozone). *Sound On Sound*, July 2002.
-- White, P. (1998). [Where To Use Processors & Why, Part 4](https://www.soundonsound.com/techniques/where-use-processors-why-part-4). *Sound On Sound*, January 1998.
-- Senior, M. (2019). [Mix Rescue: Michaela Betts & Alessia McDermott](https://www.soundonsound.com/techniques/mix-rescue-michaela-betts-alessia-mcdermott). *Sound On Sound*, February 2019.
-- Gill, C. (2020). [The secrets behind Nile Rodgers' tone on Chic's Le Freak](https://guitarworld.com/features/the-secrets-behind-nile-rodgers-tone-on-chics-le-freak). *Guitar World*, 3 February 2020.
-- White, P. (1995). [How Enhancers Work](https://www.soundonsound.com/techniques/how-enhancers-work). *Sound On Sound*, February 1995.
-- Howell, S. (2005). [Q. How do I set up a gated reverb?](https://www.soundonsound.com/sound-advice/q-how-do-set-gated-reverb). *Sound On Sound*, March 2005.
-- Buskin, R. (1992). [Production Masterclass With Hugh Padgham](https://www.muzines.co.uk/articles/production-masterclass-with-hugh-padgham/2948). *Recording Musician*, October 1992.
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-popmd).

@@ -45,7 +45,4 @@ FluidSynth applies a zone's attenuation (SF2 generator 48) at 0.4 of its centibe
 
 ## Sources
 
-- de Cheveigné, A. and Kawahara, H. (2002). [YIN, a fundamental frequency estimator for speech and music](https://doi.org/10.1121/1.1458024). *Journal of the Acoustical Society of America* 111(4), 1917–1930. The pitch check of `soundbank.py`.
-- Ephraim, Y. and Malah, D. (1984). Speech enhancement using a minimum mean-square error short-time spectral amplitude estimator. *IEEE Transactions on Acoustics, Speech, and Signal Processing* 32(6), 1109–1121.
-- Scalart, P. and Vieira Filho, J. (1996). Speech enhancement based on a priori signal to noise estimation. *Proceedings of IEEE ICASSP 1996*, vol. 2, 629–632.
-- Cappé, O. (1994). Elimination of the musical noise phenomenon with the Ephraim and Malah noise suppressor. *IEEE Transactions on Speech and Audio Processing* 2(2), 345–349. With the two above, the noise reduction of `denoise`.
+The works cited here by author and year are listed in full in [sources.md](sources.md#soundbank-buildingmd).

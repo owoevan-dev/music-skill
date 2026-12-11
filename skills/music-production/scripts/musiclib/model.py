@@ -81,10 +81,10 @@ KNOWN = {
             'mono_below_hz', 'wow_flutter', 'rules', 'c80_db', 'headphones'},
     'track': {'id', 'engine', 'notes', 'performance', 'mix', 'program', 'bank', 'drums', 'range', 'soundfont', 'patch', 'key_map',
               'instrument', 'synth', 'surge', 'kit', 'role', 'name', 'description', 'comment', 'reverse', 'strings', 'character', 'sfizz', 'vst3'},
-    'sfizz': {'instrument', 'comment'},   # 0.14
-    'vst3': {'plugin', 'state', 'sound', 'comment'},   # 0.14
-    'vst3 fx': {'plugin', 'state', 'sound', 'comment'},   # 0.14
-    'character': {'words', 'params', 'toward', 'makeover', 'purpose', 'seed', 'comment'},   # 0.13, B3 and B6 (characters.py)
+    'sfizz': {'instrument', 'comment'},
+    'vst3': {'plugin', 'state', 'sound', 'comment'},
+    'vst3 fx': {'plugin', 'state', 'sound', 'comment'},
+    'character': {'words', 'params', 'toward', 'makeover', 'purpose', 'seed', 'comment'},   # characters.py
     'character toward': {'soundfont', 'patch', 'share', 'comment'},
     'performance': {'notes', 'cc', 'cc_mode', 'offset_ms', 'bend', 'bend_range', 'legato', 'bow_change_s', 'bow_ms', 'round_robin',
                     'swing', 'dynamics', 'dynamics_mode', 'defaults', 'shaped'},
@@ -161,7 +161,7 @@ def performance_shape(perf, warnings):
         validate(prep['authored'])
 
 
-# The words a plan compares a section by (schema.md, plan; musiclib/plan.py reads them against the score).
+# The words a plan compares a section by (schema-plan.md, plan; musiclib/plan.py reads them against the score).
 PLAN_WORDS = {'register': ('higher', 'lower', 'same'), 'harmony': ('faster', 'slower', 'same'),
               'dynamics': ('louder', 'softer', 'same', 'builds', 'fades')}   # (builds and fades)
 

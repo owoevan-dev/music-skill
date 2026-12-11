@@ -1141,7 +1141,7 @@ def define(S):
             return {'largest_transition_dip_db':{'legato':round(out['leg'][0],1),'re_attacked':round(out['plain'][0],1)},
                     'centroid_hz':{'start':round(out['leg'][1]),'end':round(out['leg'][2])},'exported_cc1_events':len(cc1)}
         def take_dynamics():
-            # The default "take" dynamics mode (musiclib/layered.py, schema.md; no check ran it before 0.8: the selfcheck's
+            # The default "take" dynamics mode (musiclib/layered.py, schema-performance.md; no check ran it before 0.8: the selfcheck's
             # coverage): each note plays the one recorded dynamic nearest the curve's mean over the note, the dynamics
             # evenly spaced over 0-127, so two takes of a note never sound together; the level follows the curve.
             bank=xf_bank();cfg=json.loads(Path(config).read_text(encoding='utf-8'))

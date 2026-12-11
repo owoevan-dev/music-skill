@@ -165,7 +165,7 @@ pages), a `taste` row a `choice` (with `why`). A gap row names its `family`.
 
 **synth_presets** (`{"entries": [...]}`): `{"id": "reed", ..., "entry": {"use": "a reedy lead", "patch": {"oscillators":
 [{"wave": "pulse", "width": 0.3}], "amp": {"attack": 0.02, "decay": 0.2, "sustain": 0.7, "release": 0.25}}}}`, the patch's
-fields as [schema.md](schema.md) gives a synth part's.
+fields as [schema-sounds.md](schema-sounds.md#synth-the-built-in-synthesizer) gives a synth part's.
 
 **effects** (`{"entries": [...]}`): a core catalog tool's fields but `id` and `sources` (`kinds`, `summary`, `roles`, `where`,
 `fragment`, and optionally `character`, `needs`, `repeat`, `watch`, `name`, `prefer`); the tool's sources are its envelope's

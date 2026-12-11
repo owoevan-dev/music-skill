@@ -150,18 +150,4 @@ Lo-fi hip-hop is distributed almost entirely online and plays with nostalgia for
 
 ## Sources
 
-- Schloss, J. G. (2004). *Making Beats: The Art of Sample-Based Hip-Hop*. Wesleyan University Press.
-- Frane, A. V. (2017). [Swing rhythm in classic drum breaks from hip-hop's breakbeat canon](https://doi.org/10.1525/mp.2017.34.3.291). *Music Perception* 34(3), 291–302.
-- Computer Music (2016). [10 tricks every trap producer should know](https://www.musicradar.com/tuition/tech/10-tricks-every-trap-producer-should-know-638684). *MusicRadar*: tempo and the half-time snare, hi-hat rate changes, layered claps, 808 harmonics.
-- Wikipedia, read 6 November 2026: [Boom bap](https://en.wikipedia.org/wiki/Boom_bap) (the kick-snare loop, swing, samplers) and [Trap music](https://en.wikipedia.org/wiki/Trap_music) (tempo range, the 808, orchestration), with the sources they cite.
-- Linn, R. (2013). [Roger Linn on swing, groove and the magic of the MPC's timing](https://www.attackmagazine.com/features/interview/roger-linn-swing-groove-magic-mpc-timing/). Interview, *Attack Magazine*.
-- Attack Magazine. [Swing in DAWs and drum machines](https://www.attackmagazine.com/technique/passing-notes/daw-drum-machine-swing/), on the MPC-style swing percentages.
-- Deruty, E. (2024). [Harmonic and transposition constraints arising from the use of the Roland TR-808 bass drum](https://arxiv.org/abs/2502.07524). *Proceedings of the 25th International Society for Music Information Retrieval Conference*, San Francisco.
-- Winston, E. and Saywood, L. (2019). [Beats to Relax/Study To: Contradiction and Paradox in Lofi Hip Hop](https://iaspmjournal.net/index.php/IASPM_Journal/article/view/949). *IASPM Journal* 9(2), 40–54.
-- Dow, R. (2010). [Programming Realistic Drum Parts](https://www.soundonsound.com/techniques/programming-realistic-drum-parts). *Sound On Sound*, September 2010.
-- Hughes, B. and Lavengood, M. [Four-Chord Schemas](https://viva.pressbooks.pub/openmusictheory/chapter/4-chord-schemas/). In Gotham, M. et al., *Open Music Theory*, version 2.
-- [Lofi hip hop](https://en.wikipedia.org/wiki/Lo-fi_hip_hop). Wikipedia, read 7 November 2026: downtempo, piano or guitar melodies, vinyl hiss, jazz roots.
-- Danielsen, A., Johansson, M., Brøvig, R., Sandvik, B. and Bøhler, K. K. (2023). [Shaping rhythm: timing and sound in five groove-based genres](https://doi.org/10.1017/S0261143023000041). *Popular Music* 42(1).
-- Friberg, A. and Sundström, A. (2002). Swing ratios and ensemble timing in jazz performance: evidence for a common rhythmic pattern. *Music Perception* 19(3), 333–349.
-- [E-mu SP-1200](https://en.wikipedia.org/wiki/E-mu_SP-1200). Wikipedia, on its 12-bit, 26.04 kHz sampling.
-- Wikipedia, read 9 November 2026: [Roland TR-808](https://en.wikipedia.org/wiki/Roland_TR-808) (the bass drum's circuit and decay) and [UK drill](https://en.wikipedia.org/wiki/UK_drill) (the sliding 808).
+The works cited here by author and year are listed in full in [sources.md](sources.md#beatsmd).

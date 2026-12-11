@@ -214,34 +214,4 @@ sub-style is an entry of its own).
 
 ## Sources
 
-- Covach, J. (2005), cited by Li (2026), for compound AABA′ form.
-- Jakubowski, K., Finkel, S., Stewart, L. and Müllensiefen, D. (2017). Dissecting an earworm: melodic features and
-  song popularity predict involuntary musical imagery. *Psychology of Aesthetics, Creativity, and the Arts* 11(2),
-  122–135. Read in the abstract and the university's summary.
-- Lau, K. (2026). Are Vocaloid songs getting denser? IPSJ SIG Technical Report 2026-MUS-146. Read in the abstract
-  and a summary; the full text is paid until 2028.
-- Li, J. (2026). [Modulation and Chromatic Mediants in Japanese Anime Songs](https://mtosmt.org/issues/mto.26.32.1/mto.26.32.1.li.php).
-  *Music Theory Online* 32(1). doi:10.30535/mto.32.1.6. The counts marked as ours are from its appendix, li_appendix.csv.
-- Moss, F. C. and Nakamura, E. (2024). [Modeling the Evolution of Harmony in Popular Music from Different Cultural
-  Contexts](https://ceur-ws.org/Vol-3834/paper133.pdf). *Proceedings of the Computational Humanities Research
-  Conference* (CEUR Workshop Proceedings 3834).
-- Sommet, M. (2020). [Intermediality and the discursive construction of popular music genres: the case of 'Japanese
-  City Pop'](https://sonar.ch/documents/308987/files/Sommet_-_Intermediality_and_the_discursive_construction_of_popular_music_genres_-_the_case_of_Japanese_City_Pop.pdf).
-  The author's English manuscript of a paper published in Japanese in *Handai ongaku gakuhō* 16/17, 15–42; its
-  paragraph on the music read.
-- Ramage, M. (2023). The Royal Road Progression in Japanese Popular Music. *Music Theory Spectrum* 45(2), 238–256.
-  Read in summary and as cited by Li (2026).
-- Ricci, A. (2017). The Pump-Up in Pop Music of the 1970s and 1980s. *Music Analysis* 36(1), 94–115. Cited after Li (2026);
-  not read here.
-- Suda, H. et al. (2025). [IdolSongsJp Corpus: A Multi-Singer Song Corpus in the Style of Japanese Idol Groups](https://arxiv.org/abs/2507.01349).
-  ISMIR 2025.
-- Uehara, M., Itoh, T. and Takatsuka, M. (2016). [Japanese pop music visualization focused on chord progression
-  patterns](https://www.art-science.org/journal/v15n4/v15n4pp177/artsci-v15n4pp177.pdf) (in Japanese). *Transactions
-  of the Society for Art and Science* 15(4), 177–184.
-- The sources of [anime-opening.md](anime-opening.md): Perricone (2000), Summach (2011, 2012), Tan, Lustig and
-  Temperley (2019), Witek et al. (2014), Lilja (2015), Herbst (2019), Koozin (2011), Geary (2024), imdkm (2019),
-  Open Music Theory.
-- Wikipedia, read 9 November 2026: [J-pop](https://en.wikipedia.org/wiki/J-pop),
-  [Royal road progression](https://en.wikipedia.org/wiki/Royal_road_progression),
-  [City pop](https://en.wikipedia.org/wiki/City_pop), [Enka](https://en.wikipedia.org/wiki/Enka),
-  [Anime song](https://en.wikipedia.org/wiki/Anime_song).
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-jpopmd).

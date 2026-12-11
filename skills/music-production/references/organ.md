@@ -50,9 +50,4 @@ The mix's `church` space decays in about 4.2 s at 1 kHz, longer in the bass and 
 
 ## Sources
 
-- Gingras, B., Asselin, P.-Y. and McAdams, S. (2013). [Individuality in harpsichord performance: disentangling performer- and piece-specific influences on interpretive choices](https://pmc.ncbi.nlm.nih.gov/articles/PMC3842509/). *Frontiers in Psychology* 4:895. doi:10.3389/fpsyg.2013.00895
-- Gingras, B., McAdams, S. and Schubert, P. (2010). [The Performer as Analyst: A Case Study of J. S. Bach's "Dorian" Fugue BWV 538](https://gmth.de/proceedings/artikel/78.aspx). In *Musiktheorie als interdisziplinäres Fach* (GMTH Proceedings 2008), 305–318. doi:10.31751/p.78
-- Mapp, P. (2019). [An acoustic and audio survey of some English churches](https://www.ioa.org.uk/system/files/proceedings/p_mapp_an_acoustic_and_audio_survey_of_some_english_churches.pdf). *Proceedings of the Institute of Acoustics* 41(3), Reproduced Sound 2019. doi:10.25144/15316
-- Girón, S., Galindo, M. and Gómez-Gómez, T. (2020). Assessment of the subjective perception of reverberation in Spanish cathedrals. *Building and Environment* 171, 106656. doi:10.1016/j.buildenv.2020.106656
-- [Organ stop](https://en.wikipedia.org/wiki/Organ_stop). Wikipedia, read 7 November 2026: footage and pitch.
-- Girón, S., Álvarez-Morales, L. and Zamarreño, T. (2017). Church acoustics: A state-of-the-art review after several decades of research. *Journal of Sound and Vibration* 411, 378–408. doi:10.1016/j.jsv.2017.09.015
+The works cited here by author and year are listed in full in [sources.md](sources.md#organmd).

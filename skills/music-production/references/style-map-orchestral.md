@@ -196,24 +196,4 @@ What published sources document of this family's processing, by a part's role (`
 
 ## Sources
 
-- Clark, N. A., Heflin, T., Kluball, J. and Kramer, E. (2016). [*Understanding Music: Past and Present*](https://ung.edu/UNIVERSITY-PRESS/_uploads/files/Understanding_Music-Past_and_Present.pdf).
-  University of North Georgia Press, CC BY-SA 4.0: the comparison overviews and general trends of the Baroque (4.4),
-  the Classical period (5.4), the nineteenth century (6.4) and the twentieth century (7.3-7.9), with their listening
-  guides.
-- Gotham, M. et al. *Open Music Theory*, version 2 (viva.pressbooks.pub/openmusictheory), CC BY-SA 4.0: the chapters
-  named above, among them Hughes on equal divisions of the octave and neo-Riemannian progressions, and Gotham,
-  Lavengood, Moseley and Shaffer on collections.
-- Hutchinson, R. *Music Theory for the 21st-Century Classroom* (musictheory.pugetsound.edu/mt21c): 32.1 Impressionism,
-  35.1 Additive Minimalism, 35.2 Phase Shifting.
-- Lehman, F. (2013). [Hollywood Cadences: Music and the Structure of Cinematic Expectation](https://mtosmt.org/issues/mto.13.19.4/mto.13.19.4.lehman.html).
-  *Music Theory Online* 19(4).
-- Tan, I., Lustig, E. and Temperley, D. (2019), in [development-and-groove.md](development-and-groove.md): pushes in rock
-  melodies.
-- Inglis, S. (2001). [Mixing Programmed & Real Instruments Successfully](https://www.soundonsound.com/techniques/mixing-programmed-real-instruments-successfully). *Sound On Sound*, September 2001.
-- Senior, M. (2012). [Q. How should I treat my sample library orchestral parts?](https://www.soundonsound.com/sound-advice/q-how-should-treat-my-sample-library-orchestral-parts). *Sound On Sound*.
-- Senior, M. (2015). [Richard King: How To Record Acoustic Ensembles](https://www.soundonsound.com/people/richard-king-how-record-acoustic-ensembles). *Sound On Sound*, September 2015.
-- Robjohns, H. (1999). [Recording Strings](https://www.soundonsound.com/techniques/recording-strings). *Sound On Sound*, April 1999.
-- Rowcroft, J. (2000). [Creating Orchestral Arrangements On A Budget](https://www.soundonsound.com/techniques/creating-orchestral-arrangements-budget). *Sound On Sound*, April 2000.
-- Meehan, P. (1999). [Creating Orchestral Music With Sampled Instruments](https://www.soundonsound.com/techniques/creating-orchestral-music-sampled-instruments). *Sound On Sound*, March 1999.
-- D'Silva, S. (2025). [Evgueni Sacha Galperine](https://www.soundonsound.com/techniques/evgueni-sacha-galperine). *Sound On Sound*, May 2025.
-- Inglis, S. (2024). [Dune: Hans Zimmer & Friends](https://www.soundonsound.com/techniques/dune-hans-zimmer-friends). *Sound On Sound*, April 2024.
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-orchestralmd).

@@ -374,7 +374,7 @@ def audition(project_file, track_id, sounds, first_bar, last_bar, output, config
         if sound[0] == 'soundfont' and len(sound) > 4 and sound[4][0] == 'character_file':
             data = files.read_json(Path(project_file).resolve().parent / sound[4][1])
             if not isinstance(data, dict):
-                raise ValueError(f'{sound[4][1]}: a character file holds one character object (schema.md)')
+                raise ValueError(f'{sound[4][1]}: a character file holds one character object (schema-sounds.md)')
             sound = sound[:4] + (('character_file', sound[4][1], data),)
         resolved.append(sound)
     sounds = resolved

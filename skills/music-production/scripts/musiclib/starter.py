@@ -34,7 +34,7 @@ def behind_script(project):
 # that find a SoundFont preset.  Three runs of 0.9.1's gallery wrote their Surge and synth parts into compose.py by hand.
 FORMS = ('surge:', 'synth:', 'soundfont:', 'drum_synth', 'vst3:', 'sfizz:')
 CONFIGURED = ('vst3', 'sfizz')   # a plugin or an SFZ instrument the configuration names (there had been no spelling for one)
-KITS = ('808', '909')   # a drum machine's kits (schema.md: kit.style)
+KITS = ('808', '909')   # a drum machine's kits (schema-sounds.md: kit.style)
 
 
 def sound_form(ident, instrument):
@@ -227,7 +227,7 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
     lines += ['',
               "# A synthesizer part: song.part('pad', 'harmony', engine='surge', surge={'preset': 'juno_60_strings'}), or engine='synth',",
               "# synth={'preset': 'warm_pad'} (studio.py sounds finds a Surge patch; references/synth-presets.json lists the built-in ones);",
-              "# a drum machine: song.part('drums', 'drums', engine='drum_synth', kit={'style': '909'}) (schema.md: kit).",
+              "# a drum machine: song.part('drums', 'drums', engine='drum_synth', kit={'style': '909'}) (schema-sounds.md: kit).",
               "# A piece's own bass, guitar, kit or piano among the guides' equivalents: song.part('bass', 'bass', vary='bass'), the",
               "# project's style given first (Song(..., style='rock/alternative')); vary also colours a part (commands.md: vary).",
               '# The notes: part.note(bar, beat, pitch, beats, velocity=80) and part.chord(bar, beat, [pitches], beats, velocity=80).',
@@ -236,7 +236,7 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
     lines += [f'{ident}.note(1, 1, {pitch}, {length!r}, velocity={velocity})' for ident, _, _, pitch, length, velocity in parts]
     from .builder import Song
     lines += ['',
-              "# The project's other fields (schema.md) are written into song.project before the save: plan, style, association",
+              "# The project's other fields (schema.md and its pages) are written into song.project before the save: plan, style, association",
               f"# (studio.py words), decisions, loop.  song.project['mix'] starts as {Song('', 1).project['mix']!r}.",
               "# decisions.md beside this script: a paragraph that begins with a review question's identifier and ': ' answers it,",
               "# and any other paragraph is a decision of its own (a treatment, a choice the brief left open).",
@@ -367,10 +367,13 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
     except FileExistsError:
         raise ValueError(f"{folder / 'compose.py'} was written, but {folder / 'song.json'} was made by something else while the song was saved: "
                          "it is left as it is, and running compose.py would replace it, so move it aside first or start in another folder") from None
-    plugged = [t['id'] for t in probe.project['tracks'] if t.get('engine') == 'vst3']
+    plugged = [(t['id'], t['vst3']['plugin']) for t in probe.project['tracks'] if t.get('engine') == 'vst3']
+    song, named = folder / 'song.json', f'"{config}"' if isinstance(config, (str, Path)) else '<config>'
     return files.joined([f'Wrote {folder / "compose.py"} and the song.json it writes ({len(parts)} parts, {len(sections)} sections, validated).',
                          'Write the notes in compose.py, run python compose.py, then studio.py validate and studio.py review.']
-                        # a vst3 part has no sound until its state is saved (no step named it here)
-                        + ([f'{", ".join(plugged)}: set its sound with studio.py vst3 setup <name> --project "{folder / "song.json"}" --part <id> '
-                            '--sound "<label>" --config <config>, and measure it with studio.py vst3 check before round one (references/setup.md).']
-                           if plugged else []))
+                        # a vst3 part has no sound until its state is saved (no step named it here): each part's two commands,
+                        # with what start knows filled in (its plugin, its id, the project and the configuration); the label is
+                        # the user's to give
+                        + [f'{tid}: set its sound with studio.py vst3 setup {plugin} --project "{song}" --part {tid} --sound "<label>" '
+                           f'--config {named}, and measure it with studio.py vst3 check {plugin} --project "{song}" --part {tid} '
+                           f'--config {named} before round one (references/setup.md).' for tid, plugin in plugged])

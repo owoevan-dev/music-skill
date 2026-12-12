@@ -17,6 +17,7 @@ requirements.txt names every file PyPI publishes for the NumPy it pins, by SHA-2
 - On a platform with no NumPy wheel, install NumPy as your platform provides it.
 - The bootstrap needs only the standard library, and for Surge XT the pip of the Python that runs it, which installs the pinned pedalboard wheel: run it with the virtual environment's Python, as below (one made by `python -m venv` has pip; one made by `uv venv` needs `--seed`).
 - A Python without pip is told so before anything is downloaded, and the setup then leaves Surge XT out.
+- From here on `python`, in this guide and in SKILL.md, is that environment's Python: activate the environment, or write `<work>/.venv/Scripts/python` (Windows) or `<work>/.venv/bin/python` in its place. A Python without NumPy stops at `doctor` with `NumPy is missing from this Python`.
 
 ## Windows x64
 
@@ -165,6 +166,7 @@ A configuration records paths (absolute, or relative to the configuration file) 
 - Without `--yes` it prints the file, its source, its size and SHA-256, what it takes from the file and where it would go, and fetches nothing.
 - With `--yes` it fetches the pinned file (or takes it from `--archive-cache` where it matches), unpacks what the entry names into `<runtime>/<id>/`, checks its binary's hash, keeps a receipt and writes a new configuration.
 - No installer runs.
+- Where the setup installed Surge XT in that runtime, `<runtime>/surge_xt/` holds the setup's own copy with its record, and `install` refuses the folder: give it a `--runtime` folder of its own, or register the setup's copy with `add-vst3` (below).
 
 ## VST3 instruments
 
@@ -184,6 +186,8 @@ A part of engine `vst3` (0.14) plays a VST3 instrument through the skill's gener
 - The setup prints each value as the plugin then shows it (`Set: <name> = <value>`).
 - The setup lets the plugin take up what it sets before it saves the state, sets parameters in the order given (a parameter that exists only under an effect type set before it is found), and checks the state in a fresh instance of the plugin before it is written.
 - A plugin that shows a host none of a restored state's values is checked by its state instead (Surge XT shows its defaults after a restore, while the restored state plays the change: -12 dB set, saved and restored played 12 dB lower): the values must change the state, and the state must restore unchanged; values the state held already are shown so by moving each away, which must change it, and setting it again, which must return the same bytes, and the state is saved unchanged; the setup says when it checked either way, and `vst3 check` then measures the part as it plays.
+- On a saved state, a value whose setting changes nothing is looked at on other instances of the plugin, so that the sound being set is not moved: a plugin that shows what a restored state holds held it. On one that shows none, a value it showed already is set through another value, so that the state takes it: a volume saved at -6 dB and put back to 0 dB is 0 dB in the state (a patch saved untouched is then marked as edited, and its part is synthesized again). There a choice set again may put back what depends on it (Surge XT's filter type, set again, put its subtype back to the type's first): give those values after it, as in the first setup.
+- A value the plugin keeps nowhere in its state and a restore does not show (a host's bypass set to bypassed) is refused, whatever else the setup changed.
 - It refuses an effect as a part's instrument and an instrument in a slot of a part's chain before anything is saved, and a failed setup prints the host's own message (what a plugin prints on loading stays in the host's log).
 
 ### The states beside the project

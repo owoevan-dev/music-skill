@@ -1,13 +1,13 @@
 # Project schema: the piece's words, plan, style, harmony and decisions
 
-One page of the project schema; [schema.md](schema.md) holds what every project has and names the other pages. Here: what the project records of the piece beside its notes. None of it is played; `validate` checks its frame and `review` reads the score against it.
+One page of the project schema; [schema.md](schema.md) holds what every project has and names the other pages. Here: what the project records of the piece beside its notes. None of it is a note; `validate` checks its frame, `review` reads the score against it, and in a version-2 project the performance by default reads the plan, the style and the harmony ([performance-and-mix.md](performance-and-mix.md#the-performance-by-default-performanceversion-2)).
 
 | Field | Written in | What reads it |
 |---|---|---|
-| [`association`](#association) | step 2 | `review` asks once where the field, its whole or three levels of what it gave are missing |
+| [`association`](#association) | step 2 | `review` asks once where the field, its whole or three levels of what it gave are missing; a draw's `seed` sets how far the performance by default goes |
 | [`plan`](#plan) | step 3, before the notes | `review`, `round`, `analyze` and the performance by default |
-| [`harmony`](#harmony) | step 3, with the chords | `review` reads the pitched parts against it |
-| [`style`](#style) | steps 1 and 2 | `validate`, and `review` for its limits |
+| [`harmony`](#harmony) | step 3, with the chords | `review` reads the pitched parts against it; a piano part's pedal by default lifts at its changes |
+| [`style`](#style) | steps 1 and 2 | `validate`, `review` for its limits, and the performance by default (a grid style) |
 | [`decisions`](#decisions-authorship-and-revision_history) | step 7, answering a review question | `review` does not ask an answered question again |
 | [`plugins`](#plugins) | when a reference names a plugin | `validate` and every command with a configuration |
 
@@ -28,7 +28,7 @@ Optional `association` keeps what the piece started from beside the request (SKI
 }
 ```
 
-- `source`, `seed` and `words` are copied from the `association.json` that `studio.py words` wrote in the project folder (`source` is `draw`, or `user` for words the user gave); the file's `count`, `list_words` and `list_sha256` (how many words were drawn, how many the list holds, and its hash, with which the draw can be made again) may be copied with them, and a record of none may keep the file's `reason`.
+- `source`, `seed` and `words` are copied from the `association.json` that `studio.py words` wrote in the project folder (`source` is `draw`, or `user` for words the user gave, which have no `seed`); the file's `count`, `list_words` and `list_sha256` (how many words were drawn, how many the list holds, and its hash, with which the draw can be made again) may be copied with them, and a record of none may keep the file's `reason`.
 - `whole` is the one scene, story or chain that holds the request and every word.
 - `gives` says what the whole decided, level by level, and where it is heard.
 - A piece whose user asked for no association records `"association": {"none": "<why>"}`.
@@ -79,7 +79,8 @@ Every field is optional and a section may be left out: the plan holds what you c
 
 `harmony` may be a list of `{"bar": 1-based, "beat": 0-based quarter offset (optional), "symbol": "F#m7/A", "transpose_semitones": 0}` (the builder's `song.harmony(bar, beat, symbol)` writes it with beats counted from 1, as notes are).
 
-- It is still documentation for rendering, but `review` uses it to name the notes outside the written chord as embellishing tones and to question those not resolved by step; a chord restated with the same notes continues.
+- It adds no note to the render; `review` uses it to name the notes outside the written chord as embellishing tones and to question those not resolved by step; a chord restated with the same notes continues.
+- In a version-2 project the pedal a piano part takes by default lifts at each change of its chord symbols ([performance-and-mix.md](performance-and-mix.md#the-performance-by-default-performanceversion-2)).
 - Unknown symbols are listed, not guessed.
 - Older free-form harmony objects remain accepted and are not checked.
 - The renderer never infers or enforces harmony; `review` only questions notes against it. You must author the notes.
@@ -91,7 +92,7 @@ Optional `style` places the piece on the style maps ([style-maps.md](style-maps.
 - The axes are `tempo`, `harmony`, `melody`, `rhythm`, `timbre`, `form` and `mix`; each is governed by the entry borrowed for it, otherwise by the primary one.
 - `validate` refuses an entry the maps do not have.
 - `review` takes each check's limits from the entry governing the check's axis, and its record `limits` gives every limit with its origin: a source, or `ours` where the project set the number itself ([style-maps.json](style-maps.json)).
-- The renderer does not read `style`.
+- The renderer takes no sound from `style` (a composition script's `vary` chooses a part's preset by it when the script runs); in a version-2 project the performance by default reads it: in a grid style (every electronic style but ambient, every beats style) no tempo line is drawn and a section is played on the grid unless its plan says `"feel": "free"` ([performance-and-mix.md](performance-and-mix.md#the-performance-by-default-performanceversion-2)).
 - An entry of a plugin the user installed is `<plugin>:<family>/<sub-style>` ([plugins.md](plugins.md)).
 
 ## `decisions`, `authorship` and `revision_history`

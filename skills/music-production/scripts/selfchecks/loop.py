@@ -61,6 +61,11 @@ def define(S):
         assert s['timbre']['continuing']==['lead'] and s['timbre']['leaving']==['kit','pad'] and s['meter']['same_tempo']
         assert s['pitch']['after']==['E','F#'] and s['pitch']['not_before']==['F#'] and s['pitch']['share_after_in_before']==.5
         assert s['abruptness']['sounding_at_end']=={'lead':1,'pad':1}
+        # a part without a pitch as review tells one (a synth patch of noise alone: a downlifter struck at the loop's start
+        # on key 60) was read by its key, and review asked about a C that nothing plays: it is a part there and no pitch
+        fall=part('fall',[(4,2,60)]);fall.update(engine='synth',synth={'preset':'downlifter'});fall.pop('program');fall.pop('bank')
+        swept=copy.deepcopy(q);swept['tracks'].append(fall);validate(swept);sw=loop.seam(swept,Clock(swept))
+        assert sw['pitch']==s['pitch'] and sw['timbre']['entering']==['fall'],(sw['pitch'],sw['timbre'])
         # The folded tail is every lap of the tail that lies over the loop's first second, as fold
         # lays them: the loop is 6 seconds here and the tail was read for its first second alone, so an echo that
         # comes round on the second lap was reported as silence (-120 LUFS for -20).

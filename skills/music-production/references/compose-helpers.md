@@ -31,7 +31,7 @@ outside a range (7) arose there (a guardrail at the moment of writing: SWE-agent
     song.section('chorus', 8, 'the tune with the band')
     piano = song.part('piano', 'harmony', 'vcsl 0:0')    # bank and patch, or words: 'steinway'
     piano.chord(1, 1, ['C3', 'E3', 'G3'], 4, velocity=64)
-    lead = song.part('lead', 'melody', 'iowa_winds flute')
+    lead = song.part('lead', 'melody', 'iowa_winds 0:73')   # the alto flute: words must find one preset
     lead.note(1, 2, 'E5', 1.5)                         # bar 1, beat 2, for a beat and a half
     song.save('song.json')
 
@@ -48,8 +48,9 @@ A project being written: `song.project` is the dictionary saved.
 
 `bars` is the piece's length in bars.  `tempo` is one quarter-note BPM, or a list of [beat, BPM] points from beat 0.
 `meter` is (beats, unit), and `tail_seconds` the time kept after the last bar.  `config` is the renderer
-configuration (its path, or the dictionary read from it): with it a part's `instrument` is found in the configured
-banks and the project is validated with the plugins it enables.  `meters` changes the meter by bar, as
+configuration, by its path: with it a part's `instrument` is found in the configured banks and the project is
+validated with the plugins it enables.  (The dictionary read from it serves the plugins and `vary`; a bank lookup
+needs the path, which the banks' own paths are read from.)  `meters` changes the meter by bar, as
 (bar, (beats, unit)) pairs in whole numbers, bar 1 taking `meter` unless a pair names it:
 meters=[(9, (7, 8)), (10, (4, 4))].  `characters` is 'auto' in the script `studio.py start` writes, and is left as
 written.  Any other field of the project may be given by name (brief=..., style=...) or written into
@@ -326,3 +327,7 @@ only before a note name, so the quality 6/9 keeps its slash (C6/9, C6/9/E; it wa
 | Name | For | Values |
 |---|---|---|
 | `harmony.QUALITIES` | the chord qualities a symbol may name after its root (`C`, `Cm7`, `C6/9`); a slash and a note name add a bass | none (a major triad), `maj`, `M`, `m`, `min`, `-`, `5`, `6`, `m6`, `7`, `maj7`, `M7`, `m7`, `min7`, `-7`, `mMaj7`, `mmaj7`, `9`, `maj9`, `M9`, `m9`, `add9`, `madd9`, `6/9`, `69`, `11`, `m11`, `13`, `maj13`, `m13`, `sus2`, `sus4`, `sus`, `7sus4`, `7sus`, `9sus4`, `dim`, `o`, `dim7`, `o7`, `m7b5`, `ø`, `ø7`, `aug`, `+`, `7#5`, `+7`, `7b5`, `7b9`, `7#9`, `7#11`, `maj7#11`, `7b13`, `9#11`, `maj9#11`, `maj13#11`, `6/9#11`, `69#11`, `13sus`, `13sus4` |
+
+## Sources
+
+The works cited here by author and year are listed in full in [sources.md](sources.md#compose-helpersmd).

@@ -125,6 +125,7 @@ def cells(value):
 
 # The pages: what every script calls on the first, the blocks (the largest module, called by some pieces) on their own.
 PAGES = {'compose-helpers.md': ['builder', 'expression', 'voicing', 'harmony'], 'compose-helpers-blocks.md': ['blocks']}
+CITING = ('compose-helpers.md',)   # the pages whose docstrings cite a work (builder.py: the guardrail at the moment of writing)
 TITLES = {'compose-helpers.md': '# The helpers a composition script calls',
           'compose-helpers-blocks.md': '# The helpers a composition script calls: `musiclib.blocks`'}
 
@@ -167,6 +168,9 @@ def pages(skill=SKILL):
                 for name, what in VALUES[module]:
                     lines.append(f'| `{module}.{name}` | {what} | ' + ', '.join(cells(values(skill, module, trees[module], name))) + ' |')
                 lines.append('')
+        if page in CITING:   # a docstring there cites a work by author and year: its entry stands in sources.md, as a guide's
+            lines += ['## Sources', '', 'The works cited here by author and year are listed in full in '
+                      f'[sources.md](sources.md#{page.replace(".", "")}).', '']
         out[page] = '\n'.join(lines).rstrip('\n') + '\n'
     return out
 

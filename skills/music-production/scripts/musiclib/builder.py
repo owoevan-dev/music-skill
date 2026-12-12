@@ -16,7 +16,7 @@ outside a range (7) arose there (a guardrail at the moment of writing: SWE-agent
     song.section('chorus', 8, 'the tune with the band')
     piano = song.part('piano', 'harmony', 'vcsl 0:0')    # bank and patch, or words: 'steinway'
     piano.chord(1, 1, ['C3', 'E3', 'G3'], 4, velocity=64)
-    lead = song.part('lead', 'melody', 'iowa_winds flute')
+    lead = song.part('lead', 'melody', 'iowa_winds 0:73')   # the alto flute: words must find one preset
     lead.note(1, 2, 'E5', 1.5)                         # bar 1, beat 2, for a beat and a half
     song.save('song.json')
 
@@ -63,8 +63,9 @@ class Song:
 
     `bars` is the piece's length in bars.  `tempo` is one quarter-note BPM, or a list of [beat, BPM] points from beat 0.
     `meter` is (beats, unit), and `tail_seconds` the time kept after the last bar.  `config` is the renderer
-    configuration (its path, or the dictionary read from it): with it a part's `instrument` is found in the configured
-    banks and the project is validated with the plugins it enables.  `meters` changes the meter by bar, as
+    configuration, by its path: with it a part's `instrument` is found in the configured banks and the project is
+    validated with the plugins it enables.  (The dictionary read from it serves the plugins and `vary`; a bank lookup
+    needs the path, which the banks' own paths are read from.)  `meters` changes the meter by bar, as
     (bar, (beats, unit)) pairs in whole numbers, bar 1 taking `meter` unless a pair names it:
     meters=[(9, (7, 8)), (10, (4, 4))].  `characters` is 'auto' in the script `studio.py start` writes, and is left as
     written.  Any other field of the project may be given by name (brief=..., style=...) or written into
@@ -300,6 +301,9 @@ class Song:
     def _preset(self, ident, instrument):
         if not self.config:
             raise ValueError(f'{ident}: an instrument is found in the configured banks: give Song(..., config=<config.json>)')
+        if isinstance(self.config, dict):   # a TypeError deep in the lookup, where the reference offered the dictionary
+            raise ValueError(f'{ident}: an instrument is found through the configuration\'s path, which its banks\' paths are '
+                             'read from: give Song(..., config=<config.json>), not the dictionary read from it')
         from .instruments import search
         words = instrument.split()
         patch = re.fullmatch(r'(\d+):(\d+)', words[-1]) if len(words) == 2 else None

@@ -134,7 +134,7 @@ The mix's other fields (`dynamics`, `loudness`, `c80_db`, `range_lu`, `mono_belo
 
 ## Free text
 
-Free text, for people and agents: `description` on the project and on a part, and `comment` on the project, its `performance`, `association` and `plan`, a plan's section or lead span, a part, a note, a part's `vst3`, `sfizz` and `character` (and its `toward`), and in a part's mix on `compressor`, `noise_gate`, an `eq` band written as an object, each `effects` and `surge_fx` entry and each `vst3_fx` slot. Nothing plays or checks them. A render's cache still compares them, by where they stand:
+Free text, for people and agents: `description` on the project and on a part, and `comment` on the project, its `performance`, `association` and `plan`, a plan's section or lead span, a part, a note, a part's `vst3`, `sfizz` and `character` (and its `toward`), and in a part's mix on `compressor`, `noise_gate`, an `eq` band or `saturate` written as an object, each `effects` and `surge_fx` entry and each `vst3_fx` slot. Nothing plays them, and validation checks only that a note's or a character's comment is text. A render's cache still compares them, by where they stand:
 
 | A `comment` or `description` | What the next render makes again |
 |---|---|
@@ -147,7 +147,7 @@ The `sound` label of a part's `vst3` and of a `vst3_fx` slot is a name: changing
 
 ## Where every field is
 
-Every field validation knows, by the object that carries it. A field in the second column is on this page; the third names the page of the others.
+Every field of the project, its clock, its performance and its mix, of a part, its performance and its mix, and of a note, by the object that carries it. A field in the second column is on this page; the third names the page of the others, and what a field holds inside it (a compressor's `ratio`, a synth's `pitch_env`) stands with the field on its page.
 
 | Object | On this page | On another page |
 |---|---|---|

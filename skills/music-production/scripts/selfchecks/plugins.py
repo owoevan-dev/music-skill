@@ -577,6 +577,9 @@ def define(S):
         mc['needs']['plugins'] = {'test-pack': '>=0.1'}
         (clean / plugins.MANIFEST).write_text(json.dumps(mc), encoding='utf-8')
         rejects_with(ValueError, lambda: pluginstall.add(str(clean), base, work / 'cmd_dep_no.json', h, yes=True))
+        # its preview said "the same command with --yes installs it" of what --yes then refuses: it says what is refused
+        said = pluginstall.add(str(clean), base, work / 'cmd_dep_no.json', h)
+        assert 'would be refused' in said and 'installs it' not in said and 'test-pack' in said, said
         pluginstall.add(str(src), base, work / 'cmd_dep_base.json', h / 'dep', yes=True)
         pluginstall.add(str(clean), work / 'cmd_dep_base.json', work / 'cmd_dep_yes.json', h / 'dep', yes=True)
         assert json.loads((work / 'cmd_dep_yes.json').read_text(encoding='utf-8'))['plugins']['enabled']['dep-clean'] == 'dep-clean@0.1.0'
@@ -2370,6 +2373,29 @@ def define(S):
         assert r.returncode == 0, (r.stdout, r.stderr)   # the subtype set after its type takes the type's choices
         changed = patch_changes(default_state, vst3.state_file(folder, quiet('song_filter.json')).read_bytes())
         assert [(e, k, v) for e, k, _, v in changed] == [('a_filter1_type', 'value', '1'), ('a_filter1_subtype', 'value', '2'), ('isDirty', 'v', '1')], changed
+        # the saved filter set again on the state that holds it was refused: the subtype, moved away to one its type lacks,
+        # changed nothing, which read as a parameter the plugin keeps nowhere; a subtype its type has is tried, and the
+        # same bytes are saved (the pair, and the subtype alone)
+        for out, again in (('song_filter_again.json', ('--param', 'a_filter_1_type=LP 12 dB', '--param', 'a_filter_1_subtype=Clean')),
+                           ('song_filter_subtype.json', ('--param', 'a_filter_1_subtype=Clean'))):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_filter.json'), '--part', 'piano',
+                                '--sound', 'clean filter', *again, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
+            assert r.returncode == 0 and 'held them already' in r.stdout, (out, r.stdout, r.stderr)
+            assert quiet(out) == quiet('song_filter.json'), out
+        # a value put back to the one the plugin shows after a restore moved nothing and was reported as set: -6 dB set
+        # back to 0 dB left -6 dB in the patch.  Set through another value, the patch holds 0 dB and nothing else changed
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_quiet.json'), '--part', 'piano',
+                            '--sound', 'unity again', '--param', 'global_volume=0', '--config', str(cfg), '--output', str(folder / 'song_quiet_back.json')],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0 and 'checked as part of the saved state: they changed it' in r.stdout, (r.stdout, r.stderr)
+        changed = patch_changes(vst3.state_file(folder, quiet('song_quiet.json')).read_bytes(), vst3.state_file(folder, quiet('song_quiet_back.json')).read_bytes())
+        assert [(e, k) for e, k, _, _ in changed] == [('volume', 'value')] and float(changed[0][3]) == 0.0, changed
+        # a value the plugin keeps nowhere in its state (the host's bypass) was reported as set where another value changed
+        # the state beside it: it is refused, and nothing is saved
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'x', '--param', 'global_volume=-9', '--param', 'bypass_surge_xt=Bypassed', '--config', str(cfg),
+                            '--output', str(folder / 'song_bypass.json')], capture_output=True, text=True, env=env)
+        assert r.returncode != 0 and 'did not keep bypass_surge_xt' in r.stderr and not (folder / 'song_bypass.json').exists(), (r.stdout, r.stderr)
         # two switches set again were refused: moved halfway round, a switch at either end sat on its middle,
         # which it read as the value it held; moved to its other end, it changes the state, and the same bytes are saved
         switches = ('--param', 'a_osc_1_keytrack=false', '--param', 'a_osc_1_retrigger=true')
@@ -2378,6 +2404,28 @@ def define(S):
                                 '--sound', 'switches', *switches, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
             assert r.returncode == 0, (given, r.stdout, r.stderr)
         assert 'held them already' in r.stdout and quiet('song_switch_again.json') == quiet('song_switch.json'), r.stdout
+        # and a switch put back to the end the plugin shows after a restore is moved there in the state (set to the end
+        # the state holds first, which changes nothing, it changes the state when it is brought back)
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_switch.json'), '--part', 'piano',
+                            '--sound', 'keytrack back', '--param', 'a_osc_1_keytrack=true', '--config', str(cfg), '--output', str(folder / 'song_switch_back.json')],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        changed = patch_changes(vst3.state_file(folder, quiet('song_switch.json')).read_bytes(), vst3.state_file(folder, quiet('song_switch_back.json')).read_bytes())
+        assert [(e, k, v) for e, k, _, v in changed] == [('a_osc1_keytrack', 'value', '1')], changed
+        # a selector with its control after it, set again on the state that holds both, was refused: to show that the state
+        # held them the selector was moved on the sound itself, which put its control back.  Each value has its own proof
+        osc = ('--param', 'a_osc_1_type=Classic', '--param', 'a_osc_1_shape=40')
+        for given, out in (('song.json', 'song_osc.json'), ('song_osc.json', 'song_osc_again.json')):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / given), '--part', 'piano',
+                                '--sound', 'shape', *osc, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
+            assert r.returncode == 0, (given, r.stdout, r.stderr)
+        assert 'held them already' in r.stdout and quiet('song_osc_again.json') == quiet('song_osc.json'), r.stdout
+        # a parameter that exists only under another's value may come later than the value: a wavetable's morph, asked for
+        # after the oscillator's type in one command, was said to be missing
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'wavetable', '--param', 'a_osc_1_type=Wavetable', '--param', 'a_osc_1_morph=75', '--config', str(cfg),
+                            '--output', str(folder / 'song_wavetable.json')], capture_output=True, text=True, env=env)
+        assert r.returncode == 0 and 'a_osc_1_morph = 75' in r.stdout, (r.stdout, r.stderr)
         # a control shown on a grid of numbers (Surge XT's detune in cents, its envelope times from
         # ms to s) took only the exact text of one of its steps; a number in the units it shows, or with a unit word, now sets
         # the nearest step, a grid that changes units asks for the unit, and the setup says what it set
@@ -2575,6 +2623,13 @@ def define(S):
             return next(t for t in json.loads((folder / name).read_text(encoding='utf-8'))['tracks'] if t['id'] == 'piano')['mix']['vst3_fx'][0]['state']
         r = setup('spring.json', '--param', 'fx_type=Spring Reverb', '--param', 'modulation_chaos=75')
         assert r.returncode == 0, r.stderr
+        # the saved type set again on the state that holds it leaves what depends on it: this plugin shows what a restored
+        # state holds, so the type is known held without a move (moved away and back on the sound being set, it had put the
+        # chaos back to 0, and the pair set again was refused)
+        for out, again in (('spring_type.json', ('--param', 'fx_type=Spring Reverb')),
+                           ('spring_again.json', ('--param', 'fx_type=Spring Reverb', '--param', 'modulation_chaos=75'))):
+            r = setup(out, *again, project='spring.json')
+            assert r.returncode == 0 and slot_state(out) == slot_state('spring.json'), (out, r.stdout, r.stderr)
         r = setup('dist.json', '--param', 'fx_type=Distortion')
         assert r.returncode == 0, r.stderr
         r = setup('dist_again.json', project='dist.json')

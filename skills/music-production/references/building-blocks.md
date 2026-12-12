@@ -156,8 +156,8 @@ guides or the Session Players:
 
 | `figure` | The line | From |
 |---|---|---|
-| `root` | the root on each chord | development-and-groove.md |
-| `root_fifth` | the root on the downbeat, the fifth on the half-bar (the two-feel) | jazz-and-funk.md |
+| `root` | the chord's bass note on each chord | development-and-groove.md |
+| `root_fifth` | the bass note where the chord begins and at each bar line, the fifth half a bar later where the chord lasts past it (the two-feel) | jazz-and-funk.md |
 | `eighths`, `octaves` | the root in driving eighths, or root and octave | rock-and-metal.md (punk's eighths) |
 | `kick` | the kick's rhythm: pass the drums result as `kick=` | development-and-groove.md: a rhythmic cell shared with the kick |
 | `funk` | the root on the One; each sixteenth off the beat taken with complexity's probability, an octave, the root or a ghost note (the seed choosing uniformly); the space before the next One left | jazz-and-funk.md |
@@ -227,7 +227,7 @@ keys, a pluck, a guitar or an organ. A slow pad never reaches its level on a sta
 
 ## Slides and articulation
 
-- `blocks.slides(notes, share, seed)`: with `share`'s probability, a note followed by one of another pitch is held an eighth of a beat into it, so that on a patch that glides between overlapping notes (Surge with `surge.glide_ms`, a `mono` built-in patch) the second slides from the first: UK drill's sliding 808 (Wikipedia, UK drill), acid house's slide per step (Wikipedia, Acid house). The seed chooses which; notes struck together are left alone.
+- `blocks.slides(notes, share, seed)`: with `share`'s probability, a note followed by one of another pitch, after a rest of a beat at most, is held an eighth of a beat into it, so that on a patch that glides between overlapping notes (Surge with `surge.glide_ms`, a `mono` built-in patch) the second slides from the first: UK drill's sliding 808 (Wikipedia, UK drill), acid house's slide per step (Wikipedia, Acid house). The seed chooses which; notes struck together are left alone.
 - `blocks.articulate(notes, ratio)`: each note's length set to `ratio` times the time to the next onset, chords sharing it. Eerola, Friberg and Bresin (2013) varied articulation at 1 (legato), 0.75, 0.5 and 0.25 (staccatissimo); shorter notes moved listeners' ratings toward happy, legato toward sad and peaceful ([moods.md](moods.md), [character-words.md](character-words.md)). The last onset keeps `ratio` of its own length.
 
 ## Into a part

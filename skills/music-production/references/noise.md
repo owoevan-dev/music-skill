@@ -30,7 +30,7 @@ Contents: [Where noise comes from](#where-noise-comes-from) · [When it is heard
 ## When it is heard: masking
 
 A note masks noise near it in frequency and, more widely, above it, but little below it: the upward spread of masking
-(Wegel and Lane 1924; Zwicker and Fastl 2007, chapter 4). So rumble under a bass note and hiss above a dark pad are heard
+(Wegel and Lane 1924; Fastl and Zwicker 2007, chapter 4). So rumble under a bass note and hiss above a dark pad are heard
 while the notes play, and any noise is heard where the notes stop: in decays, rests, the end of a cue and fades. Listen
 first to long decays (a pedalled piano, mallets, harp, plucked strings), soft exposed solos and parts raised well above
 their recorded level.

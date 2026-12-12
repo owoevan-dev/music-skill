@@ -83,12 +83,12 @@ Ten steps, in order. Copy the checklist into the project's notes and tick it off
 python <skill>/scripts/studio.py doctor   --config <config.json>
 python <skill>/scripts/studio.py words    <project>   # the piece's twelve words, drawn once; --own "a, b, c" for the user's own, --none "<why>" for none
 python <skill>/scripts/studio.py instruments viola --config <config.json>   # a preset's bank and program, the keys its samples cover, its layers (and the SFZ instruments and VST3 plugins the configuration registers)
-python -c "import sys; sys.path.insert(0, r'<skill>/scripts'); from musiclib import blocks; print(blocks.seed('<title>'))"   # the piece's seed, from its title: the <seed> of every --seed below
+python -c "import sys; sys.path.insert(0, r'<skill>/scripts'); from musiclib import blocks; print(blocks.seed(sys.argv[1]))" "<title>"   # the piece's seed, from its title: the <seed> of every --seed below
 python <skill>/scripts/studio.py sounds   --role pad --character warm,slow --seed <seed>   # Surge XT patches for a part, by what each measured; --role is a kind of sound here (lead, pad, keys, pluck, bass ...), and it takes no --config
 python <skill>/scripts/studio.py vocabulary --style rock/punk --seed <seed>   # the progressions, voicings and devices the style's sources document
 python <skill>/scripts/studio.py start    <project> --title "<title>" --tempo 96 --section verse:8 --section chorus:8 --part "piano harmony vcsl 0:0" --part "lead melody iowa_winds 0:73" --config <config.json>   # compose.py and the song.json it writes; --part "<id> <role> <words that find its preset>", as instruments takes them, or a sound as audition names it (surge:<id>, synth:<preset>, soundfont:<bank>:<n>:<program>), or a drum machine (drum_synth:808, drum_synth:909), or what the configuration names (vst3:<name>, sfizz:<name>); --meter 6/8
 python <skill>/scripts/studio.py validate <project>/song.json --config <config.json>   # --config where the project names a plugin or a vst3 or sfizz part
-python <skill>/scripts/studio.py audition <project>/song.json --track lead --sounds surge:<id>,synth:<preset> --bars 21-24 --output <project>/audition_lead --config <config.json>   # one part's passage on several sounds in turn, in the mix
+python <skill>/scripts/studio.py audition <project>/song.json --track lead --sounds surge:<id>,synth:<preset> --bars 1-4 --output <project>/audition_lead --config <config.json>   # one part's passage on several sounds in turn, in the mix
 python <skill>/scripts/studio.py effects  --role bass --style rock/punk --seed <seed>   # the tools for a part, its style's documented ones first; --role is the part's role in the project (melody, harmony, bass, drums ...); --describe <id> for one in full
 python <skill>/scripts/studio.py review   <project>/song.json --output <project>/review_a --config <config.json>
 python <skill>/scripts/studio.py round    <project>/song.json --config <config.json> --output <project>/r1

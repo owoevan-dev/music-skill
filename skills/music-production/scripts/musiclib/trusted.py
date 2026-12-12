@@ -288,7 +288,10 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
             # a retry after an interruption: a folder holding exactly the archive's files is adopted; another is refused
             # (a changed file beside the pinned binary had been adopted)
             if _tree(target) != _tree(staging):
-                raise ValueError(f'{target} holds something other than the pinned files of {ident}: move it aside to install {ident} there')
+                # (for a plugin the setup installed there too, its copy keeps a record in the folder: Surge XT's)
+                there = 'add-vst3' if item['kind'] == 'vst3' else f'add-tool {ident}'
+                raise ValueError(f'{target} holds something other than the pinned files of {ident}: give install a --runtime '
+                                 f'folder of its own, or register what is there with {there}')
         else:
             # the extracted folder becomes the item's folder whole (the member's own top folder kept inside it)
             os.rename(staging, target)

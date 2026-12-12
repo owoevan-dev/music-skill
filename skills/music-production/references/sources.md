@@ -101,8 +101,9 @@ These are observations about particular pieces and datasets, not a universal sty
 - Ableton. *Live 12 Reference Manual*, [MIDI Tools](https://www.ableton.com/en/manual/midi-tools/): the Rhythm,
   Seed and Euclidean generators.
 - Doshi, A. R. and Hauser, O. P. (2024). Generative AI enhances individual creativity but reduces the collective
-  diversity of novel content. *Science Advances* 10, eadn5290: stories more alike, anchored on the idea shown, with one
-  idea or five to choose from (by 10.7% and 8.9% of the human-only stories' range).
+  diversity of novel content. *Science Advances* 10(28), eadn5290: writers given one idea of a language model, or five to choose
+  from, wrote stories more alike than writers given none (by 10.7% and 8.9% of the human-only stories' range), and nearer the
+  idea shown (by 5.2% and 5.0%).
 - Dow, R. (2010). [Programming Realistic Drum Parts](https://www.soundonsound.com/techniques/programming-realistic-drum-parts).
   *Sound On Sound*, September 2010: four limbs, a fill at the end of an eight-bar section.
 - Gillick, J., Roberts, A., Engel, J., Eck, D. and Bamman, D. (2019). Learning to groove with inverse sequence
@@ -180,6 +181,10 @@ These are observations about particular pieces and datasets, not a universal sty
 - Summach, J. (2011). [The Structure, Function, and Genesis of the Prechorus](https://mtosmt.org/issues/mto.11.17.3/mto.11.17.3.summach.html). *Music Theory Online* 17(3). The srdc pattern after Everett (1999); the prechorus's devices.
 - Caplin, W. E. (1998). *Classical Form: A Theory of Formal Functions for the Instrumental Music of Haydn, Mozart, and Beethoven*. Oxford University Press. The sentence: presentation, continuation (fragmentation, faster harmonic change), cadence; the period: an antecedent ending with a weak cadence, a consequent with a stronger one.
 - McAdams, S., Goodchild, M. and Soden, K. (2022). [A Taxonomy of Orchestral Grouping Effects Derived from Principles of Auditory Perception](https://doi.org/10.30535/mto.28.3.6). *Music Theory Online* 28(3); examples in the [Timbre and Orchestration Resource](https://timbreandorchestration.org/tor/modules/taxonomy/orchestral-grouping-effects/introduction).
+
+## compose-helpers.md
+
+- Yang, J., Jimenez, C. E., Wettig, A., Lieret, K., Yao, S., Narasimhan, K. and Press, O. (2024). [SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering](https://arxiv.org/abs/2405.15793). arXiv:2405.15793; NeurIPS 2024. An interface made for an agent, and a guardrail at the moment of writing: an edit that would leave an error is refused with the error.
 
 ## development-and-groove.md
 
@@ -383,7 +388,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
   dynamics of the inner ear. *Physical Review* 23(2), 266–285.
 - Wolfe, P. J. and Godsill, S. J. (2003). Efficient alternatives to the Ephraim and Malah suppression rule for audio
   signal enhancement. *EURASIP Journal on Applied Signal Processing* 2003(10), 1043–1051.
-- Zwicker, E. and Fastl, H. (2007). *Psychoacoustics: Facts and Models* (3rd ed.). Springer.
+- Fastl, H. and Zwicker, E. (2007). *Psychoacoustics: Facts and Models* (3rd ed.). Springer.
 
 ## orchestration.md
 
@@ -604,7 +609,8 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Ephraim, Y. and Malah, D. (1984). Speech enhancement using a minimum mean-square error short-time spectral amplitude estimator. *IEEE Transactions on Acoustics, Speech, and Signal Processing* 32(6), 1109–1121.
 - Scalart, P. and Vieira Filho, J. (1996). Speech enhancement based on a priori signal to noise estimation. *Proceedings of IEEE ICASSP 1996*, vol. 2, 629–632.
 - Cappé, O. (1994). Elimination of the musical noise phenomenon with the Ephraim and Malah noise suppressor. *IEEE Transactions on Speech and Audio Processing* 2(2), 345–349. With the two above, the noise reduction of `denoise`.
-- Hall, D. E. and Askenfelt, A. (1988). Piano string excitation V: Spectra for real hammers and strings. *Journal of the Acoustical Society of America* 83(4), 1627–1638.
+- Askenfelt, A. and Jansson, E. (1990). [From touch to string vibrations: The nonlinear hammer](https://www.speech.kth.se/music/5_lectures/askenflt/nonlinea.html). In *Five Lectures on the Acoustics of the Piano*. Royal Swedish Academy of Music. Fig. 20: the spectra of C4 at three dynamic levels, the higher partials stronger the louder the note.
+- Hall, D. E. and Askenfelt, A. (1988). Piano string excitation V: Spectra for real hammers and strings. *Journal of the Acoustical Society of America* 83(4), 1627–1638. With the next, the measurements behind the lecture above; neither was read in full here.
 - Askenfelt, A. and Jansson, E. V. (1993). [From touch to string vibrations. III: String motion and spectra](https://doi.org/10.1121/1.406680). *Journal of the Acoustical Society of America* 93(4), 2181–2196.
 
 ## style-map-beats.md

@@ -282,10 +282,13 @@ def add(source, config, output, into=None, yes=False):
         problems, _ = entry_problems(staging / 'payload', m, sha)
         problems += [('needs', msg) for msg in plugins.needs_problems(m, cfg)]
         lines = describe(m, sha, problems, origin, commit, archive_sha)
+        unmet = plugins.needs_problems(m, cfg)   # against the configuration it goes into, not the plugin alone
         if not yes:
+            if unmet:   # what --yes refuses is said, not promised (a pack that needs a skill before this one)
+                return files.joined(lines + ['Nothing is installed, and the same command with --yes would be refused: '
+                                             + '; '.join(unmet) + '.'])
             return files.joined(lines + ['Nothing is installed: on the user\'s word, the same command with --yes installs it'
                                          + (' from the archive checked here' if m_github else '') + '.'])
-        unmet = plugins.needs_problems(m, cfg)   # against the configuration it goes into, not the plugin alone
         if unmet:
             raise ValueError(f'{key}: ' + '; '.join(unmet))
         installed, enabled = sections(cfg)

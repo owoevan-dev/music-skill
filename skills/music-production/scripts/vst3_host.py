@@ -381,32 +381,76 @@ def choose(plugin, name, value, take_up):
     return ('raw', float(par.raw_value))
 
 
-def away(par, was):
-    """A raw value at which a parameter shows something other than at `was`: the middle of its listed range farthest from
-    `was` (a switch's other end), else halfway round its range.  Halfway round put a switch at either end on its middle,
-    which a switch may read as the value it holds (Surge XT's keytrack and retrigger, set again, refused)."""
+AWAYS = 32   # how many other values a parameter is moved to before it is taken to be kept nowhere in the state
+NAME_WAITS = 8   # how many more times the plugin is let to take up what was set before a parameter is said to be missing
+
+
+def aways(par, was):
+    """Raw values at which a parameter may show something other than at `was`, in the order they are tried: the middle of
+    its listed range farthest from `was` (a switch's other end), then those of the ranges nearest to it, and last that of
+    its own range; with no listed ranges, halfway round its range and a quarter either side.  Halfway round put a switch at
+    either end on its middle, which a switch may read as the value it holds (Surge XT's keytrack and retrigger, set again,
+    refused).  More than one is tried because a plugin does not take every listed choice at every moment: a filter's
+    subtype that its type lacks shows as None and moves nothing, while the subtypes its type has stand next to the one it
+    holds.  Its own range comes last for a plugin that shows a host another value than its state holds: a switch whose
+    state holds its other end is moved there with no change, and changes the state when it is brought back."""
     listed = [k for k in (getattr(par, 'ranges', None) or {}) if isinstance(k, tuple) and len(k) == 2]
     if len(listed) > 1:
-        low, high = max(listed, key=lambda k: abs((k[0] + k[1]) / 2 - was))
-        return (low + high) / 2
-    return (was + 0.5) % 1.0
+        middles = [(low + high) / 2 for low, high in listed]
+        far = max(middles, key=lambda m: abs(m - was))
+        own = min(middles, key=lambda m: abs(m - was))
+        near = sorted((m for m in middles if m not in (far, own)), key=lambda m: abs(m - was))
+        return ([far] + near)[:AWAYS - 1] + [own]
+    return [(was + 0.5) % 1.0, (was + 0.25) % 1.0, (was + 0.75) % 1.0]
 
 
-def held_already(plugin, job, base_state, take_up):
-    """Whether the state already held the values a setup was asked for, where setting them changed nothing: each parameter,
-    moved to another value, changes the state, and set again as asked returns it to the same bytes.  A plugin that keeps a
-    parameter nowhere in its state fails the first, one that does not return fails the second."""
-    for name, value in (job.get('params') or {}).items():
-        par = parameter(plugin, name)
-        was = float(par.raw_value)
-        par.raw_value = away(par, was)
+def set_again(plugin, name, value, state0, take_up):
+    """A parameter whose setting changed nothing in the state `state0`, set through another value.  'held': the state held
+    the value already (moved away it changes the state, and set again as asked it returns to the same bytes).  'set': the
+    state held another value, which the plugin did not show, and holds the one asked now (Surge XT shows its defaults after
+    a restore: a volume saved at -6 dB and set to 0 dB, which it showed, was reported as set and stayed at -6 dB).  None:
+    no other value changes the state, so the plugin keeps the parameter nowhere in it."""
+    par = parameter(plugin, name)
+    was = float(par.raw_value)
+    moved = False
+    for raw in aways(par, was):
+        par.raw_value = raw
         take_up(plugin)
-        if read_state(plugin) == base_state:
-            return False
-        choose(plugin, name, value, take_up)
-        if read_state(plugin) != base_state:
-            return False
-    return True
+        if read_state(plugin) != state0:
+            moved = True
+            break
+    choose(plugin, name, value, take_up)
+    if not moved:
+        return None
+    return 'held' if read_state(plugin) == state0 else 'set'
+
+
+def probe(job, name, value, state0, take_up):
+    """What can be learnt of a parameter on instances of the plugin's own, so that the sound being set is not moved (a
+    choice moved away and back put what depends on it back: Surge XT Effects' type, its controls).  The state `state0` is
+    restored and the parameter moved to another value.  Returns (kept, shows, returns): whether some other value changes
+    the state (else the plugin keeps the parameter nowhere in it); whether a second instance, restored from the state with
+    the other value, shows that value (the plugin shows a host what a restored state holds); and whether the parameter, set
+    again as asked, returns the state to the same bytes."""
+    _, one = load(job, state0)
+    take_up(one)
+    par = parameter(one, name)
+    if par is None:
+        return False, None, None
+    was, first = float(par.raw_value), shown(one, name)
+    for raw in aways(par, was):
+        par.raw_value = raw
+        take_up(one)
+        moved = read_state(one)
+        if moved != state0:
+            text, shows = shown(one, name), False
+            if text != first:   # (a value it showed before the move tells nothing: it may show that after any restore)
+                _, two = load(job, moved)
+                take_up(two)
+                shows = shown(two, name) == text
+            choose(one, name, value, take_up)
+            return True, shows, read_state(one) == state0
+    return False, None, None
 
 
 def setup(job, np):
@@ -427,9 +471,24 @@ def setup(job, np):
         plugin.load_preset(job['preset'])
         settle(plugin, np, rate, buffer)
     base_state = read_state(plugin) if job.get('params') else None
-    expected, before, chosen = {}, {}, {}
+    # What shows that the state took each value (`proof`).  'changed': setting it changed the state.  After a state or a
+    # preset, a value whose setting changes nothing is looked at on other instances (probe): where the plugin shows what a
+    # restored state holds, or was sent the value (it showed another) and its state did not move, the state 'held' it; where
+    # it shows no restored value and showed the value asked, so that nothing was sent to it (Surge XT shows its defaults:
+    # a volume saved at -6 dB and set to 0 dB was reported as set and stayed), the value is set through another
+    # (set_again), unless that returns the same bytes on the other instance already, and `blind` names those the state
+    # then took.  None: no value of the parameter moves the state, which keeps it nowhere (a host's bypass).
+    restored = bool(job.get('state') or job.get('preset'))
+    expected, before, chosen, proof, blind = {}, {}, {}, {}, []
     for name, value in (job.get('params') or {}).items():
         known = names(plugin)
+        for _ in range(NAME_WAITS):
+            # a parameter that exists only once another is set may take the plugin longer to show than the values did
+            # (Surge XT's wavetable morph, asked for after the oscillator's type, was not there yet and was refused)
+            if name in known:
+                break
+            settle(plugin, np, rate, buffer)
+            known = names(plugin)
         if name not in known:
             import difflib
             near = difflib.get_close_matches(name, list(known), n=8, cutoff=0.5)
@@ -440,7 +499,20 @@ def setup(job, np):
         listed = getattr(par, 'ranges', None) or {}
         texty = bool(listed) and (isinstance(value, str) or numeric_grid(listed))   # as choose decides it
         before[name] = ('text', shown(plugin, name)) if texty else ('raw', float(par.raw_value))
+        state0 = read_state(plugin)
         expected[name] = choose(plugin, name, value, take_up)
+        if read_state(plugin) != state0:
+            proof[name] = 'changed'
+        elif restored:
+            kept, shows, returns = probe(job, name, value, state0, take_up)
+            if not kept:
+                proof[name] = None
+            elif shows or before[name] != expected[name] or returns:
+                proof[name] = 'held'
+            else:
+                proof[name] = set_again(plugin, name, value, state0, take_up)
+                if proof[name] == 'set':
+                    blind.append(name)
         chosen[name] = shown(plugin, name)
     if job.get('window'):
         plugin.show_editor()
@@ -458,22 +530,28 @@ def setup(job, np):
 
     unkept = [name for name, (kind, want) in expected.items() if not same(read(name, kind), kind, want)]
     checked = 'readout'
-    if unkept:
+    if unkept or blind:
         # A plugin may show a host none of a restored state's values: Surge XT, measured 2026-12-07, read its defaults after a
         # restore while the restored state played the change (global_volume -12 dB saved and restored: 12.0 dB lower), and
         # this check refused every value it was given.  Where every value set reads, after the restore,
         # as it did before it was set, the readout says nothing: the state is checked instead, to hold a change (it differs
         # from the state before the values were set) and to restore unchanged.  A plugin that shows a different value, or a
-        # state the values did not change, is refused as before.
+        # state the values did not change, is refused as before.  A value in `blind` reads after the restore as it was
+        # asked, which is how the plugin showed it while the state held another: its readout says nothing either.  A value
+        # the restore does not read back and nothing shows the state to hold (`nowhere`) is refused whatever the others
+        # changed: a bypass set beside a volume was reported as set on the volume's change.
         unshown = all(same(read(n, before[n][0]), before[n][0], before[n][1]) for n in expected)
-        if unshown and state != base_state and read_state(fresh) == state:
+        nowhere = [n for n in unkept if proof.get(n) is None]
+        if not nowhere and unshown and state != base_state and read_state(fresh) == state:
             checked = 'state'
-        elif unshown and state == base_state and read_state(fresh) == state and held_already(plugin, job, base_state, take_up):
-            # the values asked for were the state's already (the same setting applied again was refused): each
-            # moved away changes the state, and set again returns it to the same bytes; said so ("they changed it")
+        elif not nowhere and unshown and state == base_state and read_state(fresh) == state:
+            # the values asked for were the state's already (the same setting applied again was refused): each has its
+            # proof, and the state they leave is the one they found.  (The sound is not moved here to show it again: a
+            # selector moved away and back put what depends on it back, Surge XT's oscillator type its shape, and a saved
+            # type set again with its control after it was refused.)
             checked = 'held'
         else:
-            name = unkept[0]
+            name = (nowhere or unkept or blind)[0]
             raise SystemExit(f'the plugin did not keep {name} = {job["params"][name]!r} in its state (a fresh restore reads '
                              f'{read(name, expected[name][0])!r}); nothing is saved')
     # (a preset or a state given is not compared with the plugin's default: a preset may be the default, and

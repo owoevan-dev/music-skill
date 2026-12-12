@@ -812,7 +812,9 @@ def bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=No
     """Notes for a bass line under `chords` (one symbol per bar, or a list of (beat in the bar, symbol) per bar).
 
     `figure` is one of BASS_FIGURES:
-    - 'root' and 'root_fifth' (the two-feel): the root on the downbeat, the fifth on the half-bar;
+    - 'root': the chord's bass note (its root, or the note after a slash) where the chord begins and at each bar line
+      it lasts over; 'root_fifth' (the two-feel) adds the chord's fifth half a bar after each of those, where the
+      chord lasts past it (the bass note again under a chord without a perfect fifth);
     - 'eighths' and 'octaves': the root in driving eighths, or root and octave;
     - 'kick': the kick's rhythm from a `drums` result passed as `kick`, a rhythmic cell shared with it;
     - 'funk': the root on the One, then sixteenths off the beat, each with complexity's probability, an octave, the
@@ -1185,9 +1187,9 @@ def accompaniment(chords, meter, *, seed=None, figure=None, complexity=None, int
 
 
 def slides(notes, share, seed, overlap=.125):
-    """A bass line's slides: with `share`'s probability, a note followed by one of another pitch is held `overlap` beats
-    into it, so that on a patch that glides between overlapping notes (Surge with `surge.glide_ms`, or a `mono` built-in
-    patch) the second slides from the first.  UK drill slides its 808 (Wikipedia, UK drill), acid house programs a
+    """A bass line's slides: with `share`'s probability, a note followed by one of another pitch, after a rest of a beat
+    at most, is held `overlap` beats into it, so that on a patch that glides between overlapping notes (Surge with
+    `surge.glide_ms`, or a `mono` built-in patch) the second slides from the first.  UK drill slides its 808 (Wikipedia, UK drill), acid house programs a
     slide per step (Wikipedia, Acid house); which notes slide is the seed's choice.  Notes struck together are left as
     they are.  Returns new notes."""
     from .model import number

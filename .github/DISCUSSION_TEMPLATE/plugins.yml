@@ -8,7 +8,7 @@ body:
     id: repository
     attributes:
       label: Repository
-      description: "The plugin's GitHub repository. A full commit id helps others pin it: `plugin add https://github.com/<owner>/<repo>@<commit>`."
+      description: "The plugin's GitHub repository. A full commit id helps others pin it: `plugin add https://github.com/<owner>/<repo>@<commit>`. Give the repository the topic `music-skill-plugin` and GitHub's page for that topic lists it too."
       placeholder: https://github.com/<owner>/<repo>
     validations:
       required: true

@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). The project model: the clock, validation and its limits, ids and text, messages, the JSON read and printed, the commands' help.
+"""selfcheck.py's checks of one area. The project model: the clock, validation and its limits, ids and text, messages, the JSON read and printed, the commands' help.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -71,7 +71,7 @@ def define(S):
         assert plain.uniform and plain.bar_beat(3) == 3 * plain.beats_per_bar and plain.place(5.5) == (2, 2.5)
         return {'bar_starts': c.bar_starts, 'time_signatures': len(sigs), 'passage_meters': q['clock']['meters']}
     def meters_read_in_their_own_bars():
-        """0.12, B4, after Astra's review b012a: under `clock.meters` each reading takes a position in its own bar's meter
+        """Under `clock.meters` each reading takes a position in its own bar's meter
         and compares a bar only with bars of its meter, 3/4 apart from 6/8 (the melody's longest run, written downbeats,
         bar rhythms, returns and restatements, a clash's strong beat, a note on a beat over a chord, what moves in a
         static span); the blocks are laid run by run; a section left past a shortened piece is named by the validator."""
@@ -171,7 +171,7 @@ def define(S):
         wrong = copy.deepcopy(p)
         wrong['tracks'][0]['performance']['defaults'] = {'piano': 'no'}
         rejects(lambda: validate(wrong))
-        # Astra's review b012a: the same switches in another order give one record; a `prepared: true` typed by hand has
+        # the same switches in another order give one record; a `prepared: true` typed by hand has
         # no effect; effective.json says what its notes are and carries the meters; expression records what it baked
         from musiclib import expression
         from musiclib.builder import Song
@@ -468,7 +468,7 @@ def define(S):
             clock = Clock(q)
             top = clock.seconds(0) + first[-1][1] / 1000
             assert clock.seconds(.125) - top >= .015 - 1e-9, (top, clock.seconds(.125))
-            # a pitch a key_map sends to the top note's key is that key's next attack too (Astra's review b012c)
+            # a pitch a key_map sends to the top note's key is that key's next attack too
             aliased = copy.deepcopy(p)
             next(n for n in aliased['tracks'][0]['notes'] if n['id'] == 'again')['pitch'] = 66
             aliased['tracks'][0]['key_map'] = {'66': 64}
@@ -510,7 +510,7 @@ def define(S):
         for change, said in (({'id': 'rock.device.Pedal Lift'}, 'id is'), ({'kind': 'riff'}, 'kind is one of'), ({'function': 'build'}, 'function is one of'),
                              ({'styles': ['rock/nope']}, 'styles is'), ({'source': {**src, 'pages': ''}}, 'pages'), ({'turn': []}, 'turn lists'),
                              ({'status': 'choice'}, 'source null'), ({'colour': 'red'}, "unknown field 'colour'"),
-                             ({'styles': ['jazz/swing']}, 'of the family rock')):   # (b012c: a borrowed style of another family passed)
+                             ({'styles': ['jazz/swing']}, 'of the family rock')):   # (a borrowed style of another family passed)
             bad = {'version': 1, 'families': {'rock': {'entries': [{**rows[0], **change}], 'gaps': []}}}
             assert any(said in m for m in vocabulary.check(bad)), (change, vocabulary.check(bad))
         assert any('used twice' in m for m in vocabulary.check({'version': 1, 'families': {'rock': {'entries': [rows[0], rows[0]]}}}))
@@ -541,7 +541,7 @@ def define(S):
         import sys
         gone = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'vocabulary_check.py'), str(work / 'no_vocabulary_here.json')],
                               capture_output=True, text=True, encoding='utf-8')
-        assert gone.returncode == 2 and 'no such file' in gone.stderr, (gone.returncode, gone.stdout, gone.stderr)   # (b012c: an absent file was valid)
+        assert gone.returncode == 2 and 'no such file' in gone.stderr, (gone.returncode, gone.stdout, gone.stderr)   # (an absent file was valid)
         return {'first_entries': sorted(firsts), 'punk': ids[:4]}
     def planned_arc():
         """0.12, D4: a plan section's intensity (0-1) is validated; after a round's render, the planned arc stands beside
@@ -584,7 +584,7 @@ def define(S):
                 raise AssertionError(wrong)
         return {'louder': a['louder_than_high_point'][0]['above_db']}
     def fixes_of_review_b012c():
-        """Astra's review b012c, each finding's case that runs without banks: the conductor's line is withdrawn, and said,
+        """Regression cases that run without banks: the conductor's line is withdrawn, and said,
         where it would leave the copy invalid (a piece of 30 minutes made longer); two Surge swell parts keep one length
         whatever their order; the final ritardando of a free coda stays out of the grid section before it; the piano's
         pedal is never caught on a grid section's first beat and is up when the last key is released as played; a passage
@@ -790,7 +790,7 @@ def define(S):
                 'strummed_in_passage': strummed}
 
     def fixes_of_review_b012d():
-        """Astra's review b012d, each finding's case that runs without banks: a Surge swell part of unequal lengths no longer
+        """Regression cases that run without banks: a Surge swell part of unequal lengths no longer
         holds the conductor in a loop; a solo of a ducked part keeps its written score valid; the pedal's last lift is the
         last key's release as played across a change of tempo, and a long gate does not hold the pedal into a grid
         section; a passage's round-robin draws are in its parts' cache keys; a chord re-attacked at the cut is no attack
@@ -893,7 +893,7 @@ def define(S):
         return {'again': prep['again'], 'pedal_last': events[-1]}
 
     def fixes_of_review_b012e():
-        """Astra's review b012e, each finding's case that runs without banks: a default that cannot be drawn for a part
+        """Regression cases that run without banks: a default that cannot be drawn for a part
         leaves that part as written instead of stopping the copy; a passage keeps a note written to end at its cut whose
         gate and the pedal carry it over; a passage of a saved passage draws its round robin as the piece does; a guitar
         auditioned on a saved bar strums by its place in the piece (7/8 here); a kit written with `drums` and no bank is
@@ -989,12 +989,12 @@ def define(S):
         # 6: drums on the default bank without `bank`: the Standard kit it plays on the drum channel
         kit = {'id': 'kit', 'engine': 'soundfont', 'drums': True, 'program': 0, 'notes': []}
         assert kits.kit_program(kit, {'sha256': kits.MS_BASIC}) == (128, 0) and kits.trusted(kit, {'sha256': kits.MS_BASIC})
-        assert kits.kit_program({**kit, 'bank': 0}, {'sha256': kits.MS_BASIC}) == (128, 0)   # (b012f 4: the drum channel ignores it)
+        assert kits.kit_program({**kit, 'bank': 0}, {'sha256': kits.MS_BASIC}) == (128, 0)   # (the drum channel ignores it)
         assert kits.kit_program({**kit, 'patch': {'bank': 0, 'program': 0}}, {'sha256': kits.MS_BASIC}) is None   # a patch is played as written
         return {'nested_draws': len(own)}
 
     def fixes_of_review_b012f():
-        """Astra's review b012f, each finding's case that runs without banks: the pedal keeps a note in a passage only on a
+        """Regression cases that run without banks: the pedal keeps a note in a passage only on a
         SoundFont part (a synth takes no sustain pedal); a passage of a piece that goes on keeps the piano's pedal to its
         end; a note written on the passage's first beat and played a hair early is no attack before it; a drum part with
         `bank: 0` and no patch is read as the drum bank's kit (in fixes_of_review_b012e_hold)."""
@@ -1045,10 +1045,10 @@ def define(S):
         return {'pedal_end': events[-1]}
 
     def fixes_of_review_b012g():
-        """Astra's review b012g, each finding's case that runs without banks: a Surge part takes the pedal into a passage,
+        """Regression cases that run without banks: a Surge part takes the pedal into a passage,
         a reversed part does not; a passage of a saved passage keeps the notes the pedal had held while they still sound;
         the pedal of a part that ends in the passage lifts at its last key, of one that goes on keeps to the end; a note the
-        cut moved draws its recording at its tick in the piece.  And b012h 1: a Surge sound auditioned on a
+        cut moved draws its recording at its tick in the piece.  And a Surge sound auditioned on a
         saved passage keeps the note the pedal held into it (Surge takes the pedal), a synth sound drops it."""
         from excerpt import extract, extract_played, recut
         from musiclib import perform, piano, variation
@@ -1123,7 +1123,7 @@ def define(S):
                                                                               history=prep['repeats'].get('rr'),
                                                                               again=prep['again'].get('rr', ()))))
         assert all(got[i] == drawn[i] for i in got), (got, drawn)
-        # b012h 1: a saved passage's sound that takes the pedal keeps the notes the pedal held into it
+        # a saved passage's sound that takes the pedal keeps the notes the pedal held into it
         from musiclib import audition
         s = Song('Pedal, then Surge', 3, tempo=120, tail_seconds=3, performance={'version': 2, 'off': ['tempo']})
         s.section('all', 3)
@@ -1139,7 +1139,7 @@ def define(S):
         return {'ticks_moved': len(prep['ticks']['rr'])}
 
     def fixes_of_review_b012b():
-        """Astra's review b012b, each finding's case: a swung chord before a repeated low E is strummed only where the
+        """Regression cases: a swung chord before a repeated low E is strummed only where the
         render's validation still holds (the bound reads swing as performed() does); keep releases an opening grace note
         that a part's offset would put on the first tick with its neighbour; a velocity edit at bar 7 anchors the change
         clip at bar 7, not at bar 1 where its phrase's digest changed; a meter edit reaches the change from each render's
@@ -1316,7 +1316,7 @@ def define(S):
             p=example();p['tracks'][0]['mix']['effects']=[{'type':'phaser','rate_hz':rate,'depth':.5}]
             if ok:validate(p)
             else:rejects(lambda:validate(p))
-        # The text review reads, of another type, is refused before review stops on it (found by GPT Pro's third review).
+        # The text review reads, of another type, is refused before review stops on it.
         for change in (lambda p:p.__setitem__('brief',{'mood':'warm'}),lambda p:p.__setitem__('decisions',None),
                        lambda p:p['tracks'][0]['notes'][0].__setitem__('phrase',['A']),lambda p:p['tracks'][0].__setitem__('role',['melody'])):
             p=example();change(p);rejects(lambda p=p:validate(p))
@@ -1339,7 +1339,7 @@ def define(S):
             try:validate(p);raise AssertionError(f'{place} of the wrong type passed validation')
             except ValueError as e:assert place in str(e),str(e)
         # A revision history of another type (revise stopped on it) and a huge integer in a small file (it raised
-        # OverflowError) are refused with a reason.  (Found by GPT Pro's fifth review of 0.4.0.)
+        # OverflowError) are refused with a reason.
         p=example();p['revision_history']={};rejects(lambda:validate(p))
         p=example();p['clock']['bars']=10**400;rejects(lambda:validate(p))
         return {'invalid_cases_rejected':31}
@@ -1416,7 +1416,7 @@ def define(S):
         validate(reversed_part(64));refused(reversed_part(65),'at most 64 notes')
         return {'instrument_limits':len(limits),'refusals':len(refusals)}
     def effects_capped_per_part():
-        # 0.8 step 1.3 (design-0.8.md, Part C): a part takes at most 8 effects, counted as listed, repeats too, before
+        # a part takes at most 8 effects, counted as listed, repeats too, before
         # each is checked, and the ninth is refused naming the part and the cap; the cap is each part's, so two parts
         # of 8 pass.  0.7.0's forms keep their outcomes: no effects, [], "" and {} hold none; null and false are
         # refused as a field of the wrong type.
@@ -1459,7 +1459,7 @@ def define(S):
         warnings=validate(p)['warnings']
         assert any("'revrb_db' (did you mean 'reverb_db'?)" in w for w in warnings) and any("'timming_ms'" in w for w in warnings) and any("'mixx'" in w for w in warnings),warnings
         assert validate(example())['warnings']==[]
-        # 0.12: a role the skill does not know is said, with the role meant (a checkpoint piece wrote "lead")
+        # a role the skill does not know is said, with the role meant (a checkpoint piece wrote "lead")
         p=example();p['tracks'][0]['role']='lead';p['tracks'][1]['role']='harmonie'
         warnings=validate(p)['warnings']
         assert any("role: 'lead' is not one of" in w and "(did you mean 'melody'?)" in w for w in warnings) and any("(did you mean 'harmony'?)" in w for w in warnings),warnings
@@ -1468,7 +1468,7 @@ def define(S):
         except ValueError as e:assert 'velocity' in str(e) and p['tracks'][0]['id'] in str(e),e
         return {'warnings':len(warnings)}
     def project_text_stays_text():
-        # 0.8 step 1.6 (design-0.8.md, Part C): text from a project can neither begin a line of the tool's own nor
+        # text from a project can neither begin a line of the tool's own nor
         # reorder how one shows.  Section and note ids refuse a control character (a tab too), the line and paragraph
         # separators and the 12 bidirectional formatting characters (Unicode PropList, Bidi_Control), naming the
         # character by its escape.  Free text (a title, an intent, a role, a plan's section name) is kept as written and
@@ -1530,7 +1530,7 @@ def define(S):
         for run,shown in ((cli('words',work/'text_words'),'calm\\x1b[2J\\nFORGED\\u202e, '+kept),(cli('words',work/'text_none','--none','asked \x1b[2J\nnone\u202e'),'(asked \\x1b[2J\\nnone\\u202e)')):
             assert run.returncode==0 and shown in run.stdout and not set(run.stdout)&{'\x1b','\u202e'},(run.stdout,run.stderr[-300:])
         # a record found in the folder is told as its record has it, and what is printed is bounded as --own bounds new
-        # words, 24 of 60 characters (the security check of 0.10.0)
+        # words, 24 of 60 characters
         (work/'text_many').mkdir();save_json(work/'text_many'/'association.json',{'source':'user','words':[f'word {k} '+'x'*80 for k in range(30)]})
         run=cli('words',work/'text_many');lines=run.stdout.splitlines()
         assert run.returncode==0 and 'its record says' in lines[0] and lines[1].endswith(', and 6 more') and lines[1].count('...')==24,run.stdout[:400]
@@ -1544,7 +1544,7 @@ def define(S):
                      for h in ast.walk(ast.parse(f.read_text(encoding='utf-8'))) if isinstance(h,ast.ExceptHandler) and h.name
                      for c in ast.walk(h) if isinstance(c,ast.Call) and getattr(c.func,'id',None)=='print' and any(raw(a,h.name) for a in c.args)]
         assert not printed_raw,printed_raw
-        # Text printed beside an exception (the Astra review of step 2): a save's warnings (a plan's section name), a
+        # Text printed beside an exception: a save's warnings (a plan's section name), a
         # failed download's address, the folder a piece's words are kept in, a configured bank's version and licence
         import bootstrap,contextlib,io
         from musiclib.builder import Song
@@ -1565,8 +1565,8 @@ def define(S):
             c=audio.load_config(config);mine={k:c[k] for k in ('fluidsynth','ffmpeg','soundfont')}
             mine['soundfonts']={'tag':{**c['soundfont'],'license':'CC0\x1b[2J\nFORGED','version':'v\u202e1'}}
             from musiclib.surge import installed as surge_installed
-            surge=bool(c.get('surge') and c.get('pedalboard') and surge_installed(c))   # doctor prints Surge's line only then (the fourth review)
-            if surge:   # Surge XT's and its host's text too (the third review found them raw)
+            surge=bool(c.get('surge') and c.get('pedalboard') and surge_installed(c))   # doctor prints Surge's line only then
+            if surge:   # Surge XT's and its host's text too (they had been printed raw)
                 mine.update(surge={**c['surge'],'version':'1\x1b[2J','license':'GPL\nFORGED'},pedalboard={**c['pedalboard'],'version':'0.9\u202e'})
             save_json(work/'text_doctor.json',mine);run=cli('doctor','--config',work/'text_doctor.json')
             assert run.returncode==0 and 'SoundFont tag | v\\u202e1 | CC0\\x1b[2J\\nFORGED' in run.stdout and not set(run.stdout)&{'\x1b','\u202e'},run.stdout[-400:]
@@ -1574,7 +1574,7 @@ def define(S):
         return {'refused_in_ids':len(unsafe),'kept':'ZWJ emoji, Chinese, quotes, backslash, tab in free text',
                 'escaped_beside':['words','a reason for none','printed exceptions','warnings','a download address','the kept folder']+(['a bank\'s version and licence'] if config else [])}
     def json_read_with_a_byte_order_mark():
-        # 0.8 step 2.2 (design-0.8.md; RFC 8259, 8.1): a project and a record are read as bytes, so UTF-8 with a byte
+        # RFC 8259, 8.1: a project and a record are read as bytes, so UTF-8 with a byte
         # order mark and UTF-16 with one, as Windows PowerShell 5.1 writes them, are read (0.7 refused both); the tools
         # still write UTF-8 without one.
         import subprocess,sys
@@ -1590,7 +1590,7 @@ def define(S):
             assert fl.read_json(work/f'bom_{name}.json')==p,name   # the whole project as written
         save_json(work/'bom_written.json',p);assert (work/'bom_written.json').read_bytes()[:1]==b'{'
         # the render records the clean-up and the rounds read are read so too: a failed render's report and its
-        # render_input.json saved with a mark or in UTF-16 were taken for none, the failure unseen (the review of 0.8.0)
+        # render_input.json saved with a mark or in UTF-16 were taken for none, the failure unseen
         from musiclib import clean,render as rd
         failed=json.dumps({'failed':{'error':'stopped by a test'}});inputs=json.dumps({'project_sha256':'a'*64,'renderer_sha256':'b'*64})
         for name,encode in (('utf8_bom',lambda s:b'\xef\xbb\xbf'+s.encode('utf-8')),('utf16',lambda s:s.encode('utf-16'))):
@@ -1599,13 +1599,13 @@ def define(S):
             (folder/fl.RECORD).write_bytes(encode(json.dumps({'kind':fl.KIND,'files':{}})));assert fl.is_record(folder/fl.RECORD),name   # the folder's own record
         return {'read':list(forms),'written':'UTF-8 without a mark'}
     def every_command_has_help_and_an_example():
-        # 0.8 step 2.4 (design-0.8.md; the Command Line Interface Guidelines: lead with examples, describe every flag):
+        # The Command Line Interface Guidelines (lead with examples, describe every flag):
         # each of studio.py's 22 commands has a one-line description and an example, every option and argument a help
         # text, the usual order's examples come before the list of commands, and every example parses as written.
         import argparse,shlex,subprocess,sys
         import studio
         parser=studio.build_parser();sub=next(a for a in parser._actions if isinstance(a,argparse._SubParsersAction))
-        assert len(sub.choices)==30,sorted(sub.choices)   # 17, instruments (2.6), start (2.5), still and video (4), effects (0.11), vocabulary (0.12), plugin, run, install, add-sfz, add-tool, add-vst3 and vst3 (0.14)
+        assert len(sub.choices)==30,sorted(sub.choices)   # 17, instruments (2.6), start (2.5), still and video (4), effects, vocabulary, plugin, run, install, add-sfz, add-tool, add-vst3 and vst3
         helped={c.dest:c.help for c in sub._choices_actions}
         for name,cmd in sub.choices.items():
             assert helped.get(name) and 'Example:\n  python studio.py '+name in cmd.description,(name,cmd.description)
@@ -1619,15 +1619,15 @@ def define(S):
         top=subprocess.run([sys.executable,str(SCRIPTS.joinpath('studio.py')),'--help'],capture_output=True,text=True,encoding='utf-8')
         assert top.returncode==0 and top.stdout.index('python studio.py validate song.json')<top.stdout.index('positional arguments'),top.stdout[:400]
         # A command line the parser cannot read is reported as every other error: the usage, then one line `ERROR: ...`,
-        # exit 2 (the walkthrough of 0.8.0 met argparse's own `error:` line, which SKILL.md's rule does not name).
+        # exit 2 (argparse's own `error:` line is one SKILL.md's rule does not name).
         for bad in (['compare','a','b','--differences'],['nosuch'],['validate']):
             r=subprocess.run([sys.executable,str(SCRIPTS.joinpath('studio.py')),*bad],capture_output=True,text=True,encoding='utf-8')
             assert (r.returncode==2 and r.stderr.startswith('usage:') and r.stderr.strip().splitlines()[-1].startswith('ERROR: studio.py')
                     and 'Traceback' not in r.stderr),(bad,r.returncode,r.stderr[-300:])
         return {'commands':len(sub.choices),'examples_parsed':len(sub.choices)+len(studio.EXAMPLES.splitlines())-2}
     def messages_say_where_what_and_the_rule():
-        # 0.8 step 2.1 (design-0.8.md; NN/g and Google's error-message guidance; the 0.7 agents' failures): each message
-        # step 2.1 located now gives the place, the value, the rule or the values allowed, and the fix; notes missing a
+        # NN/g's and Google's error-message guidance: each message
+        # found wanting now gives the place, the value, the rule or the values allowed, and the fix; notes missing a
         # performance are reported together with their count; a missing project file, a folder given as one, a range
         # past the piece, a file that is no MIDI and a folder that is no render say what was expected.
         import subprocess,sys
@@ -1645,7 +1645,7 @@ def define(S):
         says(lambda p:(shift(p,1,1)),'answer starts at bar 1','overlaps')
         says(lambda p:p['sections'][1].update(id='question'),'question is used twice')
         says(lambda p:p['sections'][1].update(bars=1),'cover 3 bars and clock.bars is 4','bars 3 to 3 belong to no section')
-        says(lambda p:(p['clock'].update(bars=1,tempo=p['clock']['tempo'][:1]),p['clock'].pop('rubato',None)),'Section','past the end of the piece','(clock.bars)')   # (b012c: the first section past a shortened clock)
+        says(lambda p:(p['clock'].update(bars=1,tempo=p['clock']['tempo'][:1]),p['clock'].pop('rubato',None)),'Section','past the end of the piece','(clock.bars)')   # (the first section past a shortened clock)
         says(lambda p:p.update(tracks=[]),'1 to 64 tracks','has 0')
         says(lambda p:p['tracks'][0].update(engine='piano'),"piano: engine 'piano' is none of",'surge')
         says(lambda p:p['tracks'][0]['performance'].pop('notes'),'piano: performance.notes is missing','"velocity": 80')
@@ -1682,8 +1682,8 @@ def define(S):
         q=example();t=q['tracks'][0];t['notes']=[{'id':f'x{k}','on':k,'duration':1,'pitch':x} for k,x in enumerate((60,48,50,84,86))]
         asked=rv.outside_keys(rv.stretched(q,Clock(q),{t['id']:rv.transposition(bank,0,1)}))
         assert asked.startswith("4 notes fall on keys their preset has no sample for and will not sound: piano at bar 1 beat 2, C3 (its preset has samples for C4 to C5); ") and '; ...' in asked and 'Move them onto those keys' in asked,asked
-        # a preset with a hole (keys 60 and 72 alone): E4 inside its range is named with the keys it has (the Astra review
-        # of step 2: the message gave C4 to C5, as if E4 were outside them)
+        # a preset with a hole (keys 60 and 72 alone): E4 inside its range is named with the keys it has
+        # (the message gave C4 to C5, as if E4 were outside them)
         holed={'presets':[{'bank':0,'program':1,'zones':[{'gens':{},'mods':[],'target':0}]}],'samples':[{'root':60},{'root':72}],
                'instruments':[{'zones':[{'gens':{43:(60,60),58:60},'mods':[],'target':0},{'gens':{43:(72,72),58:72},'mods':[],'target':1}]}]}
         t['notes']=[{'id':'e','on':0,'duration':1,'pitch':64}]
@@ -1692,7 +1692,7 @@ def define(S):
         return {'messages':19,'cli':5,'outside_keys':'named with the keys the preset has, holes too'}
     def json_output_survives_an_ascii_console():
         # --json output escapes what the console's code page lacks as JSON does (\u00e9, a surrogate pair beyond the
-        # BMP), so it stays JSON; the console's own escape (\xe9) is not JSON.  (Found by the second review of 0.4.0.)
+        # BMP), so it stays JSON; the console's own escape (\xe9) is not JSON.
         import subprocess,sys
         here=SCRIPTS
         p=example();p['title']='Café 𝄞 喆';save_json(work/'console_json.json',p)
@@ -1729,10 +1729,10 @@ def define(S):
         assert run.returncode==0 and b'console_\\u5586' in run.stdout and out.is_file(),(run.returncode,run.stdout[-300:],run.stderr[-500:])
         return {'printing_scripts':len(printing),'escaped':True}
     def mix_fields_of_0_11():
-        # 0.11's mix fields (research/design-0.11.md, after Astra's review d011a): an EQ band as an object (a peak or a
+        # The mix fields: an EQ band as an object (a peak or a
         # shelf with its gain, a notch without one) beside the [Hz, dB] pairs; the compressor's knee, make-up, mix and
         # detector; a noise gate; tremolo and flanger with limits of their own; a chain of Surge XT Effects, each type and
-        # parameter from references/surge-fx.json, each Airwindows algorithm by its name (the second part of 0.11).  Each is
+        # parameter from references/surge-fx.json, each Airwindows algorithm by its name.  Each is
         # accepted at its limits and refused past them with the part and the field named, and validation writes nothing into
         # the project, accepted or refused.
         from musiclib import surgefx
@@ -1780,7 +1780,7 @@ def define(S):
         refused(mixed(saturate={'drive':1.2}),'saturate drive');refused(mixed(saturate={'curve':'hard'}),'saturate curve is one of tanh, atan, alg, erf')
         refused(mixed(saturate={'drive':.5,'shape':'tanh'}),'saturate as an object takes drive')
         # Surge XT Effects: every type with its defaults, each parameter at its limits or each of its values, at most four;
-        # each Airwindows algorithm likewise, by its name (0.11's second part: 19 types and 75 algorithms)
+        # each Airwindows algorithm likewise, by its name (19 types and 75 algorithms)
         types=surgefx.table()['types']
         for name,spec in types.items():
             for alg,aspec in (spec['algorithms'].items() if name=='airwindows' else [(None,spec)]):

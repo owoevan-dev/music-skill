@@ -21,7 +21,7 @@ times 48 kHz).  The gain itself is applied at the base rate: it moves slowly, so
 samples follow it.  Meters interpolate differently, though, so the master aims a little under its ceiling and is
 checked by the meter the render's checks use.
 
-Measured beside FFmpeg's alimiter as the rules of version 1 set it (research/design-0.6/limiter_tests.py; attack 5 ms,
+Measured beside FFmpeg's alimiter as the rules of version 1 set it (attack 5 ms,
 release 60 ms), both 6 dB into limiting: harmonic distortion of a 30 Hz sine -129 dB against -30 dB, of a 50 Hz sine
 -115 against -37, of 100 Hz and 1 kHz below -140 for both; SMPTE intermodulation (60 Hz and 7 kHz, four to one) -93 dB
 against -39; a sine at a quarter of the sample rate whose samples miss its crests, held to -6.02 dBTP, came out at
@@ -51,7 +51,7 @@ def interpolate(seg, factor):
 
     A segment of an even number of frames has one bin at half the sample rate, which stands for a positive and a
     negative frequency at once.  At the higher rate the two are apart and each gets half of it, as
-    scipy.signal.resample splits it.  Left whole (as this was until a review of 0.6.0 found it), a part of the signal
+    scipy.signal.resample splits it.  Left whole (as this once was), a part of the signal
     at exactly half the rate came out doubled: 0.1 + 0.4 * (-1)^n read as a peak of 0.9 where the curve through its
     samples peaks at 0.5, and a limiter took 5 dB from it for nothing.
 

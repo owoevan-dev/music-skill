@@ -80,8 +80,8 @@ def _rms_db(seg):
 
 def quiet_before(mono, start, rate, back_ms=300.0):
     """`start` moved back to the latest point where the 5 ms before it lie 12 dB under the loudest 2 ms of the 40 ms
-    after `start`, within `back_ms`; 0 (no cut) where there is none: a cut never falls inside the sound it keeps (b013e:
-    the first pass cut 38 cello and 68 double-bass pizzicato recordings, 12 struck kit recordings and 4 gongs inside
+    after `start`, within `back_ms`; 0 (no cut) where there is none: a cut never falls inside the sound it keeps
+    (the first pass cut 38 cello and 68 double-bass pizzicato recordings, 12 struck kit recordings and 4 gongs inside
     their sound, a tam-tam 490 ms in)."""
     if start <= 0:
         return 0
@@ -116,7 +116,7 @@ def stroke(x, rate, preroll_ms=4.0):
       at least 20 dB under that loudest, the stroke is where the 1 ms level last rose out of 30 ms under the room + 25 dB
       (or halfway to the loudest, where that is nearer) before the loudest (_last_rise).
     - The climb, only where the room is not that far under and holds steady (its 10 ms levels within 10 dB, 5th to 95th
-      percentile; a note sounding from the start falls through it and is kept whole, b013e): the loudest 10 ms (read every
+      percentile; a note sounding from the start falls through it and is kept whole): the loudest 10 ms (read every
       1 ms) in the first 3 s reached from 12 dB under it within 30 ms, after more than 10 ms of the room.  Read on 10 ms,
       not 1 ms: on 1 ms a low note's zero crossings dip more than 12 dB, and the first pass, which also kept the later
       of the two readings, found a "climb" inside the pluck.
@@ -159,7 +159,7 @@ def tone_stroke(x, rate, pitch, preroll_ms=4.0):
     nearer) before its loudest (_last_rise), which lies before the stroke by up to the window's length (46 or 23 ms at
     44.1 kHz): `preroll_ms` is not needed.  Nothing places the cut within the window: the first pass placed it by the
     loudest millisecond there and, with the first window within 12 dB of the band's loudest, cut into crotales whose
-    partial grows after the stroke and into a bell followed by a knock (b013e).  None where the band stands less than
+    partial grows after the stroke and into a bell followed by a knock.  None where the band stands less than
     25 dB over its floor (a short take that rings throughout, read by stroke() instead)."""
     mono = np.asarray(x.mean(axis=1) if x.ndim == 2 else x, dtype=np.float64)
     f0 = 440.0 * 2 ** ((pitch - 69) / 12)
@@ -222,7 +222,7 @@ def _ext80(b):
 def read_aiff(path):
     """Uncompressed AIFF or AIFC (big-endian PCM, or 'sowt' little-endian) as float frames, with read_audio's info.
 
-    0.8 step 1.5 (AIFF 1.3; the AIFF-C draft of 1991 for AIFC): the chunk headers are walked by seeking, the samples
+    AIFF 1.3, and the AIFF-C draft of 1991 for AIFC: the chunk headers are walked by seeking, the samples
     read once and only where they are.  Until COMM and SSND are both found an ID is printable ASCII (a zero-filled file
     fails at once); once both are, bytes that make no chunk are left unread (a writer that left out the pad byte after
     an odd SSND shifts the next header by one, as in one of the Iowa recordings).  A second complete COMM is refused
@@ -267,7 +267,7 @@ def read_aiff(path):
         kind = comm[18:22] if aifc else b'NONE'
         # The rate within the range a WAV's is held to (wavfile.info: 8 to 192 kHz).  The header's number sized working
         # arrays whatever it claimed: a build's ring measure makes one of a twentieth of a second, and a rate of a million
-        # million asked for 400 GB (GPT's security audit of 0.5, S06).
+        # million asked for 400 GB.
         if (kind not in (b'NONE', b'twos', b'sowt') or bits not in (8, 16, 24, 32) or not 1 <= channels <= 8
                 or not 8000 <= rate <= 192000):
             raise ValueError(f'{name}: unsupported AIFF ({kind!r}, {bits} bits, {rate:g} Hz)')
@@ -567,7 +567,7 @@ def _note_run(names):
 
 def contained(root, rel, what):
     """`root`/`rel` for a relative path that stays inside `root` (no absolute path, "..", drive or backslash), and on
-    which no folder or file below the root is a link or a junction (CWE-59; 0.8 step 1.5: one inside the root was
+    which no folder or file below the root is a link or a junction (CWE-59; one inside the root was
     followed): a manifest or spec from elsewhere cannot reach other files.  The root itself may be one: each entry
     resolves it once."""
     parts = PurePosixPath(rel).parts if isinstance(rel, str) else ()
@@ -596,14 +596,13 @@ LABEL = re.compile(r'[A-Za-z0-9._][A-Za-z0-9._-]{0,63}')
 def label(text, what):
     """`text` as a label a note file is named by (a split group's name, a dynamic, an `out` name): one name of
     portable characters, not "." or "..", nor a name Windows keeps for a device.  A label holding a path separator
-    or ".." named the note's file outside the output folder, over a file that was there (GPT's security audit of
-    0.5, S02)."""
+    or ".." named the note's file outside the output folder, over a file that was there."""
     if (not isinstance(text, str) or not LABEL.fullmatch(text) or text.strip('.') == '' or text.endswith('.')
             or text.split('.')[0].lower() in RESERVED):
         raise ValueError(f'{what} {text!r}: a name of letters, digits, "_", "." and "-" (at most 64, no path)')
     return text
 
-# 0.8 step 1.5 (CWE-1333, Inefficient Regular Expression Complexity: no regular expression from outside runs here).  A
+# CWE-1333, Inefficient Regular Expression Complexity: no regular expression from outside runs here.  A
 # spec names a layer's files with a `template`; the skill's own recipes keep the regular expressions (`pattern`) they
 # were built with, told by the canonical digest of the parsed spec, which soundbank-lock.json records for each locked
 # build (`spec_digest`): a copy under another name or with other line endings is still one of them, a copy with one
@@ -699,10 +698,9 @@ def _as_template(pattern):
 
 def step3_fields(layer, where):
     """The layer fields 0.8 step 3 added, checked before any recording is read: a span of [0.5, 5] stopped the build
-    with TypeError and [0] with IndexError, a tune of "20" with TypeError (the third outside review of 0.8)."""
+    with TypeError and [0] with IndexError, a tune of "20" with TypeError."""
     whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
-    # a whole number is compared as it is (math.isfinite of a JSON integer of 401 digits raised OverflowError: the
-    # fourth review)
+    # a whole number is compared as it is (math.isfinite of a JSON integer of 401 digits raised OverflowError)
     real = lambda v: whole(v) or (isinstance(v, float) and math.isfinite(v))
     for name in ('span', 'loop_points'):
         v = layer.get(name, [0, 1])
@@ -725,7 +723,7 @@ def step3_fields(layer, where):
         raise ValueError(f'{where}: `swell` is true (every take of the layer swells in: a bloom, not a late stroke) or a list of its dynamics')
     dyns = layer.get('dynamics')
     if isinstance(sw, list) and isinstance(dyns, list) and all(isinstance(d, str) for d in dyns) and set(sw) - set(dyns):
-        # (b013e: a dynamic the layer does not have matched nothing, silently)
+        # (a dynamic the layer does not have matched nothing, silently)
         raise ValueError(f'{where}: `swell` names {sorted(set(sw) - set(layer["dynamics"]))}, which are not among the layer\'s dynamics {layer["dynamics"]}')
     if layer.get('loop_mode', 'sustain') != 'sustain':
         raise ValueError(f'{where}: `loop_mode` is "sustain" (the loop plays while the key is held), or absent')
@@ -744,7 +742,7 @@ def naming(spec):
     whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
     span = lambda v: isinstance(v, list) and len(v) == 2 and all(map(whole, v)) and 0 <= v[0] <= v[1] <= 127
     for p in spec['presets']:
-        if not p['layers']:   # a bank of no zone was built and published (GPT Pro's second review of 0.8.0)
+        if not p['layers']:   # a bank of no zone was built and published
             raise ValueError(f'preset {p.get("name")!r}: no layers; a preset plays the takes of its layers')
         for k, layer in enumerate(p['layers']):
             where = f'preset {p.get("name")!r}, layer {k + 1}'
@@ -752,10 +750,10 @@ def naming(spec):
                 raise ValueError(f'{where}: a layer is an object')
             step3_fields(layer, where)
             mics = layer.get('mics')
-            if mics:   # each microphone's folder, which the build reads (a mic of no dir was a KeyError: the Astra review of the fixes)
+            if mics:   # each microphone's folder, which the build reads (a mic of no dir was a KeyError)
                 if not isinstance(mics, list) or not all(isinstance(m, dict) and isinstance(m.get('dir'), str) for m in mics):
                     raise ValueError(f'{where}: `mics` lists objects, each with its `dir`, the folder of its takes below the root')
-            elif not isinstance(layer.get('dir'), str):   # a KeyError past the command's handler (the review of 0.8.0)
+            elif not isinstance(layer.get('dir'), str):   # a KeyError past the command's handler
                 raise ValueError(f'{where}: no `dir`, the folder of its takes below the root ("." for the root itself)')
             if 'template' in layer:
                 if 'pattern' in layer:
@@ -786,14 +784,14 @@ def naming(spec):
                 if field not in layer:   # each read by the build: a KeyError past the command's handler, as `dir` was
                     raise ValueError(f'{where}: no `{field}`, {what}')
             # the ranges its zones are made of, as the build reads them: keys or a velocity range given high first left the
-            # preset no key or no velocity that plays, and the bank was published (GPT Pro's second review of 0.8.0)
+            # preset no key or no velocity that plays, and the bank was published
             dyns = layer['dynamics']
             if not (isinstance(dyns, list) and dyns and all(isinstance(d, str) for d in dyns) and len(set(dyns)) == len(dyns)):
                 raise ValueError(f'{where}: `dynamics` is a list of names, each once, softest first (["default"] for one); it is {dyns!r}')
             if layer['keys'] != 'auto' and not span(layer['keys']):
                 raise ValueError(f'{where}: `keys` is [low, high] as MIDI numbers, 0 <= low <= high <= 127, or "auto"; it is {layer["keys"]!r}')
             margin = layer.get('key_margin', 2)
-            if layer['keys'] == 'auto' and not (whole(margin) and margin >= 0):   # below 0, one note's span ran high first (Astra's fifth round)
+            if layer['keys'] == 'auto' and not (whole(margin) and margin >= 0):   # below 0, one note's span ran high first
                 raise ValueError(f'{where}: `key_margin` is a whole number of semitones, 0 or more; it is {margin!r}')
             vel = layer['velocity']
             if not (isinstance(vel, dict) and all(d in vel and span(vel[d]) for d in dyns)):
@@ -804,7 +802,7 @@ def naming(spec):
 
 def _span(note, frames):
     """A manifest note's start, end and fade, checked against its decoded source before anything is sliced or ramped
-    (CWE-770; 0.8 step 1.5: a fade longer than its note, a float or a negative start failed late or not at all): whole
+    (CWE-770; a fade longer than its note, a float or a negative start failed late or not at all): whole
     numbers, not booleans, with 0 <= start <= end <= the source's frames and 0 <= fade <= end - start."""
     s, e, f = (note.get(k) for k in ('start', 'end', 'fade'))
     if not all(isinstance(v, int) and not isinstance(v, bool) for v in (s, e, f)):
@@ -1020,8 +1018,8 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
     a, b = frames // 2, int(frames * 0.85)
     hold = int(0.2 / 0.02)
     out, report = y.copy(), []
-    # Hiss is broad and a partial is narrow.  Two things passed for hiss that were partials (the review of 0.7's code,
-    # F01, and the banks built after it).  A partial that dies slowly, under a decibel a second, holds as still
+    # Hiss is broad and a partial is narrow.  Two things passed for hiss that were partials (seen in banks
+    # built since).  A partial that dies slowly, under a decibel a second, holds as still
     # against the top band as hiss does, and it was removed from 0.06 s on.  And where the top band holds partials of
     # its own that fall as the others do (an FM voice), a band read against it is settled from the first frame
     # while its partial still sounds far over the hiss.  So the whole take is also read for narrow components, in
@@ -1030,15 +1028,15 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
     # CLOSE_NARROW_TO_HISS_DB of all that half octave's hiss, is a tone heard in that hiss.  The floor is the
     # window's own, the lower of its median bin and its tenth percentile over 0.55, so that a half octave crowded
     # with a bass note's partials still shows its hiss between them: a floor taken from the later part of the take
-    # made the earlier hiss of a faded recording stand over it, and its chance peaks pass for tones (the second
-    # review, R2).  Every window is read, to the end of the take: read as one average, the later part hid a tone
+    # made the earlier hiss of a faded recording stand over it, and its chance peaks pass for tones.
+    # Every window is read, to the end of the take: read as one average, the later part hid a tone
     # that lasts a quarter second in it (R1).  A band's filter reaches into its neighbours (at a band's upper edge
     # the band above passes 0.7 of the amplitude), so a band is held by every tone it would take more than
     # CLOSE_NARROW_SHARE of, and it closes after the last window that holds one.  Where that is in the take's last
     # 15 per cent the band stays as recorded, the tone with its hiss: a tone left alone where the hiss around it
     # was taken out is heard more than before.
     # Each channel is read on its own, and a tone in either holds the band: with the channels' powers averaged, a
-    # tone in one channel lay under the other's noise and was removed from both (the third review, N1).  The frames
+    # tone in one channel lay under the other's noise and was removed from both.  The frames
     # run to the end of the take, the last one anchored there, and a window ends where its last frame ends: the
     # frames had stopped up to 85 ms short of the end, and a window was taken to end one step early (N2).
     nfft = 1 << int(round(math.log2(0.085 * rate)))
@@ -1059,7 +1057,7 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
         # a window are averaged after that.  Averaged as they stood, a window that lies over a fade inside the take
         # (a recording's own fade-out at its end) was ruled by its loudest frame or two, whose chance peaks then
         # stood over the window's floor as a tone does: on the Osiris piano seven takes in ten kept their bands
-        # over 8 kHz for such a peak in their last quarter second.  It is the second review's R2 within one window.
+        # over 8 kHz for such a peak in their last quarter second.
         # And against no less than the floor a stored sample carries: 16 bits under the take's peak, since a take
         # is stored at full scale at most, with its dither and its rounding (a quarter of a step squared).  The end
         # of a take that fades to nothing holds 'components' 140 to 200 dB under its peak, which are what
@@ -1085,7 +1083,7 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
                 # No lower than the stored sample's floor in the window's units (`least`): where a frame lay far
                 # under that floor, the window's own floor would be as far under it again.  Held at 1, the level
                 # the frames were set against, it hid the partials of a low note, whose median bin in a crowded
-                # half octave is itself partials and whose hiss lies far under it (the final review, FR01).
+                # half octave is itself partials and whose hiss lies far under it.
                 floor[:, sel] = np.maximum(np.minimum(np.median(part, axis=1), np.percentile(part, 10, axis=1) / 0.55)[:, None], least[:, sel])
                 width[sel] = len(sel)
         edge = np.pad(windows, ((0, 0), (1, 1), (0, 0)), mode='edge')
@@ -1316,7 +1314,7 @@ def read_audio(path, ffmpeg=None):
     try:
         # Decoded to at most a second past MAX_SOURCE_SECONDS, so the temporary WAV stays bounded whatever the file
         # claims; a longer recording is refused rather than cut.
-        try:   # a file FFmpeg cannot decode, or not in time, is named (its errors went past the command's handler: the whole review)
+        try:   # a file FFmpeg cannot decode, or not in time, is named (its errors went past the command's handler)
             subprocess.run([str(ffmpeg), '-hide_banner', '-nostdin', '-v', 'error', '-y', '-protocol_whitelist', 'file',
                             '-f', 'flac', '-i', str(path), '-t', str(MAX_SOURCE_SECONDS + 1), '-c:a', 'pcm_f32le', tmp],
                            check=True, stdin=subprocess.DEVNULL, timeout=600, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -1790,7 +1788,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
     split_cents = _split_pitches(root) if layer.get('pitch_source') == 'split' else None
     mics = layer.get('mics')
     # A layer's folders are under the root ("." is the root itself): a spec from elsewhere named recordings anywhere,
-    # which the build then put in the bank (GPT's security audit of 0.5, L01).
+    # which the build then put in the bank.
     under = lambda rel, what: Path(root) if rel == '.' else contained(root, rel, what)
     folder = under(mics[0]['dir'] if mics else layer['dir'], 'layer dir')
     entries = []
@@ -1825,7 +1823,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             continue
         named = (layer['root'] if 'root' in layer else round(measured) if measured is not None
                  else note_number(g['note']) + layer.get('octave_offset', 0))
-        if not 0 <= named <= 127:   # Cb-1 is -1, B9 131: one stopped the bank's writer, the other left the preset no sample (the review of 0.8.0)
+        if not 0 <= named <= 127:   # Cb-1 is -1, B9 131: one stopped the bank's writer, the other left the preset no sample
             raise ValueError(f'{f.relative_to(root).as_posix()}: its key is MIDI {named}' + (f' (note {g["note"]})' if g.get('note') else '')
                              + ', outside 0-127; rename the take or leave it out')
         if split_cents is not None:
@@ -1833,17 +1831,17 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             if rel not in split_cents:
                 raise ValueError(f'{rel}: not in split.json')
             measured = named + split_cents[rel] / 100
-        if 'tune_cents' in layer:   # an SFZ region's tune (0.8 step 3.2): played that many cents sharp, as a take that much flat is
+        if 'tune_cents' in layer:   # an SFZ region's tune: played that many cents sharp, as a take that much flat is
             measured = named - layer['tune_cents'] / 100
         # Every microphone recorded the same take in its own folder, under the same file name or one that differs by the
         # microphone's own tag (`name`: [text in the first microphone's file name, text in this one's]).
         # (Named takes, not files: a local `files` hid the module, and the denoise of notes cut by split, which reads
-        # their manifest with files.read_json, stopped every such build; found by GPT Pro's fourth review of 0.4.0.)
+        # their manifest with files.read_json, stopped every such build)
         def take_of(mic):
             name = f.name.replace(*mic['name']) if mic.get('name') else f.name
             there = under(mic['dir'], 'microphone dir')
             # One name in that folder: a separator, "..", or on Windows a drive ("D:take.wav", which a path joined to
-            # it starts from) names another place (the re-review of GPT's security audit, N4).
+            # it starts from) names another place.
             if '/' in name or '\\' in name or name in ('.', '..') or (there / name).parent != there or (there / name).name != name:
                 raise ValueError(f'{name!r}: a microphone\'s `name` changes a take\'s file name, not its folder')
             return there / name
@@ -1919,12 +1917,12 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                           e['named'] if looped or hpf else None,
                           e['measured'] if dn and dn.get('keep_partials_below') else None] + ([['close_hiss', close]] if close is not None else [])
                          + ([['span', layer.get('span'), layer.get('loop_points')]] if 'span' in layer or 'loop_points' in layer else [])
-                         # the pitch the tone reading listens for (b013e: one file at two roots shared the first one's cut)
+                         # the pitch the tone reading listens for (one file at two roots shared the first one's cut)
                          + ([['tone', e['measured'] if e['measured'] is not None else e['named']]] if layer.get('onset') == 'tone' else []))
         if key not in loaded:
             x, info = mic_mix(e['files'], mics, ffmpeg) if mics else read_audio(e['file'], ffmpeg)
             cut = 0
-            if 'span' in layer:   # an SFZ region's offset and end (0.8 step 3.2), in the file's own frames
+            if 'span' in layer:   # an SFZ region's offset and end, in the file's own frames
                 cut, end = layer['span'][0], min(layer['span'][1], len(x))
                 if not 0 <= cut < end:
                     raise ValueError(f'{e["file"].name}: offset {cut} and end {layer["span"][1]} leave nothing of its {len(x)} frames')
@@ -1952,7 +1950,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             threshold = layer.get('onset_db', -45.0)
             start = onset(x, info['rate'], threshold) if threshold is not None else 0   # None: kept as cut (an SFZ region's offset)
             trimmed = 0
-            if layer.get('onset') == 'stroke':   # 0.13, D2: from just before the stroke, over the room's sound
+            if layer.get('onset') == 'stroke':   # from just before the stroke, over the room's sound
                 trimmed = stroke(x, info['rate'])
             elif layer.get('onset') == 'tone':   # from just before its own pitch strikes (stroke() where that reads too weak)
                 found = tone_stroke(x, info['rate'], e['measured'] if e['measured'] is not None else e['named'])
@@ -1978,7 +1976,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                 ls, le = info['loops'][0]
                 if ls < cut + start:
                     raise ValueError(f'{e["file"].name}: the silence trim reaches into the recorded loop')
-                if le > cut + start + len(x):   # an SFZ region's end short of the file's loop (0.8 step 3.2)
+                if le > cut + start + len(x):   # an SFZ region's end short of the file's loop
                     raise ValueError(f'{e["file"].name}: the end kept, frame {cut + start + len(x)}, cuts into the recorded loop {ls}-{le}')
                 loop = (ls - cut - start, le - cut - start)
             elif layer.get('loop') == 'points':   # an SFZ region's loop_start and loop_end, in the file's frames
@@ -2014,7 +2012,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                     if loop and loop[1] > n:
                         raise ValueError(f'{e["file"].name}: max_seconds would cut the recorded loop')
                     # A cut shorter than the 50 ms fade fades over its whole length: a layer cut to 20 ms stopped on
-                    # NumPy's broadcasting (GPT Pro's eighth review of 0.4.0, Y02).  Longer cuts are as before.
+                    # NumPy's broadcasting.  Longer cuts are as before.
                     fade = min(int(0.05 * info['rate']), n)
                     x = x[:n].copy()
                     x[-fade:] *= np.linspace(1, 0, fade)[:, None]
@@ -2026,13 +2024,13 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                 # Interpolation reads a few frames past the loop end: there they repeat the loop's first frames.
                 x = np.concatenate([x[:loop[1]], x[loop[0]:loop[0] + 16]])
             # A take kept from its first frame (onset_db null: an SFZ's sample) is measured from where it sounds: a second
-            # of silence before a tone measured 0, and the preset was refused as silent (the review of 0.8.0).
+            # of silence before a tone measured 0, and the preset was refused as silent.
             lead = 0
             if layer.get('onset_db', -45.0) is None and len(x):
                 peaks = np.abs(x).max(axis=1)
                 loud = np.flatnonzero(peaks > 1e-4)
                 if not len(loud):   # quieter than -80 dBFS throughout: from its first sound (it measured 0, then divided
-                    loud = np.flatnonzero(peaks > 0)   # the level match by 0: the Astra review of the fixes for 0.8.0)
+                    loud = np.flatnonzero(peaks > 0)   # the level match by 0)
                 lead = int(loud[0]) if len(loud) else len(x)
             body = x[lead:lead + int(1.0 * info['rate'])]
             # Sustained layers are matched by early RMS; percussive layers by peak (a take silent throughout: 0).
@@ -2078,7 +2076,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                 e['named'] += octave_fix
                 e['cents'] = None if e['cents'] is None else e['cents'] - 100 * octave_fix
             # the names were checked against 0-127 before this fix, which also moves a take whose pitch was not read (a
-            # short one): +12 wrote a root of 139 into the bank, -12 stopped its writer (GPT Pro's second review of 0.8.0)
+            # short one): +12 wrote a root of 139 into the bank, -12 stopped its writer
             for e in entries:
                 if not 0 <= e['named'] <= 127:
                     raise ValueError(f"{e['file'].relative_to(root).as_posix()}: its key is MIDI {e['named'] - octave_fix} by its name and "
@@ -2144,7 +2142,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             # Named by what it was made from: two layers that make the same soft take from different loud ones, or
             # with another key's curve, store two samples.
             # The curve itself is part of the name: another layer may borrow that key's curve from another round
-            # robin, which is another curve (the review of 0.7's code, F03: both layers stored the first one's take).
+            # robin, which is another curve (both layers stored the first one's take).
             shape = hashlib.sha256(json.dumps([curve['hz'], curve['db'], curve['slope']]).encode()).hexdigest()[:16]
             e['take'] = json.dumps([e['take'], 'soft_from', loud['take'], borrowed, shape])
             for field in ('noise_db', 'noise_from', 'clicks_ms', 'closed_bands'):   # the repairs its samples carry
@@ -2181,7 +2179,7 @@ def _across_levels(local, layer_med):
         common.setdefault(n, []).append(v / layer_med[dyn])
     return {(n, dyn): float(np.median(common[n])) * layer_med[dyn] for (n, dyn) in local}
 
-# `stored_patch` (0.9.1): numbers added to named takes as they are stored, a correction made once to a recording of one
+# `stored_patch`: numbers added to named takes as they are stored, a correction made once to a recording of one
 # of the skill's banks.  They are in a file beside the recipes, which the recipe names with the digest of what it holds,
 # so the lock's `spec_digest` covers them; each channel's numbers hold the hash of the words they were made for.
 PATCH_FOLDER = LOCK.parent / 'soundbanks'
@@ -2242,7 +2240,7 @@ def _refuse_misplaced_patch(spec):
 
 def _store_key(e, layer):
     """What `store` keeps a take's samples under.  How the layer stores is part of the key: a take a `full_scale` layer and
-    a plain one share was stored once, as whichever layer came first in the spec (the review of 0.7's code, F08).  The
+    a plain one share was stored once, as whichever layer came first in the spec.  The
     first four items are the key of the words a build without `stored_patch` stores; a patched take adds its patch's digest."""
     key = (e['take'], round(e['gain'], 6), e['named'], bool(layer.get('full_scale')))
     return (*key, e['stored_patch_digest']) if e.get('stored_patch') else key
@@ -2314,7 +2312,7 @@ def _patch_row(e, ids):
 
 def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
     root = Path(root).resolve()  # once: a link below it is refused where the build opens it (contained, unlinked)
-    named = iter(naming(spec))  # every layer's naming checked before any recording is read (0.8 step 1.5)
+    named = iter(naming(spec))  # every layer's naming checked before any recording is read
     _refuse_misplaced_patch(spec)
     patches = {id(layer): read_stored_patch(layer['stored_patch'], patch_folder)   # so are the corrections
                for p in spec['presets'] for layer in p['layers'] if 'stored_patch' in layer}
@@ -2340,7 +2338,7 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
             shape = layer.get('layer_levels_db')
             # A take of no sound beside sounding ones is named before anything divides by its level or by its dynamic's
             # median of 0: the match by each take's level ("across" by each dynamic's median too), layer_levels_db by
-            # the median of each dynamic it names (each a division by 0: the Astra reviews of the fixes for 0.8.0).
+            # the median of each dynamic it names (each a division by 0).
             # Where nothing divides by it (no match, and no shape of a dynamic whose median is 0), it is kept as before.
             zero = {d for d in (shape or {}) if d in layer_med and not layer_med[d] > 0}
             silent = sorted({Path(e['files'][0]).name for e in entries
@@ -2534,7 +2532,7 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                 if field > 1440:
                     # The file holds 144 dB in this field and FluidSynth plays 0.4 of it: 57.6 dB heard.  Cut to
                     # the limit, a take stored louder (`full_scale`) under a large `attenuation_db` played louder
-                    # than the spec asks, by up to 18 dB (the review of 0.7's code, F02).
+                    # than the spec asks, by up to 18 dB.
                     raise ValueError(f'{item.get("name", "a zone")}: an attenuation of {gens[48] / 10:.1f} dB cannot be written '
                                      '(the file holds 57.6 dB as heard). Lower attenuation_db or the velocity attenuation, '
                                      'or build the layer without full_scale.')
@@ -2548,7 +2546,7 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
 
 def latin1(text):
     """Text as a SoundFont's INFO fields hold it, Latin-1: a character beyond it as its escape (U+9304 as \\u9304), so
-    nothing is lost (they became ? and the printout said the bank kept the licence: the review of 0.8.0)."""
+    nothing is lost (they became ? and the printout said the bank kept the licence)."""
     return text.encode('latin-1', 'backslashreplace').decode('latin-1')
 
 
@@ -2569,7 +2567,7 @@ def licence_lines(license, receipt):
 
 
 def folder_spec(folder, template, name, program, license, dynamics=None, keys='auto', loop=None, bank=0):
-    """The spec `soundbank.py folder` builds (0.8 step 3.1): one preset of one layer over the user's folder, its files
+    """The spec `soundbank.py folder` builds: one preset of one layer over the user's folder, its files
     named by `template`, each take's pitch read from its {note} and checked by the builder, the takes trimmed and their
     levels matched as any spec's are, the velocity range shared evenly by the dynamics, loudest last (MIDI 1.0 gives
     velocity no curve, so even shares are a start a spec of one's own then shapes).  With more than one {dyn} value
@@ -2600,17 +2598,17 @@ def folder_spec(folder, template, name, program, license, dynamics=None, keys='a
 
 
 def sfz_spec(sfz_path, root, name, program, license):
-    """The spec `soundbank.py sfz` builds (0.8 step 3.2) and what it could not carry: one preset, one layer a region,
+    """The spec `soundbank.py sfz` builds and what it could not carry: one preset, one layer a region,
     its sample by the path below `root` the SFZ names (sfz.read: through no link), its root key (the pitch centre less
     the transpose and the whole semitones of the tune, the rest as fine tune), keys and velocities (each crossfade a
     split at its middle), volume as a gain, offset and end as the span kept, the loop (each point the SFZ's, else the
     file's own), the amplitude envelope, and group and off_by as an exclusive class (SF2's is mutual: a group cut by
     another cuts it too).  The levels are the SFZ's (none matched, one reference for the preset) and the pitch is the
     SFZ's (none checked); nothing is trimmed but by the offset.  Each value is read as SFZ writes numbers and held to
-    the range its page of the SFZ documentation gives (the third outside review: a volume of 100000 overflowed)."""
+    the range its page of the SFZ documentation gives (a volume of 100000 overflowed)."""
     from collections import Counter
     from musiclib import sfz
-    parsed = sfz.read(sfz_path, root)   # the root as given: resolved there, once (one resolved here hid a link: the whole review)
+    parsed = sfz.read(sfz_path, root)   # the root as given: resolved there, once (one resolved here hid a link)
     root = Path(root).resolve()
     file = Path(sfz_path).name
 
@@ -2645,8 +2643,8 @@ def sfz_spec(sfz_path, root, name, program, license):
         groups.append(('region', k) if off and not g else g)
         offs.append((k, off))
     # A class only between groups a playing region belongs to: an off_by naming a group no region plays in cuts nothing
-    # in SFZ, but made a class of its own region, whose notes then cut each other (a chord of one region lost its notes:
-    # the review of 0.8.0); a group whose only regions are silent (end=-1) is said in the notes below.
+    # in SFZ, but made a class of its own region, whose notes then cut each other (a chord of one region lost its notes);
+    # a group whose only regions are silent (end=-1) is said in the notes below.
     playing = {g for g in groups if g is not None and g != 0}
     for k, off in offs:
         if off and off in playing:
@@ -2912,10 +2910,10 @@ def main():
     if os.path.normcase(str(args.output.resolve())) == os.path.normcase(str(args.receipt.resolve())):
         raise ValueError('--output and --receipt name one file: the receipt would replace the bank; give each its own')
     # The bank and its receipt are published only where nothing has taken their names since they were found free:
-    # a build takes minutes (GPT Pro's fourth review of 0.4.0).
+    # a build takes minutes.
     spec = files.read_object(args.spec, 'a bank spec', needs=(('name', str, "the bank's name"), ('presets', list, 'the presets the bank holds')))
-    # Each preset's own fields, as build reads them (a spec without them stopped it with a traceback; found by GPT Pro's
-    # sixth review of 0.4.0).  A layer's own fields are read as each layer is loaded, unchecked there (a known limit).
+    # Each preset's own fields, as build reads them (a spec without them stopped it with a traceback).
+    # A layer's own fields are read as each layer is loaded, unchecked there (a known limit).
     for k, p in enumerate(spec['presets']):
         if not (isinstance(p, dict) and isinstance(p.get('name'), str) and isinstance(p.get('layers'), list)
                 and isinstance(p.get('program'), int) and not isinstance(p.get('program'), bool) and 0 <= p['program'] <= 127):
@@ -2935,5 +2933,5 @@ if __name__ == '__main__':
     try:
         main()
     except (ValueError, OSError) as e:
-        print('ERROR:', files.one_line(str(e)), file=sys.stderr)  # one line, whatever text it carries (0.8 step 1.6)
+        print('ERROR:', files.one_line(str(e)), file=sys.stderr)  # one line, whatever text it carries
         sys.exit(2)

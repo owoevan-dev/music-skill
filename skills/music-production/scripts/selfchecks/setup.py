@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). The setup: archives, downloads, locks and hosts, prebuilt banks, the configuration and its hashes, pedalboard and Surge XT's catalog, the sources listing.
+"""selfcheck.py's checks of one area. The setup: archives, downloads, locks and hosts, prebuilt banks, the configuration and its hashes, pedalboard and Surge XT's catalog, the sources listing.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -67,7 +67,7 @@ def define(S):
         assert os.name=='nt' or out.stat().st_mode&0o777==0o755
         # An install folder that is a link is refused before it is resolved, nothing installed behind it, and a setup
         # refuses a runtime holding a link directly in it: resolved first, the link had become the folder it led to
-        # and passed the check after (GPT's security audit of 0.5, S03).
+        # and passed the check after.
         import subprocess as sp
         from musiclib import files as fz
         behind=work/'extract_behind';behind.mkdir();rtl=work/'extract_runtime';rtl.mkdir();fz.real_runtime(rtl)
@@ -79,7 +79,7 @@ def define(S):
             except ValueError as e:assert 'is a link' in str(e),e
         assert not list(behind.iterdir())
         safe_extract(work/'tool.zip',rtl/'plain');assert (rtl/'plain'/'bin'/'tool.exe').read_bytes()==b'the tool'
-        # The download cache (the re-review of the audit, N1): a folder inside it that is a link is refused before a
+        # The download cache: a folder inside it that is a link is refused before a
         # folder is made or a download written behind it, as the Surge patches' folders were made behind one; folders
         # above the cache are the user's own path; a cache given as a link is refused by both setups before anything
         # is made.
@@ -109,8 +109,8 @@ def define(S):
             assert item['url'].endswith('/'+item['filename']) and len(item['sha256'])==64 and len(item['executable_sha256'])==64
             assert item['executable'].startswith(item['extract']) and item['bytes']>1e7
         assert surge_platform() in (None,'windows-x86_64','linux-x86_64','macos-universal')
-        # Both setups find a system program on PATH, never in the working folder unless PATH names it (the security check
-        # of 0.10.0: Windows' shutil.which looked there first before Python 3.12), here with which made to answer so
+        # Both setups find a system program on PATH, never in the working folder unless PATH names it
+        # (Windows' shutil.which looked there first before Python 3.12), here with which made to answer so
         import shutil
         import fetch_soundbanks as fsb
         tools,here=work/'path_tools',work/'path_here';tools.mkdir();here.mkdir()
@@ -128,7 +128,7 @@ def define(S):
         finally:
             shutil.which=real_which;os.environ['PATH']=old_path;os.chdir(old_cwd)
         # the 7-Zip fallback takes Program Files only where the environment names it absolutely, on Windows: with it unset,
-        # a 7-Zip/7z.exe in the working folder is not taken (GPT Pro's check of the security fixes, SEC2)
+        # a 7-Zip/7z.exe in the working folder is not taken
         seven=work/'path_7z';(seven/'7-Zip').mkdir(parents=True);(seven/'7-Zip'/'7z.exe').write_bytes(b'')
         held={k:os.environ.get(k) for k in ('ProgramFiles','ProgramFiles(x86)','SystemRoot','PATH')}
         try:
@@ -168,14 +168,14 @@ def define(S):
         assert len({r['source'] for r in few})==8 and '8 of' in search('pad',limit=8)['note']
         one,two=search('pad',limit=8,seed=1)['shown'],search('pad',limit=8,seed=2)['shown']
         assert one==search('pad',limit=8,seed=1)['shown'] and {r['id'] for r in one}!={r['id'] for r in two}
-        # A sound is designed by choosing it (0.6): a range of the probe's centroid and of its attack, either end
+        # A sound is designed by choosing it: a range of the probe's centroid and of its attack, either end
         # open, and whether its brightness held still over the three playings the catalog takes the median of.
         ranged=search('pad',limit=100000,centroid=(600,900),attack=(.1,.3))['shown']
         assert 0<len(ranged)<len(every) and all(600<=r['centroid_hz']<=900 and .1<=r['attack_s']<=.3 for r in ranged),len(ranged)
         low=search('bass',limit=100000,centroid=(None,120))['shown'];high=search('bass',limit=100000,centroid=(120.5,None))['shown']
         assert low and high and max(r['centroid_hz'] for r in low)<=120<min(r['centroid_hz'] for r in high) and len(low)+len(high)==search('bass',limit=100000)['count']
-        # From the command line a range's ends are plain numbers, finite and not under zero, the lower first (a review
-        # of 0.6.0: nan-900, 0-inf and --1 were taken as ranges).
+        # From the command line a range's ends are plain numbers, finite and not under zero, the lower first
+        # (nan-900, 0-inf and --1 were taken as ranges).
         cli=lambda *a:subprocess.run([sys.executable,'-B',str(SCRIPTS.joinpath('studio.py')),'sounds','--role','pad','--json',*a],capture_output=True,text=True)  # noqa: E731
         for bad in ('--centroid=nan-900','--centroid=0-inf','--centroid=--1','--attack=-inf-1','--attack=x-1','--centroid=900-600','--centroid=-','--attack=0.1'):
             r=cli(bad);assert r.returncode==2 and 'Traceback' not in r.stderr and bad.split('=')[0] in r.stderr,(bad,r.returncode,r.stderr[-200:])
@@ -183,7 +183,7 @@ def define(S):
         steady=search('pad',['steady'],limit=100000)['shown'];moving=search('pad',['moving'],limit=100000)['shown']
         assert steady and moving and len(steady)+len(moving)==len(every) and all(r['centroid_spread_pct']<=10 for r in steady) and all(r['centroid_spread_pct']>10 for r in moving)
         # A patch whose probe gave no centroid (nothing sounded in the held part) has no spread: it is called neither
-        # steady nor moving and no brightness, and no range of the centroid finds it (a review of 0.6.0: one such
+        # steady nor moving and no brightness, and no range of the centroid finds it (one such
         # patch carried a spread of -100% and was called steady and dark).
         spread=lambda v:v['measured']['centroid_spread_pct']  # noqa: E731
         assert all(spread(v) is None or spread(v)>=0 for v in cat.values() if 'measured' in v)
@@ -195,12 +195,12 @@ def define(S):
         role=cat[bare[0]]['role'];ids=lambda **k:{r['id'] for r in search(role,limit=100000,everything=True,**k)['shown']}  # noqa: E731
         assert bare[0] in ids() and bare[0] not in ids(centroid=(None,400)) and bare[0] not in ids(centroid=(0,None))
         # The licence a patch states for itself stays with it, word for word, and the catalog's origin says so with
-        # their number (a review of 0.6.0: the catalog measured again had lost all 78).
+        # their number (the catalog measured again had lost all 78).
         own={k:v['license'] for k,v in cat.items() if 'license' in v}
         origin=json.loads((Path(surge.__file__).resolve().parents[2]/'references'/'surge-catalog.json').read_text(encoding='utf-8'))['origin']['license']
         assert len(own)==78 and all('CC0' in text for text in own.values()) and cat['factory/templates/init_square']['license']=='Licensed under the maximally permissive CC0 license'
         assert 'GPL-3.0-or-later' in origin and f'{len(own)} of the {len(cat):,}' in origin and 'each CC0' in origin,origin
-        # The octave read an octave low (0.13, D3; research/surge-octave-0.12): the 38 patches two readings put at the
+        # The octave read an octave low: the 38 patches two readings put at the
         # written pitch in all six playings play with no transpose and say why; the 10 read so in five of six keep their
         # +12 and carry a flag the search shows; a part's cache key holds the transpose, so a take played at the old
         # octave is not reused.
@@ -255,7 +255,7 @@ def define(S):
         for item in lock['builds']:
             spec=SCRIPTS.parent/'references'/item['spec']
             assert len(item['output_sha256'])==64 and int(item['output_sha256'],16)>=0 and spec.is_file(),item['name']
-            # 0.8 step 1.5: each recipe's canonical digest, by which the builder tells the skill's own recipes (their regexes)
+            # each recipe's canonical digest, by which the builder tells the skill's own recipes (their regexes)
             assert item['spec_digest']==digest(json.loads(spec.read_text(encoding='utf-8'))),item['name']
         assert not fs.safe_member('../x.sf2') and not fs.safe_member('/abs.sf2') and not fs.safe_member('C:/x.sf2')
         (work/'crlf.txt').write_bytes(b'line\r\nnext\r\n');(work/'bin.dat').write_bytes(b'\0\r\n')
@@ -280,7 +280,7 @@ def define(S):
             rejects(lambda:fs.install_prebuilt(wrong_item,wrong_asset,runtime,work,'',True,assets))
         assert [p.name for p in (runtime/'build').iterdir()]==['files.json'],list((runtime/'build').iterdir())
         # A bank of the user's under the installed bank's name (one edited since, or another so named) is set aside and
-        # named, not replaced; the bank put there is recorded as the installer's.  (Found by a review of 0.4.0.)
+        # named, not replaced; the bank put there is recorded as the installer's.
         import contextlib,io
         out.write_bytes(b'MINE');said=io.StringIO()
         with contextlib.redirect_stdout(said):fs.install_prebuilt(item,asset,runtime,work,'',True,assets)
@@ -348,7 +348,7 @@ def define(S):
             assert done.returncode==2 and 'Name must be lower-case' in done.stderr and not (new/f'refused_{name}.json').exists(),(name,done.returncode,done.stderr[-300:])
         loaded=audio.load_config(new/'config.json');assert Path(loaded['soundfonts']['named']['path'])==(old/'own.sf2').resolve()
         # configure checks its bank's tables as add-soundfont does: a file that is no SoundFont is refused, a bank is
-        # configured.  (Found by a review of 0.4.0.)
+        # configured.
         (old/'not-a-bank.sf2').write_text('plain text',encoding='utf-8')
         for font,want in ((old/'not-a-bank.sf2',2),(bank,0)):
             out=new/f'configured_{want}.json'
@@ -357,7 +357,7 @@ def define(S):
             assert done.returncode==want and out.is_file()==(want==0),(font,done.returncode,done.stderr[-300:])
         # A spec, manifest or configuration that is no JSON object is refused with what it should be (a list stopped
         # the command with a traceback); a configuration given as a link is not read through it (it was resolved
-        # first; both found by GPT Pro's fifth review of 0.4.0).
+        # first).
         # An object without the fields each reads first is refused the same way (it raised KeyError).
         (old/'list.json').write_text('[]',encoding='utf-8');(old/'empty.json').write_text('{}',encoding='utf-8');(old/'root').mkdir(exist_ok=True)
         for doc,says in (('list.json','JSON object'),('empty.json','needs')):
@@ -369,7 +369,7 @@ def define(S):
                 assert done.returncode==2 and says in done.stderr and 'Traceback' not in done.stderr,(argv[1],doc,done.returncode,done.stderr[-300:])
         # A bank spec without its name, a configuration with a null path, banks given as a list: refused naming the
         # field, by one shape check for every reader of a configuration (they raised KeyError, TypeError and
-        # AttributeError; found by GPT Pro's sixth review of 0.4.0).
+        # AttributeError).
         (old/'nameless.json').write_text('{"presets": []}',encoding='utf-8')
         (old/'null_path.json').write_text(json.dumps({'fluidsynth':{'path':None},'ffmpeg':{},'soundfont':{}}),encoding='utf-8')
         (old/'bank_list.json').write_text(json.dumps({'soundfonts':[]}),encoding='utf-8')
@@ -385,7 +385,7 @@ def define(S):
         except (OSError,NotImplementedError):pass  # symbolic links need a privilege on Windows
         if linked_cfg:assert rejects(lambda:audio.load_config(old/'linked_config.json'))
         # fetch_soundbanks runs the configured FFmpeg only if it is the file the configuration's hash names, as a render
-        # does, and says so before it makes anything: it ran the file as found (GPT's security audit of 0.5, S01).
+        # does, and says so before it makes anything: it ran the file as found.
         (old/'some_program.exe').write_bytes(b'not ffmpeg');save_json(old/'unverified.json',{'ffmpeg':{'path':str(old/'some_program.exe'),'sha256':'0'*64}})
         done=subprocess.run([sys.executable,str(here/'fetch_soundbanks.py'),'--config',str(old/'unverified.json'),'--runtime',str(new/'rt_unverified'),'--output',str(new/'unverified_out.json'),'--offline'],capture_output=True,text=True)
         assert done.returncode==2 and 'hash mismatch' in done.stderr and 'Traceback' not in done.stderr and not (new/'rt_unverified').exists(),done.stderr[-300:]
@@ -429,17 +429,20 @@ def define(S):
         # A damaged cached wheel is set aside and the wheel fetched again from its locked address (bootstrap.download,
         # stood in for here), and that is the file handed back.
         import bootstrap,hashlib
-        good=b'pedalboard wheel';name=f'pedalboard-0.9.26-{bootstrap.wheel_tags()[0]}.whl';wc=work/'wheel_cache';wc.mkdir(exist_ok=True)
+        # A stated wheel tag, not this Python's: the check is of the cache and the download, and runs on a Python without
+        # pip too (it failed there on the empty ranking; a_python_without_pip_is_told_before_any_download).
+        tag='cp313-cp313-win_amd64'
+        good=b'pedalboard wheel';name=f'pedalboard-0.9.26-{tag}.whl';wc=work/'wheel_cache';wc.mkdir(exist_ok=True)
         (wc/name).write_bytes(b'damaged')
         lock={'optional':{'pedalboard':{'version':'0.9.26','wheels':{name:{'url':'https://files.pythonhosted.org/x/'+name,'bytes':len(good),'sha256':hashlib.sha256(good).hexdigest()}}}}}
-        real=bootstrap.download
+        real,real_tags=bootstrap.download,bootstrap.wheel_tags
         def fake(item,dest,offline):
             assert item['url'].endswith(name) and not offline
             dest.write_bytes(good)
         try:
-            bootstrap.download=fake
+            bootstrap.download=fake;bootstrap.wheel_tags=lambda:[tag]
             path,meta=bootstrap.pedalboard_wheel(lock,wc,False)
-        finally:bootstrap.download=real
+        finally:bootstrap.download=real;bootstrap.wheel_tags=real_tags
         assert path==wc/name and path.read_bytes()==good and file_hash(path)==meta['sha256'] and len(list(wc.glob(name+'.replaced-*')))==1
         # bootstrap.download tries a server error, a download cut short and a timeout again, after 3, 6 and 12 s, as
         # fetch_soundbanks.fetch does, and nothing else: one HTTP 504 from GitHub's servers stopped a whole install,
@@ -469,8 +472,8 @@ def define(S):
                 'bootstrap_retries':'server errors, short reads and timeouts, after 3, 6 and 12 s'}
     def bootstrap_receipts_set_aside_what_it_did_not_write():
         # The dependency receipts take their place as an installed file does: a dependency_receipts.json bootstrap did
-        # not write, or one edited since, is set aside under a new name and kept; bootstrap's own is replaced.  (Found by
-        # the second review of 0.4.0: an unrelated file there was written over.)
+        # not write, or one edited since, is set aside under a new name and kept; bootstrap's own is replaced.
+        # (an unrelated file there was written over.)
         import bootstrap,contextlib,io
         rt=work/'receipts_runtime';rt.mkdir();(rt/'dependency_receipts.json').write_text('{"mine": true}',encoding='utf-8')
         said=io.StringIO();aside=lambda:sorted(x for x in rt.iterdir() if '.replaced-' in x.name)
@@ -485,8 +488,7 @@ def define(S):
         assert not [x for x in rt.iterdir() if x.name.startswith('.')],sorted(x.name for x in rt.iterdir())
         # A file, folder or link set aside never takes a name another setup took since the look (the look is made to see
         # the name free once): os.replace put it over the file set aside first, the only copy.  And a second setup
-        # into a runtime another is installing in is refused, and may run once that has ended.  (GPT's security audit
-        # of 0.5, S05.)
+        # into a runtime another is installing in is refused, and may run once that has ended.
         import subprocess,sys
         from musiclib import files as fz
         set_aside={}
@@ -515,13 +517,12 @@ def define(S):
             assert held_runtime and 'another setup' in other()
         assert other().startswith('held') and not (rt/'work.lock').exists()
         # Where the lock cannot be taken (here a file of the user's under its name) the setup is told so, to say it,
-        # and the file stays as it is (the re-review of the audit, N2).
+        # and the file stays as it is.
         (rt/'work.lock').write_text('mine',encoding='utf-8')
         with fz.installing(rt) as held_runtime:assert held_runtime is False
         assert (rt/'work.lock').read_text(encoding='utf-8')=='mine'
         # The configuration's path is checked before the install and again when it is written: files.json is refused,
-        # and a path the install put a bank at meanwhile keeps the bank (it was written over with the configuration;
-        # found by GPT Pro's third review of 0.4.0).
+        # and a path the install put a bank at meanwhile keeps the bank (it was written over with the configuration).
         from musiclib import files as fs
         assert rejects(lambda:fs.check_config_path(rt/'files.json','--config'))
         bank=rt/'demo.sf2';fs.check_config_path(bank,'--config');bank.write_bytes(b'RIFF a bank')
@@ -583,22 +584,93 @@ def define(S):
         # The wheel is the lock's best one for this Python by pip's own tag ranking, taken from the cache while its
         # bytes match the lock, else fetched from its locked address (bootstrap.download: at most its locked size,
         # hashed as it arrives); offline with nothing cached there is none, and a damaged copy is set aside.
-        import contextlib,hashlib,io
+        import contextlib,hashlib,importlib.util,io
         import bootstrap
-        tags=bootstrap.wheel_tags();assert tags,'pip ranks no wheel tags here'
+        # Where pip is here, its ranking must be readable (a pip whose tags moved would make the setup skip Surge XT).  The
+        # choice itself is tried on a stated ranking, so that the check runs on a Python without pip too, whose setup is
+        # told so instead (a_python_without_pip_is_told_before_any_download).
+        here=bootstrap.wheel_tags()
+        if importlib.util.find_spec('pip') is not None:assert here,'pip is here but ranks no wheel tags'
+        tags=['cp313-cp313-win_amd64','cp313-abi3-win_amd64','py3-none-any']
         name=f'pedalboard-0.0.0-{tags[0]}.whl';data=b'not a real wheel'
         lock={'optional':{'pedalboard':{'version':'0.0.0','wheels':{name:{'url':'https://files.pythonhosted.org/x/'+name,'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)},
+                                                                     'pedalboard-0.0.0-py3-none-any.whl':{'url':'https://files.pythonhosted.org/x/any.whl','sha256':'0'*64,'bytes':1},
                                                                      'pedalboard-0.0.0-cp27-cp27m-win32.whl':{'url':'https://files.pythonhosted.org/x/old.whl','sha256':'0'*64,'bytes':1}}}}}
         cache=work/'wheel_cache_lock';cache.mkdir()
-        assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
-        (cache/name).write_bytes(data);found,w=bootstrap.pedalboard_wheel(lock,cache,offline=True)
-        assert found==cache/name and w['bytes']==len(data)
-        (cache/name).write_bytes(b'damaged');said=io.StringIO()
-        with contextlib.redirect_stdout(said):assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
-        assert 'set aside' in said.getvalue() and len(list(cache.glob(name+'.replaced-*')))==1
-        return {'tag':tags[0]}
+        real_tags=bootstrap.wheel_tags;bootstrap.wheel_tags=lambda:list(tags)
+        try:
+            assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
+            # the best-ranked wheel is taken, not the one that also fits further down (py3-none-any)
+            (cache/name).write_bytes(data);found,w=bootstrap.pedalboard_wheel(lock,cache,offline=True)
+            assert found==cache/name and w['bytes']==len(data)
+            (cache/name).write_bytes(b'damaged');said=io.StringIO()
+            with contextlib.redirect_stdout(said):assert bootstrap.pedalboard_wheel(lock,cache,offline=True)==(None,None)
+            assert 'set aside' in said.getvalue() and len(list(cache.glob(name+'.replaced-*')))==1
+        finally:bootstrap.wheel_tags=real_tags
+        return {'tag':here[0] if here else tags[0]}
+    def a_python_without_pip_is_told_before_any_download():
+        # 0.15 (a user's report against 0.12.1 to 0.14.0): pip installs the pedalboard wheel and ranks its tags, so a Python
+        # without it (a Debian or Ubuntu system python3, a virtual environment made without pip) is told so before any
+        # download, with what to do, and the setup skips Surge XT without fetching its archive.  Before, the archive came
+        # first and the line blamed the platform ("no pinned wheel for this Python and platform").  A Python started with -S
+        # has no site-packages, so no pip: the setup runs there with its downloads and system tools stood in for.
+        import importlib.util,subprocess
+        import bootstrap
+        probe=("import argparse,contextlib,io,json,sys\n"
+               "sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1])\n"
+               "from pathlib import Path\n"
+               "import bootstrap\n"
+               "calls=[]\n"
+               "class Stop(Exception):pass\n"
+               "def download(item,dest,offline):\n"
+               "    calls.append(item['url']);raise Stop()\n"
+               "bootstrap.download=download\n"
+               "bootstrap.system_tool=lambda name,given:{'path':name,'version':'0','sha256':'0'*64}\n"
+               "args=argparse.Namespace(no_surge=False,no_surge_catalog=False,archive_cache=None,offline=False,surge_vst3=None,fluidsynth=None,ffmpeg=None)\n"
+               "runtime=Path(sys.argv[2]);runtime.mkdir(parents=True,exist_ok=True)\n"
+               "setup=io.StringIO()\n"
+               "with contextlib.redirect_stdout(setup):\n"
+               "    try:bootstrap._install(args,True,runtime)\n"
+               "    except Stop:pass\n"
+               "before=len(calls);surge=io.StringIO();config={}\n"
+               "lock=json.loads((Path(sys.argv[1]).parent/'references'/'runtime-lock.json').read_text(encoding='utf-8'))\n"
+               "with contextlib.redirect_stdout(surge):bootstrap._install_surge(lock,runtime,runtime/'downloads',args,True,config)\n"
+               "print(json.dumps({'missing':bootstrap.pip_missing(),'setup':setup.getvalue(),'surge':surge.getvalue(),'before':before,'after':len(calls),'config':sorted(config)}))\n")
+        done=subprocess.run([sys.executable,'-I','-S','-B','-X','utf8','-c',probe,str(SCRIPTS),str(work/'nopip_runtime')],
+                            capture_output=True,text=True,encoding='utf-8',timeout=120)
+        assert done.returncode==0,done.stderr[-2000:]
+        got=json.loads(done.stdout.strip().splitlines()[-1])
+        missing=got['missing']
+        assert missing and 'has no pip' in missing and 'python -m venv' in missing and 'ensurepip' in missing and 'python3-pip' in missing,missing
+        lines=got['setup'].splitlines()
+        assert lines and lines[0].startswith('NOTE pedalboard | ') and missing in lines[0],lines[:3]   # said first
+        assert got['before']==1,got['before']   # the first download (the sound bank) came after the note and stopped the run here
+        assert got['surge'].startswith('SKIPPED surge_xt | ') and missing in got['surge'],got['surge']
+        assert got['after']==got['before'] and got['config']==[],(got['after'],got['config'])   # no Surge XT archive, nothing of it configured
+        # Where pip is here, the setup says nothing of it.
+        if importlib.util.find_spec('pip') is not None:assert bootstrap.pip_missing() is None,bootstrap.pip_missing()
+        return {'without_pip':'told first, before any download','surge_archive':'not fetched','configured':'nothing of Surge XT'}
+    def the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder():
+        # Everything a selfcheck writes belongs in --work.  Before, its temporary files went to the system's temporary
+        # folder and the programs it started compiled their bytecode beside the installed scripts.  This process and a
+        # program it starts must both take their temporary folder and their bytecode folder inside the work folder.
+        import subprocess,tempfile
+        top=Path(work).resolve()
+        inside=lambda p:bool(p) and top in Path(p).resolve().parents  # noqa: E731
+        assert sys.dont_write_bytecode and inside(tempfile.gettempdir()),(sys.dont_write_bytecode,tempfile.gettempdir())
+        for name in ('TMPDIR','TMP','TEMP','PYTHONPYCACHEPREFIX'):assert inside(os.environ.get(name)),(name,os.environ.get(name))
+        probe='import json,sys,tempfile;sys.path.insert(0,sys.argv[1]);import musiclib.homepath;print(json.dumps([tempfile.gettempdir(),sys.pycache_prefix,musiclib.homepath.__spec__.cached]))'
+        done=subprocess.run([sys.executable,'-c',probe,str(SCRIPTS)],capture_output=True,text=True)
+        assert done.returncode==0,done.stderr[-800:]
+        temp,prefix,cached=json.loads(done.stdout.strip().splitlines()[-1])
+        # The place the program keeps the bytecode of one of the skill's modules, not whether the file is there: a program
+        # told to write none (PYTHONDONTWRITEBYTECODE in the caller's environment) writes none anywhere, and neither does
+        # one whose place lies past 260 characters on a Windows without long paths (a deep --work with a deep skill folder),
+        # where Python leaves the bytecode unwritten and compiles again.
+        assert inside(temp) and inside(prefix) and inside(cached),(temp,prefix,cached)
+        return {'temporary':'the work folder\'s tmp','bytecode':'the work folder\'s pycache'}
     def surge_xt_effects_come_from_the_pinned_archive():
-        # Surge XT Effects (mix.surge_fx, 0.11): the lock names, for each pinned Surge XT build, the effects bundle in the
+        # Surge XT Effects (mix.surge_fx): the lock names, for each pinned Surge XT build, the effects bundle in the
         # same archive and its binary's own hash (a record of its own beside surge_xt's, never a list in one field); setup
         # extracts that bundle alone into a folder of its own and checks the binary, refuses one whose hash differs, and
         # beside a Surge XT given with --surge-vst3 takes a Surge XT Effects.vst3 there, or none.
@@ -641,7 +713,7 @@ def define(S):
         assert found==beside.resolve() and plugin==(given/'Surge XT Effects.vst3').resolve() and 'not provenance' in source
         return {'platforms':3,'pinned_here':key,'refused_changed':key is not None,'beside_given':True}
     def a_bank_fluidsynth_is_not_safe_with_is_refused():
-        # 0.9.2 (design-0.9.2.md, A1): a modulator's destination past FluidSynth's 63 generators writes outside a voice in
+        # a modulator's destination past FluidSynth's 63 generators writes outside a voice in
         # FluidSynth up to 2.6.2 (CVE-2026-111123; 0.10 pins 2.6.3, and a system's may be older), so no route hands such a
         # bank to it: add-soundfont, configure, doctor, and a render or audition, whatever the configuration says.  61 and
         # 62 are FluidSynth's own and play.
@@ -727,7 +799,7 @@ def define(S):
     def lite_banks_install_only_by_their_locked_hash():
         import fetch_soundbanks as fs
         hashlib=__import__('hashlib')
-        # 0.13, C3: a lite asset (the SF3 itself) takes its place beside the builds only with its locked size and SHA-256,
+        # a lite asset (the SF3 itself) takes its place beside the builds only with its locked size and SHA-256,
         # never half-written; a lite edition in place is found by its hash (a later run fetches and makes nothing); an archive
         # bank's lite edition lies beside its member; --delete-sources counts a downloaded lite asset as the installer's
         data=b'SF3 '+bytes(range(256))*512;assets=work/'lite_assets';assets.mkdir(exist_ok=True)
@@ -746,7 +818,7 @@ def define(S):
         lock={'archives':[],'builds':[item],'prebuilt':{'lite':{'builds':{'demo_bank':lite}}}}
         archives,_=fs.source_files(lock,None,runtime,assets)
         assert any(path==assets/lite['file'] and check(path) for path,check in archives),archives
-        # b013d, findings 1, 2, 3, 8 and 9: fetch_soundbanks._install on fixture banks, offline, its FFmpeg's libvorbis
+        # fetch_soundbanks._install on fixture banks, offline, its FFmpeg's libvorbis
         # decoder stated and the conversion replaced by one that writes the locked lite bytes
         import types,io,contextlib,lzma
         from musiclib import sf2
@@ -786,7 +858,7 @@ def define(S):
         (rt4/'arch'/'Bank'/'arch.sf2').write_bytes(full);(rt4/'arch'/'Bank'/'LICENSE').write_bytes(b'CC0')
         fonts,said=run('lite',rt4,None,only={'arch'})
         assert fonts['arch']['tier']=='lite' and (rt4/'arch'/'Bank'/'arch.sf2').is_file() and 'already installed' in said,(fonts,said)
-        # b013e: a repeat full install of that member names no archive it did not open; where the configuration still
+        # a repeat full install of that member names no archive it did not open; where the configuration still
         # holds what the install that unpacked it recorded (the release's repack), that stays
         fonts,said=run('full',rt4,None,only={'arch'},out='out_full.json')
         assert 'archive sha256' not in fonts['arch']['version'] and fonts['arch']['source']!=arch['url'] and 'already installed' in fonts['arch']['source'],fonts
@@ -802,7 +874,7 @@ def define(S):
         assert fonts=={} and 'stay in it' in said and 'plays every part' not in said,said
         return {'bytes':len(data)}
     def lite_editions_are_read_as_their_full_banks():
-        # 0.13, C3: every lite edition in the lock names the full bank it was made from (a build's output hash, an archive
+        # every lite edition in the lock names the full bank it was made from (a build's output hash, an archive
         # member's), a build's asset is named for the build, and the tables that pick behaviour by a bank's hash read a lite
         # edition as its full bank: the amp's measured levels (amp.BANK_FILES) and the General MIDI kits (kits.GM_KITS)
         from musiclib import amp,editions,kits
@@ -834,7 +906,7 @@ def define(S):
             assert kits.kit_program(kit,{'sha256':rusty['sha256']})==kits.kit_program(kit,{'sha256':kits.RUSTY})==(0,0)
         return {'builds':len(lite['builds']),'archives':len(lite['archives']),'measured_banks':measured}
     def setup_states_the_locked_sizes():
-        # 0.13, C3: the download and install sizes setup.md states for the full and lite tiers are the lock's (the
+        # the download and install sizes setup.md states for the full and lite tiers are the lock's (the
         # prebuilt assets, the FreePats mirrors, the lite editions, the groups), rounded as written
         lock=json.loads((SCRIPTS.parent/'references'/'soundbank-lock.json').read_text(encoding='utf-8'))
         text=(SCRIPTS.parent/'references'/'setup.md').read_text(encoding='utf-8')
@@ -851,7 +923,7 @@ def define(S):
         missing=[x for x in stated if x not in text]
         assert not missing,missing
         return {'full_download_gb':round((xz+mirrors)/1e9,2),'lite_download_gb':round((lb+mirrors)/1e9,2),'lite_installed_gb':round((lb+la)/1e9,3)}
-    found = {'a_bank_fluidsynth_is_not_safe_with_is_refused': a_bank_fluidsynth_is_not_safe_with_is_refused, 'archive_cannot_escape_destination': zip_traversal, 'surge_catalog_patch_by_id_search_and_install': surge_catalog, 'soundbank_lock_hosts_hashes_and_member_paths': soundbank_lock, 'prebuilt_banks_unpack_only_when_they_match_the_lock': prebuilt_bank, 'a_config_written_elsewhere_keeps_relative_banks': relative_banks, 'a_short_or_damaged_download_is_never_kept': short_downloads, 'bootstrap_receipts_set_aside_what_it_did_not_write': bootstrap_receipts_set_aside_what_it_did_not_write, 'delete_sources_takes_only_the_installers_files': delete_sources_takes_only_the_installers_files, 'pedalboard_checked_against_its_record': pedalboard_checked_against_its_record, 'source_listing_must_name_the_pinned_samples': source_listing_must_name_the_pinned_samples, 'pedalboard_wheel_fetched_by_its_lock': pedalboard_wheel_fetched_by_its_lock, 'surge_xt_effects_come_from_the_pinned_archive': surge_xt_effects_come_from_the_pinned_archive, 'lite_banks_install_only_by_their_locked_hash': lite_banks_install_only_by_their_locked_hash, 'lite_editions_are_read_as_their_full_banks': lite_editions_are_read_as_their_full_banks, 'setup_states_the_locked_sizes': setup_states_the_locked_sizes}
+    found = {'a_bank_fluidsynth_is_not_safe_with_is_refused': a_bank_fluidsynth_is_not_safe_with_is_refused, 'archive_cannot_escape_destination': zip_traversal, 'surge_catalog_patch_by_id_search_and_install': surge_catalog, 'soundbank_lock_hosts_hashes_and_member_paths': soundbank_lock, 'prebuilt_banks_unpack_only_when_they_match_the_lock': prebuilt_bank, 'a_config_written_elsewhere_keeps_relative_banks': relative_banks, 'a_short_or_damaged_download_is_never_kept': short_downloads, 'bootstrap_receipts_set_aside_what_it_did_not_write': bootstrap_receipts_set_aside_what_it_did_not_write, 'delete_sources_takes_only_the_installers_files': delete_sources_takes_only_the_installers_files, 'pedalboard_checked_against_its_record': pedalboard_checked_against_its_record, 'source_listing_must_name_the_pinned_samples': source_listing_must_name_the_pinned_samples, 'pedalboard_wheel_fetched_by_its_lock': pedalboard_wheel_fetched_by_its_lock, 'a_python_without_pip_is_told_before_any_download': a_python_without_pip_is_told_before_any_download, 'the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder': the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder, 'surge_xt_effects_come_from_the_pinned_archive': surge_xt_effects_come_from_the_pinned_archive, 'lite_banks_install_only_by_their_locked_hash': lite_banks_install_only_by_their_locked_hash, 'lite_editions_are_read_as_their_full_banks': lite_editions_are_read_as_their_full_banks, 'setup_states_the_locked_sizes': setup_states_the_locked_sizes}
     if config:
         def bad_hash():
             cfg=json.loads(Path(config).read_text(encoding='utf-8'))
@@ -860,7 +932,7 @@ def define(S):
             cfg['soundfont']['sha256']='0'*64;save_json(work/'bad_config.json',cfg);rejects(lambda:audio.load_config(work/'bad_config.json'))
             return True
         def read_by_another_skill():
-            # 0.9 step 5.  A sound-effects skill built beside this one uses it through two things only, the
+            # A sound-effects skill built beside this one uses it through two things only, the
             # configuration file and `studio.py doctor` (it imports nothing; its own contract lists the rest).  What it
             # reads is pinned here, so that a change on this side fails here first:
             # - the entries `ffmpeg`, `fluidsynth`, `soundfont` and every `soundfonts.<name>`, each with `path`,
@@ -878,7 +950,7 @@ def define(S):
             studio=SCRIPTS/'studio.py';assert studio.is_file()
             run=lambda c:subprocess.run([sys.executable,str(studio),'doctor','--config',str(c)],capture_output=True,text=True,encoding='utf-8',errors='replace')
             ok=run(config);assert ok.returncode==0,ok.stderr[-300:]
-            # 0.9.2 (the walkthrough of 0.9.1, 12): doctor passed where still and video could not run, so it names Pillow's state.
+            # doctor passed where still and video could not run, so it names Pillow's state.
             assert any(x.startswith('Pillow') for x in ok.stdout.splitlines()),ok.stdout[-300:]
             without=subprocess.run([sys.executable,'-X','utf8','-c',f"import sys,runpy;sys.modules['PIL']=None;sys.argv=['studio.py','doctor','--config',{str(config)!r}];sys.path.insert(0,{str(SCRIPTS)!r});runpy.run_path({str(studio)!r},run_name='__main__')"],capture_output=True,text=True,encoding='utf-8',errors='replace')
             assert without.returncode==0 and 'Pillow: not installed; only still and video need it' in without.stdout,without.stdout[-300:]+without.stderr[-300:]
@@ -893,7 +965,7 @@ def define(S):
             listed={kind:subprocess.run([ffmpeg,'-hide_banner',f'-{kind}'],capture_output=True,text=True,errors='replace').stdout for kind in ('encoders','decoders','filters')}
             has=lambda kind,name:any(name in line.split() for line in listed[kind].splitlines())
             # libvorbis only where this FFmpeg has it: a build without it is a setup the skill supports (doctor
-            # passes, a loop is delivered as WAV), and the check failed there (the review of 0.9's step 5)
+            # passes, a loop is delivered as WAV), and the check failed there
             from bootstrap import has_vorbis
             vorbis=('libvorbis',) if has_vorbis(ffmpeg) else ()
             missing=[(k,n) for k,names in (('encoders',('pcm_s16le','pcm_s24le','pcm_f32le',*vorbis,'libmp3lame','flac')),('decoders',('vorbis','mp3','flac')),('filters',('ebur128','aresample'))) for n in names if not has(k,n)]
@@ -904,7 +976,7 @@ def define(S):
             assert first and not other,other
             return {'entries':len(entries),'locked_banks':len(first),'libvorbis':bool(vorbis)}
         def a_lite_edition_made_here_gives_the_locked_hash_or_none():
-            # 0.13, C3: where its asset cannot be had, a bank's lite edition is made here from the verified full bank
+            # where its asset cannot be had, a bank's lite edition is made here from the verified full bank
             # (convert_lite: soundbank.py lite with the configured FFmpeg) and takes its place only with the locked lite
             # hash; another hash (another FFmpeg's bytes) is refused and leaves nothing in its place.  The lite bank holds
             # every preset of the full one, compressed, with its copyright notice.

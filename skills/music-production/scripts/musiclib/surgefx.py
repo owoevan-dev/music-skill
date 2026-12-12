@@ -1,8 +1,8 @@
-"""Surge XT Effects on a part (`mix.surge_fx`, 0.11): the table of the types offered, the checks of a part's chain, what its
+"""Surge XT Effects on a part (`mix.surge_fx`): the table of the types offered, the checks of a part's chain, what its
 processed stem depends on, and the run of the GPL host (scripts/surgefx_host.py) that applies it.
 
 The types, their parameters, units, limits and defaults are references/surge-fx.json, read off Surge XT Effects 1.3.4 with
-pedalboard (research/effects-0.11/surgefx-params.md).  Every parameter is set on each render, the project's value or the
+pedalboard.  Every parameter is set on each render, the project's value or the
 table's default, so that nothing depends on the plugin's state before it.  The Airwindows type holds Airwindows' algorithms
 (`algorithm`, by its Airwindows name), each knob set by its position (two of an algorithm's knobs can share a Python name in
 pedalboard's dictionary).  A setting that renders otherwise each time the part is processed anew (the table's `varies_when`:
@@ -10,8 +10,8 @@ Tape's degrade, the spring reverb's chaos and knock, the noise waveforms, the co
 stem's receipt (`varies`).  A chain that does not render the same to the sample each time it runs (the table's `repeat`:
 `varies`, or `rounding` where Tape's start differs below -120 dBFS) runs once for the part's audio into it: its output is
 kept in the part's cache entry, where the headphone version and later renders take it again until that audio or the chain
-changes (Astra's review d011b), so that a varying part is one take.  Every chain processes 4 s of silence before the part, so that what the plugin smooths or settles has settled (Tape's start differs
-per process until it has: research/effects-0.11/surgefx-params.md), part one's thirteen types 4 blocks, as before, so
+changes, so that a varying part is one take.  Every chain processes 4 s of silence before the part, so that what the plugin smooths or settles has settled (Tape's start differs
+per process until it has), part one's thirteen types 4 blocks, as before, so
 that their modulation stands where it did at the first note.  The host's report is checked against the chain asked (the type,
 the algorithm, every control and the value it shows): a report that does otherwise is a failed run, never a receipt.  A chain
 runs after the part's noise gate, EQ,
@@ -132,7 +132,7 @@ def _shown_value(text, unit):
 def check_report(track, report):
     """Raise Failed unless the host's report is the chain asked: each effect its type (and algorithm), every control the
     table names, each numeric value within its tolerance of the value asked and each named value the one asked.  A host that
-    took another type, or read every control back as zero, fails here (Astra's review d011b)."""
+    took another type, or read every control back as zero, fails here."""
     chain = track['mix']['surge_fx']
     if not isinstance(report, list) or len(report) != len(chain):
         raise Failed('Surge XT Effects reported another chain than the one asked')
@@ -160,7 +160,7 @@ def check_report(track, report):
             if isinstance(p.get('shown_by_mode'), dict):
                 # a control the plugin shows centred in some modes and not in others, the setting the same (Nimbus's density
                 # and texture): what the chain's mode shows for the setting asked; the table gives the control as the type's
-                # default mode shows it, and for each mode whether it is shown centred (Astra's review b011d)
+                # default mode shows it, and for each mode whether it is shown centred
                 mode = next((str(shown.get(q['plugin'])) for q in params.values()
                              if 'values' in q and str(shown.get(q['plugin'])) in p['shown_by_mode']), None)
                 if mode is not None and p['shown_by_mode'][mode] != (p['min'] < 0):
@@ -179,7 +179,7 @@ def varies(track):
     """The effects of a part's chain set to render otherwise each time the part is processed anew (the table's
     `varies_when`), each named with the controls that make it: e.g. 'tape (degrade_depth)'; and an effect whose runs agree
     only to rounding (Tape) with another effect after it, which can enlarge that difference ('tape (before another effect)':
-    Tape then DustBunny came out 15 dB under the signal apart, Astra's review b011d)."""
+    Tape then DustBunny came out 15 dB under the signal apart)."""
     out = []
     chain = list(track['mix'].get('surge_fx') or ())
     for place, fx in enumerate(chain):
@@ -356,7 +356,7 @@ def apply(src, dst, track, cfg, stems, logs, keep=None):
     result = _finish(x, y, shown, track, dst, how, reused=None if key is None else False)
     if key is not None:
         # kept only now that the part is made: a chain that left it silent replaced the take a stem in the cache was made
-        # from, and the headphone version then played another (Astra's review b011d)
+        # from, and the headphone version then played another
         _keep_take(keep, key, y, shown, tid)
         result['take_key'] = key
     return result

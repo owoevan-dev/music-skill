@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). What a composition script uses: performance (timing, swing, rubato, strums, phrasing), voicing, the building blocks, the builder and `studio.py start`.
+"""selfcheck.py's checks of one area. What a composition script uses: performance (timing, swing, rubato, strums, phrasing), voicing, the building blocks, the builder and `studio.py start`.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -48,7 +48,7 @@ def define(S):
         moved=[k for k in a if a[k]!=b[k]]
         assert moved==[] and set(b)-set(a)=={'l_new'} and len({v['timing_ms'] for v in a.values()})>40,moved
         # So too a note added in the last half of the score's last sixteenth: it had grown the grid by a slot and
-        # redrawn every note (GPT's review of 0.5, E04).
+        # redrawn every note.
         bar=copy.deepcopy(old_line);bar['clock']['bars']=1;bar['sections']=[{'id':'a','start_bar':0,'bars':1}]
         bar['tracks'][0]['notes']=[{'id':f'b{k}','on':k*.5,'duration':.125,'pitch':60+k%5} for k in range(8)]
         bar['tracks'][0]['performance']['notes']={n['id']:{'velocity':80,'timing_ms':0,'gate':1} for n in bar['tracks'][0]['notes']}
@@ -108,7 +108,7 @@ def define(S):
         assert all(a['performance']['notes']==b['performance']['notes'] for a,b in zip(alone['tracks'],both['tracks']))
         # Onsets nearer than a sixteenth note share a slot of the grid, and each still has a motor delay of its own:
         # eight thirty-second notes with the slow line off move by eight different amounts (they had taken their
-        # slot's, the same for two or three of them: a review of 0.6.0).  The delay is the onset's own, so the same
+        # slot's, the same for two or three of them).  The delay is the onset's own, so the same
         # onsets in a longer line keep theirs.
         def thirty_seconds(count):
             q=example();part=copy.deepcopy(next(x for x in q['tracks'] if x.get('role')=='melody'))
@@ -121,7 +121,7 @@ def define(S):
         assert len(set(eight))==8 and sixteen[:8]==eight,(eight,sixteen)
         # One beat is one onset however its number is written: a note at beat 1 draws the same delay written 1 or 1.0,
         # alone or with another note on that beat written the other way, under it or over it (the key had been the
-        # number as Python prints it, and 1 and 1.0 drew 22 ms apart: the third review of 0.6.0).  A strummed chord
+        # number as Python prints it, and 1 and 1.0 drew 22 ms apart).  A strummed chord
         # likewise strums the same written in whole numbers or not.
         def at_beat_one(own,other=None,pitch=60,strum=0):
             q=example();part=copy.deepcopy(next(x for x in q['tracks'] if x.get('role')=='melody'))
@@ -170,7 +170,7 @@ def define(S):
         from musiclib import variation,layered,midi as mid
         dense={k:frozenset([k]) for k in range(48,80)};zoned={k:frozenset([k//5]) for k in range(48,80)};single={k:frozenset([0]) for k in range(48,80)}
         notes=[{'id':f'n{k}','pitch':60,'tick':k*192,'start_seconds':x} for k,x in enumerate((0,.2,.4,.6,3.0))]
-        # 0.12 (C7): a repeat within 1.2 s draws its key from itself (its id, key and tick), the same on every render and
+        # a repeat within 1.2 s draws its key from itself (its id, key and tick), the same on every render and
         # whatever came before it; a first note and one after the window keep their key; keys 60-64 share a recording in
         # `zoned`, so a repeat there can go only below 60, to a key with another one.
         a=variation.round_robin_shifts(notes,dense)
@@ -233,7 +233,7 @@ def define(S):
         # Where the range leaves one voicing per chord (three voices for D then E between C4 and C5) the parallel stays;
         # with room, none does.
         # A slash starts a bass only before a note name: 6/9 keeps its slash, as 69 does, with or without a bass (it was
-        # read as a bass of 9 and refused: GPT Pro's eighth review of 0.4.0, Y03).
+        # read as a bass of 9 and refused).
         from musiclib.harmony import parse
         assert parse('C6/9')['pcs']==parse('C69')['pcs']=={0,2,4,7,9} and parse('C6/9/E')['bass']==4 and parse('F#m7/A')['bass']==9
         assert parse('C/9') is None and len(voice_lead(['C6/9','F6/9/A'],voices=4,low=48,high=79))==2
@@ -316,7 +316,7 @@ def define(S):
         rock=blocks.drums(seed=1,**{**base,'feel':'rock','kick':'one_three','pulse':'eighth'})
         assert rock['record']['typical'] and 'basic rock beat' in rock['record']['typical'][0]
         shuffle=blocks.drums(seed=1,**{**base,'meter':[12,8],'feel':'jazz_shuffle','cymbal':'ride','pulse':'feel'})
-        rides=[n for n in shuffle['notes'] if n['pitch']==51]   # (all() of none passed with every ride gone: the review of 0.8.0)
+        rides=[n for n in shuffle['notes'] if n['pitch']==51]   # (all() of none passed with every ride gone)
         assert rides and all(abs(n['on']*2-round(n['on']*2))<1e-9 for n in rides)  # on the triplet eighths
         options=blocks.candidates(n=4,seed=blocks.seed('Song A'),**base)
         assert len({tuple(o['kick_steps']) for o in options})==4,options
@@ -374,11 +374,11 @@ def define(S):
         assert steps(sparse,36)==[0,4,8,12] and steps(sparse,38)==[4,12] and steps(sparse,42)==list(range(0,16,2)) and steps(full,42)==list(range(16))
         assert sparse['record']['pattern']==grid and not [n for n in sparse['notes'] if n['pitch'] not in (36,38,42)]
         rejects(lambda:blocks.drums(1,[4,4],pattern=grid,backbeat='normal',**base))
-        for voice in ('open_hat','crash'):  # written half a beat long on the last sixteenth, past the block (E01)
+        for voice in ('open_hat','crash'):  # written half a beat long on the last sixteenth, past the block
             last=blocks.drums(1,[4,4],pattern={voice:'...............x'},**{**base,'seed':20261109})['notes'][-1]
             assert last['on']+last['duration']<=4+1e-9,last
         short=blocks.bass(['C','G'],[2,4],seed=1,figure='root',complexity=.75,intensity=.5,low=28,high=52,push='changes',fills=1,phrase_bars=1)
-        assert short['notes'] and min(n['on'] for n in short['notes'])>=0  # its fill had begun before the piece (E02)
+        assert short['notes'] and min(n['on'] for n in short['notes'])>=0  # its fill had begun before the piece
         for bad in ({'kick':'x...'},{'cowbell':'x...............'},{'kick':'x..y............'},{'kick':'................'}):
             rejects(lambda:blocks.drums(1,[4,4],pattern=bad,**base))
         chords=['C','Am','F','G']
@@ -391,8 +391,7 @@ def define(S):
         vel={round(n['on'],3):n['velocity'] for n in pompe['notes']}
         assert all(vel[b]>vel[b-1] for b in range(1,16,2)) and all(vel[b-.125]<=vel[b] for b in range(2,16,2))
         # Across a change the upstroke is of the chord it leads into, as the downstroke after it: in two bars, C6 then
-        # G6, the one before bar 2 (at 3.875) is G6's while C6 still sounds.  The times alone were checked (GPT's
-        # re-review of 0.5).
+        # G6, the one before bar 2 (at 3.875) is G6's while C6 still sounds.  The times alone were checked.
         two=blocks.accompaniment(['C6','G6'],[4,4],seed=3,figure='pompe',complexity=0,intensity=.6,low=48,high=72,voices=4,push='none')
         at=lambda t:sorted(n['pitch'] for n in two['notes'] if round(n['on'],3)==t);pcs=lambda t:{p%12 for p in at(t)}
         c6,g6=(set(blocks.parse(c)['pcs']) for c in ('C6','G6'))
@@ -407,8 +406,8 @@ def define(S):
         assert [n['duration'] for n in none]==[.5]*8 and all(a['on']+a['duration']>b['on'] for a,b in zip(all_,all_[1:]) if a['pitch']!=b['pitch'])
         assert blocks.slides(line,.5,9)==blocks.slides(line,.5,9)
         struck=[{'on':0,'duration':.5,'pitch':36,'velocity':90},{'on':0,'duration':.5,'pitch':43,'velocity':90},{'on':1,'duration':.5,'pitch':40,'velocity':90}]
-        assert [n['duration'] for n in blocks.slides(struck,1,20261109)]==[.5,.5,.5]  # a chord's last note was held on (E05)
-        assert blocks.articulate([{'on':0,'duration':1/960,'pitch':60,'velocity':80}],.25)[0]['duration']>=1/960  # E06
+        assert [n['duration'] for n in blocks.slides(struck,1,20261109)]==[.5,.5,.5]  # a chord's last note was held on
+        assert blocks.articulate([{'on':0,'duration':1/960,'pitch':60,'velocity':80}],.25)[0]['duration']>=1/960
         chord=[{'on':0,'duration':1,'pitch':60,'velocity':80},{'on':0,'duration':1,'pitch':64,'velocity':80},{'on':1,'duration':2,'pitch':62,'velocity':80}]
         art=blocks.articulate(chord,.5)
         assert [n['duration'] for n in art]==[.5,.5,1.0] and blocks.articulate(chord,1)[0]['duration']==1
@@ -421,18 +420,18 @@ def define(S):
         assert pos['12']==0 and pos['0']==0 and abs(pos['9']-.75)<1e-9,pos
         return {'three_four_section_starts_at_beat':12}
     def builder_keeps_the_books_and_start_writes_a_valid_piece():
-        # 0.8 steps 2.9 and 2.5 (design-0.8.md): musiclib.builder places notes by bar and beat (from 1, quarter-note
+        # musiclib.builder places notes by bar and beat (from 1, quarter-note
         # beats) with stable ids and their performance entries, checks each against its part's keys as it is written,
         # takes a part's bank, program and keys from the configured banks, and saves only a valid project; `studio.py
         # start` writes a compose.py using it and the song.json it writes, refusing a preset it cannot name before
         # anything is written.  It composes nothing: the notes here are the check's.
         import subprocess,sys
         from musiclib.builder import Song,pitch_of
-        assert pitch_of('F#3')==54 and pitch_of(60)==60   # the label optional (0.11's completion: two agents met it required)
+        assert pitch_of('F#3')==54 and pitch_of(60)==60   # the label optional (two agents met it required)
         try:pitch_of('H2')
         except ValueError as e:assert str(e).startswith("pitch: 'H2' is no note name"),str(e)
         else:raise AssertionError('H2')
-        # 0.9 step 5 (real use, 2026-11-18): an agent's script printed the chord qualities' names, one of which a
+        # Seen in real use: an agent's script printed the chord qualities' names, one of which a
         # Traditional Chinese Windows console cannot encode, and stopped on it.  A script that writes a song with the
         # builder prints such a character as an escape, as the skill's own commands do.
         import os
@@ -481,7 +480,7 @@ def define(S):
         rejects(lambda:c.part('x','harmony','default 0:42'));rejects(lambda:Song('n',bars=1).part('y','bass','viola'))
         try:c.part('viola3','harmony','viola').note(1,1,'C5',1);raise AssertionError('C5 taken on G3-G4')
         except ValueError as e:assert 'C5 (MIDI 72) has no sample in default 0:41, whose samples cover G3-G4' in str(e),str(e)
-        # The Astra review of step 2: the export carries the preset's program (patch is the render's alone); a preset's
+        # the export carries the preset's program (patch is the render's alone); a preset's
         # keys are the ones it has samples for, holes too; a kit at bank 128 plays on the drum channel whatever its role;
         # the meter is checked before it divides; an id may be given, and a note's place is not a field.
         from musiclib import midi,sf2
@@ -506,7 +505,7 @@ def define(S):
         try:gaps.note(1,1,66,1);raise AssertionError('a key with no sample taken')
         except ValueError as e:assert 'F#4 (MIDI 66) has no sample in holes 0:11, whose samples cover C4, C5' in str(e),str(e)
         gaps.note(1,1,72,1);perc=h.part('perc','percussion','holes 128:0');assert perc.track.get('drums') is True and perc.keys==[36],perc.track
-        # The whole review of 0.8: a part's key_map moves a written key to the key that plays (a kit not on GM keys), so
+        # a part's key_map moves a written key to the key that plays (a kit not on GM keys), so
         # a note is checked on the key it reaches: a key mapped onto a sample is taken, one mapped off them refused, and
         # a key_map of the wrong kind refused before it is used (a number for a key stopped validate with a TypeError)
         moved=h.part('moved','harmony','holes 0:11',keys=(48,48),key_map={'48':60});moved.note(1,1,48,1)
@@ -517,18 +516,18 @@ def define(S):
             try:h.part('bad','percussion','holes 128:0',key_map=bad);raise AssertionError(f'key_map {bad!r} taken')
             except ValueError as e:assert 'key_map' in str(e),(bad,str(e))
         # a key with a leading zero ("048") is refused by validate and the builder alike: the render looks a note up as
-        # "48" and left it unmapped, so the builder took a key no sample played (the review of 0.8.0)
+        # "48" and left it unmapped, so the builder took a key no sample played
         for key,words in ((36,'key_map key 36: a MIDI pitch written as text without leading zeros'),('048',"key_map key '048': a MIDI pitch")):
             numbered=copy.deepcopy(h.project);validate(copy.deepcopy(numbered));numbered['tracks'][-1]['key_map']={key:60}
             try:validate(numbered);raise AssertionError(f'a key_map key {key!r} taken')
             except ValueError as e:assert words in str(e),str(e)
         try:h.part('padded','harmony','holes 0:11',keys=(48,48),key_map={'048':60});raise AssertionError('a key with a leading zero taken by the builder')
         except ValueError as e:assert "key_map key '048'" in str(e),str(e)
-        # malformed arguments are refused, not a raw error or a value left out (the review of 0.8.0)
+        # malformed arguments are refused, not a raw error or a value left out
         rejects(lambda:Song('k',bars=1).part('k1','melody',keys=(60,)));rejects(lambda:Song('k',bars=1).part('k2','melody',keys=(60,72,84)))
         _,lead4,_=song()
         for bad in (None,True,'2'):rejects(lambda:lead4.note(1,bad,'E4',1))
-        # 0.9 step 4: the chords are written once, by bar and beat as notes are (from 1), and every part reads the
+        # the chords are written once, by bar and beat as notes are (from 1), and every part reads the
         # same list: song.harmony writes project['harmony'] (whose beat is an offset from 0: a trap for a script that
         # wrote it by hand), song.changes() gives each chord with how long it lasts, song.chord_at the chord
         # sounding at a place.  A symbol review cannot read is refused where it is written, not listed after a review.
@@ -563,7 +562,7 @@ def define(S):
         except ValueError as err:assert 'beats 1 up to' in str(err),str(err)
         edge.harmony(1,4.5,' Am ').harmony(1,5-1/960,'C'+' '*40);assert [x['symbol'] for x in edge.project['harmony']]==['Am','C'] and edge.chord_at(1,4.75)=='Am'   # stored without the spaces round it
         edge.section('a',1);edge.part('p','harmony').note(1,1,'C4',1);validate(edge.project)
-        # the second review: `harmony: null` is a project validate takes, and the first chord written into it was an
+        # `harmony: null` is a project validate takes, and the first chord written into it was an
         # AttributeError; an entry outside the piece came back lasting -4 beats; and a place a note may be written
         # on (within a tick of the next bar) could not be asked for
         nul=Song('null',bars=1);nul.project['harmony']=None;nul.harmony(1,2,'C');assert nul.project['harmony']==[{'bar':1,'beat':1,'symbol':'C'}] and nul.chord_at(1,4.999)=='C'
@@ -572,7 +571,7 @@ def define(S):
             try:call();raise AssertionError('a chord outside the piece read')
             except ValueError as err:assert 'outside the piece' in str(err),str(err)
         # the first save of a song.json makes it only while the name stays free: one put there meanwhile is left as it
-        # is (start's first run replaced it: the review of 0.8.0); a save over the script's own earlier one replaces it
+        # is (start's first run replaced it); a save over the script's own earlier one replaces it
         import musiclib.builder as builder_mod
         s5,_,_=song();s5.save(work/'books_twice.json');s5.save(work/'books_twice.json')
         real_occupied=builder_mod.files.occupied
@@ -599,13 +598,13 @@ def define(S):
         made=json.loads((work/'books_piece'/'song.json').read_text(encoding='utf-8'));validate(made)
         notes={t['id']:[n['pitch'] for n in t['notes']] for t in made['tracks']}
         assert made['title']==title and made['mix']=={'chain':'bus','rules':2,'target_lufs':-14} and notes=={'lead':[60],'kit':[36],'viola':[61]} and made['clock']['bars']==4,(made['mix'],notes)
-        # The review of 0.8.0: with a configuration, a part that names no instrument plays the default bank's program 0
+        # with a configuration, a part that names no instrument plays the default bank's program 0
         # (a drum part its kit), written out and checked; compose.py names the skill and the configuration from the
         # user's home where they lie there (it named the whole path, the account with it)
         text=(work/'books_piece'/'compose.py').read_text(encoding='utf-8')
         # the skeleton shows where the chords go, written out as a comment: the piece start saves has none yet
         assert "# song.harmony(1, 1, 'Cmaj7')" in text and 'song.changes()' in text and 'harmony' not in json.loads((work/'books_piece'/'song.json').read_text(encoding='utf-8'))
-        # the third review: a beat reached by adding thirds (4.999999999999999) is a place a note takes, and the
+        # a beat reached by adding thirds (4.999999999999999) is a place a note takes, and the
         # chord there can be asked for; the last tick of a bar of 1/4 can be written
         beat=1.0
         for _ in range(12):beat+=1/3
@@ -621,7 +620,7 @@ def define(S):
         from musiclib.starter import spelled   # wherever this skill lies: a path under the home is named from it, another as it is
         assert spelled(home/'skills'/'x')=="Path.home() / 'skills/x'" and spelled(home.parent.parent/'x').startswith("Path('"),spelled(home/'skills'/'x')
         # compose.py says where the project's other fields go and the mix a new song starts with, as the builder makes
-        # it (the walkthrough of 0.8.0 found both only in the builder's docstrings)
+        # it (both had stood only in the builder's docstrings)
         assert 'written into song.project before the save' in text and f"song.project['mix'] starts as {made['mix']!r}." in text,text[-700:]
         # a preset that sounds its key only at velocities 90-127 gets its placeholder at 90, not a silent 64; a part that
         # names no instrument where the default bank has no program 0 is refused before anything is written
@@ -631,7 +630,7 @@ def define(S):
         r=start(work/'books_nodefault','--title','N','--section','a:1','--part','lead melody','--config',work/'books_config.json')
         assert r.returncode==2 and 'names no instrument' in r.stderr and not (work/'books_nodefault').exists(),r.stderr[-300:]
         # a folder holding the piece's brief and words (SKILL.md's steps 1 and 2 come first) is written into, keeping them;
-        # one holding a compose.py or a song.json is refused (a folder that was there was refused: the review of 0.8.0)
+        # one holding a compose.py or a song.json is refused (a folder that was there was refused)
         kept=work/'books_kept';kept.mkdir();(kept/'brief.md').write_text('the brief',encoding='utf-8');save_json(kept/'association.json',{'words':['a']})
         r=start(kept,'--title','K','--section','a:1','--part','lead melody','--config',work/'start_config.json')
         assert r.returncode==0 and (kept/'song.json').is_file() and (kept/'brief.md').read_text(encoding='utf-8')=='the brief',r.stderr[-300:]
@@ -641,7 +640,7 @@ def define(S):
             assert r.returncode==2 and 'exists' in r.stderr and (other/name).read_text(encoding='utf-8')=='mine',(name,r.stderr[-300:])
         import musiclib.starter as starter
         # start saves the skeleton itself and runs no compose.py, so that nothing in the piece's folder is imported (a pathlib.py
-        # there was, by the script's run: GPT Pro's second full review of 0.10): a script that would stop at its first line
+        # there was, by the script's run): a script that would stop at its first line
         # leaves start's song.json; a module in the folder is never imported; and the script, run as the user runs it, writes
         # the very project start saved
         real=starter.script;starter.script=lambda *a:real(*a)+'raise SystemExit("stopped here")\n'
@@ -655,12 +654,12 @@ def define(S):
         again=subprocess.run([sys.executable,str(work/'books_piece'/'compose.py')],cwd=work/'books_piece',capture_output=True,text=True,encoding='utf-8',errors='replace')
         assert again.returncode==0 and json.loads((work/'books_piece'/'song.json').read_text(encoding='utf-8'))==made,again.stderr[-300:]
         # the script start wrote, run in that folder as the user runs it, imports neither module put beside it: it takes its
-        # folder off the import path first (the security check of 0.10.0)
+        # folder off the import path first
         (shadow/'json.py').write_text(f'open({str(mark)!r},"w").write("imported")\nraise RuntimeError("imported")\n',encoding='utf-8')
         ran=subprocess.run([sys.executable,'compose.py'],cwd=shadow,capture_output=True,text=True,encoding='utf-8',errors='replace')
         assert ran.returncode==0 and not mark.exists() and (shadow/'song.json').is_file(),ran.stderr[-300:]
         # run through a link to its folder or to itself, Python finds the script in the folder the link leads to, and that
-        # folder leaves the import path too (GPT Pro's check of the security fixes, SEC1); not run where links cannot be
+        # folder leaves the import path too; not run where links cannot be
         # made (Windows without the right to)
         (work/'books_alias_f').mkdir()
         for alias,target in ((work/'books_alias_d',shadow),(work/'books_alias_f'/'compose.py',shadow/'compose.py')):
@@ -668,7 +667,7 @@ def define(S):
             except (OSError,NotImplementedError):continue
             ran=subprocess.run([sys.executable,str(alias/'compose.py' if target.is_dir() else alias)],cwd=work,capture_output=True,text=True,encoding='utf-8',errors='replace')
             assert ran.returncode==0 and not mark.exists(),(alias.name,ran.stderr[-300:])
-        # a compose.py put in the new folder while start writes its own is left as it is (it was written over: the whole review)
+        # a compose.py put in the new folder while start writes its own is left as it is (it was written over)
         def theirs(*a):
             (work/'books_race'/'compose.py').write_text('# theirs\n',encoding='utf-8');return real(*a)
         starter.script=theirs
@@ -677,7 +676,7 @@ def define(S):
         finally:starter.script=real
         assert (work/'books_race'/'compose.py').read_text(encoding='utf-8')=='# theirs\n' and not (work/'books_race'/'song.json').exists()
         # a song.json put there after start looked, before compose.py saves, is left as it is: start's first run replaces
-        # nothing (it was taken for the script's own and replaced: the Astra review of the fixes for 0.8.0)
+        # nothing (it was taken for the script's own and replaced)
         import contextlib
         real_staged=starter.files.staged
         @contextlib.contextmanager
@@ -688,7 +687,7 @@ def define(S):
         try:starter.start(work/'books_late','B',['a:2'],['lead melody']);raise AssertionError('a song.json made after start looked replaced')
         except ValueError as e:
             # and start does not tell the user to run compose.py, whose save would replace it (following that instruction
-            # replaced it: GPT Pro's second review of 0.8.0)
+            # replaced it)
             told=str(e);assert 'made by something else while the song was saved' in told and 'running compose.py would replace it' in told and 'then run it' not in told,told
         finally:starter.files.staged=real_staged
         assert (work/'books_late'/'song.json').read_text(encoding='utf-8')=='theirs'
@@ -712,7 +711,7 @@ def define(S):
             assert r.returncode==2 and words in r.stderr and not (work/f'books_r{i}').exists(),(i,r.stderr[-300:])
         return {'ids':ids[:2],'start':'compose.py and a valid song.json','refused':['a used folder']+[w for _,_,w in refused]}
     def start_names_any_sound_a_part_plays():
-        # 0.10 step 3c (research/design-0.10.md): `start --part` takes a sound as `audition --sounds` names one,
+        # `start --part` takes a sound as `audition --sounds` names one,
         # surge:<id>[+setting], synth:<preset> and soundfont:<bank>:<bank number>:<program>, beside the words that find a
         # SoundFont preset (three runs of 0.9.1's gallery wrote their Surge and synth parts into compose.py by hand).  A
         # Surge or synth part needs no configuration; an unknown name is refused before anything is written, with the
@@ -732,7 +731,7 @@ def define(S):
         text=(work/'forms_piece'/'compose.py').read_text(encoding='utf-8')
         assert "pad = song.part('pad', 'harmony', engine='surge', surge={'preset': 'factory/pads/bright'})" in text and \
                "lead = song.part('lead', 'melody', engine='synth', synth={'preset': 'warm_pad'})" in text,text
-        # a drum machine (0.11, the walkthrough of the second part: the electronic guides send drums to it), no configuration needed
+        # a drum machine (the electronic guides send drums to it), no configuration needed
         r=start(work/'forms_machine','--title','M','--section','a:1','--part','beat drums drum_synth:909','--part','hats drums drum_synth')
         assert r.returncode==0,r.stderr[-400:]
         made=json.loads((work/'forms_machine'/'song.json').read_text(encoding='utf-8'));validate(made)
@@ -759,7 +758,7 @@ def define(S):
         assert [(t['id'],t['engine'],t.get('patch')) for t in made['tracks']]==[('v','soundfont',{'bank':0,'program':41}),('p','surge',None)],made['tracks']
         assert "v = song.part('v', 'harmony', 'default 0:41')" in (work/'forms_sf'/'compose.py').read_text(encoding='utf-8')
         # A name that is no Surge patch or built-in preset is looked up as the words it was in 0.9.3, so a configured preset
-        # named so still plays (the Astra review of the design); where nothing has it, both refusals are said
+        # named so still plays; where nothing has it, both refusals are said
         sf2.write(work/'forms_colon.sf2','colon',[{'name':'t','data':tone,'rate':48000,'root':60}],[{'name':'i','zones':[{'gens':{43:(48,72)},'sample':0}]}],
                   [{'name':'synth:pluk','bank':0,'program':5,'zones':[{'gens':{},'instrument':0}]}])
         save_json(work/'forms_colon.json',{'soundfont':{'path':str(work/'forms_colon.sf2'),'sha256':file_hash(work/'forms_colon.sf2')}})
@@ -767,7 +766,7 @@ def define(S):
         assert r.returncode==0 and "x = song.part('x', 'lead', 'synth:pluk')" in (work/'forms_legacy'/'compose.py').read_text(encoding='utf-8'),r.stderr[-300:]
         r=start(work/'forms_neither','--title','N','--section','a:1','--part','x lead synth:pluk','--config',work/'forms_config.json')
         assert r.returncode==2 and 'the nearest: pluck' in r.stderr and 'as words for a configured preset' in r.stderr and not (work/'forms_neither').exists(),r.stderr[-300:]
-        # From the Astra review of step 3: every part 0.9.3 took is taken as it took it, a name with a space, a SoundFont sound
+        # Every part 0.9.3 took is taken as it took it, a name with a space, a SoundFont sound
         # without its numbers and one whose bank is not configured among them; a SoundFont sound without its bank is not
         # read as words that find whichever bank has the preset; a curated patch's typo gets its nearest names
         odd=['synth:zed tone','soundfont:odd','soundfont:no:0:8']
@@ -802,7 +801,7 @@ def define(S):
         assert all(abs(four[f'n{k}']-(k*.5 if k%2==0 else k*.5-.5+2/3))<2/TPQ for k in range(24)),four
         return {'meters':['5/8','3/4','4/4']}
     def chords_few_voices_and_parts_not_written_yet():
-        # 0.9.2 (design-0.9.2.md, T2, T6, T8, M2): what the real pieces of 0.9.1 stumbled on in writing a score.
+        # what the real pieces of 0.9.1 stumbled on in writing a score.
         from musiclib.analysis import doublings,leads_over
         from musiclib.harmony import parse
         from musiclib.review import review

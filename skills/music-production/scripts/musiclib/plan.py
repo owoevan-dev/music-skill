@@ -1,9 +1,9 @@
 """The plan of a piece, as data in the project, read against the score written from it.
 
-A plan (schema.md) says, before the notes: what identifies the piece, where its high point is and by what means, and
+A plan (schema-plan.md) says, before the notes: what identifies the piece, where its high point is and by what means, and
 for each section the commitments that can be read off a score: which parts sound, which part leads and which answer
 it, a part's register against where it last played, the harmony's pace and the dynamics against the section before.
-`compare` reads each commitment in the score and names the difference (research/design-0.7.md, 5.1).
+`compare` reads each commitment in the score and names the difference.
 
 It compares what the plan states and nothing else.  A plan that says nothing of a section is not held to anything
 there; a high point is not more notes or more parts by definition, so its means are shown and not judged; and what
@@ -40,7 +40,7 @@ TOGETHER = 1 / 96   # beats: notes begun this near each other are one attack of 
 
 def _top_line_median(track, lo, hi):
     """The median pitch of a part's top line between two beats: of the notes begun within 1/96 beat of the first of
-    them, the highest (0.12, B2.1); None where the part begins nothing there."""
+    them, the highest; None where the part begins nothing there."""
     tops = []
     for n in sorted((n for n in track['notes'] if lo - EPS <= n['on'] < hi - EPS), key=lambda n: n['on']):
         if tops and n['on'] - tops[-1][0] <= TOGETHER + EPS:
@@ -65,7 +65,7 @@ def _at(pos):
 
 
 def spans_of(p, clock=None):
-    """{section id: [span]} for each section of the plan whose `leads` is a list of spans (0.12, B3.8), each span
+    """{section id: [span]} for each section of the plan whose `leads` is a list of spans, each span
     {'id': '<section>.<n>', 'section', 'part', 'from', 'to', 'beats': (lo, hi) or None, 'problem': text or None}:
     `beats` where it lies on this project's clock (a passage, cut by excerpt.py, counts its plan's bars in the piece:
     a span is cut to the passage), `problem` what keeps it from being read (a place the piece does not have, a span
@@ -113,7 +113,7 @@ def spans_of(p, clock=None):
 
 def lead_regions(p, clock=None):
     """[(from beat, to beat, part)] in time order where the plan names the part that leads: a section's `leads` part over
-    the section, or each span of a section's list over its span (0.12, B3.8; a span spans_of cannot place is left out).
+    the section, or each span of a section's list over its span (a span spans_of cannot place is left out).
     The part is as the plan writes it, whether or not the project has it."""
     plan = p.get('plan') if isinstance(p.get('plan'), dict) else {}
     clock = clock or Clock(p)
@@ -161,8 +161,8 @@ def compare(p, clock=None):
     lists the others as {'what', 'planned', 'found', 'text'}; `unread` those that cannot be read, with the reason (a
     first section has no section before it; a project without `harmony` has no pace).  `what_differs` is the plan's
     own sentence on the section, carried along and not compared.  Where a section names the part that `leads`,
-    `lead_top_line` describes that part's top line there (its median pitch; a description, never a commitment: 0.12,
-    B2.1).  Where it names parts that carry the lead in turn (a list of spans, 0.12 B3.8), each span is a commitment
+    `lead_top_line` describes that part's top line there (its median pitch; a description, never a commitment).
+    Where it names parts that carry the lead in turn (a list of spans), each span is a commitment
     `leads <part> <section>.<n>`, kept where the part sounds in the span (an attack, or a note held into it), and
     `lead_spans` describes each: its id, part, written bounds, attacks and top-line median (unread where the part only
     holds a note there); a span that cannot be placed in its section is a difference that says why."""
@@ -180,7 +180,7 @@ def compare(p, clock=None):
     rows = {r['section']: r['parts'] for r in views.parts_by_section(p, clock)}
     pace = views.harmony_pace(p, clock)
     # As counted: rounded to two places, 1/3 and 3/8 of a change a bar stood 0.05 apart, the step that counts as
-    # faster, where they are 0.042 apart (the review of 0.7's code, F11).
+    # faster, where they are 0.042 apart.
     pace_of = {s['section']: s['changes'] / max(s['bars'], 1) for s in pace['sections']} if pace else None
     tracks = {t['id']: t for t in p['tracks']}
     timed = spans_of(p, clock)
@@ -237,7 +237,7 @@ def compare(p, clock=None):
                 settle(f'{what} {part}', attacks > 0, part, attacks, f'{part} is planned to {verb} and has no attack in the section ({why})',
                        [part] if part not in tracks else ())
         if isinstance(lead, list):
-            # 0.12 (B3.8): the parts that carry the lead in turn, each read within its own span
+            # the parts that carry the lead in turn, each read within its own span
             row['lead_spans'] = []
             for x in timed.get(name, []):
                 part, bounds = x['part'], f'{_at(x["from"])} to {_at(x["to"])}'
@@ -293,7 +293,7 @@ def compare(p, clock=None):
         if 'dynamics' in entry:
             word, what = entry['dynamics'], f'dynamics {entry["dynamics"]}'
             if word in ('builds', 'fades'):
-                # 0.12 (B2.2): read within the section alone (a first section too), the notes begun in its last quarter in
+                # read within the section alone (a first section too), the notes begun in its last quarter in
                 # beats against those of its first
                 q = (hi - lo) / 4
                 first, last = _velocity(p, lo, lo + q), _velocity(p, hi - q, hi)
@@ -323,14 +323,14 @@ ARC_MARGIN_DB = 1.0   # ours: a section planned lower that measures this much lo
 
 
 def arc(p, report):
-    """The planned arc beside the render's levels (0.12, D4; a description, never a question), or None where no section of
+    """The planned arc beside the render's levels (a description, never a question), or None where no section of
     the plan gives an `intensity` (or the project is a passage, whose plan is the piece's).  {'sections': [{'section',
     'intensity', 'rms_dbfs'}], 'high_point': [every section with the largest intensity], 'louder_than_high_point':
     [{'section', 'intensity', 'rms_dbfs', 'above_db'}: planned lower and measured at least ARC_MARGIN_DB louder than the
     quietest high point], 'not_measured': [...], 'not_in_piece': [planned sections the piece does not have yet], 'margin_db',
     'kind': 'description'}; with no render, {'note': 'no render'}.  A section the plan gives no intensity is left out; one
     the piece does not have yet (a staged piece's unwritten coda) is ranked with the rest and not measured, so a high
-    point still to be written is never replaced by the loudest section written so far (Astra's review b012c 14)."""
+    point still to be written is never replaced by the loudest section written so far."""
     plan = p.get('plan') if isinstance(p.get('plan'), dict) else {}
     if plan.get('passage'):
         return None
@@ -362,7 +362,7 @@ def questions(compared):
         return [('plan.missing',
                  'The project has no plan. A plan says, before the notes, what identifies the piece, where its high point is and '
                  'by what means, and for each section which parts sound, which leads and what differs from the section before '
-                 '(schema.md, plan); review then reads the score against it. Write one, or say in decisions why this piece '
+                 '(schema-plan.md, plan); review then reads the score against it. Write one, or say in decisions why this piece '
                  'needs none.')]
     if compared.get('passage'):
         return []                              # the plan is the piece's; nothing of it is asked of a passage

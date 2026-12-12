@@ -25,7 +25,7 @@ KIND = 'music-production round'  # in round.json: what made the folder (clean re
 def render_folder(path):
     """A render folder, or the render inside a round's folder.  Neither may be a link: the commands that take one
     hold its work lock and write their report into it, and through a link both went wherever it led, as a round from
-    elsewhere whose render/ is a link to another folder (GPT's security audit of 0.5, S03)."""
+    elsewhere whose render/ is a link to another folder."""
     path = Path(path)
     inner = path / 'render' if (path / 'round.json').is_file() else path
     for p in dict.fromkeys((path, inner)):
@@ -85,7 +85,7 @@ def answered_moved(old, reviewed):
             then = earlier[q['id']].pop(0)
             elsewhere = bool(then.get('places') and q.get('places') and then['places'] != q['places'])   # review.places
             if then.get('rule') and then.get('rule') == q.get('rule'):
-                # 0.12 (B5, 0.11.0's #10): both rounds kept what they counted as fields (review.answer_fields), read here
+                # both rounds kept what they counted as fields (review.answer_fields), read here
                 a, b = then.get('count'), q.get('count')
                 if a is not None and b is not None:
                     if b > a:
@@ -110,8 +110,7 @@ def first_plan(before):
     """The plan as first written, from the round of the render `before`: its `plan_first`, or its plan where that
     round was the first to have one; None where there is none.  A plan cut by an unreleased form of excerpt.py (it
     carries `outside_passage`) lost part of the piece's plan, so no round is carried on from it: taken for the first
-    plan, it reported commitments as changed that the cut had dropped, round after round (the final review's second
-    look, SR01)."""
+    plan, it reported commitments as changed that the cut had dropped, round after round."""
     if before is None or Path(before).name != 'render':
         return None
     try:
@@ -139,7 +138,7 @@ def keep_plan(record, p, before):
     first = first_plan(before)
     if not isinstance(plan, dict):
         # A round whose project has no plan still carries the first one on: without it the plan written again a
-        # round later was taken for the first (the review of 0.7's code, F05).  That the plan is gone is shown.
+        # round later was taken for the first.  That the plan is gone is shown.
         if not isinstance(first, dict):
             return None
         record['plan_first'] = first
@@ -201,7 +200,7 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
                 return os.path.relpath(Path(path).resolve(), output.resolve()).replace(os.sep, '/')
             except ValueError:
                 return str(Path(path).resolve())
-        # 0.12 (B5, 0.11.0's #1): the project as validated is the round's input for every step: review read it and the
+        # the project as validated is the round's input for every step: review read it and the
         # render re-read the file, so an edit saved meanwhile was rendered and not reviewed.  It is written into the
         # round's folder and rendered from there, and the record holds its digest.
         snapshot = output / 'round_input.json'
@@ -217,14 +216,14 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
         files.register(output, [output / 'round.json'])
         step = 'states'
         try:
-            from . import vst3   # 0.14 (design V2): the round's project carries its states beside it; a missing one is its failure (Astra p014c)
+            from . import vst3   # the round's project carries its states beside it; a missing one is its failure
             files.register(output, vst3.copy_states(p, Path(project_file).resolve().parent, output))
             step = 'review'
             from . import plugins
-            # vst3 check's profiles where --profiles names them, for review alone (the 0.14 walkthrough: no command set the
+            # vst3 check's profiles where --profiles names them, for review alone (no command set the
             # configuration's vst3_profiles, and review had no option for them); the render reads no profile
             seen = {**cfg, 'vst3_profiles': str(profiles)} if profiles and isinstance(cfg, dict) else cfg
-            reviewed = review(plugins.resolve(p), output / 'review', seen)   # a plugin preset read as it plays (0.14)
+            reviewed = review(plugins.resolve(p), output / 'review', seen)   # a plugin preset read as it plays
             record['questions'] = len(reviewed['prompts'])
             changed = since(reviewed, before)
             if changed is not None:
@@ -238,8 +237,8 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
             # the configuration as read at the round's start (B5: an edit to the file during a round is not seen by half of it)
             rendered = render(snapshot, output / 'render', config_file,
                               Path(cache) if cache else output.parent / 'cache', jobs=jobs, draft=True, config=cfg)
-            # the render's own status; the round's is written only once its last stage is done (0.12, B5: 0.11.0's #5,
-            # a round whose analysis failed was left as DRAFT_PASS beside its failed step)
+            # the render's own status; the round's is written only once its last stage is done
+            # (a round whose analysis failed was left as DRAFT_PASS beside its failed step)
             record['render_status'] = rendered['status']
             lap('render')
             show(summary.render(rendered, output / 'render'))
@@ -253,8 +252,7 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
             if before is not None:
                 step = 'compare'
                 # The previous round's render, held while it is read, the clip's reading of its master included
-                # (clean leaves it alone; it was let go before the clip, and a clean could take that master; found by
-                # GPT Pro's fourth review of 0.4.0).
+                # (clean leaves it alone; it was let go before the clip, and a clean could take that master).
                 with files.working(before):
                     compared = compare(before, output / 'render')
                     if clip is not None:
@@ -276,7 +274,7 @@ def revision_round(project_file, output, config_file, previous=None, cache=None,
                 show(summary.compare(compared, compare_file))
             else:
                 show('No previous round to compare with (--previous names one).')
-            # 0.12 (D4): the plan's intensities beside the levels the render measured, a description
+            # the plan's intensities beside the levels the render measured, a description
             from .plan import arc as planned_arc
             shape = planned_arc(p, rendered)
             if shape is not None:

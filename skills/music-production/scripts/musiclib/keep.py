@@ -1,4 +1,4 @@
-"""Velocities kept across a revision (0.12, design B3.7).
+"""Velocities kept across a revision.
 
 Under version 2, `expression.apply` records beside each note's shaped values what it was shaped from
 (`performance.notes[id].in`): a digest of the note itself (its id, pitch, onset and length, and its written velocity,
@@ -67,7 +67,7 @@ def digests(track, written, starts=()):
     own = {n['id']: _digest([n['id'], n['pitch'], n['on'], n['duration'], written[n['id']]]) for n in track['notes']}
     out = {}
     for group in phrases(track, starts):
-        # the phrase's own label too (a run between rests has none): renaming a phrase reshapes it (b012b)
+        # the phrase's own label too (a run between rests has none): renaming a phrase reshapes it
         whole = _digest([group[0].get('phrase'), sorted(own[n['id']] for n in group)])
         for n in group:
             out[n['id']] = {'note': own[n['id']], 'phrase': whole}

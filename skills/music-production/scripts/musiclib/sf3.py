@@ -1,10 +1,10 @@
-"""SF3 banks (0.13, C1 and C2): each sample of a bank encoded alone as an Ogg Vorbis stream, the bank written by sf2.write.
+"""SF3 banks: each sample of a bank encoded alone as an Ogg Vorbis stream, the bank written by sf2.write.
 
 The format is the one sf2.py reads (FluidSynth's "SoundFont3Format"): a sample's stream in `smpl`, its byte offsets as its
 start and end, its loop counted in frames from its own start, bit 4 of its type set.  Each take is encoded by the
 configuration's FFmpeg with libvorbis, mono (a stereo pair as its two mono samples, as SF2 stores them), at a quality
 (`-q:a`, 6 by default: the piano-lite trial's), with bit-exact output: FFmpeg's Ogg muxer otherwise writes a random stream
-serial, and the same bank gave other bytes each time (Astra's review d013a), where a lite bank's SHA-256 must be locked
+serial, and the same bank gave other bytes each time, where a lite bank's SHA-256 must be locked
 like a full one's.  A stream's last granule must be its take's frame count, or the take is refused.
 
 Imported by soundbank.py and the converter, never by the synthesis closure (render.SYNTHESIS)."""
@@ -56,7 +56,7 @@ def normalized(samples, instruments):
     the bank plays at the same levels whether the player scales a compressed sample to its peak or not.  FluidSynth
     2.6.1 scales each SF3 sample to its peak as it decodes it and 2.6.3 does not: measured on one bank, a take at -6 dBFS
     played 5.94 dB louder from SF3 than from SF2 with 2.6.1 and 0.07 dB with 2.6.3; two takes 12 dB apart played 0.004 dB
-    apart, and a stereo pair lost its balance (Astra's review b013a).  FluidSynth applies generator 48 at 0.4 of its
+    apart, and a stereo pair lost its balance.  FluidSynth applies generator 48 at 0.4 of its
     centibels (sf2.EMU_ATTENUATION), so the attenuation written is the gain over 0.4.  A take whose zones cannot hold its
     whole attenuation is raised only as far as they can.  Returns new (samples, instruments)."""
     insts = [{**it, 'global': dict(it.get('global') or {}), 'zones': [{**z, 'gens': dict(z['gens'])} for z in it['zones']]} for it in instruments]
@@ -99,7 +99,7 @@ def write(path, name, samples, instruments, presets, ffmpeg, quality=QUALITY, jo
 
 
 def convert(source, output, ffmpeg, quality=QUALITY, jobs=None, new=True):
-    """A built SF2 written again as SF3 (0.13, C2: the lite banks): every preset's tables as read (characters.subset:
+    """A built SF2 written again as SF3 (the lite banks): every preset's tables as read (characters.subset:
     zones, generators, modulators, loops and links), each take raised to full scale with its zones attenuated by as much
     and encoded alone; INFO's name and copyright kept, its comment saying how the bank was made and from which.  A bank
     with 24-bit samples is refused (none of the listed builds has one).  Returns what was made: the source's SHA-256 and

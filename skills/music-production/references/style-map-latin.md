@@ -209,21 +209,4 @@ the Andalusian cadence, twelve-beat cycles, handclaps. `latin/flamenco`
 
 ## Sources
 
-- Ableton. *Learning Music*, [Tempo and genre](https://learningmusic.ableton.com/make-beats/tempo-and-genre.html),
-  read 9 November 2026: "typical" tempo ranges for dub, hip-hop, house, techno and trance, dubstep, and drum and
-  bass.
-- Nieto, O., McCallum, M., Davies, M. E. P., Robertson, A., Stark, A. and Egozy, E. (2019). [The Harmonix Set: Beats,
-  Downbeats, and Functional Segment Annotations of Western Popular Music](https://archives.ismir.net/ismir2019/paper/000068.pdf).
-  *Proceedings of ISMIR 2019*, 565–572: 912 full tracks annotated by professional musicians, chosen for rhythm
-  games with a lean toward EDM and danceable pop; the annotations under the MIT licence. The tempos and section
-  lengths by the set's genre labels are measured here: the metadata's BPM, and the downbeats from each section's
-  start to the next.
-- TalkingBass (2019): in [jazz-and-funk.md](jazz-and-funk.md).
-- Wikipedia, read 9 November 2026: [Bossa nova](https://en.wikipedia.org/wiki/Bossa_nova),
-  [Samba](https://en.wikipedia.org/wiki/Samba), [Salsa music](https://en.wikipedia.org/wiki/Salsa_music),
-  [Latin jazz](https://en.wikipedia.org/wiki/Latin_jazz), [Reggae](https://en.wikipedia.org/wiki/Reggae),
-  [Ska](https://en.wikipedia.org/wiki/Ska), [Calypso music](https://en.wikipedia.org/wiki/Calypso_music),
-  [Soca music](https://en.wikipedia.org/wiki/Soca_music), [Steelpan](https://en.wikipedia.org/wiki/Steelpan),
-  [Reggaeton](https://en.wikipedia.org/wiki/Reggaeton),
-  [Tango music](https://en.wikipedia.org/wiki/Tango_music), [Cumbia](https://en.wikipedia.org/wiki/Cumbia),
-  [Flamenco](https://en.wikipedia.org/wiki/Flamenco), with the sources they cite (Manuel 2006, Rossy 1998).
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-latinmd).

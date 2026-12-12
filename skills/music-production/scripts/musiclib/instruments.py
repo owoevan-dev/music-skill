@@ -1,8 +1,8 @@
 """studio.py instruments: the configured banks' presets found by words of their name, their General MIDI family or
 their bank, each with the keys its samples cover and its velocity ranges, both read from the bank itself, and what the
-skill's preset list (references/soundbank-presets.md) gives for it (0.8 step 2.6: notes outside an instrument's range
+skill's preset list (references/soundbank-presets.md) gives for it (notes outside an instrument's range
 were the 0.7 agents' most frequent failure, 7 of 43).  The bank and program it reports are what a part's `soundfont`
-and `patch` take (schema.md), so a part need not guess them."""
+and `patch` take (schema-sounds.md), so a part need not guess them."""
 import difflib
 import functools
 import json
@@ -40,8 +40,8 @@ def pairs(bank, preset, spent=None):
     velocities), keys and velocities the ranges the two share.  A preset zone and an instrument zone sound together
     where their key ranges and their velocity ranges both overlap; each zone without its own range takes its global
     zone's, the first zone when it names no instrument or sample (SoundFont 2.04, 7.3 and 7.7).  instruments and
-    review read a preset through this one walk (review's own read no global zone and no velocity: the third outside
-    review; over the 679 presets installed the two gave the same keys and shifts).  At most MAX_PAIRS pairs are looked
+    review read a preset through this one walk (review's own read no global zone and no velocity;
+    over the 679 presets installed the two gave the same keys and shifts).  At most MAX_PAIRS pairs are looked
     at for all the presets that share `spent` (one bank's: many presets on one large instrument each stayed under a
     bound a preset)."""
     glob = lambda zones: zones[0]['gens'] if zones and zones[0]['target'] is None else {}
@@ -79,7 +79,7 @@ def measured(bank, preset, spent=None):
 def zones_of(config_file, bank, bank_no, program):
     """The (keys, velocities) of each zone pair that sounds in a configured preset (pairs), merged where equal: what a
     note may be written on and how hard it may be played to sound (a preset may give a key a sample at some velocities
-    only: start's placeholder at velocity 64 was silent on one of 90-127, the review of 0.8.0)."""
+    only: start's placeholder at velocity 64 was silent on one of 90-127)."""
     configured = banks(config_file)
     if bank not in configured:
         raise ValueError(f'No configured bank is named {files.one_line(bank)!r}; the configuration names {", ".join(sorted(configured))}')
@@ -119,7 +119,7 @@ def banks(config_file):
     if not isinstance(config, dict):
         raise ValueError(f'{config_file}: a configuration is a JSON object')
     config = audio.absolute_paths(config, Path(config_file).resolve().parent, config_file)
-    if 'default' in (config.get('soundfonts') or {}):   # the name doctor and the render refuse there (it listed that bank: the review of 0.8.0)
+    if 'default' in (config.get('soundfonts') or {}):   # the name doctor and the render refuse there (it listed that bank)
         raise ValueError(f'{config_file}: soundfonts must map lower-case names (not "default") to entries; "default" is the bank under "soundfont"')
     out = {'default': config['soundfont']['path']} if isinstance(config.get('soundfont'), dict) else {}
     out.update({name: e['path'] for name, e in (config.get('soundfonts') or {}).items() if isinstance(e, dict) and 'path' in e})
@@ -127,10 +127,10 @@ def banks(config_file):
 
 
 def sfz_rows(config_file, words):
-    """The configured SFZ instruments (0.14, `sfz_instruments`, registered with add-sfz) every word matches, in its
+    """The configured SFZ instruments (`sfz_instruments`, registered with add-sfz) every word matches, in its
     registered name, its main file's path or the words "sfz" and "sfizz": each with the keys its regions cover as
     registration read them, whether a region-choosing opcode was left unread (then the keys are uncertain), and the
-    spellings a part and an audition take (Astra's review p014b: one just registered was not found)."""
+    spellings a part and an audition take (one just registered was not found)."""
     from . import sfizz
     config = files.read_json(os.path.abspath(config_file))
     table = config.get('sfz_instruments') if isinstance(config, dict) else None
@@ -141,8 +141,8 @@ def sfz_rows(config_file, words):
         text = f'{name} {entry["main"]} sfz sfizz'.lower()
         if words and not all(w in text for w in words):
             continue
-        runs = sfizz.valid_runs(entry.get('key_ranges'))   # a malformed record: the span it records (Astra p014g, p014h)
-        if runs is not None:   # the keys its regions play, where the registration records them (Astra p014f)
+        runs = sfizz.valid_runs(entry.get('key_ranges'))   # a malformed record: the span it records
+        if runs is not None:   # the keys its regions play, where the registration records them
             keys = [runs[0][0], runs[-1][1]] if runs else None
         else:
             span = sfizz.valid_runs([entry.get('keys')])
@@ -155,9 +155,9 @@ def sfz_rows(config_file, words):
 
 
 def vst3_rows(config_file, words):
-    """The configured VST3 plugins (0.14, `vst3`, added with add-vst3 or install) every word matches, in their name, their
+    """The configured VST3 plugins (`vst3`, added with add-vst3 or install) every word matches, in their name, their
     file's name, their component or the words "vst3" and "vst": each with the spelling a part takes and the command that
-    sets its sound (Astra's review p014c: a configured plugin was not found).  Nothing is loaded."""
+    sets its sound (a configured plugin was not found).  Nothing is loaded."""
     config = files.read_json(os.path.abspath(config_file))
     table = config.get('vst3') if isinstance(config, dict) else None
     out = []
@@ -181,7 +181,7 @@ def search(config_file, words, bank=None):
     word, those that have the most are given (`every_word` false, each with the words it `has`): a search for
     "electric bass slap" is answered with "Slap Bass".  Where no word matches, the refusal names the nearest word
     that would, and the synthesizers' own lists."""
-    words = [x for w in words for x in w.lower().split()]   # one quoted argument, "vcsl 0:0", is its words (the walkthrough of 0.9.1)
+    words = [x for w in words for x in w.lower().split()]   # one quoted argument, "vcsl 0:0", is its words
     numbers = [w for w in words if re.fullmatch(r'\d+:\d+', w)]
     if len(numbers) > 1:
         raise ValueError(f'instruments takes one bank number and program at a time, not {" and ".join(numbers)}')
@@ -224,7 +224,7 @@ def search(config_file, words, bank=None):
             row = {'bank': name, 'patch': {'bank': p['bank'], 'program': p['program']}, 'preset': p['name'], 'family': family,
                    'keys': f'{note(min(keys))}-{note(max(keys))}' if keys else None, 'keys_midi': [min(keys), max(keys)] if keys else None,
                    'keys_without_a_sample': (max(keys) - min(keys) + 1 - len(keys)) if keys else None, 'key_ranges': key_ranges(keys),
-                   'velocity_ranges': len(ranges), 'velocities': [list(v) for v in ranges]}   # the ranges too, not their count alone (the review of 0.8.0)
+                   'velocity_ranges': len(ranges), 'velocities': [list(v) for v in ranges]}   # the ranges too, not their count alone
             if len(keys) >= 120:   # a General MIDI bank stretches its samples over the keyboard: the keys say nothing of the instrument
                 row['every_key'] = (f'the bank stretches its samples over {len(keys)} of the 128 keys: take the instrument\'s range from '
                                     'orchestration.md')
@@ -243,7 +243,7 @@ def search(config_file, words, bank=None):
         synth_file = Path(__file__).resolve().parents[2] / 'references' / 'synth-presets.json'
         builtin = sorted(json.loads(synth_file.read_text(encoding='utf-8')).get('presets', {})) if synth_file.is_file() else []
         named = [w for w in words if w in builtin]
-        # nor are an enabled plugin's synth presets (0.14; the second walkthrough of 0.14 asked for a pack's night_pad and was
+        # nor are an enabled plugin's synth presets (a search for a pack's night_pad was
         # told of the core's presets alone): read from the configuration's plugins, only to name one, never to install
         theirs = []
         if not named:
@@ -256,15 +256,18 @@ def search(config_file, words, bank=None):
         if named or theirs:
             hint = []   # the word names a preset of the synthesizers: a near word of the banks would only mislead
         raise ValueError(f'No configured preset matches {asked!r}' + (f'; did you mean {hint[0]!r}?' if hint else '.')
-                         + (f' {named[0]!r} is a built-in synth preset: "engine": "synth", "synth": {{"preset": "{named[0]}"}}.' if named else '')
-                         + (f' {files.one_line(theirs[0])!r} is a synth preset of an enabled plugin: "engine": "synth", "synth": {{"preset": "{files.one_line(theirs[0])}"}}.' if theirs else '')
+                         # each as a project writes it and as start --part and audition --sounds take it
+                         + (f' {named[0]!r} is a built-in synth preset: "engine": "synth", "synth": {{"preset": "{named[0]}"}}'
+                            f' (start and audition take it as synth:{named[0]}).' if named else '')
+                         + (f' {files.one_line(theirs[0])!r} is a synth preset of an enabled plugin: "engine": "synth", "synth": {{"preset": "{files.one_line(theirs[0])}"}}'
+                            f' (start and audition take it as synth:{files.one_line(theirs[0])}).' if theirs else '')
                          + ' Words match a preset\'s name, its family (' + ', '.join(FAMILIES) + ') or its bank; a bank number and '
                          'program are written 0:41. A kit\'s single sounds (a tambourine, a cabasa) are keys of its preset: '
                          'references/soundbank-presets.md has the kits\' key maps. The synthesizers are not in the banks: references/synth-presets.json lists the '
                          'built-in presets, and studio.py sounds finds the Surge XT patches.')
     rows.sort(key=lambda r: (r['bank'], r['patch']['bank'], r['patch']['program']))
     return {'count': len(rows), 'every_word': every or bool(sfz or plugged), 'words': len(words), 'presets': rows, 'sfz': sfz, 'vst3': plugged,
-            'note': ('A part plays one with "soundfont": <bank> and "patch": {"bank": ..., "program": ...} (schema.md). keys: the '
+            'note': ('A part plays one with "soundfont": <bank> and "patch": {"bank": ..., "program": ...} (schema-sounds.md). keys: the '
                      'notes its samples cover (MIDI 60 is C4), read from the bank; write inside them, and nearer the middle for an '
                      'even tone. family is General MIDI\'s name for the program number, which a bank of one instrument need not '
                      'follow (a guitar on program 0 is listed under piano). velocity_ranges counts the ranges of velocity its '
@@ -283,8 +286,8 @@ def summary(found):
                      + f'; a part: "engine": "sfizz", "sfizz": {{"instrument": "{r["instrument"]}"}}; audition: {r["audition"]}')
     for r in found.get('vst3') or ():
         # whether it is an instrument or an effect is known only once it is loaded, which a listing does not do: both places
-        # are given, each with its command, and vst3 setup refuses the wrong one (the second 0.14 walkthrough read the
-        # instrument and the effect worded alike)
+        # are given, each with its command, and vst3 setup refuses the wrong one (the
+        # instrument and the effect were worded alike)
         lines.append(f'VST3 plugin {r["plugin"]} ({r["file"]}' + (f', {r["component"]}' if r.get('component') else '') + '): an instrument '
                      f'is a part\'s sound, "engine": "vst3", "vst3": {{"plugin": "{r["plugin"]}"}}, set by {r["setup"]}; an effect is a slot '
                      f'of a part\'s mix.vst3_fx, {{"plugin": "{r["plugin"]}"}}, set by the same command with --slot <n>. Which of the two it is shows '

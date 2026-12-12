@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). Revising a piece: excerpts, compare, a one-note and a mix revision, auditions, rounds.
+"""selfcheck.py's checks of one area. Revising a piece: excerpts, compare, a one-note and a mix revision, auditions, rounds.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -107,7 +107,7 @@ def define(S):
         midi = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'export-midi', str(song), '--output', str(work / 'passage_v2.mid')],
                               capture_output=True, text=True, encoding='utf-8')
         assert midi.returncode == 0 and 'authored performance' in midi.stderr, midi.stderr
-        if config:   # with --config, the MIDI the render plays (b012c 1: main() bound load_config locally and this crashed)
+        if config:   # with --config, the MIDI the render plays (main() bound load_config locally and this crashed)
             played = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'export-midi', str(song), '--output', str(work / 'passage_v2_played.mid'),
                                      '--config', str(config)], capture_output=True, text=True, encoding='utf-8')
             assert played.returncode == 0 and (work / 'passage_v2_played.mid').is_file(), played.stderr
@@ -205,7 +205,6 @@ def define(S):
         p=example();q=extract(p,3,2);validate(q);a=Clock(p);b=Clock(q)
         assert q['clock']['tempo'][0]==[0,112] and abs(b.end-(a.seconds(16)-a.seconds(8)))<1e-8
         assert q['sections'][0]['start_bar']==0 and q['clock']['bars']==2
-        # 0.9 step 5 (left by the reviews of the movement and of the headphone version).
         # 1. A written tempo point inside a ritardando, off the ritardando's steps of an eighth of a beat, put the
         #    written tempo back until the next step: a sixteenth of a beat at 60 in the middle of a slowing that had
         #    reached 70 and went on to 30.  The point changes what the curve multiplies, not the curve.  A passage cut
@@ -253,7 +252,7 @@ def define(S):
         tail_map=dict(map(tuple,effective_tempo(first_bar)));assert abs(tail_map[4.0]-whole_map[4.0])<1e-3 and abs(tail_map[4.0]-34.8948)<1e-3,(tail_map,whole_map[4.0])
         # (d) a ritardando shorter than a step was read past its own end: no tempo, and a division by it
         short,x=played([[0,120],[3.9,100]],[[3.859375,4,.5]]);assert min(short.values())>=50-1e-6 and Clock(x).seconds(12)>0,short
-        # The second review: the map was still laid through places rounded to six decimals, so a beat that they do
+        # the map was still laid through places rounded to six decimals, so a beat that they do
         # not hold went wrong at a span's edges.  It is laid by walking the events at their exact beats.
         # (e) a tempo change exactly where a ritardando ends, on a triplet's beat: the written tempo from there on
         #     (120 stayed for the rest of the piece after a span to 1/3, and 30 after one to 2/3)
@@ -267,7 +266,7 @@ def define(S):
         assert abs(whole_map[16.0]-46.5363)<1e-3 and abs(tail_map[16.0]-whole_map[16.0])<1e-3,(whole_map[16.0],tail_map[16.0])
         # (h) a span that has ended when the piece begins slows nothing (the whole piece played at 77 for 120)
         m,_=played([[0,120]],[[-.08,0,.5]]);assert m=={0.0:120.0},m
-        # The third review.  (j) Two ritardandi that start a step on one tick (thirds of a beat, added up two ways,
+        # (j) Two ritardandi that start a step on one tick (thirds of a beat, added up two ways,
         # differ in their last bit): the later written lays its step over the earlier, as it always did; the order of
         # two floats a rounding apart decided it.
         m,_=played([[0,120]],[[1/3,10/3,.5],[4/3,7/3,.9]]);assert abs(m[round(25/12,6)]-110.3494)<1e-3,m[round(25/12,6)]
@@ -305,7 +304,7 @@ def define(S):
         assert abs(inside[4.125004]/inside[4.125]-60/150)<1e-3 and abs(inside[4.25]/60-(1+(.5**2-1)*(4.25+1/16-4)/4)**.5)<1e-3,sorted(inside.items())[:6]
         # and two points nearer than the map's six decimals: the later written is the one at that place
         same,_=played([[0,120],[1,150],[1.0000004,60]],[[15,16,.6]],bars=4);assert same[1.0]==60,sorted(same.items())[:3]
-        # (a review of 0.9) The chord in force at the cut is the passage's first chord: only the chords that begin
+        # The chord in force at the cut is the passage's first chord: only the chords that begin
         # in the passage were kept, so its first notes were read against no chord.  One written on the cut stands.
         hq=copy.deepcopy(r);hq['clock'].update(bars=3,tempo=[[0,120]]);hq['clock'].pop('rubato',None);hq['sections']=[dict(hq['sections'][0],start_bar=0,bars=3)]
         for t in hq['tracks']:t['notes']=[];t['performance']={'notes':{},'cc':[]}
@@ -403,7 +402,7 @@ def define(S):
             out=work/'compare_unit'/name;(out/'stems').mkdir(parents=True,exist_ok=True)
             save_json(out/'project.json',proj);save_json(out/'report.json',{'renderer_sha256':'one','master':{'integrated_lufs':-18}})
             again=lambda k:k+('2' if name in ('note','quiet_bass') and k=='piano' else '')
-            # 0.9 step 5: in "louder" the bass was synthesized again and came out the same (its cache entry gone,
+            # in "louder" the bass was synthesized again and came out the same (its cache entry gone,
             # say), the other parts were taken from the cache; "note" has receipts of before 0.9, which do not say
             # in "quiet_bass" every part came from the cache: the piano, whose audio differs from "before", was
             # synthesized in an earlier render of that version (versions A, B, then A again: the review of step 5)
@@ -424,15 +423,14 @@ def define(S):
         m=compare(work/'compare_unit'/'before',work/'compare_unit'/'louder');g=m['files']
         assert m['summary']['project']==['lead mix: level_dbfs -25 -> -24'] and m['synthesis']['synthesized_again']==[]
         # a part is "reused" where the later render took its synthesis from the cache, not wherever the audio is the
-        # same (left by the reviews of 0.8 and 0.9); neither list is a change, so the summary has neither
+        # same; neither list is a change, so the summary has neither
         others=sorted(k for k in stems if k!='bass')
         assert sorted(m['synthesis']['reused'])==others and m['synthesis']['same_audio_synthesized_again']==['bass'],m['synthesis']
         assert 'reused' not in m['summary'] and 'same_audio_synthesized_again' not in m['summary'],m['summary']
         assert sorted(r['synthesis']['reused'])==sorted(k for k in stems if k!='piano') and r['synthesis']['same_audio_synthesized_again']==[],r['synthesis']
         assert g['stems']['lead']['level_db']==1 and not g['stems']['lead']['passages'] and m['summary']['changed']['stems']=={'lead':'level only, +1.00 dB'}
         assert not real(g['premix']['premix']) and not real(g['master']['master']),(g['premix'],g['master'])
-        # A clip not made says why: the masters identical, or only one gain apart (that was said to leave them alike:
-        # GPT Pro's eighth review of 0.4.0, Y04).
+        # A clip not made says why: the masters identical, or only one gain apart (that was said to leave them alike).
         from musiclib import summary as said
         base={'before':'a','after':'b','summary':{},'master_lufs':[-24,-28],'clip':None}
         level_only=said.compare({**base,'files':{'master':{'master':{'identical':False,'level_db':-4.0,'passages':[]}}}},work/'c.json')
@@ -445,20 +443,20 @@ def define(S):
         assert q['synthesis']['changed_from_cache']==['piano'] and q['synthesis']['synthesized_again']==[] and q['summary']['changed_from_cache']==['piano'],q['synthesis']
         told=said.compare(q,work/'compare_unit'/'quiet.json');assert 'Changed, taken from the cache: piano.' in told and 'Synthesized again' not in told,told
         assert r['synthesis']['changed_from_cache']==[] and 'Synthesized again: piano.' in said.compare(r,work/'compare_unit'/'note.json')
-        # (the second review: so is a take of the same inputs that the later render took from the cache, a Surge XT
+        # (so is a take of the same inputs that the later render took from the cache, a Surge XT
         # part's earlier take: it is other audio from the cache, not a new take)
         from musiclib.compare import synthesis
         take=lambda hit:synthesis({'receipts':{'lead':{'cache_key':'k','raw_sha256':'one'}}},{'receipts':{'lead':{'cache_key':'k','raw_sha256':'two','cache_hit':hit}}})
         assert take(True)['changed_from_cache']==['lead'] and take(True)['same_inputs_new_take']==[] and take(False)['same_inputs_new_take']==['lead'] and take(False)['changed_from_cache']==[]
-        # The walkthrough of 0.9: a passage in the tail was named by bars the piece does not have ("26:3-28:1" of 24
+        # a passage in the tail was named by bars the piece does not have ("26:3-28:1" of 24
         # bars).  A place after the last bar is named by its seconds past the end.
         from musiclib.compare import position
-        # (the owner's review: this compared the result with itself) half a second before the end is a bar and a
+        # (this compared the result with itself) half a second before the end is a bar and a
         # beat, worked out here from the clock: the beat to a twentieth
         last=clock.end;b_=clock.beat(last-.5);want_=f'{int(b_//clock.beats_per_bar)+1}:{round((b_%clock.beats_per_bar+1)/.05)*.05:g}'
         assert position(clock,last-.5)==want_ and int(want_.split(':')[0])==round(clock.total_beats/clock.beats_per_bar) and want_!=position(clock,last),(position(clock,last-.5),want_)
         assert position(clock,last)=='end+0s' and position(clock,last+1.25)=='end+1.25s' and position(clock,0)=='1:1',(position(clock,last),position(clock,last+1.25))
-        # (the third review: a window's edge a hundredth of a second before the end rounds to the end, not to the
+        # (a window's edge a hundredth of a second before the end rounds to the end, not to the
         # first beat of a bar the piece does not have)
         assert position(clock,last-.01)=='end+0s' and ':' in position(clock,last-.2),position(clock,last-.01)
         assert h['stems']['bass']['level_db']==6.02 and not h['stems']['bass']['passages'],h['stems']['bass']
@@ -581,7 +579,7 @@ def define(S):
         assert describe(e).startswith('no overall level'),describe(e)
         return out
     def excerpt_keeps_the_piece_at_its_edges():
-        # An excerpt plays its passage as the piece does at both cuts (the cases the second review of 0.4.0 found): a
+        # An excerpt plays its passage as the piece does at both cuts: a
         # linear CC ramp takes its value at the cut, a note held over the cut but stopped before it as played is not
         # re-attacked, a note a float hair under the end is not in the passage, a half-tick note lands on the piece's
         # tick, and the piece's ritardando into a boundary at the passage's end is kept (clock.rubato.spans).
@@ -611,7 +609,7 @@ def define(S):
         # short gate re-attacked at the cut ends where it ended (not where its gate would end the cut note), a note
         # written before the cut but played after it starts where it started, and one held past the end sounds to the
         # end.  A legato overlap, written to end before the cut, is not re-attacked: it belongs to the next note's
-        # attack.  (Cases two reviews of 0.4.0 found.)
+        # attack.
         p=example();p.pop('harmony',None);p['clock']={'bars':3,'meter':[4,4],'tempo':[[0,120],[6,90]],'tail_seconds':1}
         p['sections']=[{'id':'a','start_bar':0,'bars':3}];t=copy.deepcopy(p['tracks'][0])
         t['notes']=[{'id':'long','on':0,'duration':8,'pitch':60},{'id':'legato','on':2,'duration':1.5,'pitch':64},
@@ -624,8 +622,8 @@ def define(S):
         assert part=={k:v for k,v in piece.items() if k!='legato'} and sorted(part)==['late','long','over'],(piece,part)
         # A note of the next bar that the part's offset plays early is the next passage's, so a part that plays a few
         # milliseconds ahead (offset_ms for slow attacks) leaves every passage valid; so does a legato line over a bar
-        # line on the additive lead, and a laid-back part whose held note a re-attack cannot reach.  (Found by a
-        # review of 0.4.0: each stopped excerpt and audition.)
+        # line on the additive lead, and a laid-back part whose held note a re-attack cannot reach.
+        # (each stopped excerpt and audition.)
         for offset in (-5,-15,-150,-300,250):
             p=example();bass=next(t for t in p['tracks'] if t['id']=='bass');bass['performance']['offset_ms']=offset
             next(n for n in bass['notes'] if n['id']=='bass_n0')['duration']=3.885;validate(p)
@@ -634,7 +632,7 @@ def define(S):
         validate(p);extract(p,2,2)
         # A part held to one written line (the additive lead) whose note crosses the cut, its gate carrying it into the
         # next note: the re-attack ends where the next note begins, at gate 1.6, rather than overlapping it as written,
-        # which validate refuses.  (Found by the stress test of 0.4.0: 6 % of random projects with an additive lead.)
+        # which validate refuses.  (6 % of random projects with an additive lead.)
         p=example();p.pop('harmony',None);lead=next(t for t in p['tracks'] if t['engine']=='additive')
         lead['notes']=[{'id':'over','on':3.5,'duration':.75,'pitch':72},{'id':'next','on':4.25,'duration':1.0,'pitch':74}]
         lead['performance']={'notes':{'over':{'velocity':90,'gate':1.5},'next':{'velocity':90}},'cc':[]};validate(p)
@@ -644,7 +642,6 @@ def define(S):
         # A note written just before the cut that its timing plays after it, where the piece struck a note of its key
         # on the cut first: it is written where it plays, not onto the cut (two strikes of one key there as written,
         # which validate refused); and a short note of the passage played wholly before it sounds at its start.
-        # (Found by the stress test of 0.4.0.)
         p=example();p.pop('harmony',None);p['clock']['tempo']=[[0,120]];t=p['tracks'][0];bpb=Clock(p).beats_per_bar
         t['notes']=[{'id':'late','on':bpb-.05,'duration':.8,'pitch':67},{'id':'cut','on':float(bpb),'duration':1.0,'pitch':67},
                     {'id':'blip','on':bpb+2.02,'duration':.05,'pitch':72},{'id':'bar','on':bpb+3.0,'duration':.5,'pitch':74}]
@@ -654,10 +651,10 @@ def define(S):
         t['notes'][2]['on']=bpb+.02;t['performance']['notes']['blip']['timing_ms']=-80;validate(p)
         q=extract(p,2,1);played={x['id']:x for x in performed(q['tracks'][0],Clock(q),True)}
         assert 'blip' in played and played['blip']['tick']==0,played
-        # An older free-form harmony object, which schema.md still accepts, stays as it is (it stopped extract).
+        # An older free-form harmony object, which schema-plan.md still accepts, stays as it is (it stopped extract).
         p=example();p['harmony']={'changes':'C major then G major'};validate(p)
         assert extract(p,2,1)['harmony']=={'changes':'C major then G major'}
-        # From GPT Pro's fourth review of 0.4.0: a one-line part whose note a same-key move puts inside the one before
+        # A one-line part whose note a same-key move puts inside the one before
         # it, or within a tick of another, extracts as one line; a note played early that leaves a hair under a tick to
         # the passage's end keeps a whole tick; the rhythmic gate goes on where the piece's pattern stands at the cut.
         def line(engine,bpm,notes,**perf):
@@ -683,7 +680,7 @@ def define(S):
             c=Clock(project);y,_=production.gate(np.ones((int(seconds*48000),2)),project['tracks'][0],c);return float(y[int(c.seconds(beat)*48000),0])
         for beat in (.1,.3,.6,1.6,3.1):
             assert abs(gain(gated,4+beat,4)-gain(q,beat,2))<1e-3,(beat,gain(gated,4+beat,4),gain(q,beat,2))
-        # From GPT Pro's fifth review of 0.4.0: after a same-key move, a note of the passage keeps its length (the
+        # After a same-key move, a note of the passage keeps its length (the
         # one-line pass cut it by the written order, 500 to 25 ms); a note that sounds one tick after a change of tempo
         # stays (a tick at the excerpt's first tempo was the test).
         for engine,extra in (('additive',{}),('soundfont',{'legato':{'mode':'slur'},'bend_range':12})):
@@ -706,7 +703,7 @@ def define(S):
                 want={x['id']:(x['tick']-4*TPQ,x['end_tick']-4*TPQ) for x in performed(src['tracks'][0],Clock(src),True)}
                 got={x['id']:(x['tick'],x['end_tick']) for x in performed(q['tracks'][0],Clock(q),True)}
                 assert got==want,(engine,pitch,got,want)
-        # From GPT Pro's sixth review of 0.4.0: a pickup at gate 1.6 and a note of the passage played early leave the
+        # A pickup at gate 1.6 and a note of the passage played early leave the
         # passage's notes their lengths, the pickup ending sooner (one of them ended 68 ms early); in a chordal part, a
         # pickup that the passage strikes again on the cut is written a few ticks later, its timing keeping where it
         # plays (it was left out).
@@ -722,14 +719,14 @@ def define(S):
         assert played(q)==played(chord,4*TPQ),(played(q),played(chord,4*TPQ))
         return {'cases':33}
     def faults_a_run_could_not_see_are_said():
-        # 0.9.2 (research/design-0.9.2.md, S1 to S5): what the real pieces of 0.9.1 went past without a word.
+        # what the real pieces of 0.9.1 went past without a word.
         import os,subprocess,sys
         from musiclib import summary as sm
         from musiclib.review import bends_across,review
         from musiclib.revision import answered_moved,since
         from musiclib.starter import behind_script
         folder=work/'unsaid';folder.mkdir()
-        # The walkthrough's wording: a tie is said as one, a reason is cut at a word.
+        # The wording: a tie is said as one, a reason is cut at a word.
         from musiclib.review import most_of
         assert most_of({'a':1,'b':1})=='a and b' and most_of({'a':3,'b':1})=='a' and most_of({k:1 for k in 'abcde'})=='a and b and c and others'
         assert sm._cut('rising fourth then a fall',12)=='rising...' and sm._cut('short',12)=='short'
@@ -941,8 +938,7 @@ def define(S):
                 run=subprocess.run([sys.executable,str(SCRIPTS.joinpath('studio.py')),'compare',str(rest),str(added),'--output',str(report),*extra],capture_output=True,text=True,encoding='utf-8',errors='replace')
                 saved=json.loads(report.read_text(encoding='utf-8')) if report.is_file() else {}
                 assert run.returncode==0 and saved.get('clip',{}).get('error') and saved['files']['master']['master']['passages'],(why,run.stderr[-600:],saved.get('clip'))
-            # --json prints the report as saved, its folders relative to it, not the one with local paths.  (Found by a
-            # review of 0.4.0.)
+            # --json prints the report as saved, its folders relative to it, not the one with local paths.
             report=work/'cli_json.json'
             run=subprocess.run([sys.executable,str(SCRIPTS.joinpath('studio.py')),'compare',str(rest),str(added),'--output',str(report),'--json'],capture_output=True,text=True,encoding='utf-8',errors='replace')
             assert run.returncode==0 and json.loads(run.stdout)==json.loads(report.read_text(encoding='utf-8')),run.stderr[-600:]
@@ -1037,8 +1033,7 @@ def define(S):
             ran=[json.loads((f/'render'/'report.json').read_text(encoding='utf-8')) for f in sorted((work/'audition_jobs_one').iterdir()) if (f/'render').is_dir()]
             assert len(ran)==2 and all(x['jobs']==1 and x['stem_count']==2 for x in ran),[(x['jobs'],x['stem_count']) for x in ran]
             # The versions play at one loudness as cut, not as rendered: a long release whose note is on the passage's
-            # last beat counted its ring-out past the cut and played 2 LU above the version matched to it (GPT Pro's
-            # eighth review of 0.4.0, Y01).
+            # last beat counted its ring-out past the cut and played 2 LU above the version matched to it.
             late=copy.deepcopy(q);late['clock']={'bars':1,'meter':[4,4],'tempo':[[0,120]],'tail_seconds':10}
             late['sections']=[{'id':'a','start_bar':0,'bars':1,'intent':'a line'}]
             pad=late['tracks'][0];pad['synth']={'preset':'warm_pad','amp':{'attack':1.2,'decay':1.0,'sustain':.9,'release':4.0}}
@@ -1108,7 +1103,7 @@ def define(S):
             assert twice.returncode==2 and 'compare_r1.json exists' in twice.stderr and not (proj/'r2'/'render'/'compare_render.json').exists(),twice.stderr[-500:]
             # A WAV reference is converted and metered by FFmpeg, which --config names (a mutant without the option lived
             # through every check: the same sample).  The render's own master as the reference: every difference is 0,
-            # so a command that left the reference out, or compared another file, is seen (the outside review).
+            # so a command that left the reference out, or compared another file, is seen.
             ref=studio('analyze',proj/'r2','--reference',proj/'r2'/'render'/'master.wav','--config',config,'--output',proj/'r2_against_itself.json')
             assert ref.returncode==0,ref.stderr[-800:]
             got=json.loads((proj/'r2_against_itself.json').read_text(encoding='utf-8'))['reference_comparison']
@@ -1116,8 +1111,8 @@ def define(S):
             assert got['reference'] and 'master' in str(got['reference']) and all(v is not None and abs(v)<=.1 for v in flat),got
             # And against another file: the master 6 dB down under a name of its own.  Every level falls by the same
             # 6.02 dB, so the master measures that much louder, and the spectra, each levelled at its own line, match.
-            # A command that measured the render's own master whatever file it was given passed the comparison above
-            # (0.8's second outside review, 2026-11-16); here it measures 0 dB and names master.wav.
+            # A command that measured the render's own master whatever file it was given passed the comparison above;
+            # here it measures 0 dB and names master.wav.
             x,_=audio.read_wav(proj/'r2'/'render'/'master.wav');audio.write_wav(proj/'quieter_reference.wav',np.asarray(x,dtype=np.float32)*0.5);del x
             ref=studio('analyze',proj/'r2','--reference',proj/'quieter_reference.wav','--config',config,'--output',proj/'r2_against_quieter.json')
             assert ref.returncode==0,ref.stderr[-800:]
@@ -1137,7 +1132,13 @@ def define(S):
             assert not (proj/'r1').exists() and (proj/'r2'/'render'/'master.wav').is_file() and (proj/'song.json').is_file() and (proj/'r1_r2.json').is_file()
             kinds=sorted(x['kind'] for x in done['listed']);left=len([d for d in (proj/'cache').iterdir() if d.is_dir()])
             assert kinds==['cache entry','render','round'] and left==entries-1==len(q['tracks']) and not done['dry_run'],(kinds,entries,left)
-            assert rejects(lambda:clean(proj,[])) and rejects(lambda:clean(proj,[work/'render_first']))
+            assert rejects(lambda:clean(proj,[]))
+            # A render outside the piece's folder is refused as one to keep for being outside, not for being no render: the
+            # check makes its own (it named render_first, which another check makes, and passed on the missing folder
+            # whenever that check had not run).
+            foreign=work/'rounds_foreign';render(proj/'song_r2.json',foreign,config)
+            try:clean(proj,[foreign]);raise AssertionError('a render outside the piece was taken to keep')
+            except ValueError as e:assert 'is not inside' in str(e),e
             after=render(proj/'song_r2.json',proj/'final',config)
             assert after['cache_hits']==after['stems_reused']==len(q['tracks']) and after['status']=='TECHNICAL_PASS_AUDITION_PENDING'
             return {'rounds':2,'removed':kinds,'cache_entries_kept':left,'final_reused_every_stem':True}

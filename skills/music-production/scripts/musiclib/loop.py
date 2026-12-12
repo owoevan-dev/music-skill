@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 from . import audio, files, measure
-from .played import TPQ, kit_patch, save_json, sounded
+from .played import TPQ, save_json, sounded
 
 BEFORE, AFTER = 5.0, 1.0
 NAMES = ('C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B')
@@ -188,6 +188,7 @@ def seam(p, clock, folded=None, master=None):
     """The loop point by Medina-Gray's five aspects.  Score: tempo either side, parts and pitch classes sounding in the
     5 s before the loop end and the 1 s after the loop start, parts still sounding at the end.  With audio: K-weighted
     levels either side, the folded tail against the first second's own music, and the sample step at the jump."""
+    from .review import unpitched   # here: review reads this module
     start_s, end_s, start_f, end_f = bounds(p, clock)
     before, after = (max(start_s, end_s - BEFORE), end_s), (start_s, min(end_s, start_s + AFTER))
     end_tick = round(clock.total_beats * TPQ)
@@ -196,7 +197,9 @@ def seam(p, clock, folded=None, master=None):
     held = {}
     for t in p['tracks']:
         notes = sounded(t, clock)   # as the audio has them (a part played by string: string by string)
-        pitched = not t.get('drums') and t['engine'] != 'noise' and not kit_patch(t)
+        # as review tells them: a synth patch of noise alone (a riser, a downlifter), a drum machine and a Surge patch
+        # with no clear pitch set a sweep or a hit by their key, and their keys were asked about as pitches at the seam
+        pitched = not unpitched(t)
         for side, (lo, hi) in (('before', before), ('after', after)):
             hit = [n for n in notes if n['start_seconds'] < hi and n['end_seconds'] > lo]
             if hit:

@@ -110,14 +110,13 @@ def _erf(v):
     return np.sign(v) * (1 - poly * np.exp(-a * a))
 
 
-# The curves `mix.saturate` may take as an object (0.11), each odd (no DC, odd harmonics only) and run on the number's path:
+# The curves `mix.saturate` may take as an object, each odd (no DC, odd harmonics only) and run on the number's path:
 # the stem at four times the rate times the drive's gain, through the curve, scaled so that a full-scale input comes out at
 # full scale, filtered and brought down.  Four rounded curves, from the softest knee to the firmest: at full drive a 1 kHz
 # sine's third harmonic lies 13.0 dB under the fundamental through `atan`, 11.3 through `alg`, 10.7 through `tanh` and 10.3
 # through `erf`.  Offered are those whose folding stays within 12 dB of the number's own on the selfcheck's 7 kHz sine at full
 # drive (tanh -70.4 dB, atan -67.7, alg -59.5, erf -79.1); exp (-52.9), cubic (-47.0), quintic (-49.6), sin (-49.8) and a
-# hard clip (-40.3) fold more at this rate and are left out: Surge's waveshaper has hard and folding shapes
-# (research/effects-0.11/saturate-curves.md, saturate_curves_check.py).
+# hard clip (-40.3) fold more at this rate and are left out: Surge's waveshaper has hard and folding shapes.
 CURVES = {
     'tanh': np.tanh,
     'atan': np.arctan,
@@ -155,7 +154,7 @@ def gate(stem, track, clock):
     beats = np.array([clock.beat(x) for x in _times(n)[::48]])
     beats = np.interp(np.arange(n), np.arange(0, n, 48)[:len(beats)], beats)
     # `phase_beats`: where the pattern stands at beat 0, which an excerpt sets so its passage gates as it did in the
-    # piece (it restarted the pattern there; found by GPT Pro's fourth review of 0.4.0).
+    # piece (it restarted the pattern there).
     idx = (np.floor((beats + spec.get('phase_beats', 0)) / step).astype(int)) % len(pattern)
     open_ = np.array([c == 'x' for c in pattern])[idx].astype(float)
     ramp = int(.003 * RATE)
@@ -236,8 +235,8 @@ def saturating(mix):
 
 
 def wobbling(mix):
-    """Whether a mix (a part's or the project's) plays its tape wobble: an object, {} included, with the defaults schema.md
-    gives; any other value, false among them, plays none, as before 0.11 (Astra's reviews b011d and b011e)."""
+    """Whether a mix (a part's or the project's) plays its tape wobble: an object, {} included, with the defaults schema-mix.md
+    gives; any other value, false among them, plays none, as before 0.11."""
     return isinstance(mix.get('wow_flutter'), dict)
 
 
@@ -245,7 +244,7 @@ def process(stem, project, track, clock):
     """The track's production tools in a fixed order: tape wobble, sweep, saturation, gate, delay, ducking."""
     mix, report = track['mix'], {}
     y = stem.astype(np.float64)
-    if wobbling(mix):   # {} plays the defaults schema.md gives (it played nothing: Astra's review b011d)
+    if wobbling(mix):   # {} plays the defaults schema-mix.md gives (it played nothing)
         y, report['wow_flutter'] = wow_flutter(y, mix['wow_flutter'], track['id'])
     if mix.get('filter_sweep'):
         y, report['filter_sweep'] = filter_sweep(y, track, clock)
@@ -307,7 +306,7 @@ def validate(project, track):
     if mix.get('saturate') is not None:
         sat = mix['saturate']
         if isinstance(sat, dict):
-            # 0.11: {"drive", "curve"}; the number is tanh at that drive, as before
+            # {"drive", "curve"}; the number is tanh at that drive, as before
             if set(sat) - {'drive', 'curve', 'comment'}:
                 raise ValueError(f'{track["id"]}: saturate as an object takes drive (0-1) and curve ({", ".join(CURVES)})')
             number(sat.get('drive', .5), 0, 1, f'{track["id"]} saturate drive')

@@ -1,4 +1,4 @@
-"""MIT. `studio.py run` (0.14, research/design-0.14.md C1-C2): a command that a plugin which runs code provides, run
+"""MIT. `studio.py run`: a command that a plugin which runs code provides, run
 only where the user enabled that plugin with `plugin enable --code`, on their word.
 
 The job: the skill writes `job.json` into a new output folder and runs the plugin's entry with the runtime's Python
@@ -163,14 +163,14 @@ def installed_key(found):
     if not m:
         return None
     epoch, release = int(m[1] or 0), tuple(int(x) for x in m[2].split('.'))
-    post = bool(m[4] or m[5])   # 2.0.post1, and the implicit 2.0-1 (Astra p014d)
+    post = bool(m[4] or m[5])   # 2.0.post1, and the implicit 2.0-1
     phase = -1 if m[3] or (m[6] and not post) else 1 if post else 0
     return epoch, release, phase
 
 
 def package_satisfies(found, spec):
     """Whether an installed version is within a range of releases, by PEP 440's ordering: a pre-release of 2.0 is under
-    2.0 (it does not meet >=2.0, Astra's review p014b), a post-release over it; <2.0 takes no pre-release of 2.0 and
+    2.0 (it does not meet >=2.0), a post-release over it; <2.0 takes no pre-release of 2.0 and
     >2.0 no post-release of it, as PEP 440 has it.  None where the installed version is not one of its forms."""
     key = installed_key(found)
     if key is None:
@@ -266,7 +266,7 @@ def plugin_args(declared, given):
 class _Tree:
     """A started program and everything it starts, stopped together: a Windows job object (closing it stops every process
     in it), or a new POSIX process group.  On Windows the program starts suspended and runs only once it is in its job:
-    a process it started before joining would stay out of the job (GPT Pro's review of 0.14)."""
+    a process it started before joining would stay out of the job."""
     def __init__(self, argv, cwd, env, stdout, stderr):
         self.job = None
         if os.name == 'nt':
@@ -394,7 +394,7 @@ def _windows_job(proc):
 
 
 def returned_files(output, names):
-    """The files a result names, each checked (design C1): relative, inside the output folder, a regular file reached
+    """The files a result names, each checked: relative, inside the output folder, a regular file reached
     through no link, under 2 GB.  Raises naming the first that is not."""
     output = Path(output).resolve()
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
@@ -414,16 +414,16 @@ def returned_files(output, names):
 
 
 def result_shape(result):
-    """Whether result.json is of the form design C1 gives, by its JSON types: "result" the number 1 (not true), "status"
-    "ok" or "failed", "files" a list of text (it may be left out of a failure), "message" text where it is given (Astra
-    p014b: {"result": 1, "status": "ok"} and a numeric message had passed)."""
+    """Whether result.json is of the form a plugin's command writes, by its JSON types: "result" the number 1 (not true), "status"
+    "ok" or "failed", "files" a list of text (it may be left out of a failure), "message" text where it is given
+    ({"result": 1, "status": "ok"} and a numeric message had passed)."""
     if not isinstance(result, dict) or type(result.get('result')) is not int or result['result'] != 1:
         return False
     if result.get('status') not in ('ok', 'failed') or not isinstance(result.get('message', ''), str):
         return False
     if 'files' not in result:
         return result['status'] == 'failed'
-    listed = result['files']   # given, a list of text even in a failure (Astra p014d: null passed)
+    listed = result['files']   # given, a list of text even in a failure (null passed)
     return isinstance(listed, list) and all(isinstance(n, str) for n in listed)
 
 
@@ -446,11 +446,11 @@ def run(name, command, rest, config):
     own, given = split_options(rest)
     from .homepath import at_home
     for opt in ('--output', '--render', '--project', '--config'):
-        if opt in own:   # ~/ as the user's home, as every other path option takes it (Astra p014b)
+        if opt in own:   # ~/ as the user's home, as every other path option takes it
             own[opt] = str(at_home(own[opt]))
     if any(w in HELP for w in given):   # before any folder is made or anything checked of a run
         return command_help(name, command, own.get('--config') and Path(own['--config']) or config)
-    output = None   # without --output, a new folder is made in the working folder once every check has passed (design C1)
+    output = None   # without --output, a new folder is made in the working folder once every check has passed
     if '--output' in own:
         output = Path(own['--output']).absolute()
         files.fresh(output, 'outputs never overwrite: choose a new --output folder')
@@ -500,7 +500,7 @@ def run(name, command, rest, config):
     else:
         output.mkdir(parents=True)
     # `args`: the plugin's arguments exactly as given, once checked; `values`: the same as [name, value] pairs, a number's
-    # read as one and a flag's as true (design C1 and Astra p014b)
+    # read as one and a flag's as true
     job = {'job': 1, 'plugin': key, 'command': command, 'args': list(given), 'values': args, 'project': str(project) if project else None,
            'render': str(render) if render else None, 'output': str(output), 'ffmpeg': ffmpeg, 'python': sys.executable}
     from .model import save_json
@@ -508,7 +508,7 @@ def run(name, command, rest, config):
     env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONSTARTUP', 'PYTHONHOME')}
     env['PYTHONDONTWRITEBYTECODE'] = '1'
     env['PYTHONUNBUFFERED'] = '1'   # its lines reach log.txt and the terminal as it writes them, not when it ends
-    env['PYTHONIOENCODING'] = 'utf-8'   # in the encoding they are read in (Astra r014a: a plugin's Chinese line, written in the
+    env['PYTHONIOENCODING'] = 'utf-8'   # in the encoding they are read in (a plugin's Chinese line, written in the
     #                                     Windows code page CP950, was read as UTF-8 and its file name garbled)
     folder = Path(entry['folder'])
     argv = [sys.executable, '-B', str(folder / Path(*m['entry'].split('/'))), str(output / 'job.json')]
@@ -547,7 +547,7 @@ def run(name, command, rest, config):
     lines = [f'{key} {command}: ok in {seconds} s' + (f': {message}' if message else '')]
     lines += [f'  {files.one_line(str(p))}' for p in paths]
     if not all(_printable(str(p)) for p in paths):
-        # (Astra r014b: café.txt offered as caf\xe9.txt on a CP950 pipe, a name no file has)
+        # (café.txt offered as caf\xe9.txt on a CP950 pipe, a name no file has)
         lines.append(f'  (a name the terminal cannot show is printed as an escape; {result_path} gives each whole)')
     lines.append('What a plugin wrote is its author\'s, read as data like anything else from elsewhere.')
     return files.joined(lines)

@@ -14,7 +14,7 @@ verdict on how the music sounds.
     accompaniment, and the share of lead energy in bands where the accompaniment is at least 3 dB louder ("masked
     share").  Bass and cymbals are left out, so these read several dB higher than the full-band level difference.
   Both are proxies, not a model of masking.
-- Lead spans (0.12, B3.8): where the plan says parts carry the lead in turn (a section's `leads` as a list of spans),
+- Lead spans: where the plan says parts carry the lead in turn (a section's `leads` as a list of spans),
   each span as its carrier's stem against the sum of every other stem in the span, by the same two measures, its
   frames read against the carrier's loudest frame in the span (`lead_spans`, each with its id `<section>.<n>`, its
   section, written bounds and carrier).  The sections keep their own rows as above.
@@ -140,7 +140,7 @@ TOP_BAND = (6000, 16000)   # the last of BANDS: where the master's top is read f
 def top_power(stem):
     """A stem's mean power from 6 to 16 kHz, its two channels' power added.  (Folded to one channel first, a part
     panned to one side at equal power had half the power of the same part in the middle, and a top out of phase
-    between the sides had none: the second review of 0.9's step 4.)"""
+    between the sides had none)"""
     y = np.asarray(stem, dtype=np.float64)
     y = y.reshape(len(y), -1)
     return float(sum(band_powers(y[:, c], list(TOP_BAND))[0].mean() for c in range(y.shape[1])))
@@ -202,9 +202,9 @@ def published_genre(p):
     try:
         entry = styles.governing(styles.parse(p.get('style'), reg), 'mix')
     except ValueError:
-        # a plugin's entry that this command's maps do not hold (a render read as data, design P3.3): the mix axis is read
+        # a plugin's entry that this command's maps do not hold (a render read as data): the mix axis is read
         # from the entry that governs it alone, where the maps hold that one; another axis's borrowed entry does not take
-        # the core's reference away (Astra's review p014c); none where the mix's own entry is not held
+        # the core's reference away; none where the mix's own entry is not held
         if not any(plugins.split(v) for v in plugins.style_values(p.get('style'))):
             raise
         raw = {'primary': p['style']} if isinstance(p.get('style'), str) else p.get('style')
@@ -223,7 +223,7 @@ def published_genre(p):
     if not ref or ref.get('slope') is None:
         return None
     q = plugins.split(owner)
-    if q:   # 0.14: a plugin's reference only from the version the render was made with (Astra's phase-1 review)
+    if q:   # a plugin's reference only from the version the render was made with
         snap, pin = plugins.current(), (p.get('plugins') or {}).get(q[0]) if isinstance(p.get('plugins'), dict) else None
         held = snap.plugins.get(q[0]) if snap is not None else None
         if held is None or held.problems or not isinstance(pin, dict) or pin.get('manifest_sha256') != held.manifest_sha256:
@@ -269,8 +269,7 @@ def load_reference(spec, config=None):
     path = Path(spec)
     if path.is_dir():
         # Held while it is read, as analyze and compare hold theirs: clean leaves it alone meanwhile, and a render
-        # still at work there is refused (it was read unheld, and a clean could take its master mid-read; found by
-        # GPT Pro's fourth review of 0.4.0).
+        # still at work there is refused (it was read unheld, and a clean could take its master mid-read).
         with files.working(path):
             no_links_in(path)
             report = files.read_json(path / 'report.json')  # bounded: a render folder from elsewhere
@@ -278,7 +277,7 @@ def load_reference(spec, config=None):
                 raise ValueError(f'--reference {spec}: its report.json is no render report')
             if isinstance(report.get('failed'), dict):
                 raise ValueError(f'--reference {spec}: that render stopped before it finished ({report["failed"].get("error")})')
-            from . import contract   # 0.14: its report's map of what it wrote is honoured (Astra p014b)
+            from . import contract   # its report's map of what it wrote is honoured
             contract.require(path, ['master.wav'], '--reference')
             master, _ = audio.read_wav(path / 'master.wav')
         return f'{path.resolve().parent.name}/{path.name}', long_term(master, report.get('master', {}))
@@ -421,7 +420,7 @@ def mix_measures(render_dir, report, p=None):
     if p is None and (render_dir / 'project.json').is_file():
         try:
             from . import plugins
-            with plugins.reading('data'):   # a finished render's project, read as data (0.14, design P3.3)
+            with plugins.reading('data'):   # a finished render's project, read as data
                 p = plugins.resolve_for_reading(load_project(render_dir / 'project.json'), render_dir, strip=False)
         except (OSError, ValueError):
             p = None
@@ -436,8 +435,8 @@ def mix_measures(render_dir, report, p=None):
         clock = played_clock(render_dir, p)
         responses = {s: read(returns / f'{s}_ir.wav') for s in spaces}
         if missing:
-            # 0.14: what depends on how a plugin preset's part played is not made from defaults (Astra p014a), and what
-            # does not is kept (p014c): the spaces, and the early decay of a single space, whose weight it does not read
+            # what depends on how a plugin preset's part played is not made from defaults, and what
+            # does not is kept: the spaces, and the early decay of a single space, whose weight it does not read
             out['reverb'] = {'early_decay_time_s': early_decay_time([(responses[spaces[0]], 1.0)]) if len(spaces) == 1 else None,
                              'clarity_c80_db': None, 'hall_c80_db': list(HALL_C80_DB), 'spaces': spaces,
                              'not_measured': ['clarity_c80_db'] + ([] if len(spaces) == 1 else ['early_decay_time_s']), 'why_not': why}
@@ -492,7 +491,7 @@ def _covered(regions, a, b):
 
 def leads_over(p, lo, hi):
     """The parts the plan names as lead over beats [lo, hi) (plan.lead_regions: a section's part over the section, or
-    the parts that carry the lead in turn over their spans, 0.12 B3.8), with the parts of role melody where some of
+    the parts that carry the lead in turn over their spans), with the parts of role melody where some of
     [lo, hi) inside a section has none named: a span is read by its sections, across a change of lead too (a span of one
     section's bar, read by the span's own name, chose the flute and advised cutting the guitar the plan leads with)."""
     from .plan import lead_regions
@@ -528,8 +527,8 @@ def balance(p, levels, group):
 
 def region_names(sections, bar_spans):
     """Refuse two regions of one name: a span given twice, or one named as a section is (a section may be called
-    span:focus).  They shared their figures and their sum, and a section's came out wrong, with a cut suggested on them
-    (found by GPT Pro's seventh review of 0.4.0).  A round asks before its render, analyze before it reads a stem."""
+    span:focus).  They shared their figures and their sum, and a section's came out wrong, with a cut suggested on them.
+    A round asks before its render, analyze before it reads a stem."""
     seen = set()
     for name in [*sections, *(f'span:{n}' for n, _, _ in bar_spans)]:
         if name in seen:
@@ -542,7 +541,7 @@ def analyze(render_dir, bar_spans=(), reference=None):
     """`bar_spans`: (name, first bar, last bar), 1-based and inclusive, measured like the sections.  `reference`:
     (name, measures) from load_reference."""
     render_dir = Path(render_dir)
-    # 0.8 step 2.1: a folder that is no render is named as such, as compare names it (it stopped on a missing file)
+    # a folder that is no render is named as such, as compare names it (it stopped on a missing file)
     if not render_dir.is_dir():  # (a round folder is taken to its render/ by the command, studio.render_folder)
         raise ValueError(f'{render_dir} is not a folder: analyze takes a render folder, the --output of studio.py render')
     for name in ('project.json', 'master.wav'):
@@ -552,7 +551,7 @@ def analyze(render_dir, bar_spans=(), reference=None):
     # elsewhere cannot name stems outside it or ask for an unbounded length, nor reach one through a link.
     no_links_in(render_dir)
     from . import plugins
-    with plugins.reading('data'):   # 0.14: a finished render's project is read as data (design P3.3)
+    with plugins.reading('data'):   # a finished render's project is read as data
         p = plugins.resolve_for_reading(load_project(render_dir / 'project.json'), render_dir, strip=False)
     from .perform import played_clock
     clock = played_clock(render_dir, p)   # the render's own clock, a version-2 render's as it played (C1)
@@ -568,7 +567,7 @@ def analyze(render_dir, bar_spans=(), reference=None):
     beats.update({f'span:{name}': (clock.bar_beat(first - 1), clock.bar_beat(last)) for name, first, last in bar_spans})
     groups = {sid: doublings(p, *beats[sid], leads=leads_over(p, *beats[sid]), clock=clock) for sid, _, _ in regions}
     sums = {sid: [np.zeros((b - a, 2)), np.zeros((b - a, 2))] for sid, a, b in regions}
-    # 0.12 (B3.8): the parts the plan says carry the lead in turn, each span read as its carrier's stem against the sum
+    # the parts the plan says carry the lead in turn, each span read as its carrier's stem against the sum
     # of every other stem there; the sections and --span regions keep their own rows as before.
     from .plan import spans_of
     lead_spans = [x for rows_ in spans_of(p, clock).values() for x in rows_]
@@ -587,7 +586,7 @@ def analyze(render_dir, bar_spans=(), reference=None):
     if buses is not None:
         # The report is the render folder's own word, and a folder from elsewhere may say anything: each bus named
         # becomes a file's name below (returns/bus_<name>.wav), and a name holding a path was read from wherever it
-        # led (GPT's security audit of 0.5, L01).  A render assigns each of its parts to one of the mix's buses.
+        # led.  A render assigns each of its parts to one of the mix's buses.
         from .model import BUSES
         parts = {t['id'] for t in p['tracks']}
         if not isinstance(buses, dict) or any(k not in parts or not isinstance(b, str) or b not in BUSES for k, b in buses.items()):

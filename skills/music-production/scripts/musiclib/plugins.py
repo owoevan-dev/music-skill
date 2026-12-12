@@ -1,4 +1,4 @@
-"""MIT. Plugins (0.14, research/design-0.14.md part P): data that others publish in their own repositories and the user
+"""MIT. Plugins: data that others publish in their own repositories and the user
 installs, read beside the core's own (styles, the writing vocabulary, synth presets, processing tools) under names of
 their own, `<plugin>:<id>`.
 
@@ -9,7 +9,7 @@ elsewhere are data"): a project's `plugins` record, a plugin's guide and any pri
 
 The registry of one command is a snapshot of the enabled pins, each manifest and payload checked against them and each
 entry by its kind's validator, held process-wide while the command runs (a module variable, not a context variable:
-a render's worker threads do not see a context variable, Astra's third design review, d014c), so every reader of the
+a render's worker threads do not see a context variable), so every reader of the
 style maps, the vocabulary, the synth presets and the processing catalog sees the same one.  With none active the
 readers run on the core files as before.  The synthesis workers are handed a resolved playback copy (`resolve`), in
 which a part playing a plugin's synth preset carries its patch and no plugin reference, so its raw take is keyed on the
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = 'music-skill-plugin.json'
 INTERFACE = 1
 NAME = re.compile(r'[a-z0-9][a-z0-9-]{1,39}')
-# One to four dotted whole numbers; no pre-release labels in interface 1 (Astra d014c: a label such as 1.0rc1 has no order
+# One to four dotted whole numbers; no pre-release labels in interface 1 (a label such as 1.0rc1 has no order
 # a dotted-number comparison agrees with), the skill's choice.
 VERSION = re.compile(r'(0|[1-9][0-9]{0,5})(\.(0|[1-9][0-9]{0,5})){0,3}')
 SPEC = re.compile(r'\s*(>=|<=|==|!=|>|<)\s*(\S+)\s*')
@@ -53,13 +53,13 @@ MAX_PAYLOAD = 200_000_000
 MAX_DATA = 16_000_000
 MAX_TIMEOUT = 14_400
 PIN_KEYS = {'version', 'manifest_sha256', 'source', 'commit'}
-PLAYED_PATCHES = 'plugin_patches.json'   # a render's record of the patches its plugin presets played (0.14)
+PLAYED_PATCHES = 'plugin_patches.json'   # a render's record of the patches its plugin presets played
 
 
 class PluginProblem(ValueError):
     """A project's plugin reference that this command cannot use: the plugin missing, disabled, enabled at another pin,
     or not pinned.  Its text says what is recorded, what is enabled, and the lines that would change it, as data: the
-    agent installs or enables a plugin only on the user's word (design rule 7).  `data` holds the same as fields
+    agent installs or enables a plugin only on the user's word.  `data` holds the same as fields
     (validate prints it as its JSON document)."""
     def __init__(self, message, data=None):
         super().__init__(message)
@@ -91,7 +91,7 @@ def check_range(spec):
 
 def satisfies(version, spec):
     """Whether a version is within a range: one comparison of dotted numbers on every installation (no dependency on
-    `packaging`: Astra d014c)."""
+    `packaging`)."""
     v = parse_version(version)
     ops = {'>=': v.__ge__, '<=': v.__le__, '==': v.__eq__, '!=': v.__ne__, '>': v.__gt__, '<': v.__lt__}
     return all(ops[op](w) for op, w in check_range(spec))
@@ -145,7 +145,7 @@ def references(project):
 
 def pins_shape(record):
     """A project's `plugins` record: {"<name>": {"version", "manifest_sha256", "source", "commit"}}."""
-    form = 'plugins is {"<name>": {"version", "manifest_sha256", "source", "commit"}} (schema.md)'
+    form = 'plugins is {"<name>": {"version", "manifest_sha256", "source", "commit"}} (schema-plan.md)'
     if not isinstance(record, dict):
         raise ValueError(form)
     for name, pin in record.items():
@@ -251,7 +251,7 @@ def _install_hint(pin):
 def registry_config(config, environ=None):
     """The configuration a command's registry reads: its --config where given, else the file MUSIC_SKILL_CONFIG names
     (an absolute path, as studio.py's rule for it).  Read only to build the snapshot; a command's own --config keeps its
-    meaning (Astra d014c: filling it from the environment changed export-midi's output)."""
+    meaning (filling it from the environment changed export-midi's output)."""
     if config is not None:
         return Path(config)
     named = (environ if environ is not None else os.environ).get('MUSIC_SKILL_CONFIG', '')
@@ -473,7 +473,7 @@ def payload_problems(folder, m):
 
 
 def source_problems(folder, m):
-    """An author's folder against its manifest, as `plugin add` takes it (design P4; the music-visuals trial: `plugin
+    """An author's folder against its manifest, as `plugin add` takes it (the music-visuals trial: `plugin
     check` refused every unlisted file while `plugin add` installs only the listed ones and plugins.md lets a repository
     hold more): each listed file a regular file reached through no link, within its bound and of its hash, the listed
     files within the payload's.  Returns (the problems, the files there it does not list): those stay out of an install
@@ -525,7 +525,7 @@ def read_data(folder, rel):
     return files.loads(path.read_bytes())
 
 
-# --- the four kinds, each by its own validator (design P3.4) --------------------------------------------------------
+# --- the four kinds, each by its own validator --------------------------------------------------------
 
 def _text(x, most=4000):
     return isinstance(x, str) and 0 < len(x.strip()) <= most
@@ -561,7 +561,7 @@ def _rows(data, key, kind):
 
 def _cites(plugin, owner, row, sep='#'):
     """The row's citations as sources-table entries: a style family's or entry's `<plugin>:<owner>#<n>`, a tool's
-    `<plugin>:<tool>.<n>` (design P2), so a family and a tool of one name keep their own (Astra's phase-1 review)."""
+    `<plugin>:<tool>.<n>`, so a family and a tool of one name keep their own."""
     return {f'{plugin}:{owner}{sep}{n}': {k: v for k, v in s.items() if k in ('cite', 'url')}
             for n, s in enumerate(row.get('sources') or [], 1)}
 
@@ -776,7 +776,7 @@ def validate_vocabulary(plugin, data, families, styles_all):
 
 def validate_presets(plugin, data):
     """({`<plugin>:<name>`: {"use", "patch"}}, problems): each patch checked on a test track through synth.validate,
-    called and not changed (the track has an id: Astra d014c, without one a typo raised KeyError)."""
+    called and not changed (the track has an id, without one a typo raised KeyError)."""
     from . import synth
     from .model import KNOWN
     if not isinstance(data, dict) or set(data) - {'entries', 'note'}:
@@ -794,7 +794,7 @@ def validate_presets(plugin, data):
             else:
                 extra = set(entry['patch']) - (KNOWN['synth'] - {'preset'})
                 if extra:
-                    bad.append(f'patch: unknown field {sorted(extra)[0]!r} (references/schema.md, synth)')
+                    bad.append(f'patch: unknown field {sorted(extra)[0]!r} (references/schema-sounds.md, synth)')
                 else:
                     try:
                         synth.validate({'id': 'plugin_test', 'engine': 'synth', 'synth': copy.deepcopy(entry['patch'])})
@@ -814,7 +814,7 @@ TOOL_FIELDS = {'kinds', 'summary', 'character', 'roles', 'where', 'needs', 'frag
 
 def validate_effects(plugin, data):
     """({`<plugin>:<tool>`: a catalog tool}, sources, problems): each tool's fragment applied to a complete small
-    project and that project validated (Astra d014c: validate takes a project, not a track)."""
+    project and that project validated (validate takes a project, not a track)."""
     if not isinstance(data, dict) or set(data) - {'entries', 'note'}:
         return {}, {}, [('effects', 'the file is {"entries": [rows]}')]
     kinds, roles, _ = _catalog_words()
@@ -910,7 +910,7 @@ def _catalog_words():
 
 def _vocabulary_module():
     try:
-        import vocabulary   # scripts/, as studio.py runs it; read-only, outside the synthesis closure (0.12, D3)
+        import vocabulary   # scripts/, as studio.py runs it; read-only, outside the synthesis closure
     except ImportError:
         import importlib.util
         spec = importlib.util.spec_from_file_location('vocabulary', ROOT / 'scripts' / 'vocabulary.py')
@@ -992,7 +992,7 @@ class Snapshot:
                                 'configuration does not enable' + _install_hint(pin), {**data, 'reason': 'not enabled'})
         mine = p.pin()
         provenance = all(pin.get(k) and mine.get(k) for k in ('source', 'commit')) and (pin['source'], pin['commit']) != (mine['source'], mine['commit'])
-        if provenance:   # the same content from another commit is another pin (Astra p014a)
+        if provenance:   # the same content from another commit is another pin
             raise PluginProblem(f'the project pins {name} from {pin["source"]} at {pin["commit"]}; this configuration enables it from '
                                 f'{mine["source"]} at {mine["commit"]}: a pin is never moved silently', {**data, 'reason': 'another commit'})
         if p.manifest_sha256 != pin['manifest_sha256'] or p.version != pin['version']:
@@ -1015,7 +1015,7 @@ class Snapshot:
 
 
 def registry(cfg, skill=None, check_needs=True):
-    """The snapshot of a configuration's enabled plugins (design P3.3): each manifest and payload against its pin, each
+    """The snapshot of a configuration's enabled plugins: each manifest and payload against its pin, each
     plugin's needs, then each kind by its validator, merged under qualified names into copies of the core's data.  A
     problem stays with the plugin or the entry it concerns."""
     from . import effectscatalog, styles
@@ -1050,7 +1050,7 @@ def registry(cfg, skill=None, check_needs=True):
         p.guides = [str(p.folder / Path(*g.split('/'))) for g in (m['provides'].get('guides') or [])]
     if check_needs:
         needs_of = {n: ((p.manifest or {}).get('needs') or {}).get('plugins') or {} for n, p in plugins.items()}
-        # a cycle among the needs is refused (design P4.3), every plugin in it named
+        # a cycle among the needs is refused, every plugin in it named
         state = {}
         def visit(n, path):
             state[n] = 'open'
@@ -1123,7 +1123,7 @@ def registry(cfg, skill=None, check_needs=True):
 def needs_problems(m, cfg, skill=None):
     """What a manifest needs that a configuration does not give: the skill's version range, and each needed plugin enabled
     there at a version within its range and usable, as the configuration's registry finds it (its own needs met, its
-    payload as pinned, all the way down: Astra's review p014c found a pack enabled over a dependency whose own dependency
+    payload as pinned, all the way down: a pack had been enabled over a dependency whose own dependency
     was disabled).  A needed plugin is named, never installed for it."""
     out = []
     skill = skill or skill_version()
@@ -1191,7 +1191,7 @@ def resolved_track(t):
 
 
 def resolve(project):
-    """The playback copy (design P3.8): each synth part naming a plugin's preset carries the preset's patch as its own
+    """The playback copy: each synth part naming a plugin's preset carries the preset's patch as its own
     fields (the part's own over it) and no plugin reference.  A core named preset is left as written (a named track and
     its explicit equivalent have different raw keys).  The project itself where it names no plugin preset."""
     tracks = project.get('tracks') or []
@@ -1238,8 +1238,8 @@ def resolve_for_reading(project, render_dir=None, strip=True):
     """A finished render's project as its readers take it (analysis, the roll): a plugin's preset played as the render
     played it, from the patches the render kept (plugin_patches.json), else from the held snapshot where it has the
     preset at the project's own pin; else, with `strip`, the part's own fields alone (a drawing), or the preset left as
-    written for the reader to say what it could not measure (Astra's phase-1 review: the defaults standing in changed a
-    measurement).  Never raises for a plugin: a render read as data needs no plugin (design P3.3)."""
+    written for the reader to say what it could not measure (the defaults standing in changed a
+    measurement).  Never raises for a plugin: a render read as data needs no plugin."""
     tracks = project.get('tracks') or []
     if not any(isinstance(t, dict) and t.get('engine') == 'synth' and isinstance(t.get('synth'), dict) and split(t['synth'].get('preset'))
                for t in tracks):
@@ -1296,8 +1296,8 @@ def has_preset(name):
 
 
 def safe_name(text, most=48):
-    """A logical id as a file or folder name (design P3.9): [a-z0-9_.-], ':' written '__', with a 10-hex digest where
-    the result passes `most` characters or loses characters (the skill's choice; Astra: a ':' in a folder name failed on
+    """A logical id as a file or folder name: [a-z0-9_.-], ':' written '__', with a 10-hex digest where
+    the result passes `most` characters or loses characters (the skill's choice; a ':' in a folder name failed on
     Windows with error 267)."""
     s = str(text)
     clean = re.sub(r'[^a-z0-9_.-]', '-', s.replace(':', '__').lower()).strip('.') or 'x'

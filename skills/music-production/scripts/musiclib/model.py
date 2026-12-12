@@ -7,17 +7,17 @@ import math
 from pathlib import Path
 import re
 from .files import id_fault, one_line, path_limit_hint
-# The raw takes' primitives live in played.py (0.11); they are re-exported here for every caller.
+# The raw takes' primitives live in played.py; they are re-exported here for every caller.
 from .played import (TPQ, Clock, bend_curve, bend_events, cc_events, curve_at, digest, effective_tempo,  # noqa: F401
                      bar_starts, file_hash, kit_patch, legato_notes, number, performed, rubato_spans, save_json, sounded, swung,
                      tick_of, wheel_events)
 
-# Effects a part takes in mix.effects (0.8 step 1.3: a stated limit, CWE-770; the most any project held was one).
+# Effects a part takes in mix.effects (a stated limit, CWE-770; the most any project held was one).
 MAX_EFFECTS = 8
 # The types mix.effects takes: the first three since 0.7, tremolo and flanger since 0.11 (FFmpeg's, measured smooth on a held
-# tone before they were offered: research/effects-0.11/ffmpeg-filter-check.md; FFmpeg's vibrato was not offered).
+# tone before they were offered; FFmpeg's vibrato was not offered).
 EFFECT_TYPES = ('chorus', 'phaser', 'bitcrush', 'tremolo', 'flanger')
-# The shapes an eq band may take as an object (0.11); a [Hz, dB] pair keeps its meaning, a peak of width Q 1.
+# The shapes an eq band may take as an object; a [Hz, dB] pair keeps its meaning, a peak of width Q 1.
 EQ_TYPES = ('peak', 'low_shelf', 'high_shelf', 'notch')
 # The bus mix (mix.chain "bus", musiclib.mixbus): buses a track can join and spaces its reverb send can feed.
 BUSES = ('drums', 'bass', 'rhythm', 'ensemble', 'lead', 'fx')
@@ -27,8 +27,8 @@ SPACES = ('room', 'plate', 'hall', 'church')
 def key_map_pitches(tid, key_map):
     """A part's key_map as {written pitch: key played}, read one way by validate, the builder and the render: each key a
     MIDI pitch written as text without leading zeros ("36"), each value a MIDI key.  A key that was no text stopped re
-    with a TypeError (the whole review of 0.8), and "048" passed validate and the builder while the render, which looks
-    a note up as "48", left it unmapped (the review of 0.8.0)."""
+    with a TypeError, and "048" passed validate and the builder while the render, which looks
+    a note up as "48", left it unmapped."""
     if not isinstance(key_map, dict) or len(key_map) > 128:
         raise ValueError(f'{tid}: key_map maps MIDI pitches written as text to MIDI keys, e.g. {{"36": 48}}')
     out = {}
@@ -81,10 +81,10 @@ KNOWN = {
             'mono_below_hz', 'wow_flutter', 'rules', 'c80_db', 'headphones'},
     'track': {'id', 'engine', 'notes', 'performance', 'mix', 'program', 'bank', 'drums', 'range', 'soundfont', 'patch', 'key_map',
               'instrument', 'synth', 'surge', 'kit', 'role', 'name', 'description', 'comment', 'reverse', 'strings', 'character', 'sfizz', 'vst3'},
-    'sfizz': {'instrument', 'comment'},   # 0.14 (design S2)
-    'vst3': {'plugin', 'state', 'sound', 'comment'},   # 0.14 (design V2)
-    'vst3 fx': {'plugin', 'state', 'sound', 'comment'},   # 0.14 (design V7)
-    'character': {'words', 'params', 'toward', 'makeover', 'purpose', 'seed', 'comment'},   # 0.13, B3 and B6 (characters.py)
+    'sfizz': {'instrument', 'comment'},
+    'vst3': {'plugin', 'state', 'sound', 'comment'},
+    'vst3 fx': {'plugin', 'state', 'sound', 'comment'},
+    'character': {'words', 'params', 'toward', 'makeover', 'purpose', 'seed', 'comment'},   # characters.py
     'character toward': {'soundfont', 'patch', 'share', 'comment'},
     'performance': {'notes', 'cc', 'cc_mode', 'offset_ms', 'bend', 'bend_range', 'legato', 'bow_change_s', 'bow_ms', 'round_robin',
                     'swing', 'dynamics', 'dynamics_mode', 'defaults', 'shaped'},
@@ -95,7 +95,7 @@ KNOWN = {
                   'saturate', 'gate', 'wow_flutter', 'move', 'amp', 'around', 'noise_gate', 'surge_fx', 'vst3_fx'},
     'noise gate': {'threshold_db', 'range_db', 'attack_ms', 'release_ms', 'comment'},
     'eq band': {'type', 'hz', 'db', 'q', 'comment'},
-    # 0.12 (B5, 0.11.0's #8): each effect's own fields and the compressor's, as the renderer reads them (render.process_stem)
+    # each effect's own fields and the compressor's, as the renderer reads them (render.process_stem)
     'effect chorus': {'type', 'depth', 'comment'},
     'effect phaser': {'type', 'depth', 'rate_hz', 'comment'},
     'effect bitcrush': {'type', 'bits', 'downsample', 'mix', 'comment'},
@@ -125,12 +125,12 @@ def performance_shape(perf, warnings):
     if not isinstance(off, list) or any(x not in PERFORMANCE_OFF for x in off) or len(set(off)) != len(off):
         raise ValueError(f'performance.off lists defaults to turn off, each once: {", ".join(PERFORMANCE_OFF)}')
     if 'prepared' in perf:
-        # 0.12 (C0.1): a passage cut from a version-2 piece's effective copy (excerpt.extract_played writes it)
+        # a passage cut from a version-2 piece's effective copy (excerpt.extract_played writes it)
         prep = perf['prepared']
         whole = lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1
         real = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
         needed = {'source', 'first_bar', 'bars', 'depth', 'authored'}
-        # (b012c: the whole piece's record, the passage's first tick on the piece's grid, the round robin's last attacks
+        # (the whole piece's record, the passage's first tick on the piece's grid, the round robin's last attacks
         # before it and each part's synced tempo; a passage cut by an earlier build of 0.12 has none of them)
         later = {'record', 'start_tick', 'repeats', 'again', 'pedal_held', 'tempos', 'piece_bars', 'continues', 'ticks'}
         if (not isinstance(prep, dict) or not needed <= set(prep) <= needed | later
@@ -161,9 +161,9 @@ def performance_shape(perf, warnings):
         validate(prep['authored'])
 
 
-# The words a plan compares a section by (schema.md, plan; musiclib/plan.py reads them against the score).
+# The words a plan compares a section by (schema-plan.md, plan; musiclib/plan.py reads them against the score).
 PLAN_WORDS = {'register': ('higher', 'lower', 'same'), 'harmony': ('faster', 'slower', 'same'),
-              'dynamics': ('louder', 'softer', 'same', 'builds', 'fades')}   # (builds and fades: 0.12, B2.2)
+              'dynamics': ('louder', 'softer', 'same', 'builds', 'fades')}   # (builds and fades)
 
 
 def association_shape(a, warnings):
@@ -200,7 +200,7 @@ LONGEST_BAR = 32     # quarter notes in the longest bar a meter can write (16 ha
 
 def lead_spans_shape(leads, where, warnings):
     """A plan section's `leads`: a part id, the part that leads the whole section (as before 0.12), or the parts that
-    carry the lead in turn (0.12, B3.8): a list of spans {"part", "from": [bar, beat], "to": [bar, beat]}, bars counted
+    carry the lead in turn: a list of spans {"part", "from": [bar, beat], "to": [bar, beat]}, bars counted
     from 1 in the piece and beats in quarter notes from 1 as the builder writes them, `to` not included (the first beat
     of the bar after the section ends one that runs to its end), written in order and not overlapping.  Whether a span
     lies inside its section, in its bars, and its part plays there is read by review against the score, as a part named
@@ -355,7 +355,7 @@ def validate(p, effective=False):
         raise ValueError(f'a field has the wrong type ({e})') from None
 
 def _validate(p, effective=False):
-    # a prepared passage is a cut of an effective copy (0.12, C0.1): its conductor's spans may push as the piece's did
+    # a prepared passage is a cut of an effective copy: its conductor's spans may push as the piece's did
     effective = effective or isinstance(((p.get('performance') if isinstance(p, dict) else None) or {}).get('prepared'), dict)
     warnings = []
     if p.get('schema') != 'music-production/v1':
@@ -368,9 +368,9 @@ def _validate(p, effective=False):
         raise ValueError('Title required')
     unknown_fields(p,'project','project',warnings)
     # The text the review reads (schema.md): a brief, decisions as a list of text.  Another type passed and stopped
-    # review (found by GPT Pro's third review of 0.4.0).
+    # review.
     if 'brief' in p:text(p['brief'],'brief')
-    # 0.14: the plugins the project's references name, against its pins and the configuration's snapshot (plugins.py):
+    # the plugins the project's references name, against its pins and the configuration's snapshot (plugins.py):
     # a reference that cannot be used stops here, before anything is read from the plugin.
     from . import plugins
     plugins.check_project(p)
@@ -383,14 +383,14 @@ def _validate(p, effective=False):
     if 'plan' in p:plan_shape(p['plan'],warnings)
     if 'association' in p:association_shape(p['association'],warnings)
     if 'performance' in p:performance_shape(p['performance'],warnings)
-    # revise adds to it: as another type it passed here and stopped revise (found by GPT Pro's fifth review of 0.4.0).
+    # revise adds to it: as another type it passed here and stopped revise.
     if 'revision_history' in p and not isinstance(p['revision_history'],list):raise ValueError('revision_history is a list of the revisions made')
     c=p['clock'];unknown_fields(c,'clock','clock',warnings);unknown_fields(p['mix'],'mix','mix',warnings)
     number(c['bars'],1,512,'bars',True)
     if not isinstance(c['meter'],list):raise ValueError('clock.meter is [beats, beat unit], e.g. [3, 4]')
     check_meter(c['meter'])
     if 'meters' in c:
-        # 0.12: meter changes by bar, [[bar, [beats, unit]], ...] from bar 1 with clock.meter (played.bar_starts reads them)
+        # meter changes by bar, [[bar, [beats, unit]], ...] from bar 1 with clock.meter (played.bar_starts reads them)
         m=shape(c['meters'],list,'clock.meters')
         if not m or len(m)>512:raise ValueError('clock.meters lists [bar, [beats, beat unit]] from bar 1, one a bar at most')
         last=0
@@ -425,7 +425,7 @@ def _validate(p, effective=False):
         if beat<=prev:
             raise ValueError('Tempo map not strictly ordered')
         prev=beat
-    # 0.12 (B5, 0.11.0's #4): two tempo points on one MIDI tick are taken in either order by the exported MIDI, and a Surge
+    # two tempo points on one MIDI tick are taken in either order by the exported MIDI, and a Surge
     # part then follows the wrong tempo for the rest of the piece; said, the render unchanged.
     for (b1,_),(b2,_) in zip(c['tempo'],c['tempo'][1:]):
         if round(b1*TPQ)==round(b2*TPQ):
@@ -438,10 +438,10 @@ def _validate(p, effective=False):
     section_ids=set()
     for s in p['sections']:
         if not isinstance(s.get('id'),str) or not 1<=len(s['id'])<=64:raise ValueError(f'Section id must be a string of 1-64 characters, got {s.get("id")!r}')
-        if (bad:=id_fault(s['id'])):  # 0.8 step 1.6
+        if (bad:=id_fault(s['id'])):
             raise ValueError(f'Section id {one_line(s["id"])} holds {bad}: a section id is printed in tables and messages, so it holds no control, line-separator or bidirectional formatting character')
         number(s['start_bar'],0,c['bars']-1,f'section {s["id"]} start bar',True)
-        # 0.8 step 2.1: which section, and where the gap or the overlap lies
+        # which section, and where the gap or the overlap lies
         if s['id'] in section_ids:
             raise ValueError(f'Section id {s["id"]} is used twice: each section has an id of its own')
         if s['start_bar']!=cursor:
@@ -451,7 +451,7 @@ def _validate(p, effective=False):
                                 f'it overlaps the section before; each section starts where the one before it ends (bar {cursor})'))
         if isinstance(s['bars'],int) and not isinstance(s['bars'],bool) and s['bars']>c['bars']-s['start_bar']>=0 and s['bars']>=1:
             # (which section, and that the piece is shorter: a clock shortened past the first section said only "section
-            # bars: expected 1..4": Astra's review b012c)
+            # bars: expected 1..4")
             raise ValueError(f'Section {s["id"]} has {s["bars"]} bars from bar {s["start_bar"]}, past the end of the piece\'s {c["bars"]} '
                              '(clock.bars): shorten the section or lengthen the piece')
         number(s['bars'],1,c['bars'],f'section {s["id"]} bars',True)
@@ -522,7 +522,7 @@ def _validate(p, effective=False):
         if missing:raise ValueError('Every track needs a layer; missing: '+', '.join(missing))
         # A bus that compresses or saturates (every bus but fx, unless mix.dynamics is "wide") acts on the sum of its
         # parts: split across layers, each layer's bus acted on its own parts only, and the layers no longer added up
-        # to the mix, by 4 dB in the review's case, every check passing (found by GPT Pro's seventh review of 0.4.0).
+        # to the mix, by 4 dB in the review's case, every check passing.
         if p['mix'].get('dynamics')!='wide':
             from .mixbus import bus_of
             split={}
@@ -548,7 +548,7 @@ def _validate(p, effective=False):
     return {'tracks':len(ids),'notes':events,'bars':c['bars'],'seconds':round(clock.end+clock.tail,3),'sections':len(section_ids),'warnings':warnings}
 
 def character_shape(tid,t):
-    """A part's `character` (0.13, B3): the fields' types, on a soundfont part.  What the names mean and the ranges of the
+    """A part's `character`: the fields' types, on a soundfont part.  What the names mean and the ranges of the
     values are checked against the character table where it is read (characters.py); `null` means none."""
     c=t['character'];shape(c,dict,f'{tid}.character')
     if t['engine']!='soundfont':raise ValueError(f'{tid}: character changes a sampled instrument (soundfont engine only)')
@@ -576,20 +576,20 @@ def character_shape(tid,t):
         raise ValueError(f'{tid}: character.makeover names a makeover of the table')
     if 'seed' in c and not (isinstance(c['seed'],str) or (isinstance(c['seed'],int) and not isinstance(c['seed'],bool))):
         raise ValueError(f'{tid}: character.seed is a string or an integer')
-    from . import characters   # the words, parameters and ranges the table knows (b013b: they were read at render only)
+    from . import characters   # the words, parameters and ranges the table knows (they were read at render only)
     characters.fields(tid,c)
 
 def _track(p,t,c,total,clock,warnings):
     """One track's checks (validate); returns its note count."""
     tid=t['id'];shape(t['performance'],dict,f'{tid}.performance');shape(t['mix'],dict,f'{tid}.mix')
     for n in shape(t['notes'],list,f'{tid}.notes'):shape(n,dict,f'each note of {tid}')
-    if 'notes' not in t['performance']:  # 0.8 step 2.1: it read as the part's own `notes` missing
+    if 'notes' not in t['performance']:  # it read as the part's own `notes` missing
         raise ValueError(f'{tid}: performance.notes is missing: a velocity for each note, by its id, e.g. "performance": {{"notes": {{"{tid}_1": {{"velocity": 80}}}}}}')
     for x in shape(t['performance']['notes'],dict,f'{tid}.performance.notes').values():shape(x,dict,f'each entry of {tid}.performance.notes')
     if t['engine'] not in ('soundfont','additive','noise','synth','drum_synth','surge','sfizz','vst3'):
         raise ValueError(f'{tid}: engine {t["engine"]!r} is none of soundfont, additive, noise, synth, drum_synth, surge, sfizz and vst3')
     if t['engine']=='vst3':
-        # 0.14 (design V2): a configured VST3 instrument by its name, its sound a saved state by its SHA-256 (studio.py vst3 setup)
+        # a configured VST3 instrument by its name, its sound a saved state by its SHA-256 (studio.py vst3 setup)
         spec=t.get('vst3')
         if not isinstance(spec,dict) or not isinstance(spec.get('plugin'),str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}',spec['plugin']):
             raise ValueError(f'{tid}: a vst3 part names its plugin: "vst3": {{"plugin": "<a name studio.py add-vst3 configured>", "state": "<sha256>"}}')
@@ -599,13 +599,13 @@ def _track(p,t,c,total,clock,warnings):
             raise ValueError(f'{tid}.vst3.sound is a label of up to 100 characters')
         unknown_fields(spec,'vst3',f'{tid}.vst3',warnings)
     if t['engine']=='sfizz':
-        # 0.14 (design S2): an SFZ instrument the configuration registered (studio.py add-sfz), by its name; never a path
+        # an SFZ instrument the configuration registered (studio.py add-sfz), by its name; never a path
         spec=t.get('sfizz')
         if not isinstance(spec,dict) or not isinstance(spec.get('instrument'),str) or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}',spec['instrument']):
             raise ValueError(f'{tid}: an sfizz part names its instrument: "sfizz": {{"instrument": "<a name studio.py add-sfz registered>"}}')
         unknown_fields(spec,'sfizz',f'{tid}.sfizz',warnings)
     if t['engine']=='synth':
-        # a plugin's preset is validated as the part plays it, its patch resolved (0.14, plugins.track_for_validation)
+        # a plugin's preset is validated as the part plays it, its patch resolved (plugins.track_for_validation)
         from . import synth,plugins;synth.validate(plugins.track_for_validation(t))
     if t['engine']=='drum_synth':
         from . import drums;drums.validate(t)
@@ -661,16 +661,16 @@ def _track(p,t,c,total,clock,warnings):
     if 'role' in t:
         text(t['role'],f'{tid} role')
         if t['role'] not in ROLES:
-            # 0.12: a role the skill does not know plays a texture's performance on the ensemble bus and is never the
+            # a role the skill does not know plays a texture's performance on the ensemble bus and is never the
             # melody analyze reads (a checkpoint piece wrote "lead" and lost a round to "no lead")
             near=ROLE_NEAR.get(t['role'].lower()) or next(iter(difflib.get_close_matches(t['role'].lower(),ROLES,1,.6)),None)
             warnings.append(f'{tid} role: {t["role"]!r} is not one of {", ".join(ROLES)}; the performance reads it as a texture, the mix '
                             f'puts it on the ensemble bus and analyze never takes it for the melody'+(f' (did you mean {near!r}?)' if near else ''))
-    if 'name' in t:text(t['name'],f'{tid} name')   # the piano roll's legend draws it (a list stopped it: the third outside review of 0.8)
+    if 'name' in t:text(t['name'],f'{tid} name')   # the piano roll's legend draws it (a list stopped it)
     for n in t['notes']:
         if not isinstance(n.get('id'),str) or not 1<=len(n['id'])<=120 or n['id'] in local_ids:
             raise ValueError(f'{tid}: duplicate or invalid note id {n.get("id")!r}')
-        if (bad:=id_fault(n['id'])):  # 0.8 step 1.6
+        if (bad:=id_fault(n['id'])):
             raise ValueError(f'{tid}: note id {one_line(n["id"])} holds {bad}: a note id is printed in messages and examples, so it holds no control, line-separator or bidirectional formatting character')
         for k in ('phrase','articulation','comment'):
             if k in n:text(n[k],f'{tid}/{n["id"]} {k}')
@@ -682,7 +682,7 @@ def _track(p,t,c,total,clock,warnings):
                              f'({c["bars"]} bars): shorten it, or add bars')
         number(n['pitch'],lo,hi,f'pitch {t["id"]}/{n["id"]}',True)
         if n['id'] not in t['performance']['notes']:
-            missing.append(n['id']);continue  # all of them reported at once, below (0.8 step 2.1)
+            missing.append(n['id']);continue  # all of them reported at once, below
         perf=t['performance']['notes'][n['id']]
         if 'velocity' not in perf:raise ValueError(f'{at}: performance.notes needs a velocity')
         number(perf['velocity'],1,127,f'{at} velocity',True)
@@ -690,7 +690,7 @@ def _track(p,t,c,total,clock,warnings):
         number(perf.get('gate',1),.05,1.6,f'{at} gate')
         if 'in' in perf and not (isinstance(perf['in'],dict) and set(perf['in'])=={'note','phrase'}
                                  and all(isinstance(v,str) and re.fullmatch(r'[0-9a-f]{16}',v) for v in perf['in'].values())):
-            # 0.12 (B3.7): what expression.apply shaped the note from, written by it under version 2
+            # what expression.apply shaped the note from, written by it under version 2
             raise ValueError(f'{at}: performance `in` is the digest expression.apply writes, {{"note": ..., "phrase": ...}} of 16 hex digits each; remove it to have it written again')
     if missing:
         raise ValueError(f'{tid}: {len(missing)} note{"s" if len(missing)!=1 else ""} without an entry in performance.notes '
@@ -789,7 +789,7 @@ def _track(p,t,c,total,clock,warnings):
         kind=e.get('type') if isinstance(e,dict) else None
         if kind not in EFFECT_TYPES:raise ValueError(f'{t["id"]}: effects are '+', '.join(EFFECT_TYPES))
         unknown_fields(e,f'effect {kind}',f'{tid}.mix.effects ({kind})',warnings)
-        # Each type's own limits (0.11: until then every field was checked against every type, a chorus's rate against
+        # Each type's own limits (until then every field was checked against every type, a chorus's rate against
         # the phaser's).  The phaser is FFmpeg's aphaser, whose speed runs from 0.1 to 2 Hz (ffmpeg -h filter=aphaser): a
         # rate outside it passed here and stopped the render.
         if kind in ('chorus','phaser'):number(e.get('depth',.5),0,1,f'{kind} depth')
@@ -808,7 +808,7 @@ def _track(p,t,c,total,clock,warnings):
     number(mix.get('lowpass',18000),100,22000,'LPF')
     for band in mix.get('eq',[]):
         if isinstance(band,dict):
-            # An object (0.11): a peak or a shelf of a given Q, or a notch, which removes its band (FFmpeg's bandreject takes
+            # An object: a peak or a shelf of a given Q, or a notch, which removes its band (FFmpeg's bandreject takes
             # no gain; a partial cut is a peak with a negative db).  Cuts may go deeper than boosts, as resonances are cut.
             unknown_fields(band,'eq band',f'{tid}.mix.eq',warnings)
             if band.get('type') not in EQ_TYPES:raise ValueError(f'{tid}: an eq band object is a '+', '.join(EQ_TYPES))
@@ -822,7 +822,7 @@ def _track(p,t,c,total,clock,warnings):
         if mix.get(key) is not None: number(mix[key],-80,0,key)
     if mix.get('compressor'):
         co=mix['compressor'];unknown_fields(co,'compressor',f'{tid}.mix.compressor',warnings);number(co['threshold_db'],-50,-3,'compressor threshold');number(co['ratio'],1,12,'compressor ratio');number(co['attack_ms'],.1,200,'attack');number(co['release_ms'],5,3000,'release')
-        # 0.11: the knee as a width in dB (FFmpeg's knee is 10^(dB/20), 1 to 8), make-up gain, the share of the compressed
+        # the knee as a width in dB (FFmpeg's knee is 10^(dB/20), 1 to 8), make-up gain, the share of the compressed
         # signal (parallel compression below 1) and the detector; omitted, FFmpeg's own defaults as before.
         if 'knee_db' in co:number(co['knee_db'],0,18,f'{tid} compressor knee_db')
         if 'makeup_db' in co:number(co['makeup_db'],0,36,f'{tid} compressor makeup_db')
@@ -837,7 +837,7 @@ def _track(p,t,c,total,clock,warnings):
     if mix.get('surge_fx') is not None:
         from . import surgefx;surgefx.validate(t,warnings)
     if mix.get('vst3_fx') is not None:
-        # 0.14 (design V7): VST3 effects on the part's chain, each a configured plugin and its saved state, at most 8
+        # VST3 effects on the part's chain, each a configured plugin and its saved state, at most 8
         slots=mix['vst3_fx']
         if not isinstance(slots,list) or not 1<=len(slots)<=8:raise ValueError(f'{tid}.mix.vst3_fx lists 1 to 8 effects: [{{"plugin": "<name>", "state": "<sha256>"}}]')
         if mix.get('surge_fx'):
@@ -867,12 +867,12 @@ def _track(p,t,c,total,clock,warnings):
 def load_project(path):
     path=Path(path)
     from .files import MAX_PROJECT, loads
-    # 0.8 step 2.1: what was expected, not the system's message in its own language ("Permission denied" for a folder)
+    # what was expected, not the system's message in its own language ("Permission denied" for a folder)
     if not path.exists():raise ValueError(f'No project file at {path}: give the path of a project JSON file'+path_limit_hint(path))
     if path.is_dir():raise ValueError(f'{path} is a folder: give the project JSON file itself (song.json in it, for example)')
     if path.stat().st_size>MAX_PROJECT:raise ValueError(f'Project exceeds size limit ({MAX_PROJECT // 1_000_000} MB)')
     try:data=path.read_bytes()
     except PermissionError:raise ValueError(f'{path} cannot be read: this account has no permission to read it') from None
-    p=loads(data)  # UTF-8 with or without a byte order mark, UTF-16 or UTF-32, as files.read_json (0.8 step 2.2)
+    p=loads(data)  # UTF-8 with or without a byte order mark, UTF-16 or UTF-32, as files.read_json
     validate(p)
     return p

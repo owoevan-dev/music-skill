@@ -150,13 +150,4 @@ Huron (2006) explains the jump: an unexpected event triggers a fast, defensive r
 
 ## Sources
 
-- Lehman, F. (2018). *Hollywood Harmony: Musical Wonder and the Sound of Cinema*. Oxford University Press.
-- Karlin, F. and Wright, R. (2004). *On the Track: A Guide to Contemporary Film Scoring*, 2nd ed. Routledge.
-- Sloboda, J. A. (1991). Music structure and emotional response: Some empirical findings. *Psychology of Music* 19(2), 110–120.
-- Goodchild, M., Wild, J. and McAdams, S. (2019). Exploring emotional responses to orchestral gestures. *Musicae Scientiae* 23(1), 25–49.
-- Eerola, T., Friberg, A. and Bresin, R. (2013). [Emotional expression in music: contribution, linearity, and additivity of primary musical cues](https://pmc.ncbi.nlm.nih.gov/articles/PMC3726864/). *Frontiers in Psychology* 4:487.
-- Trevor, C., Arnal, L. H. and Frühholz, S. (2020). Terrifying film music mimics alarming acoustic feature of human screams. *The Journal of the Acoustical Society of America* 147(6), EL540 (JASA Express Letters). doi:10.1121/10.0001459
-- Arnal, L. H., Flinker, A., Kleinschmidt, A., Giraud, A.-L. and Poeppel, D. (2015). Human screams occupy a privileged niche in the communication soundscape. *Current Biology* 25(15), 2051–2056.
-- Blumstein, D. T., Davitian, R. and Kaye, P. D. (2010). [Do film soundtracks contain nonlinear analogues to influence emotion?](https://pmc.ncbi.nlm.nih.gov/articles/PMC3001365) *Biology Letters* 6(6), 751–754. doi:10.1098/rsbl.2010.0333
-- Blumstein, D. T., Bryant, G. A. and Kaye, P. (2012). The sound of arousal in music is context-dependent. *Biology Letters* 8(5), 744–747.
-- Huron, D. (2006). *Sweet Anticipation: Music and the Psychology of Expectation*. MIT Press.
+The works cited here by author and year are listed in full in [sources.md](sources.md#film-scoremd).

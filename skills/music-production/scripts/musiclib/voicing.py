@@ -159,7 +159,7 @@ def voice_lead(symbols, voices=4, low=48, high=79, start=None, ceilings=None, av
     chord's essential tones (chord_tones).  See the module notes for the
     spacing, omissions and costs.
 
-    `playable` (0.12; part.playable from the builder) keeps every candidate on keys the part can sound, inside both bounds
+    `playable` (part.playable from the builder) keeps every candidate on keys the part can sound, inside both bounds
     and each chord's ceiling, so a voicing never holds a key the builder refuses.  `relax` (it needs `playable`) lowers
     the floor a semitone at a time, down to the lowest playable key, where no voicing fits; what it lowered goes to
     `notes` (a list) where one is given.  When nothing fits, a ValueError names the chord, the voices, the range tried
@@ -202,7 +202,7 @@ def voice_lead(symbols, voices=4, low=48, high=79, start=None, ceilings=None, av
                     return c, rules
             return None, rules
         floor = low
-        if relax and low >= top:   # design B3.2: a floor at or above the ceiling is refused, not relaxed (Astra, b012b)
+        if relax and low >= top:   # a floor at or above the ceiling is refused, not relaxed
             raise ValueError(f'No voicing of {symbol} (chord {k + 1}) in {voices} voices: the floor {low} is at or above the ceiling {top}; '
                              'relax lowers a floor that lies under its ceiling')
         c, rules = search(floor)

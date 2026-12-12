@@ -65,7 +65,7 @@ SEND_TO = {'drums': 'room', 'bass': 'room', 'rhythm': 'room', 'ensemble': 'hall'
 # T60 at 125 Hz / 1 kHz / 8 kHz, predelay, early reflections (s), density build-up time constant (s), width,
 # return high-pass (Hz).  The spaces, which bus sends to which (SEND_TO), and the returns' filters are this skill's
 # own, from its first bus chain: no source gives them.  What is measured is that each space's impulse response meets
-# the decay written here, per octave band, within 4% (research/design-0.6.md, section 12).
+# the decay written here, per octave band, within 4%.
 SPACES = {
     'room': ((.55, .45, .28), .004, (.007, .013, .019, .027, .036), .003, .7, 220),
     'plate': ((1.5, 1.7, 1.2), .022, (), .001, .9, 320),
@@ -84,7 +84,7 @@ BUS_FILTER = {
 DRUM_BUS = ['[sum_drums]asplit=2[dr_dry][dr_par]',
             '[dr_par]acompressor=threshold=0.04:ratio=6:attack=2:release=80:makeup=4,volume=-20dB[dr_comp]',
             '[dr_dry][dr_comp]amix=inputs=2:normalize=0,volume=2dB,asoftclip=type=tanh:threshold=1,volume=-2dB[bus_drums]']
-# The mix's rules of version 2 (mix.rules: 2; 0.6).  The buses keep the compressors of version 1 as they are:
+# The mix's rules of version 2 (mix.rules: 2).  The buses keep the compressors of version 1 as they are:
 # thresholds, ratios, attack, release and make-up are this skill's starting values from its first versions, and no
 # source read gives others.
 # None of what version 2 changes is set from a measurement of the piece's audio.  (What version 1 measures, version 2
@@ -110,8 +110,8 @@ DRUM_BUS = ['[sum_drums]asplit=2[dr_dry][dr_par]',
 #   within 0.05 dB, which is this skill's too (the figure is reported to 0.01);
 # - the saturation is the same tanh curve at the same amounts, run at four times the sample rate between two of
 #   FFmpeg's resamplers.  At the sample rate the curve's harmonics above half the rate come back down as tones that
-#   belong to no note.  Measured on this skill's test projects against the curve at eight times the rate
-#   (research/design-0.6/saturation_tests.py, saturation_candidate.py): under 16 kHz that folded part sat 53 to 80 dB
+#   belong to no note.  Measured on this skill's test projects against the curve at eight times the rate:
+#   under 16 kHz that folded part sat 53 to 80 dB
 #   under three drum buses and sits 100 dB under them or lower between the resamplers; on the bass and rhythm buses it
 #   was 80 dB under or lower already.  The bus comes out where it went in (no delay) at the same level; the resamplers
 #   pass everything up to 20 kHz within 0.01 dB and take 0.8 dB from 20 to 22 kHz and more above.  This is this skill's
@@ -573,12 +573,12 @@ def premix_production(p, x=None):
     """The mix's own production before the master measures and compresses it: tape wobble over the whole mix, then the
     low frequencies mono (musiclib/production.py).  Both are linear, and the wobble follows one trajectory for a given
     length (its phases come from the name 'premix'), so loop layers put through it add up to the mix put through it:
-    the layers skipped it, and kept the stereo lows mono_below_hz takes out (found by GPT Pro's seventh review of
-    0.4.0).  Without `x`, whether the mix has any."""
+    the layers skipped it, and kept the stereo lows mono_below_hz takes out.
+    Without `x`, whether the mix has any."""
     from . import production
     if x is None:
         return bool(production.wobbling(p['mix']) or p['mix'].get('mono_below_hz'))
-    if production.wobbling(p['mix']):   # {} plays the defaults, as on a part (Astra's review b011e)
+    if production.wobbling(p['mix']):   # {} plays the defaults, as on a part
         x, _ = production.wow_flutter(x, p['mix']['wow_flutter'], 'premix')
     if p['mix'].get('mono_below_hz'):
         x = production.mono_below(x, p['mix']['mono_below_hz'])
@@ -914,7 +914,7 @@ def _decoded(cfg, mp3, output, label):
 
 
 def deliver_mp3(cfg, master, output, master_lufs, ceiling):
-    """preview.mp3 of a full render, of either chain (0.12, B3.6).  Encoding raises the peaks between samples, and 0.11 left
+    """preview.mp3 of a full render, of either chain.  Encoding raises the peaks between samples, and 0.11 left
     an MP3 over the master's true-peak ceiling (-0.54 dBTP in a test piece of 0.12's baseline): each encode is written
     under a staging name, decoded and measured, and published only then.  While its true peak is over the ceiling the
     master is encoded again with its gain lowered by the overshoot and 0.1 dB, three encodes in all at most; the first

@@ -1,5 +1,5 @@
-"""The drums by default (0.12, design C5): under version 2 a drum part's backbeat sits a hair behind the beat and its
-off-beat closed hi-hats a step under the on-beat ones, by a table of styles (research/notes-0.12/drums.md).
+"""The drums by default: under version 2 a drum part's backbeat sits a hair behind the beat and its
+off-beat closed hi-hats a step under the on-beat ones, by a table of styles.
 
 - Rock and pop (the rock, pop and J-pop families) in 4/4: snares on beats 2 and 4 delayed 4 ms; closed hi-hats on the
   off-beat eighths 10 velocity steps under the others.

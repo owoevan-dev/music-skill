@@ -2,7 +2,7 @@
 
 Read this when deciding a part's processing (SKILL.md, step 6) or setting it in its `mix`: a noise gate, the EQ, compression,
 the modulation and lo-fi effects, a chain of Surge XT's effects and the Airwindows algorithms inside it (`mix.surge_fx`), VST3
-effects of your own (`mix.vst3_fx`), or when a render's receipt or summary says something of them. The fields themselves, with their limits: [schema.md](schema.md).
+effects of your own (`mix.vst3_fx`), or when a render's receipt or summary says something of them. The fields themselves, with their limits: [schema-mix.md](schema-mix.md#a-parts-mix); the EQ, the two filters and the sends: [schema.md](schema.md#a-parts-level-pan-eq-and-sends).
 Levels, sends and the bus chain: [performance-and-mix.md](performance-and-mix.md); an electric guitar's amplifier (`mix.amp`):
 [rock-and-metal.md](rock-and-metal.md); the production tools of electronic styles (ducking, tempo-synced delay, sweeps,
 saturation, gates by pattern): [electronic.md](electronic.md).
@@ -36,7 +36,7 @@ python <skill>/scripts/studio.py effects --describe ToTape6
   wide, bright, long tail: the catalog's own and those its measures give). `--describe <id>` gives a fragment that validates, what to
   watch and the sources; for a Surge XT effect also its controls with their units, limits and defaults, its measures at its
   defaults and, where the skill has one, a tool of its own to fall back on where Surge XT Effects is missing; for the skill's
-  own tools, where their fields and limits are (schema.md).
+  own tools, the schema page that holds their fields and limits.
 - **The style's documented treatments come first.** The map of the project's style (`treatments` in
   [style-maps.json](style-maps.json)) records, by a part's role, the kinds of treatment a published source documents, with how
   usual the source says it is: `usual` (a convention two sources or more corroborate, one of them saying it is the rule or nearly:
@@ -294,36 +294,4 @@ marks each (`repeat` and `varies_when` in [surge-fx.json](surge-fx.json)):
 
 ## Sources
 
-- Airwindows (Chris Johnson). [The Airwindows plug-ins and Airwindopedia](https://github.com/airwindows/airwindows), MIT licence (the algorithms' sources and their author's descriptions, read at commit 3db867bb543d).
-- Barnard, S. (2024). [What is a double stop on guitar?](https://www.guitarworld.com/lessons/improve-your-double-stops) *Guitar World*, 28 May 2024.
-- Brown, L. B. (1998). [Documentation and Fabrication in Phonography](https://www.bu.edu/wcp/Papers/Aest/AestBrow.htm). Twentieth World Congress of Philosophy, Boston (reading Gracyk 1996).
-- Capulet, E. and Zagorski-Thomas, S. (2017). [Creating a Rubato Layer Cake: performing and producing overdubs with expressive timing on a classical recording for 'solo' piano](https://www.arpjournal.com/asarpwp/creating-a-rubato-layer-cake-performing-and-producing-overdubs-with-expressive-timing-on-a-classical-recording-for-solo-piano/). *Journal on the Art of Record Production*, March 2017.
-- De Man, B., Boerum, M., Leonard, B., King, R., Massenburg, G. and Reiss, J. D. (2015). [Perceptual Evaluation of Music Mixing Practices](https://www.aes.org/e-lib/browse.cfm?elib=17659). 138th AES Convention, Warsaw, paper 9235.
-- Faust libraries (GRAME). [misceffects.lib](https://faustlibraries.grame.fr/libs/misceffects/), `cubicnl` and `cubicnl_nodc` (by J. O. Smith III), and [filters.lib](https://faustlibraries.grame.fr/libs/filters/), `dcblocker`.
-- Godfrey, C. et al. (2026). [Best overdrive pedals](https://www.guitarplayer.com/gear/best-overdrive-pedals), its key terms (edge of breakup, dynamic response). *Guitar Player*, updated 22 July 2026.
-- Gracyk, T. (1996). [*Rhythm and Noise: An Aesthetics of Rock*](https://www.dukeupress.edu/rhythm-and-noise). Duke University Press (as read by Brown 1998).
-- Herbst, J.-P. (2019). [Distortion and rock guitar harmony: the influence of distortion level and structural complexity on acoustic features and perceived pleasantness of guitar chords](https://pure.hud.ac.uk/en/publications/distortion-and-rock-guitar-harmony-the-influence-of-distortion-le/). *Music Perception* 36(4), 335–352.
-- Houghton, M. (2010). [Hardware In The Software Studio](https://www.soundonsound.com/techniques/hardware-software-studio). *Sound On Sound*, May 2010.
-- Houghton, M. (2013). [Gain Staging In Your DAW Software](https://www.soundonsound.com/techniques/gain-staging-your-daw-software). *Sound On Sound*, September 2013.
-- Houghton, M. (2026). [Q. Should I gain-stage to -6dBFS or -18dBFS?](https://www.soundonsound.com/sound-advice/q-should-gain-stage-6dbfs-or-18dbfs) *Sound On Sound*, April 2026.
-- Lilja, E. (2015). Dealing with the 3rd: anatomy of distorted chords and subsequent compositional features of classic heavy metal. In T.-M. Karjalainen and K. Kärki (eds.), *Modern Heavy Metal: Markets, Practices and Cultures*, pp. 393–403. [Archived PDF](https://web.archive.org/web/20250124071258/https://iipc.utu.fi/MHM/Lilja2.pdf).
-- Ma, Z., De Man, B., Pestana, P. D. L., Black, D. A. A. and Reiss, J. D. (2015). Intelligent Multitrack Dynamic Range Compression. *Journal of the Audio Engineering Society* 63(6), 412–426. [doi:10.17743/jaes.2015.0053](https://doi.org/10.17743/jaes.2015.0053).
-- Moorefield, V. (2005). [*The Producer as Composer: Shaping the Sounds of Popular Music*](https://mitpress.mit.edu/9780262514057/the-producer-as-composer/). MIT Press (its publisher's description).
-- Mutable Instruments. [Clouds user manual](https://pichenette.readthedocs.io/en/latest/modules/clouds/manual/) (a mirror; the module was discontinued in 2017).
-- Mynett, M. (2009). [Mixing Metal](https://www.soundonsound.com/techniques/mixing-metal). *Sound On Sound*, December 2009.
-- Mynett, M. (2018). [Q. Are EQ cuts more effective on electric guitar than EQ boosts?](https://www.soundonsound.com/sound-advice/q-are-eq-cuts-more-effective-electric-guitar-eq-boosts) *Sound On Sound*, June 2018.
-- Robjohns, H. (2003). [Recording A Jazz Band On Location: Part 1](https://www.soundonsound.com/techniques/recording-jazz-band-location-part-1). *Sound On Sound*, July 2003.
-- Rogers, N. (2021). [Saturation Strategies](https://www.soundonsound.com/techniques/saturation-strategies). *Sound On Sound*, May 2021.
-- Rogers, N. (2022). [Drum Compression](https://www.soundonsound.com/techniques/drum-compression). *Sound On Sound*, August 2022.
-- Sasso, L. (2012). [Shift Yourself](https://www.soundonsound.com/techniques/shift-yourself). *Sound On Sound*, November 2012.
-- Senior, M. (2009). [Compression Made Easy](https://www.soundonsound.com/techniques/compression-made-easy). *Sound On Sound*, September 2009.
-- Senior, M. (2012). [Mixing Bass](https://www.soundonsound.com/techniques/mixing-bass). *Sound On Sound*, September 2012.
-- Senior, M. (2015). [Richard King: How To Record Acoustic Ensembles](https://www.soundonsound.com/people/richard-king-how-record-acoustic-ensembles). *Sound On Sound*, September 2015.
-- Senior, M. (2019). [Q. How do I make guitars sound more 'epic'?](https://www.soundonsound.com/sound-advice/q-how-do-make-guitars-sound-more-epic) *Sound On Sound*, May 2019.
-- Smith, J. O. III. [DC Blocker](https://ccrma.stanford.edu/~jos/filters/DC_Blocker.html). *Introduction to Digital Filters with Audio Applications*, CCRMA, Stanford University.
-- Sound On Sound. [DC-Offset](https://www.soundonsound.com/glossary/dc-offset), in its glossary.
-- Steinberg. [VST 3 SDK: IAudioProcessor, getLatencySamples](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/classSteinberg_1_1Vst_1_1IAudioProcessor.html).
-- White, P. (1996). [Producing & Recording Electric Guitar Styles](https://www.soundonsound.com/techniques/producing-recording-electric-guitar-styles). *Sound On Sound*, November 1996.
-- White, P. (1997). [Multi-effects Explained: Part 3 (Effects Order: Which Is Best?)](https://www.soundonsound.com/techniques/multi-effects-explained-part-3). *Sound On Sound*, September 1997.
-- White, P. (2002). [Using Plug-ins (Routing and Ordering of Plug-ins for Recording and Mixing Tasks)](https://www.soundonsound.com/techniques/using-plug-ins). *Sound On Sound*, February 2002.
-- White, P. (2002b). [Recording Electric Guitar: From Miked-up Valve Amps To Physical Modelling Preamps](https://www.soundonsound.com/techniques/recording-electric-guitar). *Sound On Sound*, December 2002.
+The works cited here by author and year are listed in full in [sources.md](sources.md#processingmd).

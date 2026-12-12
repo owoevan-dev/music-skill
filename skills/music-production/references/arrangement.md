@@ -142,21 +142,4 @@ These are observations of the CC0 OpenScore editions, not universal prescription
 
 ## Sources
 
-- Dow, R. (2010). [Programming Realistic Drum Parts](https://www.soundonsound.com/techniques/programming-realistic-drum-parts). *Sound On Sound*, September 2010. Four limbs, patterns per section, a fill at the end of an eight-bar section, velocities with intent, ghost notes.
-- Friberg, A. [A Quantitative Rule System for Musical Performance](https://www.speech.kth.se/music/publications/thesisaf/sammfa2nd.htm). KTH. Phrase-level and ensemble expression; only the web summary is the cited reading.
-- Gillick, J. et al. (2019). [Learning to Groove with Inverse Sequence Transformations](https://proceedings.mlr.press/v97/gillick19a.html). *ICML 2019*. The Groove MIDI Dataset; we used the dataset and a descriptive analysis, not their model or training code.
-- Gotham, M. et al. *Open Music Theory*, version 2: [The Phrase, Archetypes, and Unique Forms](https://viva.pressbooks.pub/openmusictheory/chapter/phrase-archetypes-unique-forms/), [Embellishing Tones](https://viva.pressbooks.pub/openmusictheory/chapter/embellishing-tones/), and Lavengood, M., [Jazz Voicings](https://pressbooks.nebraska.edu/openmusictheory/chapter/jazz-voicings/) (spacing, doubling, omitted tones, smooth voice leading).
-- Israels, C. [The Piano and the Art of Jazz Accompaniment](https://chuckisraelsjazz.com/blogs/news/the-piano-and-the-art-of-jazz-accompaniment). Chuck Israels Jazz Orchestra.
-- Kovarsky, J. [Playing Well With Others](https://hub.yamaha.com/keyboards/k-how-to/playing-well-with-others/). Yamaha. Accompaniment and register; no audio or notation from the article is bundled.
-- McAdams, S., Goodchild, M. and Soden, K. (2022). [A Taxonomy of Orchestral Grouping Effects Derived from Principles of Auditory Perception](https://doi.org/10.30535/mto.28.3.6). *Music Theory Online* 28(3).
-- Owsinski, B. [A look at the 5 song arrangement elements](https://bobbyowsinskiblog.com/song-arrangement-elements/). An excerpt from *The Music Producer's Handbook*, 2nd edition.
-- Perricone, J. (2000). *Melody in Songwriting*. Berklee Press. The [Chapter 1 excerpt](https://online.berklee.edu/takenote/conjunct-disjunct-melody-basic-definitions/).
-- Schoenberg, A. (1967). *Fundamentals of Musical Composition*. Faber and Faber. Varying a motive.
-- Senior, M. (2020). [Mix Rescue: Rearranging](https://www.soundonsound.com/techniques/mix-rescue-rearranging). *Sound On Sound*, March 2020.
-- Senior, M. (2024). [Mix Rescue: Strong Arrangements](https://www.soundonsound.com/techniques/mix-rescue-strong-arrangements). *Sound On Sound*, May 2024.
-- Summach, J. (2011). [The Structure, Function, and Genesis of the Prechorus](https://mtosmt.org/issues/mto.11.17.3/mto.11.17.3.summach.html). *Music Theory Online* 17(3).
-- [Avoid note](https://en.wikipedia.org/wiki/Avoid_note). Wikipedia, read 7 November 2026, citing Nettles, B. (1987), *Harmony 3*, Berklee College of Music, and Terefenko, D. (2017), *Jazz Theory: From Basic to Advanced Study*, 2nd ed., Routledge.
-- Yang, L.-C. and Lerch, A. (2020). [On the evaluation of generative models in music](https://doi.org/10.1007/s00521-018-3849-7). *Neural Computing and Applications* 32, 4773–4784. The score descriptors `profile` reports.
-- [University of Puget Sound, The Period](https://musictheory.pugetsound.edu/mt21c/PeriodForm.html), and Ableton / Dennis DeSantis, [Mutation Over Generations](https://makingmusic.ableton.com/creating-variation-2-mutation-over-generations) (change a meaningful dimension while keeping an identifiable relationship). No exercises or examples are bundled.
-
-These are observations about particular pieces and datasets, not a universal style model. Pop, rock, chamber music and anime-style scoring still need different groove, harmonic, instrumental and sound-design choices.
+The works cited here by author and year are listed in full in [sources.md](sources.md#arrangementmd).

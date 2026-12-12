@@ -44,8 +44,8 @@ stage's curve and raised again after it by the same filter's reciprocal, ahead o
 stage's curve works on a note's harmonics more than on its fundamental and the two filters cancel where the signal
 is not bent; its loudspeaker filter has the range a maker states for bass guitar loudspeakers.  The bass banks' levels in `BANKS` bring their hardest single note to the working level (a
 bass line is single notes; the guitar bank's reference is a hard chord).  Their makers do not say whether the
-recordings are a pickup's signal or a loudspeaker's, and the takes' spectra did not tell (research/guitar-0.9/
-bass_probe.py: the direct and the amplified guitar banks, which are known, read alike on that measure).
+recordings are a pickup's signal or a loudspeaker's, and the takes' spectra did not tell (the direct
+and the amplified guitar banks, which are known, read alike on that measure).
 
 Every number of a voice below is marked: the source it comes from, or "provisional": chosen here, with no published
 figure beside it.
@@ -106,7 +106,7 @@ VOICES = {
 # The bass banks (the same day and settings): their loudest single note at velocity 127 peaks at -15.00 dBFS on the
 # two FreePats basses (every note of them does) and at -18.07 dBFS on the fingered five-string (its A1; its other
 # notes lie up to 11 dB under that, and its staccato preset was not measured; at velocity 64 its loudest note peaks
-# at -42.83 dBFS, 24.8 dB lower: research/guitar-0.9/bass_level.py).
+# at -42.83 dBFS, 24.8 dB lower).
 BANKS = {('fsbs_direct', '0:0'): 6.27, ('bass_pick', '0:0'): 15.0, ('bass_finger', '0:0'): 15.0, ('bass_darkblack', '0:33'): 18.07}
 # The banks' files: name in the lock -> the SoundFont's SHA-256 (references/soundbank-lock.json: an archive's
 # member_sha256, a built bank's output_sha256).
@@ -256,7 +256,7 @@ def bank_gain_db(track, font=None):
         return None
     preset = preset_of(track)
     if font is not None:
-        from .editions import full_of   # a lite edition plays at its full bank's levels (0.13, C3)
+        from .editions import full_of   # a lite edition plays at its full bank's levels
         name = next((n for n, digest in BANK_FILES.items() if digest == full_of(font.get('sha256'))), None)
         return BANKS.get((name, preset))
     return BANKS.get((track.get('soundfont', 'default'), preset))

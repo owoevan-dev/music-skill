@@ -1,4 +1,4 @@
-"""selfcheck.py's checks of one area (0.8 step 1.8). Making each part's audio: the engines (SoundFont, synth, drum machine, additive, noise, Surge XT), layered and reversed parts, the synthesis cache and its takes, memory, and whole renders.
+"""selfcheck.py's checks of one area. Making each part's audio: the engines (SoundFont, synth, drum machine, additive, noise, Surge XT), layered and reversed parts, the synthesis cache and its takes, memory, and whole renders.
 
 Each check is defined in define(S), closed over the names it shares with the others (S: selfcheck.checks'
 work folder, configuration, judging helpers and bank fixture, and with a configuration the example render's
@@ -233,7 +233,7 @@ def define(S):
         t['notes'][1]['duration']=2;rejects(lambda:surge.swell_length(q,t))
         rev,rise=surge.measured_counterparts('reverse_cymbal'),surge.measured_counterparts('noise_riser')
         assert rev and all(s=={'swell':True} and surge.catalog()[pid]['role']=='percussion' for pid,s in rev) and all(surge.catalog()[pid]['role']=='fx' for pid,_ in rise),(rev,rise)
-        # Past Surge's 32 s attack, the record gives what the patch got and what was asked (GPT's review of 0.5, SA03).
+        # Past Surge's 32 s attack, the record gives what the patch got and what was asked.
         assert surge.played_as(fxp,{'swell':True},40.0)[1]=={'swell_seconds':32.0,'swell_asked_seconds':40.0}
         # audition hears a patch with the settings review names for it (+glide_ms=80, ...; they were dropped: SA02), and
         # takes a SoundFont part's reverse away with its engine (SA04).
@@ -253,7 +253,7 @@ def define(S):
         said=[x for x in r['prompts'] if 'in from a note still sounding' in x]
         assert len(said)==1 and '1 note glides in' in said[0] and '(n2)' in said[0] and 'n3' not in said[0],said
         # A note begun while a long note from before still sounds glides in too, though the note just before it has
-        # ended: only that neighbour was looked at (GPT's second re-review of 0.5, R06).
+        # ended: only that neighbour was looked at.
         t['notes']=[{'id':'long','on':0,'duration':4,'pitch':36},{'id':'short','on':1,'duration':.5,'pitch':40},{'id':'later','on':2,'duration':1,'pitch':43}]
         t['performance']={'notes':{'long':{'velocity':40,'gate':1},'short':{'velocity':127,'gate':1},'later':{'velocity':127,'gate':1}}}
         said=[x for x in review(a,work/'review_slid_under_a_long_note')['prompts'] if 'in from a note still sounding' in x]
@@ -422,7 +422,7 @@ def define(S):
     def slur_legato_plays_one_line():
         # A slur glides the part's pitch wheel, which bends every note the part holds: notes that overlap as written (a
         # chord, a held note under a run) are refused before the render, which would bend them together; crossfade
-        # legato plays them as written.  (Found by the second review of 0.4.0.)
+        # legato plays them as written.
         p=example();q=copy.deepcopy(p);q['clock']={'bars':2,'meter':[4,4],'tempo':[[0,120]],'tail_seconds':1}
         q['sections']=[{'id':'line','start_bar':0,'bars':2,'intent':'One line'}]
         t=copy.deepcopy(p['tracks'][0]);t.update(id='flute',program=73,bank=0,role='melody',range=[60,90])
@@ -437,8 +437,8 @@ def define(S):
         return {'overlap_refused':True,'crossfade_accepted':True}
     def synth_modulation_in_beats_follows_the_tempo():
         # An LFO or an arpeggio timed in beats follows the beats the voice plays: when the tempo doubles under a held
-        # note, its cycle halves in seconds.  A rate in both Hz and beats is refused, a PWM's too.  (Found by the second
-        # review of 0.4.0: a beat-based rate kept the tempo its note started at, and two rate fields passed the check.)
+        # note, its cycle halves in seconds.  A rate in both Hz and beats is refused, a PWM's too.
+        # (a beat-based rate kept the tempo its note started at, and two rate fields passed the check.)
         from musiclib import synth
         q={'clock':{'bars':2,'meter':[4,4],'tempo':[[0,60],[2,120]]}};c=Clock(q);rate=48000;n=3*rate
         beats=audio.beats_at(c,np.arange(n)/rate)-c.beat(0.)
@@ -483,7 +483,7 @@ def define(S):
         swept=part_memory(t,c,frames,None);assert swept>plain and part_memory(t,c,2*frames,None)>swept
         # In whole bytes: four estimates with fractions, let go in the order they were taken, leave the budget empty,
         # so a part that needs all of it starts at once (summed as floats they left 3e-8 bytes held, and it waited for
-        # ever).  (Found by a review of 0.4.0.)
+        # ever).
         whole=MemoryBudget(2e9);held=[whole.hold(x) for x in (1e9/3,1e9/7,1e9/11,1e9/13)]
         for h in held:h.__enter__()
         for h in held:h.__exit__(None,None,None)
@@ -511,7 +511,7 @@ def define(S):
         rejects(lambda:too_large(q,c,frames,{},8e9,{'pad':{'plays':'fallback: Surge XT is not installed'}}))
         return {'refused_on_8_gb':True}
     def draft_tail_note():
-        # 0.9 step 5: a draft whose master still sounds at its end passes with a note of what delivery needs (three of
+        # a draft whose master still sounds at its end passes with a note of what delivery needs (three of
         # nine real sessions lost a round to it); a full render, and an audition's own render, fail as before; any
         # other failed check fails either.  The note says how much longer the tail would have to be, as far as the
         # last second's fall tells.
@@ -545,7 +545,7 @@ def define(S):
         again=rendering.tail_state(back);told_again=summary.tail_line({'delivery_needs':['tail_quiet'],'tail':again})
         assert again['falling_db_per_second']>3 and again['rises_at_the_end'] and again['more_seconds_estimated'] is None,again
         assert 'rises in its last moments' in told_again and 'more second' not in told_again,told_again
-        # (the second review: half a decibel a second is a fall too, and is told with its figure)
+        # (half a decibel a second is a fall too, and is told with its figure)
         half=rendering.tail_state(falling(.5,-40));assert 'falls only 0.5 dB a second' in rendering.tail_advice(half) and 'not falling' not in rendering.tail_advice(half),half
         return {'estimate_seconds':s['more_seconds_estimated']}
     found = {'float_wav_roundtrip': wav_roundtrip, 'noise_engine_obeys_performance_timing_and_gate': noise_timing, 'additive_single_voice_is_centred': single_voice_center, 'dynamics_crossfade_keeps_power_and_legato_fades_cross': crossfade_gains, 'take_mode_learns_brightness_from_the_layers': take_mode, 'drum_hits_take_their_recorded_takes_by_their_own_draw': drum_round_robins, 'surge_patch_goes_into_the_plugin_state': surge_state, 'surge_patch_takes_the_slide_and_accent_the_score_sets': surge_controls, 'reverse_is_a_sampled_part_rendered_note_by_note': reverse_validation, 'synth_is_band_limited_stable_and_repeatable': synth_engine, 'drum_machine_voices_kick_pitch_drop_and_gated_snare': drum_machine, 'drum_machine_render_places_chokes_and_tunes_the_kit': drum_machine_render, 'chip_arpeggio_stepped_triangle_and_clocked_noise': chip_sounds, 'synth_pitch_envelope_punches_and_settles': pitch_envelope, 'synthesis_cache_follows_the_played_tempo': cache_identity, 'a_long_mono_line_starts_afresh_after_thirty_seconds': mono_lines, 'fluidsynth_diagnostics_ignore_its_paths': fluidsynth_log, 'slur_legato_plays_one_line': slur_legato_plays_one_line, 'synth_modulation_in_beats_follows_the_tempo': synth_modulation_in_beats_follows_the_tempo, 'parts_wait_for_memory': parts_wait_for_memory, 'a_part_larger_than_the_machine_is_refused': a_part_larger_than_the_machine_is_refused}
@@ -619,7 +619,7 @@ def define(S):
             return {'last_50ms_dbfs':r['tail']['last_50ms_dbfs'],'estimate_seconds':r['tail']['more_seconds_estimated']}
         found['a_draft_render_notes_its_tail_and_a_full_render_fails'] = draft_tail_render
         def cache_takes_checked():
-            # 0.8 step 1.4 (design-0.8.md, Part C; CWE-345): before a cached raw take or a kept stem is hashed or decoded,
+            # before a cached raw take or a kept stem is hashed or decoded,
             # its header and length are read from the file: float32 stereo at 48 kHz, whole frames, its data inside the
             # file; exactly the render's frames F from the built-in engines (lead: additive, fx: noise) and for every
             # stem; FluidSynth's takes (piano, bass) up to the ceiling.  0.7 used whatever matched its receipt.  Each
@@ -702,7 +702,7 @@ def define(S):
             assert stems('render_first')==stems('render_repeat')==stems('render_parallel')
             # Where the drive cannot lock a cache entry, each part is made in the render's own folder and the shared
             # cache's files are neither read nor written (trying for the lock makes the entry's folder and entry.lock,
-            # nothing else): unlocked, a render had dropped the journal another wrote there (GPT's review of 0.5, C04).
+            # nothing else): unlocked, a render had dropped the journal another wrote there.
             # The master is the same.
             from musiclib import files as fs
             real_lock=fs.lock;fs.lock=lambda fd,wait:None
@@ -716,8 +716,8 @@ def define(S):
             assert all(fs.unchanged(x,fs.recorded(work/'render_unlocked').get(fs.relative(work/'render_unlocked',x),(-1,-1)))
                        for x in fs.tree(work/'render_unlocked') if x.name!=fs.RECORD and not fs.is_lock_file(x))
             # Those parts look like cache entries (a key's folder, raw.wav, a receipt naming the key), and clean takes
-            # none of them for one, though a kept render uses one of their keys: it listed the others to remove (GPT's
-            # second re-review of 0.5, R01; a dry run here, the cases that remove are with clean's).
+            # none of them for one, though a kept render uses one of their keys: it listed the others to remove
+            # (a dry run here, the cases that remove are with clean's).
             from musiclib.clean import clean,entry_record
             assert len(receipts)>1 and all(entry_record(work/'render_unlocked'/'unlocked_cache'/x['cache_key']) for x in receipts)
             kept=work/'kept_one_part';kept.mkdir();save_json(kept/'render_input.json',{'project_sha256':'a'*64,'renderer_sha256':'b'*64})
@@ -725,7 +725,7 @@ def define(S):
             looked=clean(work,[kept])
             assert not [x for x in looked['listed']+looked['not_removed'] if 'unlocked_cache' in Path(x['path']).parts],looked['listed']
             # The same where an entry's folder cannot be made for want of permission (a cache this user may not write,
-            # a read-only drive): that failure had stopped the render (GPT's re-review of 0.5, RR03).  Nothing is made
+            # a read-only drive): that failure had stopped the render.  Nothing is made
             # in the cache.  Any other failure to make the folder is raised as it was: a file where the entry should
             # be, a full drive.
             import errno
@@ -761,8 +761,7 @@ def define(S):
         def render_folder_is_its_own_run():
             # A finished render leaves no lock file.  A resume refuses a folder holding a file the earlier render did not
             # write or one changed since (the user's own MIDI under its name), and one another run holds, leaving it as it
-            # was; parts rendered at once report the part whose error the render stops on, with that error.  (Found by
-            # the second review of 0.4.0.)
+            # was; parts rendered at once report the part whose error the render stops on, with that error.
             import subprocess,sys,threading
             from musiclib import files as fs
             import musiclib.render as rd
@@ -787,7 +786,7 @@ def define(S):
             assert names()==before
             # Two parts that fail, the second in part order first: the render stops at once on the first to fail and
             # names it with its error (it named one part with another's); the parts still waiting never start and those
-            # at work stop (every part ran to its end).  (Found by GPT Pro's second and third reviews of 0.4.0.)
+            # at work stop (every part ran to its end).
             ids=[t['id'] for t in p['tracks']][:2];second_failed=threading.Event();real=rd.process_stem;reached=[]
             def failing(q,t,*a,**k):
                 reached.append(t['id'])
@@ -807,10 +806,10 @@ def define(S):
             assert set(reached)<=set(ids),reached  # the parts waiting behind the two never started
             assert not fs.occupied(work/'render_two_failures'/fs.WORK_LOCK)
             # Every file a render writes is recorded as its own, a failed one's too: removing its own output (as an
-            # audition does before it renders again) leaves nothing (GPT Pro's fifth review of 0.4.0).
+            # audition does before it renders again) leaves nothing.
             assert fs.remove_own(work/'render_two_failures') and not fs.occupied(work/'render_two_failures')
             # A part the first failure stopped (Cancelled), submitted before it, does not take its place in the report,
-            # however late the render looks: it did once both had ended by then (found by GPT Pro's fourth review).
+            # however late the render looks: it did once both had ended by then.
             second_failed.clear();real_wait=rd.wait
             def stopped_first(q,t,*a,**k):
                 if t['id']==ids[1]:
@@ -830,7 +829,7 @@ def define(S):
             assert failed['part']==ids[1] and failed['error']==f'{ids[1]} failed first',failed
             # The files made from the master stop together: the first to fail (the FLAC here, beside a slow MP3) stops
             # the program the other runs, and the render ends on its error at once (they ran to their end, and the
-            # failure waited for the MP3 before it; GPT Pro's fifth review of 0.4.0 and the test of its fix).
+            # failure waited for the MP3 before it).
             real_ffmpeg=audio.ffmpeg;slow=threading.Event();ended={}
             def outputs(cfg_,args,folder,label):
                 if label=='mp3':
@@ -854,10 +853,10 @@ def define(S):
             # A render killed between two of its writes or just after a file took its name is taken up by --resume and
             # makes the master an unbroken render makes, its files all recorded and its journal gone; every cache entry
             # it wrote ends with a record of all its files.  Another killed the same way and cleaned beside a kept render
-            # goes whole.  (Left for 0.5 by GPT Pro's third review of 0.4.0.)  The killed renders run their parts one at a
+            # goes whole.  The killed renders run their parts one at a
             # time: with two, the other part could be making a file at the moment of the kill, the one instant a render
-            # leaves a file unproven (C01), and the check would hang on chance; the random-kill stress test covers
-            # parallel parts (research/checks-0.5/stress_kill.py).  The files made from the master are made one at a time
+            # leaves a file unproven, and the check would hang on chance; the random-kill stress test covers
+            # parallel parts.  The files made from the master are made one at a time
             # too (one_at_a_time): a render makes the MP3, the FLAC and a loop together, so a kill placed in the MP3's
             # work could find the loop in that instant, and the resume then stops on the loop's file as it is meant to
             # (a run on main failed so on 2026-11-12: killed after decode_mp3.log, .loop.wav.*.part unproven).
@@ -918,9 +917,9 @@ def define(S):
             assert not fs.occupied(piece/'stopped') and (piece/'kept'/'master.wav').is_file(),done
             # Killed in the instant between making a new file and noting it made (8 of 212 hard kills on Windows,
             # measured), a render leaves that file unproven: --resume stops, naming it as a file under a name the
-            # render gave a new file, which it cannot prove it made; removed by the user, the resume goes on (GPT's
-            # review of 0.5, C01).  The same for a file put in the place of one the render had noted made: it is
-            # another file, kept as it is, and clean leaves it with the folder's records (the re-review, RR01).
+            # render gave a new file, which it cannot prove it made; removed by the user, the resume goes on.
+            # The same for a file put in the place of one the render had noted made: it is
+            # another file, kept as it is, and clean leaves it with the folder's records.
             w=work/'resume_unmade';r=kill('line',60,w,work/'cache_resume_unmade');assert r.returncode==9
             with fs.journaled(w) as j:j.append({'t':'logs/.mix.process.json.0123456789ab.part'})
             unmade=w/'logs'/'.mix.process.json.0123456789ab.part';unmade.write_text('{}',encoding='utf-8')
@@ -1142,7 +1141,7 @@ def define(S):
             return {'largest_transition_dip_db':{'legato':round(out['leg'][0],1),'re_attacked':round(out['plain'][0],1)},
                     'centroid_hz':{'start':round(out['leg'][1]),'end':round(out['leg'][2])},'exported_cc1_events':len(cc1)}
         def take_dynamics():
-            # The default "take" dynamics mode (musiclib/layered.py, schema.md; no check ran it before 0.8: the selfcheck's
+            # The default "take" dynamics mode (musiclib/layered.py, schema-performance.md; no check ran it before 0.8: the selfcheck's
             # coverage): each note plays the one recorded dynamic nearest the curve's mean over the note, the dynamics
             # evenly spaced over 0-127, so two takes of a note never sound together; the level follows the curve.
             bank=xf_bank();cfg=json.loads(Path(config).read_text(encoding='utf-8'))
@@ -1158,8 +1157,8 @@ def define(S):
             q['mix']={'chain':'bus','dynamics':'wide','target_lufs':-20};save_json(work/'take.json',q)
             render(work/'take.json',work/'render_take',work/'take_config.json',cache)
             ex=next(x for x in json.loads((work/'render_take'/'stem_receipts.json').read_text(encoding='utf-8')) if x['track']=='take')['expressive']
-            # Two layers, as xf_bank records them: the count is the fixture's, not read back from the render (the outside
-            # review of 2026-11-15 found it taken from the receipt under test).
+            # Two layers, as xf_bank records them: the count is the fixture's, not read back from the render (it had
+            # been taken from the receipt under test).
             layers=len(ex['dynamic_layers']);assert layers==2,ex['dynamic_layers'];expected={}
             for i in range(16):  # the curve's mean over a note of a straight line is its value at the note's middle
                 k=min(layers-1,max(0,round((20+107*(i+.45)/16)/127*(layers-1))));expected[str(k)]=expected.get(str(k),0)+1
@@ -1193,13 +1192,13 @@ def define(S):
             fell=json.loads((work/'render_surge_fallback'/'stem_receipts.json').read_text(encoding='utf-8'))[0]['surge']
             assert fell['rendered_with']=='built-in synth' and fell['fallback']==surge.presets()['presets']['juno_60_strings']['fallback'] and 'not installed' in fell['reason'],fell
             # A render that finds the part in the cache reports it as the render that made it: the record of how it was
-            # played comes from the cache entry (0.8's second outside review, 2026-11-16: no check read a second
+            # played comes from the cache entry (no check read a second
             # render's record, so a cache hit that lost it passed).
             render(work/'surge.json',work/'render_surge_fallback_again',work/'no_surge_config.json',work/'cache_surge')
             kept=json.loads((work/'render_surge_fallback_again'/'stem_receipts.json').read_text(encoding='utf-8'))[0]
             assert kept['cache_hit'] and kept.get('surge')==fell,(fell,kept.get('surge'))
-            # Where Surge XT is not configured the take is the built-in synth's, exactly the render's frames (0.8 step
-            # 1.4; Surge XT's own takes vary in length): one frame more, its receipt matched, is refused and made again.
+            # Where Surge XT is not configured the take is the built-in synth's, exactly the render's frames
+            # (Surge XT's own takes vary in length): one frame more, its receipt matched, is refused and made again.
             e=work/'cache_surge'/kept['cache_key'];x=np.array(audio.read_wav(e/'raw.wav')[0]);F=len(x)
             audio.write_wav(e/'raw.wav',np.vstack([x,np.zeros((1,2),np.float32)]))
             r=json.loads((e/'receipt.json').read_text(encoding='utf-8'));r['sha256']=audio.audio_hash(e/'raw.wav');save_json(e/'receipt.json',r)
@@ -1233,7 +1232,7 @@ def define(S):
                 assert not again['cache_hit'] and again['surge']['rendered_with']=='Surge XT',again
                 # A release longer than four seconds rings into the piece's tail (tail_seconds), as far as it asks: the
                 # host stopped four seconds after the last note, and the rest was silence, which passed the quiet-tail
-                # check (GPT Pro's seventh review of 0.4.0).
+                # check.
                 r=copy.deepcopy(q);r['clock']={'bars':1,'meter':[4,4],'tempo':[[0,120]],'tail_seconds':10};r['sections']=[{'id':'one','start_bar':0,'bars':1}]
                 pad=r['tracks'][0];pad.update(surge={'preset':'ghost_pad'},notes=[{'id':'n','on':0,'duration':2,'pitch':60}])
                 pad['performance']={'notes':{'n':{'velocity':90,'gate':1.0}}};save_json(work/'surge_tail.json',r)
@@ -1242,7 +1241,7 @@ def define(S):
                 raw,info=audio.read_wav(work/'cache_surge'/key/'raw.wav');late=np.asarray(raw[6*audio.RATE:7*audio.RATE],dtype=float)
                 assert info['seconds']>=11.9 and late.size and float(np.sqrt(np.mean(late**2)))>1e-6,(info['seconds'],late.size)
                 out['release_past_four_seconds']=True
-                # The catalog patches whose octave was read an octave low (0.13, D3; research/surge-octave-0.12): played as a
+                # The catalog patches whose octave was read an octave low: played as a
                 # part plays them, they sound at the written pitch, read as that study read them, by the A-weighted share of
                 # the harmonic power on the written pitch's odd harmonics and by a subharmonic summation (Hermes 1988).
                 # Played an octave over, as the catalog's +12 had them, the summation reads +12 and the odd share is near 0.
@@ -1313,7 +1312,7 @@ def define(S):
             try:render(work/'silent.json',work/'render_silent',config,work/'cache_silent',draft=True);raise AssertionError('a silent part rendered')
             except ValueError as e:assert f'{drums["id"]}: its synthesis is silent' in str(e) and 'keys' in str(e),e
             # The render that stopped says so in its folder: report.json names the stage it had finished, the part and
-            # why, and a round or a comparison will not take it for a finished render.  (Found by a review of 0.4.0.)
+            # why, and a round or a comparison will not take it for a finished render.
             from musiclib.render import stopped
             failed=json.loads((work/'render_silent'/'report.json').read_text(encoding='utf-8'))
             assert failed['status']=='FAIL' and failed['failed']['part']==drums['id'] and failed['failed']['after_stage']=='midi' and 'silent' in failed['failed']['error'],failed
@@ -1323,7 +1322,7 @@ def define(S):
             assert r['status']=='DRAFT_PASS' and receipt.get('nearly_silent') is True,(r['status'],receipt)
             return {'named':drums['id']}
         def deep_folder_render():
-            # 0.9 step 1 (design-0.9.md): a piece in a deep folder renders, to the master the same project gives in a
+            # a piece in a deep folder renders, to the master the same project gives in a
             # short one.  FluidSynth opens files by Windows' plain calls, which stop at 260 characters; five of nine
             # real sessions of 0.8.0 began in the desktop app's scratch workspace, where a take's name in the cache is
             # 277, and their renders stopped on "not a SoundFont or MIDI file".  Elsewhere the paths are as long and
@@ -1339,7 +1338,7 @@ def define(S):
             assert longest>=260,longest   # what the render left there lies past the limit
             return {'longest_path_past_260':True,'master':"the short folder's"}
         def short_cache_names():
-            # 0.9 step 1 (design-0.9.md): a cache entry's folder is named by the first 20 characters of its key, and the
+            # a cache entry's folder is named by the first 20 characters of its key, and the
             # whole key is in its receipt.  With the whole 64 in the name, the paths below a piece reached 115 characters
             # (our measurement), which a system that opens no path of 260 could not write in a deep folder.  A take is
             # used only where the whole key is the same: an entry under the same folder name with another whole key,
@@ -1364,7 +1363,7 @@ def define(S):
             assert entry(r)['identity']==mine['identity']   # the entry is the piano's own take again
             return {'entry_folder_characters':20,'whole_key_in_the_receipt':64,'another_take_under_the_name':'made again, not played'}
         def short_paths_below_a_piece():
-            # 0.9 step 1 (design-0.9.md): everything a render writes, makes, renames or hands to a program lies at most
+            # everything a render writes, makes, renames or hands to a program lies at most
             # 62 characters below the piece's folder, the names it writes under for a moment included (our measurement
             # over a piece's commands on six pieces of 3 to 27 parts; 115 in 0.8.0).  A session's scratch workspace is
             # 156 characters before the piece's name, and a system with long paths off opens no path of 260: with 62, a

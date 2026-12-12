@@ -95,15 +95,4 @@ The instrument alone changes the emotion heard. Hailstone et al. (2009) recorded
 
 ## Sources
 
-- Kämpfe, J., Sedlmeier, P. and Renkewitz, F. (2011). [The impact of background music on adult listeners: A meta-analysis](https://journals.sagepub.com/doi/10.1177/0305735610376261). *Psychology of Music* 39(4), 424–448. doi:10.1177/0305735610376261
-- Thompson, W. F., Schellenberg, E. G. and Letnic, A. K. (2012). Fast and loud background music disrupts reading comprehension. *Psychology of Music* 40(6), 700–708. doi:10.1177/0305735611400173
-- Torcoli, M., Freke-Morin, A., Paulus, J., Simon, C. and Shirley, B. (2019). [Preferred Levels for Background Ducking to Produce Esthetically Pleasing Audio for TV with Clear Speech](https://cris.fau.de/publications/234640600). *Journal of the Audio Engineering Society* 67(12), 1003–1011. doi:10.17743/jaes.2019.0052
-- W3C (2023). [Understanding Success Criterion 1.4.7: Low or No Background Audio](https://www.w3.org/WAI/WCAG22/Understanding/low-or-no-background-audio). WCAG 2.2.
-- ANSI S3.5-1997. Methods for Calculation of the Speech Intelligibility Index. Octave-band importance as tabulated in the [R `SII` package](https://rdrr.io/cran/SII/man/sii.html).
-- Summers, T. (2014). [From Parsifal to the PlayStation: Wagner and Video Game Music](https://pure.royalholloway.ac.uk/en/publications/from-parsifal-to-the-playstation-wagner-and-video-game-music). In K. J. Donnelly, W. Gibbons and N. Lerner (eds.), *Music in Video Games: Studying Play*, 199–216. Routledge.
-- Eerola, T., Friberg, A. and Bresin, R. (2013). [Emotional expression in music: contribution, linearity, and additivity of primary musical cues](https://pmc.ncbi.nlm.nih.gov/articles/PMC3726864/). *Frontiers in Psychology* 4:487.
-- Eerola, T., Ferrer, R. and Alluri, V. (2012). Timbre and affect dimensions: evidence from affect and similarity ratings and acoustic correlates of isolated instrument sounds. *Music Perception* 30(1), 49–70. doi:10.1525/mp.2012.30.1.49
-- Hailstone, J. C., Omar, R., Henley, S. M. D., Frost, C., Kenward, M. G. and Warren, J. D. (2009). It's not what you play, it's how you play it: timbre affects perception of emotion in music. *Quarterly Journal of Experimental Psychology* 62(11), 2141–2155. doi:10.1080/17470210902765957
-- Huron, D., Anderson, N. and Shanahan, D. (2014). "You can't play a sad song on the banjo": acoustic factors in the judgment of instrument capacity to convey sadness. *Empirical Musicology Review* 9(1), 29–41. doi:10.18061/emr.v9i1.4085
-- Schutz, M., Huron, D., Keeton, K. and Loewer, G. (2008). [The happy xylophone: acoustics affordances restrict an emotional palate](https://doi.org/10.18061/1811/34103). *Empirical Musicology Review* 3(3), 126–135.
-- Ren'Py. [Audio](https://www.renpy.org/doc/html/audio.html): partial playback and sync; [Configuration variables](https://www.renpy.org/doc/html/config.html): `config.emphasize_audio_channels`, `config.emphasize_audio_volume`, `config.emphasize_audio_time`.
+The works cited here by author and year are listed in full in [sources.md](sources.md#scene-musicmd).

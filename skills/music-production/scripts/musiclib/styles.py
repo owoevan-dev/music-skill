@@ -23,7 +23,7 @@ def core_registry():
 
 def registry():
     """The style maps this command reads: the core's, with the families and entries of the enabled plugins under their
-    qualified names where a plugin snapshot is held (0.14, plugins.py); the core's alone otherwise."""
+    qualified names where a plugin snapshot is held (plugins.py); the core's alone otherwise."""
     from . import plugins
     snap = plugins.current()
     return snap.styles() if snap is not None else core_registry()

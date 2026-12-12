@@ -80,7 +80,7 @@ def _alike(u, v, bar):
     """Two bars of a line alike: their onsets in the bar with a Jaccard similarity of .75 or more, and the directions
     of their intervals agreeing at 70% or more of the longer bar's intervals.  A restatement keeps the rhythm and the
     shape; a sequence or a new ending keeps both."""
-    if not isinstance(bar, (int, float)):   # the clock, under `clock.meters`: bars of two meters are never alike, 3/4 and 6/8 neither (0.12)
+    if not isinstance(bar, (int, float)):   # the clock, under `clock.meters`: bars of two meters are never alike, 3/4 and 6/8 neither
         if bar.meter_of(bar.split(u[0]['on'])[0]) != bar.meter_of(bar.split(v[0]['on'])[0]):
             return False
         a, b = {tick(bar.split(n['on'])[1]) for n in u}, {tick(bar.split(n['on'])[1]) for n in v}
@@ -112,7 +112,7 @@ def melody_in(line, lo, hi, clock):
     compared = len(units)
     if not clock.uniform:
         # under `clock.meters` a bar is compared only with bars of its own meter: one whose meter no other bar of the
-        # span has is not counted (eight bars of eight meters compare none: Astra's review b012a)
+        # span has is not counted (eight bars of eight meters compare none)
         meter = lambda u: tuple(clock.meter_of(clock.split(u[0]['on'])[0]))
         peers = Counter(meter(u) for u in units)
         compared = sum(1 for u in units if peers[meter(u)] >= 2)
@@ -139,7 +139,7 @@ def part(track, clock, bars):
     for t in onsets:
         if clock.uniform:
             patterns.setdefault(t // bar_ticks, set()).add(t % bar_ticks)
-        else:   # a bar's pattern is its meter's, 3/4 apart from 6/8 too (0.12, B4; Astra's review b012a)
+        else:   # a bar's pattern is its meter's, 3/4 apart from 6/8 too
             b, off = clock.split(t / STEPS)
             patterns.setdefault(b, {('meter', tuple(clock.meter_of(b)))}).add(tick(off))
     seen, repeated = set(), 0
@@ -157,7 +157,6 @@ def part(track, clock, bars):
         downbeat = sum(1 for t in onsets if t % bar_ticks == 0)
     else:
         # under `clock.meters` from each bar's own line: a 7/8 bar before it moved every later downbeat half a beat
-        # (Astra's review b012a)
         into = [tick(clock.split(t / STEPS)[1]) for t in onsets]
         offbeat = sum(1 for x in into if x % STEPS)
         downbeat = sum(1 for x in into if x == 0)

@@ -55,7 +55,7 @@ def safe_extract(path,target,only=None):
     """Extract a zip after checking every member; with `only`, just the members under that prefix.  The members are
     written into a new private folder, then put in `target` (musiclib.files.install_tree): a file the installer did not
     put there is set aside, never written through or lost.  Returns the files set aside."""
-    # A target that is a link is refused before it is resolved, which would follow it (GPT's security audit of 0.5, S03).
+    # A target that is a link is refused before it is resolved, which would follow it.
     if files.linked(target):raise ValueError(f'{target} is a link; a setup installs only into real folders')
     target=Path(target).resolve();staging=files.staging_folder(target)
     try:
@@ -82,7 +82,7 @@ def safe_extract_tar(path,target,only=None):
     """Extract a .tar.gz after checking every member: regular files and folders only (no link), no absolute path and
     none outside the target.  A leading "./" is dropped from the names, `only` keeps the members under that prefix, and
     the permission bits are kept.  Put in `target` as safe_extract does.  Returns the files set aside."""
-    # A target that is a link is refused before it is resolved, which would follow it (GPT's security audit of 0.5, S03).
+    # A target that is a link is refused before it is resolved, which would follow it.
     if files.linked(target):raise ValueError(f'{target} is a link; a setup installs only into real folders')
     target=Path(target).resolve();staging=files.staging_folder(target)
     try:
@@ -135,7 +135,7 @@ def download(item,archive,offline,tries=4):
         try:return _download_once(item,archive)
         except (OSError,http.client.HTTPException) as e:
             # A name another run or the user took meanwhile is not tried again: a download is published only where
-            # nothing holds its name (files.staged new; GPT Pro's fourth review of 0.4.0).
+            # nothing holds its name (files.staged new).
             if isinstance(e,FileExistsError) or isinstance(e,urllib.error.HTTPError) and e.code<500 and e.code!=429 or attempt==tries-1:
                 print(f'download failed: {files.one_line(item["url"])} ({files.one_line(str(e))})',flush=True);raise
             print(f'retrying {files.one_line(item["url"])} after {files.one_line(str(e))}',flush=True);time.sleep(3*2**attempt)
@@ -158,12 +158,11 @@ def _download_once(item,archive):
 
 def on_path(name):
     """A program on PATH as shutil.which finds it, but not one in the working folder unless PATH names that folder: on
-    Windows, before Python 3.12, which looks there first, so a file put there would run in the program's place (the
-    security check of 0.10.0)."""
+    Windows, before Python 3.12, which looks there first, so a file put there would run in the program's place."""
     found=shutil.which(name)
     here=os.path.normcase(os.path.abspath(os.curdir))
     # PATH as which reads it: unset, the system's default; an empty entry is the working folder (POSIX), which PATH then
-    # names (GPT Pro's check of the security fixes, SEC4: such entries were dropped)
+    # names (such entries were dropped)
     raw=os.environ.get('PATH')
     if raw is None:
         try:raw=os.confstr('CS_PATH') or os.defpath
@@ -227,7 +226,7 @@ def surge_plugin(lock,runtime,cache,args,system):
     return None,None,None
 
 def surge_effects(lock,runtime,cache,args):
-    """The Surge XT Effects VST3 to load and the binary inside it to hash (mix.surge_fx, 0.11): from the pinned archive
+    """The Surge XT Effects VST3 to load and the binary inside it to hash (mix.surge_fx): from the pinned archive
     surge_plugin has just fetched and checked for this machine, extracted into a folder of its own and checked by its own
     hash; else a Surge XT Effects.vst3 beside the bundle given with --surge-vst3, or in the usual VST3 folders."""
     e=lock['optional']['surge_xt_effects'];key=None if args.surge_vst3 else surge_platform()
@@ -252,6 +251,24 @@ def wheel_tags():
     except ImportError:
         return []
     return [str(t) for t in sys_tags()]
+
+PIP_HELP=('run the setup with a Python that has pip: a virtual environment made by `python -m venv` has it (one made by '
+          '`uv venv` needs `--seed`, or `uv pip install pip` in it), or add pip to this Python with `python -m ensurepip '
+          '--upgrade` (on Debian and Ubuntu, whose system Python refuses that: `sudo apt install python3-pip python3-venv`)')
+
+def pip_missing():
+    """Why this Python cannot install the pinned pedalboard wheel Surge XT runs through, or None.  pip installs the wheel
+    and ranks its tags (wheel_tags), so a Python without pip (a Debian or Ubuntu system python3, a virtual environment made
+    without it) is told so before any download, not after the Surge XT archive as "no pinned wheel" (a user's report
+    against 0.12.1 to 0.14.0)."""
+    import importlib.util
+    if importlib.util.find_spec('pip') is None:
+        return f'this Python ({sys.executable}) has no pip, which installs the pinned pedalboard wheel Surge XT runs through: {PIP_HELP}'
+    try:
+        from pip._vendor.packaging.tags import sys_tags  # noqa: F401  what wheel_tags reads
+    except ImportError as e:
+        return f"this Python's pip cannot rank wheel tags ({files.one_line(str(e))}), which the setup needs to choose the pedalboard wheel: {PIP_HELP}"
+    return None
 
 def pedalboard_wheel(lock,cache,offline):
     """The pinned pedalboard wheel for this Python and platform: of the wheels the lock lists, the one whose tags pip
@@ -281,6 +298,9 @@ def install_surge(lock,runtime,cache,args,system,config):
         print(f'SKIPPED surge_xt | {files.one_line(str(e))}; Surge parts use their fallback presets',flush=True)
 
 def _install_surge(lock,runtime,cache,args,system,config):
+    no_pip=pip_missing()   # before the Surge XT archive is downloaded: without pip nothing of it could be used
+    if no_pip:
+        print(f'SKIPPED surge_xt | {no_pip}; Surge parts use their fallback presets and parts play without their mix.surge_fx chains',flush=True);return
     plugin,binary,source=surge_plugin(lock,runtime,cache,args,system)
     if plugin is None:
         print('SKIPPED surge_xt | not found: install Surge XT 1.3.4 from https://surge-synthesizer.github.io/ or pass --surge-vst3; Surge parts use their fallback presets',flush=True);return
@@ -293,7 +313,7 @@ def _install_surge(lock,runtime,cache,args,system,config):
     odd=files.links_in(pylib) if files.real_folder(pylib) else []
     if odd:raise ValueError(f'{odd[0]} is a link; pedalboard is installed only into real folders')
     # python -m puts its working folder first on the import path, where a pip.py would run in pip's place: pip runs in a
-    # new empty folder, never the caller's (the security check of 0.10.0)
+    # new empty folder, never the caller's
     with tempfile.TemporaryDirectory() as empty:
         done=subprocess.run([sys.executable,'-m','pip','install','--no-deps','--no-index','--no-cache-dir','--target',str(pylib.resolve()),str(Path(wheel).resolve()),'-q'],
                             capture_output=True,text=True,timeout=600,stdin=subprocess.DEVNULL,creationflags=flags,cwd=empty)
@@ -343,7 +363,7 @@ def install_catalog(runtime,cache,args,config):
         out=staging/e['path'];out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(local,out)
     try:
         with ThreadPoolExecutor(8) as pool:
-            # a progress line every 100 patches (design P6's small item): 3,008 of them take a while
+            # a progress line every 100 patches: 3,008 of them take a while
             from concurrent.futures import as_completed
             total=len(doc['presets'])
             for k,f in enumerate(as_completed([pool.submit(one,e) for e in doc['presets'].values()]),1):
@@ -356,7 +376,7 @@ def install_catalog(runtime,cache,args,config):
     config['surge']['catalog']=str(target)
     print('VERIFIED surge_catalog |',len(doc['presets']),'patches',flush=True)
 
-# Printed after the configuration is saved (0.10), so that whoever ran the setup records where it is.  Here and in
+# Printed after the configuration is saved, so that whoever ran the setup records where it is.  Here and in
 # fetch_soundbanks.py, not in musiclib.files: that module is part of what a cached synthesis depends on (render.SYNTHESIS).
 LATER_SESSIONS = ('NOTE later sessions | studio.py takes this configuration from MUSIC_SKILL_CONFIG when --config is left out: set that to its absolute path, or name the file in your agent instructions (CLAUDE.md, AGENTS.md), so a later session finds it without searching the disk')
 
@@ -371,7 +391,7 @@ def main():
     ap.add_argument('--no-surge-catalog',action='store_true',help='skip the full Surge patch set (about 217 MB): only the curated patches; parts that name a catalog patch play their fallback presets')
     args=ap.parse_args()
     from musiclib.homepath import at_home
-    for name in ('runtime','config','archive_cache','fluidsynth','ffmpeg','surge_vst3'):  # ~/ as the user's home, as a shell would (0.10: ~/.music-skill/)
+    for name in ('runtime','config','archive_cache','fluidsynth','ffmpeg','surge_vst3'):  # ~/ as the user's home, as a shell would (~/.music-skill/)
         setattr(args,name,at_home(getattr(args,name)))
     system=args.system or os.name!='nt'
     files.check_config_path(args.config,'--config')
@@ -380,8 +400,7 @@ def main():
     if os.path.normcase(str(args.config.resolve()))==os.path.normcase(str((args.runtime/'dependency_receipts.json').resolve())):
         raise ValueError("--config names the runtime folder's dependency_receipts.json; choose another path for the configuration")
     runtime=args.runtime.resolve();runtime.mkdir(parents=True,exist_ok=True)
-    # One setup at a time in a runtime, and none through a link in it (musiclib.files; GPT's security audit of 0.5,
-    # S05 and S03).
+    # One setup at a time in a runtime, and none through a link in it (musiclib.files).
     with files.installing(runtime) as held:
         # Without the lock the setup goes on, as a render does on a drive that cannot lock, and says so (N2).
         if not held:print('NOTE runtime | its lock cannot be taken (the drive cannot lock files, or work.lock there is no lock file): make sure no other setup is installing into it',flush=True)
@@ -390,6 +409,10 @@ def main():
 def _install(args,system,runtime):
     lock=json.loads((Path(__file__).resolve().parents[1]/'references'/'runtime-lock.json').read_text(encoding='utf-8'))
     cache=args.archive_cache.resolve() if args.archive_cache else runtime/'downloads';cache.mkdir(parents=True,exist_ok=True)
+    # Said before any download, so that whoever runs the setup can stop it and use a Python with pip (install_surge
+    # skips Surge XT for the same reason when it comes to it).
+    no_pip=None if args.no_surge else pip_missing()
+    if no_pip:print(f'NOTE pedalboard | {no_pip}. Without it this setup skips Surge XT, Surge XT Effects and the patch catalog, and Surge parts play their fallback presets',flush=True)
     config={};receipts=[]
     if system:
         for name in ('fluidsynth','ffmpeg'):
@@ -443,4 +466,4 @@ if __name__=='__main__':
     files.escape_unprintable()
     try:main()
     except (ValueError,OSError) as e:
-        print('ERROR:',files.one_line(str(e)),file=sys.stderr);sys.exit(2)  # one line, whatever text it carries (0.8 step 1.6)
+        print('ERROR:',files.one_line(str(e)),file=sys.stderr);sys.exit(2)  # one line, whatever text it carries

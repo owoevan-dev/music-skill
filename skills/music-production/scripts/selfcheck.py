@@ -1,10 +1,15 @@
 """Observable invariants and optional real render/revision tests. Not a taste test."""
+import sys
+# Nothing is compiled beside the skill's scripts by a selfcheck: everything it writes goes into --work, and the programs
+# it starts keep their bytecode there too (PYTHONPYCACHEPREFIX, set in checks()).
+sys.dont_write_bytecode = True
 import argparse
 import os
 import importlib
 import fnmatch
 import json
 from pathlib import Path
+import tempfile
 import time
 import traceback
 import numpy as np
@@ -40,7 +45,7 @@ def needed(only):
         if n not in out:out.add(n);todo+=list(NEEDS.get(n,()))
     return out
 
-# The checks in the order they run (0.8 step 1.8): each is defined by area in selfchecks/, and this is the order they
+# The checks in the order they run: each is defined by area in selfchecks/, and this is the order they
 # had in one function.  ROSTER always; ROSTER_CONFIG with a configuration, after it.
 AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll', 'characters', 'plugins'))
 ROSTER = (
@@ -244,6 +249,8 @@ ROSTER = (
     'selfcheck_work_must_be_new_or_empty',
     'source_listing_must_name_the_pinned_samples',
     'pedalboard_wheel_fetched_by_its_lock',
+    'a_python_without_pip_is_told_before_any_download',
+    'the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder',
     'surge_xt_effects_come_from_the_pinned_archive',
     'render_folders_are_read_without_links',
     'a_part_larger_than_the_machine_is_refused',
@@ -326,6 +333,7 @@ ROSTER_CONFIG = (
     'loop_render_folds_the_tail_into_wav_and_ogg',
     'loop_layers_render_and_add_up_to_the_mix',
     'mix_rules_2_render_limiter_saturation_and_clarity',
+    'rules_1_master_stops_a_stalled_gain_and_trims_a_last_peak',
     'wide_dynamics_master_keeps_the_mix_range',
     'layered_render_slurs_and_crossfades_dynamics',
     'take_dynamics_play_one_recorded_dynamic_per_note',
@@ -361,6 +369,22 @@ ROSTER_CONFIG = (
 )
 
 def checks(work,config=None,only=None,keep_going=False):
+    """Run the checks into `work` (_run says how).  Everything they write stays under `work`: temporary files go to
+    work/tmp (TMPDIR, TMP, TEMP and tempfile.tempdir, for this process and every program it starts) and the bytecode
+    those programs compile to work/pycache (PYTHONPYCACHEPREFIX); all four come back as they were afterwards."""
+    work=Path(work).resolve();work.mkdir(parents=True,exist_ok=True)
+    tmp=work/'tmp';tmp.mkdir(exist_ok=True)
+    names=('TMPDIR','TMP','TEMP','PYTHONPYCACHEPREFIX');held={k:os.environ.get(k) for k in names};held_dir=tempfile.tempdir
+    os.environ.update(TMPDIR=str(tmp),TMP=str(tmp),TEMP=str(tmp),PYTHONPYCACHEPREFIX=str(work/'pycache'));tempfile.tempdir=str(tmp)
+    try:
+        return _run(work,config,only,keep_going)
+    finally:
+        tempfile.tempdir=held_dir
+        for k,v in held.items():
+            if v is None:os.environ.pop(k,None)
+            else:os.environ[k]=v
+
+def _run(work,config,only,keep_going):
     """Run the checks into `work`.  `only`: fnmatch patterns; a check whose name matches none is skipped (its function
     is not called; the code between checks still runs, so what they share is still made), unless a selected check
     needs it (NEEDS).  `keep_going`: a failing check is recorded with its error and the run goes on, so one run names
@@ -374,7 +398,7 @@ def checks(work,config=None,only=None,keep_going=False):
         began=time.monotonic()
         # the commands a check starts run without MUSIC_SKILL_CONFIG when checks() is called as a library too, and the
         # caller's variable comes back after (the main guard's removal alone left a caller's CI variable to the builder
-        # check's start: the Astra review of the whole of 0.10)
+        # check's start)
         held=os.environ.pop('MUSIC_SKILL_CONFIG',None)
         try:
             details=fn();results.append({'name':name,'passed':True,'details':details,'seconds':round(time.monotonic()-began,3)})
@@ -414,12 +438,12 @@ def checks(work,config=None,only=None,keep_going=False):
         build({'name':'xf','presets':[plain]},root,work/'xf_plain.sf2')
         return path
     # The checks are defined by area in selfchecks/ and run here in one order, as they ran when they lived in this
-    # function (0.8 step 1.8): ROSTER, then with a configuration ROSTER_CONFIG, whose checks share the example
+    # function: ROSTER, then with a configuration ROSTER_CONFIG, whose checks share the example
     # render's project and cache, made where their block began.  What a check shares with the others comes in S.
     S={'work':work,'config':config,'rejects':rejects,'rejects_with':rejects_with,'xf_bank':xf_bank}
     # Made before ROSTER since the split (one function made it after): where making it fails (a fault in validate),
-    # ROSTER still runs and each check of the block fails by name with that error, so the report is written (the third
-    # outside review found the whole run stopping with none).
+    # ROSTER still runs and each check of the block fails by name with that error, so the report is written (the
+    # whole run had stopped with none).
     setup=None
     if config:
         try:
@@ -456,10 +480,10 @@ if __name__=='__main__':
     p.add_argument('--keep-going',action='store_true',help='run every check and report all that fail, instead of stopping at the first failure')
     args=p.parse_args()
     from musiclib.homepath import at_home
-    args.work,args.config=at_home(args.work),at_home(args.config)  # ~/ as the user's home (0.10)
+    args.work,args.config=at_home(args.work),at_home(args.config)  # ~/ as the user's home
     # MUSIC_SKILL_CONFIG is not read here (without --config the checks run without one), and the commands the checks
     # start must not read it either: CI sets it for the repository's tests, and a `studio.py start` checked for its
-    # refusal without a configuration took the variable's (the Astra review of 0.10's step 2).  A check that tries the
+    # refusal without a configuration took the variable's.  A check that tries the
     # variable sets it for its own commands.
     os.environ.pop('MUSIC_SKILL_CONFIG',None)
     only=[x.strip() for v in (args.only or []) for x in v.split(',') if x.strip()] or None

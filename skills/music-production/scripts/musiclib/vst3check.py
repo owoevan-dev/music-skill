@@ -1,4 +1,4 @@
-"""MIT. `studio.py vst3 check` (0.14, research/design-0.14.md V5 and V7.7): the agent's compatibility check of a VST3
+"""MIT. `studio.py vst3 check`: the agent's compatibility check of a VST3
 plugin's saved state, measured, never judged.  It loads the plugin in the general host, plays probes, and reports what the
 measurements show, each figure with "insufficient evidence" where it is; it says nothing of how the plugin sounds.
 
@@ -25,14 +25,14 @@ from pathlib import Path
 
 from . import files
 
-PROBE_VERSION = 8   # 8: pitch at the part's own keys, the bend range up and down at a key it bends (p014i); 2: the release on 10 ms peaks, the whole identity (p014c); 3: adapter, pedalboard (p014d); 4: probe lengths (p014e); 5: the part's own performance (p014g); 6: confirmed without the note, at the render's length, kept per performance (p014h); 7: pitch at three keys and the bend range
+PROBE_VERSION = 8   # 8: pitch at the part's own keys, the bend range up and down at a key it bends; 2: the release on 10 ms peaks, the whole identity; 3: adapter, pedalboard; 4: probe lengths; 5: the part's own performance; 6: confirmed without the note, at the render's length, kept per performance; 7: pitch at three keys and the bend range
 VELOCITIES = (40, 80, 120)
 STEP = 3
 MAX_PAIRS = 512
 SILENT_DB = -100.0
 FLAT_DB = 1.0   # a level by velocity that moves no more than this from the softest probe to the loudest is said to be flat: about
 #                the smallest change of level a listener notices (Moore, An Introduction to the Psychology of Hearing, on intensity
-#                discrimination); said, never asked (the second walkthrough of 0.14 read -23.8 dB at every velocity as numbers only)
+#                discrimination); said, never asked (-23.8 dB at every velocity was read as numbers only)
 
 
 def profiles_folder(given=None, cfg=None):
@@ -66,7 +66,7 @@ def _pairs(track):
 def silences(a_rows, b_rows):
     """[[key, velocity, seconds]] of each pair every probe of it found silent in both runs, with the longest note so
     probed: the evidence covers a note held that long and no longer.  A pair one probe of any length heard is left out,
-    the evidence contradicting itself (Astra's review p014d: a sound that opens after 0.75 s was silent at the
+    the evidence contradicting itself (a sound that opens after 0.75 s was silent at the
     half-second probe and sounded at the one-second one, and review asked of a one-second note that played)."""
     heard, quiet = set(), {}
     for a, b in zip(a_rows, b_rows):
@@ -81,7 +81,7 @@ def silences(a_rows, b_rows):
 def wheel_use(evts):
     """How a part's forwarded messages use the keys and the wheel: {'keys': the keys its note-ons strike, 'up': the keys held
     or struck while the wheel is above its centre, 'down': below it}, each sorted.  A wheel message at its centre (8,192)
-    moves nothing (Astra p014i: a passage holding only centre messages had been asked about its bends)."""
+    moves nothing (a passage holding only centre messages had been asked about its bends)."""
     keys, up, down, wheel, held = set(), set(), set(), {}, {}
     for hexed, _ in evts:
         b = bytes.fromhex(hexed)
@@ -118,7 +118,7 @@ def instrument_probe(track, use=None):
     first = notes[0]
     notes.append((t, first[1], first[2], first[3], 'again'))   # the first note played again: does the plugin change after a note?
     t += 2.0
-    # the pitch at the part's own lowest, middle and highest keys (Astra p014i: probes an octave round the part, read across a
+    # the pitch at the part's own lowest, middle and highest keys (probes an octave round the part, read across a
     # keyboard split, had been asked of keys the part plays on the other side of it)
     own = sorted((use or {}).get('keys') or set(pitches))
     for key in sorted({own[0], own[len(own) // 2], own[-1]}):
@@ -163,9 +163,9 @@ def events_of(notes):
     return sorted(out, key=lambda e: e[1])
 
 
-# --- pitch (design V5): two readings, as 0.13's study of Surge XT's octave read it (design-0.13 D3) ---------------------------
+# --- pitch: two readings, as the study of Surge XT's octave read it ---------------------------
 
-OCTAVE_ODD = 0.05   # 0.13's D3: under 5% of the harmonic power on the odd harmonics of the key's frequency: an octave over
+OCTAVE_ODD = 0.05   # under 5% of the harmonic power on the odd harmonics of the key's frequency: an octave over
 OCTAVE_CENTS = 0.5   # semitones the subharmonic summation may read from an octave (or from the key) and still count as it
 SPECTRUM = 1 << 16
 
@@ -257,7 +257,7 @@ def octave_of(readings, expected):
     return 'unclear'
 
 
-# --- the bend range (design V5): a held note bent fully up, read two ways ------------------------------------------------------
+# --- the bend range: a held note bent fully up, read two ways ------------------------------------------------------
 
 def spectral_shift(freqs, before, after, lo=-1.0, hi=50.0, step=0.125):
     """The shift in semitones that best lays the spectrum before the bend on the one after it: both on a log-frequency axis
@@ -312,7 +312,7 @@ def bend_range_of(readings, down=False):
 
 def release_of(tail, peak, rate):
     """The release after a note-off: where the level last falls under -60 dB below the note's peak, read on its 10 ms
-    peaks (the first sample under it was often a zero crossing of a wave still sounding: Astra's review p014c); 0 where it
+    peaks (the first sample under it was often a zero crossing of a wave still sounding); 0 where it
     is under at once; None where it is still over at the window's end (censored)."""
     import numpy as np
     hop = max(1, rate // 100)
@@ -355,7 +355,7 @@ def measure_notes(x, notes, rate):
 def performed(project, track_id, cfg, folder):
     """(the part as played, its forwarded messages, their digest, the render's frames) from the copy the render plays (plugins resolved by the
     caller; version 2's defaults applied; a prepared passage's own copy), or None where that copy cannot be made or the
-    part is no vst3 part: what `vst3 check` measures and review compares (Astra p014g)."""
+    part is no vst3 part: what `vst3 check` measures and review compares."""
     from . import audio, perform, vst3
     try:
         heard = perform.effective(project, {x['id']: audio.soundfont_for(cfg, x)[1] for x in project['tracks'] if x['engine'] == 'soundfont'},
@@ -367,7 +367,7 @@ def performed(project, track_id, cfg, folder):
         return None
     evts = vst3.events(heard, t, folder)
     from .model import Clock
-    clock = Clock(heard)   # the render's length, as render.py counts it: the played copy's end and its tail (p014h)
+    clock = Clock(heard)   # the render's length, as render.py counts it: the played copy's end and its tail
     return t, evts, vst3.digest(evts), round((clock.end + clock.tail) * vst3.RATE)
 
 
@@ -414,7 +414,7 @@ def without_note(evts, at, key, vel):
 def performance_silences(runs, evts, rate):
     """[[seconds, key, velocity]] of the part's own notes silent in both runs of its own messages, from note-on to a
     half-second past note-off: the candidates.  A note is called silent only once the part played without it gives the
-    same takes (check_instrument): sound that comes later, from an echo or a held pedal, can be the note's (Astra p014h)."""
+    same takes (check_instrument): sound that comes later, from an echo or a held pedal, can be the note's."""
     import numpy as np
     level = [np.abs(np.asarray(x, dtype=np.float64)).max(axis=1) for x in runs]
     out = []
@@ -428,8 +428,8 @@ def performance_silences(runs, evts, rate):
 def confirm_silences(full, evts, candidates, take):
     """[[seconds, key, velocity]] of the candidates the part's two takes (`full`) show made no sound: played without the
     note (`take(messages, tag)` gives two takes), both takes are the same as before, sample for sample to SILENT_DB.  A
-    note whose echo, pedal or release sounds after its own window changes them, so it is not called silent (Astra
-    p014h); none is confirmed where the part's own two takes differ, since a varying plugin's takes cannot tell a note's
+    note whose echo, pedal or release sounds after its own window changes them, so it is not called silent;
+    none is confirmed where the part's own two takes differ, since a varying plugin's takes cannot tell a note's
     sound from its variation.  At most MAX_CONFIRMED are tried."""
     import numpy as np
     if len(full) != 2 or not np.array_equal(full[0], full[1]):
@@ -449,7 +449,7 @@ def confirm_silences(full, evts, candidates, take):
 def kept_performances(kept, performance):
     """The performances a state's profile keeps: those of the profile there (measured under the same identity, else
     none) and this one, each under its messages' digest and its length in frames, so that a second part on the same
-    sound, or the same part at another length, keeps the others' (Astra p014h)."""
+    sound, or the same part at another length, keeps the others'."""
     out = dict((kept or {}).get('performances') or {}) if isinstance((kept or {}).get('performances'), dict) else {}
     if performance is not None:
         out[performance_key(performance['events_sha256'], performance['frames'])] = performance
@@ -485,7 +485,7 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
         os.remove(out)
     a_rows, b_rows = measure_notes(runs[0], notes, vst3.RATE), measure_notes(runs[1], notes, vst3.RATE)
     # the part's own messages as the render plays them, at the render's length, run twice; a note silent in its own window
-    # is confirmed silent only where the part played without it gives the same two takes (p014g, p014h)
+    # is confirmed silent only where the part played without it gives the same two takes
     performance = None
     if played is not None:
         _, part_evts, part_digest, part_frames = played
@@ -512,7 +512,7 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
                        'repeat': 'exact' if exact else 'varying', 'silent': confirmed,
                        'unconfirmed': len(candidates) - len(confirmed)}
     repeat = bool(np.array_equal(runs[0], runs[1]))
-    # does the state need its priming block (design V1)?  The first probe note played once more with none, against the
+    # does the state need its priming block ?  The first probe note played once more with none, against the
     # primed run's same seconds; a plugin whose two runs differ cannot tell priming from its own variation
     out = work / 'unprimed.wav'
     if files.occupied(out):
@@ -524,7 +524,7 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
     bare = np.array(mapped, dtype=np.float64)
     del mapped
     os.remove(out)
-    # up to the next note-on of the primed run, which the unprimed job does not play (Astra r014a: its second grid note, at
+    # up to the next note-on of the primed run, which the unprimed job does not play (its second grid note, at
     # 1.6 s, was read as the priming's effect)
     upto = int(round((notes[1][0] if len(notes) > 1 else PRIMING_SECONDS) * vst3.RATE))
     span = min(len(bare), len(runs[0]), upto)
@@ -538,7 +538,7 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
         if r['kind'] == 'grid' and not r['silent']:
             by_vel.setdefault(r['velocity'], []).append(r['rms_db'])
     first, again = a_rows[0], next(r for r in a_rows if r['kind'] == 'again')
-    # pitch at three keys and the bend range, each read in both runs (design V5)
+    # pitch at three keys and the bend range, each read in both runs
     keys = pitch_keys(notes)
     readings, ups, downs = [], [], []
     control = next((n[0] for n in notes if n[4] == 'bend_control'), None)
@@ -554,7 +554,7 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
             'down': bend_range_of(downs, down=True)}
     if performance is not None:
         # each performance keeps the pitch and bend readings taken at its own keys, and review reads a part's from its own
-        # (Astra r014b: a wider part checked on the same sound replaced the readings review then asked of the first part)
+        # (a wider part checked on the same sound replaced the readings review then asked of the first part)
         performance.update(pitch=pitch, bend_range=bend)
     e = vst3.entry(cfg, name)
     report = {'probe': PROBE_VERSION, 'mode': 'instrument', 'plugin': name, 'binary_sha256': e['executable_sha256'], 'component': component,
@@ -577,7 +577,7 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
     path = out / profile_name(e['executable_sha256'], track['vst3']['state'], component)
     from .model import save_json
     # one file per state: its probes as this run measured them, and each performance measured on it, by its messages and
-    # length, so a second part on the same sound keeps the first one's (Astra p014h)
+    # length, so a second part on the same sound keeps the first one's
     report['performances'] = kept_performances(profile_of(cfg, name, track['vst3']['state'], component, profiles), performance)
     save_json(path, report)
     return report, path
@@ -654,7 +654,7 @@ def check_effect(cfg, name, project_file, track, slot, work, profiles=None):
     e = vst3.entry(cfg, name)
     report = {'probe': PROBE_VERSION, 'mode': 'effect', 'plugin': name, 'binary_sha256': e['executable_sha256'], 'component': component,
               'state_sha256': spec['state'], 'host_sha256': vst3._sha(vst3.HOST), 'rate': vst3.RATE, 'buffer': vst3.BUFFER,
-              'adapter_sha256': adapter_sha(), 'pedalboard': board_identity(cfg),   # the identity an instrument's profile holds (Astra p014e)
+              'adapter_sha256': adapter_sha(), 'pedalboard': board_identity(cfg),   # the identity an instrument's profile holds
               'channels': 'stereo in, stereo out', 'signals': rows,
               'not_measured': ['a mono or side-chain input', 'loudness (BS.1770)', 'frequency response', 'parameter automation']}
     out = profiles_folder(profiles, cfg)
@@ -666,7 +666,7 @@ def check_effect(cfg, name, project_file, track, slot, work, profiles=None):
 
 
 def adapter_sha():
-    """The skill's side of a measurement: the module that forwards the messages and this check's own (Astra p014d)."""
+    """The skill's side of a measurement: the module that forwards the messages and this check's own."""
     from . import vst3
     return hashlib.sha256((vst3.module_hash() + _sha_file(Path(__file__))).encode()).hexdigest()
 
@@ -684,7 +684,7 @@ def board_identity(cfg):
 def profile_of(cfg, name, state_sha, component, profiles=None):
     """A state's instrument profile, or None where no profile is there, or where the one there was measured under another
     identity: another binary, component, state, host, rate, buffer, priming, adapter or pedalboard, or another probe
-    (Astra p014c, p014d: the reader had taken an obsolete record by its file name)."""
+    (the reader had taken an obsolete record by its file name)."""
     from . import vst3
     try:
         e = vst3.entry(cfg, name)
@@ -717,7 +717,7 @@ def summary(report, path):
             if not r['finite']:
                 bits.append('NON-FINITE samples')
             lines.append(f'  {sig}: ' + ', '.join(bits))
-        if report.get('not_measured'):   # as the instrument's summary says it (Astra p014f)
+        if report.get('not_measured'):   # as the instrument's summary says it
             lines.append(f'  not measured in this build: {", ".join(report["not_measured"])}')
         lines.append(f'Channels: {report["channels"]}. The latency a plugin reports is taken out, as in a render; its own pre-delay and first output are reported, not moved. Profile: {path}')
         return files.joined(lines)

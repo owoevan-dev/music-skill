@@ -195,31 +195,4 @@ What published sources document of this family's processing, by a part's role (`
 
 ## Sources
 
-- Ableton. *Learning Music*, [Tempo and genre](https://learningmusic.ableton.com/make-beats/tempo-and-genre.html),
-  read 9 November 2026: "typical" tempo ranges for dub, hip-hop, house, techno and trance, dubstep, and drum and
-  bass.
-- Chapman, D. (2003) and Schloss, J. G. (2002), quoted in Christodoulou, C. (2020). [Bring the Break-Beat Back!
-  Authenticity and the Politics of Rhythm in Drum 'n' Bass](https://dj.dancecult.net/index.php/dancecult/article/view/1153).
-  *Dancecult* 12(1), 3–21.
-- Nieto, O., McCallum, M., Davies, M. E. P., Robertson, A., Stark, A. and Egozy, E. (2019). [The Harmonix Set: Beats,
-  Downbeats, and Functional Segment Annotations of Western Popular Music](https://archives.ismir.net/ismir2019/paper/000068.pdf).
-  *Proceedings of ISMIR 2019*, 565–572: 912 full tracks annotated by professional musicians, chosen for rhythm
-  games with a lean toward EDM and danceable pop; the annotations under the MIT licence. The tempos and section
-  lengths by the set's genre labels are measured here: the metadata's BPM, and the downbeats from each section's
-  start to the next.
-- The sources of [beats.md](beats.md): Computer Music (2016), Deruty (2024), Frane (2017), Schloss (2004), Winston
-  and Saywood (2019).
-- Tan, I., Lustig, E. and Temperley, D. (2019), in [anime-opening.md](anime-opening.md).
-- Wikipedia, read 9 November 2026: [Lofi hip-hop](https://en.wikipedia.org/wiki/Lo-fi_hip_hop),
-  [Jazz rap](https://en.wikipedia.org/wiki/Jazz_rap), [Boom bap](https://en.wikipedia.org/wiki/Boom_bap),
-  [Trap music](https://en.wikipedia.org/wiki/Trap_music), [Drill music](https://en.wikipedia.org/wiki/Drill_music),
-  [UK drill](https://en.wikipedia.org/wiki/UK_drill), [Phonk](https://en.wikipedia.org/wiki/Phonk),
-  [Trip hop](https://en.wikipedia.org/wiki/Trip_hop), [G-funk](https://en.wikipedia.org/wiki/G-funk),
-  [Hip-hop production](https://en.wikipedia.org/wiki/Hip-hop_production).
-- Attack Magazine (2021). [90s Boom Bap Hip Hop (Beat Dissected)](https://www.attackmagazine.com/technique/beat-dissected/90s-boom-bap-hip-hop/).
-- Walden, J. (2024). [Cubase 13: Creating Lo-Fi Effects](https://www.soundonsound.com/techniques/cubase-13-creating-lo-fi-effects). *Sound On Sound*, Nov 2024.
-- White, P. (2022). [Modulation Effects: A Primer](https://www.soundonsound.com/sound-advice/modulation-effects). *Sound On Sound*, Oct 2022.
-- Douglas, A. (2021). [Dirtying Up A Mix With Lo-Fi Texture And Vibe](https://www.attackmagazine.com/technique/tutorials/dirtying-up-a-mix-with-lo-fi-texture-and-vibe/). *Attack Magazine*.
-- Senior, M. (2017). [The Mix Review (Future, 'Mask Off')](https://www.soundonsound.com/people/mix-review-0817). *Sound On Sound*, Aug 2017.
-- Computer Music (2016). [12 classic hip-hop production tricks that never get tired](https://www.musicradar.com/tuition/tech/12-classic-hip-hop-production-tricks-that-never-get-tired-645495). *MusicRadar*.
-- Korff, C. (2015). [Spotlight: Hardware Samplers](https://www.soundonsound.com/reviews/spotlight-hardware-samplers). *Sound On Sound*, Mar 2015.
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-beatsmd).

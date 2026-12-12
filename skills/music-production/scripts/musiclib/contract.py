@@ -1,4 +1,4 @@
-"""MIT. The render folder as a contract (0.14, research/design-0.14.md C3): which files a render guarantees, and the
+"""MIT. The render folder as a contract: which files a render guarantees, and the
 report saying which it wrote, so that a plugin or any other reader opens only what is there.
 
 Guaranteed where `status` is TECHNICAL_PASS_AUDITION_PENDING or DRAFT_PASS: report.json (master, sections, chain, buses,
@@ -6,8 +6,8 @@ mastering), master.wav, preview.mp3, stems/<id>.wav for every receipt, stem_rece
 project; its `mix` holds the mix settings); master.flac only where `draft` is false; effective.json (the played time of
 each written note) only where `outputs` says so (a version-2 render with its performance record).
 
-Where `status` is FAIL two kinds stay apart, as the readers of 0.13 already tell them (Astra's third design review,
-d014c): an interrupted render has `failed` ({after_stage, part, error}) and only the files of the stages it completed; a
+Where `status` is FAIL two kinds stay apart, as the readers of 0.13 already tell them:
+an interrupted render has `failed` ({after_stage, part, error}) and only the files of the stages it completed; a
 render that completed and failed a delivery check has no `failed`, its `checks` name the one that failed, and its files
 are those of the passing case.  A report without `outputs_contract` (every render before 0.14) is read as before: the
 regular files present.  Paths are relative to the render folder, with '/' (a 0.13 receipt on Windows held a backslash;
@@ -27,7 +27,7 @@ def outputs(folder, stems=(), earlier=None):
     True); `stems`, the receipts' processed stems (or every part's, for a render stopped before its receipts), else the
     folder's stems/*.wav.  `earlier`: what a resumed render kept of the run before it ({posix path: stamp}, files.adopt);
     a file still as that run left it was not written by this one and is false: a resume that stops early leaves the
-    earlier run's master and stems in the folder, and they are not this render's (Astra's review p014b)."""
+    earlier run's master and stems in the folder, and they are not this render's."""
     folder = Path(folder)
     earlier = earlier or {}
 
@@ -53,7 +53,7 @@ def read(folder):
     folder may have none), where its report names a contract version this skill does not read, and where a version-1
     map is not one (names other than the guaranteed files and stems/<id>.wav, or values other than true and false).
     Only a report without `outputs_contract` and `outputs` (every render before 0.14) is read by the files present
-    (Astra's review p014b: a future version and a string "false" had been read as files present)."""
+    (a future version and a string "false" had been read as files present)."""
     folder = Path(folder)
     report = files.read_json(folder / 'report.json')
     if not isinstance(report, dict):
@@ -82,7 +82,7 @@ def read(folder):
 
 def require(folder, names, what):
     """Refuse a render whose report says it did not write one of `names`, as `what` reads it: a reader honours the map
-    besides its own checks of the files (Astra p014b).  A render before the contract is read as before (its readers'
+    besides its own checks of the files.  A render before the contract is read as before (its readers'
     own checks: the full checks of 0.14 found a required master refusing a 0.13-shaped folder that had read)."""
     r = read(folder)
     if r['contract'] is None:   # a render before the contract is read as before: the reader's own checks of its files apply

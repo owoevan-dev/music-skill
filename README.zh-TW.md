@@ -271,7 +271,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 <details>
 <summary><b>效果如何</b></summary>
 
-`selfcheck.py` 共有 312 項檢查（沒有渲染設定時為 243 項），從 MIDI 來回轉換、壓縮檔安全，到實際渲染都有。舉例來說：測試曲只改一個音時，只有一個聲部重新合成，`compare` 也只在受影響的檔案裡、從那個音開始找到差異；響度量測對 BS.1770 的標準測試音讀出 −3.01 LUFS。CI 會在 Ubuntu、macOS 和 Windows 上跑這些檢查，包括實際渲染。
+`selfcheck.py` 共有 315 項檢查（沒有渲染設定時為 245 項），從 MIDI 來回轉換、壓縮檔安全，到實際渲染都有。舉例來說：測試曲只改一個音時，只有一個聲部重新合成，`compare` 也只在受影響的檔案裡、從那個音開始找到差異；響度量測對 BS.1770 的標準測試音讀出 −3.01 LUFS。CI 會在 Ubuntu、macOS 和 Windows 上跑這些檢查，包括實際渲染。
 
 不過音樂好不好聽是另一回事，只有實際聽了才知道。上面那九首曲子，就是這個 repo 最好的證據。
 

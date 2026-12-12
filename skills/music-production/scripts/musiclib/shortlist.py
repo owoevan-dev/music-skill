@@ -1,4 +1,4 @@
-"""MIT. `studio.py sounds` since 0.10 (step 3b, research/design-0.10.md): the catalog search of musiclib.sounds, its words
+"""MIT. `studio.py sounds` since 0.10 (step 3b): the catalog search of musiclib.sounds, its words
 matched as 0.9.3 matched them, the words of what a held note does (musiclib.motion) matched whole, and `--without`, which
 leaves out the patches whose character holds any word given; then spread over the range as sounds.search spreads it.
 Here and not in sounds.py, which a cached synthesis depends on (render.SYNTHESIS, through surge.py): a change there would
@@ -17,7 +17,7 @@ def older(character):
     """A patch's character as 0.9.3's catalog held it: the words of a held note, which 0.10 appended, taken off.  A word
     asked for with --character that is not one of those is matched here, inside the text, as sounds.search matches it, so
     it finds what it found in 0.9.3: matched in the whole text, "bright" also found "brightens" and "brightness swings",
-    and 526 patches in place of 336 (the Astra review of step 3)."""
+    and 526 patches in place of 336."""
     from .motion import WORDS
     return ', '.join(p for p in character.split(', ') if p and p not in WORDS)
 
@@ -37,9 +37,9 @@ def held(character):
 def unread(entry, word):
     """Whether a patch is not known to lack the held note's `word` (a phrase, or a word of phrases): it has none of the
     phrases the word covers, and for one of them the figure was not read (None, or no measurement: a silent playing gives
-    a measurement of Nones, which the Astra review of step 3 found listed by --without decays), or a swing reaches the
+    a measurement of Nones, which --without decays once listed), or a swing reaches the
     word's line with no rate read, so whether it repeats is not known (a gated vibrato of 86 cents passed --without "pitch
-    swings": the Astra review of the whole of 0.10)."""
+    swings")."""
     from .motion import FIGURES, LINES, RATES
     phrases = [p for p in FIGURES if word == p or word in p.split()]
     have = held(entry.get('character', ''))
@@ -66,7 +66,7 @@ def search(role=None, character=(), name=None, source=None, limit=25, everything
     for w in asked:   # an instrument's name is a name, not a measured character ("electric piano": a test piece met it)
         if w not in terms:
             # the name search suggested, with no count promised: a count was wrong under some mix of the other options in
-            # each of Astra's reviews b011h, b011i and b011j (patches the list hides, --without, a second character word,
+            # several ways (patches the list hides, --without, a second character word,
             # a --name already given)
             if any(w in (e['name'] + ' ' + e['category']).lower() for e in surge.catalog().values()):
                 raise ValueError(f'--character {w!r} is not a word of the measured character, but a word of patch names or categories: '

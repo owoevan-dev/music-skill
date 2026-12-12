@@ -165,7 +165,7 @@ pages), a `taste` row a `choice` (with `why`). A gap row names its `family`.
 
 **synth_presets** (`{"entries": [...]}`): `{"id": "reed", ..., "entry": {"use": "a reedy lead", "patch": {"oscillators":
 [{"wave": "pulse", "width": 0.3}], "amp": {"attack": 0.02, "decay": 0.2, "sustain": 0.7, "release": 0.25}}}}`, the patch's
-fields as [schema.md](schema.md) gives a synth part's.
+fields as [schema-sounds.md](schema-sounds.md#synth-the-built-in-synthesizer) gives a synth part's.
 
 **effects** (`{"entries": [...]}`): a core catalog tool's fields but `id` and `sources` (`kinds`, `summary`, `roles`, `where`,
 `fragment`, and optionally `character`, `needs`, `repeat`, `watch`, `name`, `prefer`); the tool's sources are its envelope's
@@ -178,7 +178,10 @@ folder (it walks the folder below the manifest, passing over dot-named entries s
 no `.gitignore`).
 `--write-files` first writes each listed file's SHA-256 into the manifest as the file is now (list a file you add with
 `""`), every other field kept (the manifest is written again as JSON indented by two spaces). Then publish the repository and give users its URL and a full
-commit id; each change you publish is a new version string.
+commit id; each change you publish is a new version string. So that people can find it, give the repository the GitHub
+topic `music-skill-plugin` (on its page, the gear beside About, then Topics): GitHub lists every public repository that
+carries it at `github.com/topics/music-skill-plugin`. Anyone can give their repository a topic, so that list is nobody's
+review or recommendation, and the skill never searches it: a plugin is added when the user names it.
 
 ## Plugins that run code
 

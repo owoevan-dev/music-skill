@@ -123,26 +123,4 @@ a version, for the user's listening.
 
 ## Sources
 
-- Eerola, T., Friberg, A. and Bresin, R. (2013). [Emotional expression in music: contribution, linearity, and additivity
-  of primary musical cues](https://doi.org/10.3389/fpsyg.2013.00487). *Frontiers in Psychology* 4:487.
-- Elowsson, A. and Friberg, A. (2017). Long-term average spectrum in popular music and its relation to the level of the
-  percussion. AES 142nd Convention, paper 9762. Read in its abstract.
-- Hu, X. and Downie, J. S. (2007). [Exploring mood metadata: relationships with genre, artist and usage
-  metadata](https://archives.ismir.net/ismir2007/paper/000067.pdf). *Proceedings of the 8th ISMIR Conference*,
-  Vienna, 67–72.
-- Moffat, D., De Man, B. and Reiss, J. D. (2022). [Semantic music production: a
-  meta-study](https://doi.org/10.17743/jaes.2022.0023). *Journal of the Audio Engineering Society* 70(7/8), 548–564.
-  The books quoted here from its Table 2: Owsinski (2006), Coryat (2008), Izhaki (2008), Katz (2002).
-- Pearce, A., Brookes, T. and Mason, R. (2018). Audio Commons deliverable D5.7: [Evaluation report on the second
-  prototypes of the timbral characterisation
-  tools](https://audiocommons.github.io/assets/files/AC-WP5-Surrey-D5.7%20Evaluation%20report%20on%20the%20second%20prototypes%20of%20the%20timbral%20characterisation%20tools.pdf).
-  University of Surrey. The models: [timbral_models](https://github.com/AudioCommons/timbral_models), Apache 2.0.
-- Strauss, H., Vigl, J., Jacobsen, P.-O., Bayer, M., Talamini, F., Vigl, W., Zangerle, E. and Zentner, M. (2024).
-  [The Emotion-to-Music Mapping Atlas (EMMA): a systematically organized online database of emotionally evocative
-  music excerpts](https://doi.org/10.3758/s13428-024-02336-0). *Behavior Research Methods* 56, 3560–3577. CC BY 4.0.
-  Cited through it: Zentner, Grandjean and Scherer (2008); Warrenburg (2021).
-- Zacharakis, A., Pastiadis, K. and Reiss, J. D. (2014). [An interlanguage study of musical timbre semantic dimensions
-  and their acoustic correlates](https://doi.org/10.1525/mp.2014.31.4.339). *Music Perception* 31(4), 339–358. Cited
-  through it: Lichte (1941), Schubert and Wolfe (2006), Štěpánek (2006).
-- In the guides linked: Frane 2017; Frühauf, Kopiez and Platz 2013; Lehman 2018; Senior 2010 and 2012; White 2009;
-  Witek et al. 2014.
+The works cited here by author and year are listed in full in [sources.md](sources.md#character-wordsmd).

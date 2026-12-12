@@ -1,5 +1,5 @@
 """studio.py start: a new piece's folder with a compose.py that writes its song.json through musiclib.builder, and
-that song.json, validated (0.8 steps 2.5 and 2.9: an important operation in one action, SWE-agent's second principle;
+that song.json, validated (an important operation in one action, SWE-agent's second principle;
 a valid, renderable skeleton for the agent to fill in, on the bus chain with rules 2, in place of make_example.py's
 older room chain).  It writes the sections and parts it is given, one placeholder note a part (so the project renders
 as it stands), and comments that say how notes are written; it composes nothing.  The same skeleton is built and
@@ -30,11 +30,11 @@ def behind_script(project):
             'project from elsewhere is not run unasked.')
 
 
-# A part's sound written as `studio.py audition --sounds` writes one (0.10): any sound a part can play, beside the words
+# A part's sound written as `studio.py audition --sounds` writes one: any sound a part can play, beside the words
 # that find a SoundFont preset.  Three runs of 0.9.1's gallery wrote their Surge and synth parts into compose.py by hand.
 FORMS = ('surge:', 'synth:', 'soundfont:', 'drum_synth', 'vst3:', 'sfizz:')
-CONFIGURED = ('vst3', 'sfizz')   # a plugin or an SFZ instrument the configuration names (0.14: the walkthrough found no spelling)
-KITS = ('808', '909')   # a drum machine's kits (schema.md: kit.style)
+CONFIGURED = ('vst3', 'sfizz')   # a plugin or an SFZ instrument the configuration names (there had been no spelling for one)
+KITS = ('808', '909')   # a drum machine's kits (schema-sounds.md: kit.style)
 
 
 def sound_form(ident, instrument):
@@ -45,13 +45,13 @@ def sound_form(ident, instrument):
     or a built-in preset that is not there, a SoundFont sound without its bank or numbers, a space in it).  start looks
     an unknown one up as the words it was in 0.9.3, and a SoundFont sound whose bank or preset is not configured too, and
     refuses only where that finds nothing either: a configured preset may be named "synth:zed tone" or "soundfont:odd",
-    and 0.9.3 found it (the Astra reviews of 0.10's design and of its step 3)."""
+    and 0.9.3 found it."""
     if not instrument or not instrument.startswith(FORMS):
         return None
     kind = instrument.split(':', 1)[0]
     if kind in CONFIGURED:
         # vst3:<name> and sfizz:<name>, as the configuration names them (studio.py instruments <name> lists them): the part
-        # is written with its engine; a vst3 part's sound is then set with vst3 setup (the 0.14 walkthrough)
+        # is written with its engine; a vst3 part's sound is then set with vst3 setup
         name = instrument.partition(':')[2]
         if not name or len(instrument.split()) > 1:
             return 'unknown', f'part {ident}: {instrument!r}: a {kind} part is {kind}:<the name the configuration gives it>, one word'
@@ -59,7 +59,7 @@ def sound_form(ident, instrument):
     if kind != 'drum_synth' and kind.startswith('drum_synth'):   # drum_synth808 and the like
         return 'unknown', f'part {ident}: {instrument!r}: a drum machine is drum_synth, drum_synth:808 or drum_synth:909'
     if kind == 'drum_synth':
-        # a drum machine (0.11: the walkthrough of the second part found no way to name one, which the electronic guides use)
+        # a drum machine (there had been no way to name one, which the electronic guides use)
         style = instrument.partition(':')[2]
         if len(instrument.split()) > 1 or (style and style not in KITS) or (not style and instrument != 'drum_synth'):
             return 'unknown', f'part {ident}: {instrument!r}: a drum machine is drum_synth, drum_synth:808 or drum_synth:909'
@@ -75,7 +75,7 @@ def sound_form(ident, instrument):
         return 'surge', {'surge': {'preset': sound[1], **dict(sound[2] if len(sound) > 2 else ())}}
     if sound[0] == 'synth':
         return 'synth', {'synth': {'preset': sound[1]}}
-    if len(sound) > 4:   # b013b: a +character suffix was dropped without a word
+    if len(sound) > 4:   # a +character suffix was dropped without a word
         return 'unknown', (f'part {ident}: {instrument!r}: start names the sound without its character; give the part its character in '
                            "compose.py (song.part(..., character={'words': [...]}), instrument-characters.md)")
     if not sound[1]:   # "soundfont::0:41" read as the words " 0:41" took whichever bank had that preset
@@ -148,7 +148,7 @@ def placeholder(part, config=None):
     """A drum part's kick (General MIDI 36), else the middle of the part's keys, else middle C: the key its preset has
     a sample for nearest that (a preset's keys may have holes), else the nearest inside the part's range; and a velocity
     its preset sounds that key at, 64 where it can (a preset may give a key a sample at some velocities only: a
-    placeholder at 64 on one of 90-127 was silent, and the render refuses a silent part: the review of 0.8.0)."""
+    placeholder at 64 on one of 90-127 was silent, and the render refuses a silent part)."""
     track = part.track
     lo, hi = track.get('range', (0, 127))
     want = 36 if track.get('drums') else (lo + hi) // 2 if 'range' in track else 60
@@ -168,7 +168,7 @@ def placeholder(part, config=None):
 
 def spelled(path):
     """A path as compose.py names it: from the user's home where it lies there, so that a script shared with others
-    names no account (it named the whole path: the review of 0.8.0), else as it is.  Either way it is this machine's."""
+    names no account (it named the whole path), else as it is.  Either way it is this machine's."""
     path = Path(path).resolve()
     try:
         return f'Path.home() / {path.relative_to(Path.home().resolve()).as_posix()!r}'
@@ -205,7 +205,7 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
              + (f', config={spelled(config)})' if config else ')'),
              '']
     if pins:
-        # 0.14 (design P5): the plugins this piece names, each at the version it was started with; a run of the script keeps
+        # the plugins this piece names, each at the version it was started with; a run of the script keeps
         # them, and changing one is editing its line (studio.py plugin list prints an enabled plugin's)
         lines += [f'song.pin({name!r}, version={pin["version"]!r}, manifest_sha256={pin["manifest_sha256"]!r}, '
                   f'source={pin.get("source")!r}, commit={pin.get("commit")!r})' for name, pin in sorted(pins.items())] + ['']
@@ -227,7 +227,7 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
     lines += ['',
               "# A synthesizer part: song.part('pad', 'harmony', engine='surge', surge={'preset': 'juno_60_strings'}), or engine='synth',",
               "# synth={'preset': 'warm_pad'} (studio.py sounds finds a Surge patch; references/synth-presets.json lists the built-in ones);",
-              "# a drum machine: song.part('drums', 'drums', engine='drum_synth', kit={'style': '909'}) (schema.md: kit).",
+              "# a drum machine: song.part('drums', 'drums', engine='drum_synth', kit={'style': '909'}) (schema-sounds.md: kit).",
               "# A piece's own bass, guitar, kit or piano among the guides' equivalents: song.part('bass', 'bass', vary='bass'), the",
               "# project's style given first (Song(..., style='rock/alternative')); vary also colours a part (commands.md: vary).",
               '# The notes: part.note(bar, beat, pitch, beats, velocity=80) and part.chord(bar, beat, [pitches], beats, velocity=80).',
@@ -236,7 +236,7 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
     lines += [f'{ident}.note(1, 1, {pitch}, {length!r}, velocity={velocity})' for ident, _, _, pitch, length, velocity in parts]
     from .builder import Song
     lines += ['',
-              "# The project's other fields (schema.md) are written into song.project before the save: plan, style, association",
+              "# The project's other fields (schema.md and its pages) are written into song.project before the save: plan, style, association",
               f"# (studio.py words), decisions, loop.  song.project['mix'] starts as {Song('', 1).project['mix']!r}.",
               "# decisions.md beside this script: a paragraph that begins with a review question's identifier and ': ' answers it,",
               "# and any other paragraph is a decision of its own (a treatment, a choice the brief left open).",
@@ -250,8 +250,8 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
 def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None, style=None):
     """Write folder/compose.py and the song.json it writes: the same skeleton, validated and saved by start, which does not
     run the script (nothing in the folder is imported or run).  The folder may hold the
-    piece's brief and words already (SKILL.md's steps 1 and 2 come first: a folder that was there was refused, the review
-    of 0.8.0), but no compose.py or song.json; it is made where it is missing.  With a configuration, a part that names no
+    piece's brief and words already (SKILL.md's steps 1 and 2 come first: a folder that was there was refused),
+    but no compose.py or song.json; it is made where it is missing.  With a configuration, a part that names no
     instrument plays the default bank's program 0 (its kit at 128:0 for a drum part), written out so that it is checked."""
     folder = Path(folder)
     files.program_folder(folder)   # the script runs in its folder: one Windows starts nothing in is refused before anything is written
@@ -282,7 +282,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
                  performance={'version': 2}, characters='auto')
     for ident, bars in sections:
         probe.section(ident, bars, 'what this section does')
-    if style is not None:   # 0.14: start --style, a core entry or a plugin's (design P3.5)
+    if style is not None:   # start --style, a core entry or a plugin's
         from . import plugins
         plugins.parse_style(style)
         probe.project['style'] = style
@@ -301,7 +301,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
         if form is not None and form[0] in ('soundfont', 'unknown'):
             # soundfont:<bank>:<n>:<program> as the bank words a part takes; where that is not configured, or the form is
             # no sound at all, the words it was in 0.9.3, which found a configured preset so named (a part 0.9.3 took is
-            # taken: the Astra review of step 3)
+            # taken)
             why, named = form[1], instrument
             if form[0] == 'soundfont':
                 try:
@@ -319,7 +319,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
             placed.append((ident, role, named, pitch, length, velocity))
             continue
         # with a configuration, the default bank's preset the part would play, found and checked as a named one (a part
-        # that named none was given middle C whatever that preset had: the review of 0.8.0)
+        # that named none was given middle C whatever that preset had)
         named = instrument or (f'default {128 if role == "drums" else 0}:0' if config else None)
         try:
             part = probe.part(ident, role, named)
@@ -331,7 +331,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
         pitch, velocity = placeholder(part, config)
         part.note(1, 1, pitch, length, velocity=velocity)
         placed.append((ident, role, named, pitch, length, velocity))
-    # 0.14 (design P5): the plugins the style and the parts name are pinned before the first project is validated and written,
+    # the plugins the style and the parts name are pinned before the first project is validated and written,
     # from the snapshot of start's own configuration, and their lines go into compose.py
     from . import plugins
     pins = {}
@@ -350,7 +350,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
             raise ValueError(f'{folder} was made by something else meanwhile; start writes into a folder of its own') from None
     script_path = folder.absolute() / 'compose.py'
     # Written on a new name of its own and given its name only while nothing holds it: a file, or a link, put there after
-    # the folder was made was written over or through (the whole review of 0.8)
+    # the folder was made was written over or through
     try:
         with files.staged(script_path, 'w', encoding='utf-8', newline='\n', new=True) as f:
             f.write(script(title, sections, placed, tempo, (beats, unit), config, style, pins))
@@ -358,19 +358,22 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
         raise ValueError(f'{script_path} was made by something else while start wrote it; it is left as it is') from None
     # The first song.json is the skeleton compose.py writes, validated above, saved here rather than by running compose.py:
     # Python runs a script with its own folder first on the import path, so a module file in the piece's folder (a
-    # pathlib.py) was imported before the skill's (GPT Pro's second full review of 0.10); the script writes the same
+    # pathlib.py) was imported before the skill's; the script writes the same
     # project.  The save makes song.json but replaces nothing: start found none, so one there now was made by something else
-    # after start looked (it was taken for the script's own and replaced: the Astra review of the fixes for 0.8.0).
+    # after start looked (it was taken for the script's own and replaced).
     from .model import save_json
     try:
         save_json(folder.absolute() / 'song.json', probe.project, new=True)
     except FileExistsError:
         raise ValueError(f"{folder / 'compose.py'} was written, but {folder / 'song.json'} was made by something else while the song was saved: "
                          "it is left as it is, and running compose.py would replace it, so move it aside first or start in another folder") from None
-    plugged = [t['id'] for t in probe.project['tracks'] if t.get('engine') == 'vst3']
+    plugged = [(t['id'], t['vst3']['plugin']) for t in probe.project['tracks'] if t.get('engine') == 'vst3']
+    song, named = folder / 'song.json', f'"{config}"' if isinstance(config, (str, Path)) else '<config>'
     return files.joined([f'Wrote {folder / "compose.py"} and the song.json it writes ({len(parts)} parts, {len(sections)} sections, validated).',
                          'Write the notes in compose.py, run python compose.py, then studio.py validate and studio.py review.']
-                        # a vst3 part has no sound until its state is saved (the fourth 0.14 walkthrough: no step named it here)
-                        + ([f'{", ".join(plugged)}: set its sound with studio.py vst3 setup <name> --project "{folder / "song.json"}" --part <id> '
-                            '--sound "<label>" --config <config>, and measure it with studio.py vst3 check before round one (references/setup.md).']
-                           if plugged else []))
+                        # a vst3 part has no sound until its state is saved (no step named it here): each part's two commands,
+                        # with what start knows filled in (its plugin, its id, the project and the configuration); the label is
+                        # the user's to give
+                        + [f'{tid}: set its sound with studio.py vst3 setup {plugin} --project "{song}" --part {tid} --sound "<label>" '
+                           f'--config {named}, and measure it with studio.py vst3 check {plugin} --project "{song}" --part {tid} '
+                           f'--config {named} before round one (references/setup.md).' for tid, plugin in plugged])

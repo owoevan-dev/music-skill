@@ -85,9 +85,4 @@ dynamics and slow tempo held under it for dread.
 
 ## Sources
 
-- Eerola, T., Friberg, A. and Bresin, R. (2013). [Emotional expression in music: contribution, linearity, and
-  additivity of primary musical cues](https://doi.org/10.3389/fpsyg.2013.00487). *Frontiers in Psychology* 4:487.
-- Ireland, D. (2023): in [style-map-horror.md](style-map-horror.md).
-- Merlini, M. (2023); Solberg, R. T. and Dibben, N. (2019): in [electronic.md](electronic.md).
-- Summach, J. (2012), in Open Music Theory: in [pop-and-ballad.md](pop-and-ballad.md).
-- Winston, E. and Saywood, L. (2019): in [beats.md](beats.md).
+The works cited here by author and year are listed in full in [sources.md](sources.md#moodsmd).

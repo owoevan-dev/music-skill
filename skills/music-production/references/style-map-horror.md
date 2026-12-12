@@ -133,16 +133,4 @@ What published sources document of this family's processing, by a part's role (`
 
 ## Sources
 
-- Ireland, D. (2023). [What makes a film score frightening? Expert explains the techniques that build tension and make us jump](https://theconversation.com/what-makes-a-film-score-frightening-expert-explains-the-techniques-that-build-tension-and-make-us-jump-216121).
-  *The Conversation*, 26 October 2023. The author is Associate Professor in Film Music Studies and Music Psychology,
-  University of Leeds. It cites K. J. Donnelly on the scream-like roughness of high strings.
-- Lehne, M. and Koelsch, S. (2015). [Toward a general psychological model of tension and
-  suspense](https://doi.org/10.3389/fpsyg.2015.00079). *Frontiers in Psychology* 6, 79. Tension from conflict,
-  dissonance and instability, and from expectations of what comes next, in music as in film and stories.
-- Arnal, L. H., Flinker, A., Kleinschmidt, A., Giraud, A.-L. and Poeppel, D. (2015). [Human screams occupy a
-  privileged niche in the communication soundscape](https://doi.org/10.1016/j.cub.2015.06.043). *Current Biology*
-  25(15), 2051–2056. Roughness, modulation at 30 to 150 Hz, in screams and alarms; rougher sounds rated more fearful.
-- Trevor, C., Arnal, L. H. and Frühholz, S. (2020); Blumstein, D. T., Davitian, R. and Kaye, P. D. (2010); Huron, D.
-  (2006): in [film-score.md](film-score.md). The first two were read in their abstracts.
-- Tan, I., Lustig, E. and Temperley, D. (2019), in [development-and-groove.md](development-and-groove.md).
-- GMF (2023). [The Callisto Protocol: we want to hear bones crunching, blood splattering](https://gamemusic.net/the-callisto-protocol-we-want-to-hear-bones-crunching-blood-splattering/). *gamemusic.net*, 9 January 2023.
+The works cited here by author and year are listed in full in [sources.md](sources.md#style-map-horrormd).

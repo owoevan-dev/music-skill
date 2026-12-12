@@ -1,7 +1,7 @@
-"""selfcheck.py's checks of 0.14's plugins (research/design-0.14.md part P): the manifest and the payload, the kinds'
+"""selfcheck.py's checks of 0.14's plugins: the manifest and the payload, the kinds'
 validators, the registry held for a command (its threads included), the playback copy, the pins a composition script
 declares, the historical reads, the commands that write new configurations, and core projects read alike with plugins
-on, off and broken.  Astra's third design review (d014c) gave several of these cases.
+on, off and broken.
 
 Every plugin here is a test pack built in the work folder (make_pack); nothing is fetched."""
 import copy
@@ -265,7 +265,7 @@ def make_s3_fixture(root):
 
 def s3_plays_natively(entry):
     """Whether a configuration's sfizz entry names a program to play the S3 fixture with: a path, and not the stand-in a
-    selfcheck marks as such (an empty version, as add-tool writes one given none, included: Astra p014f)."""
+    selfcheck marks as such (an empty version, as add-tool writes one given none, included)."""
     return isinstance(entry, dict) and bool(entry.get('path')) and entry.get('version') != 'stand-in'
 
 
@@ -332,7 +332,7 @@ def define(S):
         assert plugins.check_manifest(m) == [] and plugins.payload_problems(folder, m) == []
         bad = lambda **kw: plugins.check_manifest({**m, **kw})
         assert any('taken by the core' in x for x in bad(name='rock'))
-        assert any('version' in x for x in bad(version='1.0rc1'))   # dotted numbers only (Astra d014c)
+        assert any('version' in x for x in bad(version='1.0rc1'))   # dotted numbers only
         assert any("'..'" in x or 'each name' in x for x in bad(files={**m['files'], '../escape.json': '0' * 64}))
         assert any('not listed in its own files' in x for x in bad(files={**m['files'], plugins.MANIFEST: '0' * 64}))
         assert any('only a plugin that runs code' in x for x in bad(entry='x.py'))
@@ -345,7 +345,7 @@ def define(S):
         found = plugins.payload_problems(folder, m)
         assert any(x.startswith('styles.json: its SHA-256') for x in found) and any(x.startswith('stray.txt') for x in found)
         assert any('__pycache__' in x for x in found), found
-        # a misspelt oscillator wave is a diagnostic, not KeyError (Astra d014c); a duck fragment validates in a whole project
+        # a misspelt oscillator wave is a diagnostic, not KeyError; a duck fragment validates in a whole project
         def typo(data):
             d = json.loads(data['synth_presets.json'])
             d['entries'][0]['entry']['patch']['oscillators'][0]['wave'] = 'pulze'
@@ -410,7 +410,7 @@ def define(S):
             rows, owner, _ = effectscatalog.treatments('test-pack:rag/stride', 'melody')
             assert owner == 'test-pack:rag/stride' and rows[0]['tools'] == ['mix.eq', 'test-pack:warm_cut'] and rows[0]['source'] in effectscatalog.catalog()['sources']
             effectscatalog.search(role='melody', style='test-pack:rag/stride', seed=3)
-            # the render's worker threads see the held snapshot (a context variable did not: Astra d014c)
+            # the render's worker threads see the held snapshot (a context variable did not)
             with ThreadPoolExecutor(2) as pool:
                 assert pool.submit(lambda: styles.parse({'primary': 'test-pack:rag/stride'})['primary']).result() == 'test-pack:rag/stride'
             p = example()
@@ -426,7 +426,7 @@ def define(S):
             reed = next(x for x in played['tracks'] if x['id'] == 'reed')
             assert reed['synth'] == {**REED, 'glide_ms': 30} and plugins.references(played) == {'test-pack': ['style']}
             assert next(x for x in p['tracks'] if x['id'] == 'reed')['synth']['preset'] == 'test-pack:reed'   # the authored project as written
-        # the raw key hashes the patch: another version of the pack with the same preset keys the part alike (design P3.8)
+        # the raw key hashes the patch: another version of the pack with the same preset keys the part alike
         snap2 = plugins.snapshot_for(installed_config('reg2', version='0.2.0',
                                                       tweak=lambda d: d.update({'guides/rag.md': d['guides/rag.md'] + b'v2 added'})))
         p2 = copy.deepcopy(p)
@@ -558,7 +558,7 @@ def define(S):
         assert not (staging / 'payload' / 'README.md').exists() and (staging / 'payload' / 'styles.json').is_file()
         rejects_with(ValueError, lambda: pluginstall.add('https://github.com/a/b@main', base, work / 'cmd_bad.json', h))   # a full commit id only
         # a plugin that needs another: checked on its own entries whatever it needs (a typo was hidden behind the need), and
-        # installed where the configuration enables what it needs, refused where it does not (Astra's phase-1 review)
+        # installed where the configuration enables what it needs, refused where it does not
         def dependent(data):
             d = json.loads(data['synth_presets.json'])
             d['entries'][0]['entry']['patch']['oscillators'][0]['wave'] = 'pulze'
@@ -577,6 +577,9 @@ def define(S):
         mc['needs']['plugins'] = {'test-pack': '>=0.1'}
         (clean / plugins.MANIFEST).write_text(json.dumps(mc), encoding='utf-8')
         rejects_with(ValueError, lambda: pluginstall.add(str(clean), base, work / 'cmd_dep_no.json', h, yes=True))
+        # its preview said "the same command with --yes installs it" of what --yes then refuses: it says what is refused
+        said = pluginstall.add(str(clean), base, work / 'cmd_dep_no.json', h)
+        assert 'would be refused' in said and 'installs it' not in said and 'test-pack' in said, said
         pluginstall.add(str(src), base, work / 'cmd_dep_base.json', h / 'dep', yes=True)
         pluginstall.add(str(clean), work / 'cmd_dep_base.json', work / 'cmd_dep_yes.json', h / 'dep', yes=True)
         assert json.loads((work / 'cmd_dep_yes.json').read_text(encoding='utf-8'))['plugins']['enabled']['dep-clean'] == 'dep-clean@0.1.0'
@@ -603,7 +606,7 @@ def define(S):
         assert broken.problems() and not broken.usable('test-pack')
         with plugins.activate(broken):
             assert validate(p) == plain and key() == keys
-        # export-midi writes what it wrote with MUSIC_SKILL_CONFIG set to a configuration (Astra d014c: an environment-filled
+        # export-midi writes what it wrote with MUSIC_SKILL_CONFIG set to a configuration (an environment-filled
         # --config changed it); the plain command and the set environment give the same bytes
         song = work / 'export_song.json'
         save_json(song, {**p, 'performance': {'version': 2}})
@@ -639,7 +642,7 @@ def define(S):
         assert r.returncode == 0 and json.loads(r.stdout)['tracks'] == 1, r.stderr
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'validate', str(folder / 'song.json')], capture_output=True, text=True,
                            env={k: v for k, v in os.environ.items() if k != 'MUSIC_SKILL_CONFIG'})
-        doc = json.loads(r.stdout)   # one JSON document where a plugin cannot be used (Astra p014a), and exit 2
+        doc = json.loads(r.stdout)   # one JSON document where a plugin cannot be used, and exit 2
         assert r.returncode == 2 and 'test-pack' in r.stderr and doc['valid'] is False and doc['plugin_problem']['plugin'] == 'test-pack', (r.stdout, r.stderr)
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'effects', '--role', 'melody', '--style', 'test-pack:rag/stride', '--config', str(cfg), '--json'],
                            capture_output=True, text=True)
@@ -648,7 +651,7 @@ def define(S):
                            capture_output=True, text=True)
         assert r.returncode == 0 and 'test-pack:rag.progression.circle' in r.stdout, r.stderr
         assert audition.label(('synth', 'test-pack:reed')).startswith('synth_test-pack__reed-') and ':' not in audition.label(('synth', 'test-pack:reed'))
-        # the 0.14 walkthrough: start names a vst3 or sfizz part as vst3:<name> / sfizz:<name>, only with the configuration that
+        # start names a vst3 or sfizz part as vst3:<name> / sfizz:<name>, only with the configuration that
         # names it, and a malformed or unknown one is refused (never looked up as a preset's words)
         def started(tag, part, *more):
             return subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'start', str(work / f'start_{tag}'), '--title', 'V', '--section', 'a:4',
@@ -705,37 +708,37 @@ def define(S):
         text = coderun.run('code-run', 'write', ['--word', 'there', '--times', '3', '--output', str(work / 'job_write')], cfg)
         assert 'ok' in text and (work / 'job_write' / 'hello.txt').read_text(encoding='utf-8') == 'hello there 3.0', text
         assert 'writing hello' in (work / 'job_write' / 'log.txt').read_text(encoding='utf-8')   # its output, kept whole as it came
-        assert '\u6210\u529f' in (work / 'job_write' / 'log.txt').read_text(encoding='utf-8')   # in UTF-8 whatever the code page (r014a)
+        assert '\u6210\u529f' in (work / 'job_write' / 'log.txt').read_text(encoding='utf-8')   # in UTF-8 whatever the code page
         assert 'enabled to run its code' in pluginstall.listing(cfg)
-        # the same version added again where it is enabled stays enabled with its opt-in, and says so (Astra p014b)
+        # the same version added again where it is enabled stays enabled with its opt-in, and says so
         said = pluginstall.add(str(src), cfg, work / 'code_readded.json', h, yes=True)
         row = next(r for r in json.loads(pluginstall.listing(work / 'code_readded.json', as_json=True))['plugins'] if r['plugin'] == 'code-run@0.1.0')
         assert 'stays enabled' in said and row['enabled'] and row['code_opt_in'], (said, row)
         assert 'ok' in coderun.run('code-run', 'write', ['--output', str(work / 'job_readded')], work / 'code_readded.json')
         job = json.loads((work / 'job_write' / 'job.json').read_text(encoding='utf-8'))
-        # `args` as given, `values` as read (design C1, Astra p014b)
+        # `args` as given, `values` as read
         assert job['job'] == 1 and job['args'] == ['--word', 'there', '--times', '3'] and job['python'] == sys.executable, job
         assert job['values'] == [['--word', 'there'], ['--times', 3.0]], job
         assert not list((h / 'code-run@0.1.0').rglob('__pycache__'))   # python -B: no bytecode in the payload
         rejects_with(ValueError, lambda: coderun.run('code-run', 'write', ['--times', 'many', '--output', str(work / 'job_bad_arg')], cfg))
         rejects_with(ValueError, lambda: coderun.run('code-run', 'write', ['--colour', 'x', '--output', str(work / 'job_bad_opt')], cfg))
         rejects_with(ValueError, lambda: coderun.run('code-run', 'escape', ['--output', str(work / 'job_escape')], cfg))
-        # a result of another form, by its JSON types, is a failure (Astra p014b)
+        # a result of another form, by its JSON types, is a failure
         rejects_with(ValueError, lambda: coderun.run('code-run', 'badshape', ['--output', str(work / 'job_badshape')], cfg))
         rejects_with(ValueError, lambda: coderun.run('code-run', 'nofiles', ['--output', str(work / 'job_nofiles')], cfg))
-        # PEP 440's order for the installed packages: a pre-release of 2.0 does not meet >=2.0 (Astra p014b)
+        # PEP 440's order for the installed packages: a pre-release of 2.0 does not meet >=2.0
         sat = coderun.package_satisfies
         assert sat('2.0.0rc1', '>=2.0') is False and sat('2.0.0', '>=2.0') and sat('2.0.dev3', '>=2.0') is False
         assert sat('2.0.post1', '>=2.0') and not sat('2.0.post1', '<=2.0') and not sat('2.0.post1', '>2.0') and sat('2.0.1', '>2.0')
         assert not sat('2.0rc1', '<2.0') and sat('1.9.9', '<2.0') and sat('2.1.2+cpu', '==2.1.2') and sat('2.1.2', '>=1.26,<3')
         assert sat('weird', '>=1') is None
-        # ~/ as the user's home in the CLI's path options and the run's own (Astra p014b), and a new job folder in the
-        # working folder where no --output is given (design C1)
+        # ~/ as the user's home in the CLI's path options and the run's own, and a new job folder in the
+        # working folder where no --output is given
         fake = work / 'fake_home'
         fake.mkdir()
         (fake / 'code_on.json').write_bytes(cfg.read_bytes())
         # the CLI writes its output in UTF-8 here and it is read so: a selfcheck run with -X utf8 read the CLI's code page as
-        # UTF-8 and lost the whole of its stderr (the full check f014i, on Windows)
+        # UTF-8 and lost the whole of its stderr (on Windows)
         env = {**os.environ, 'USERPROFILE': str(fake), 'HOME': str(fake), 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONIOENCODING': 'utf-8'}
         env.pop('MUSIC_SKILL_CONFIG', None)
         cwd_jobs = work / 'cwd_jobs'
@@ -745,7 +748,7 @@ def define(S):
                            capture_output=True, encoding='utf-8', env=env, cwd=str(cwd_jobs))
         assert r.returncode == 0 and (fake / 'job_home' / 'hello.txt').is_file() and not (cwd_jobs / '~').exists(), r.stderr
         assert '  [code-run] writing hello' in r.stderr, r.stderr   # shown as it runs, marked as the plugin's (the music-visuals trial)
-        assert '  [code-run] \u6210\u529f' in r.stderr, r.stderr   # a line in Chinese, whole (Astra r014a: CP950 read as UTF-8)
+        assert '  [code-run] \u6210\u529f' in r.stderr, r.stderr   # a line in Chinese, whole (CP950 read as UTF-8)
         r = subprocess.run(studio + ['run', 'code-run', 'write', '--word', 'x', '--config', '~/code_on.json'], capture_output=True, encoding='utf-8',
                            env=env, cwd=str(cwd_jobs))
         made = [p for p in cwd_jobs.iterdir() if p.name.startswith('run-code-run-write-')]
@@ -769,7 +772,7 @@ def define(S):
         assert not _alive(child), 'the plugin\'s child outlived the timeout'
         if os.name == 'nt':
             # the program runs only once it is in its job: with the job made 2 s late, the child it starts at once is
-            # still in it and stopped with it (GPT Pro's review of 0.14: the job was made after the program had begun)
+            # still in it and stopped with it (the job was made after the program had begun)
             real_job = coderun._windows_job
             def late_job(proc):
                 time.sleep(2)
@@ -816,7 +819,7 @@ def define(S):
         receipts = json.loads((v1 / 'stem_receipts.json').read_text(encoding='utf-8'))
         assert all(chr(92) not in r['processed_stem'] for r in receipts) and all(r1['files'][r['processed_stem']] for r in receipts)
         assert all((v1 / Path(*n.split('/'))).is_file() == ok for n, ok in r1['files'].items())
-        # what a passing render guarantees is listed as written, independently of the files (Astra p014b: a missing
+        # what a passing render guarantees is listed as written, independently of the files (a missing
         # guarantee could agree with its own false flag)
         guaranteed = ('report.json', 'master.wav', 'preview.mp3', 'stem_receipts.json', 'project.json')
         assert all(r1['files'][n] for n in guaranteed) and all(r1['files'][f'stems/{t["id"]}.wav'] for t in example()['tracks']), r1
@@ -824,7 +827,7 @@ def define(S):
         d2, r2 = made('v2_draft', v2, True)
         assert r2['status'] == 'DRAFT_PASS' and not r2['files']['master.flac'] and r2['files']['effective.json']
         assert all(r2['files'][n] for n in guaranteed) and all(r2['files'][f'stems/{t["id"]}.wav'] for t in v2['tracks']), r2
-        # a completed render that fails a delivery check: no `failed`, still a previous round and a reference (d014c)
+        # a completed render that fails a delivery check: no `failed`, still a previous round and a reference
         loud = example()
         loud['clock']['tail_seconds'] = 1   # a pad whose 2 s release still sounds when the file ends
         pad = {'id': 'pad', 'role': 'texture', 'engine': 'synth', 'synth': {'preset': 'warm_pad'},
@@ -856,7 +859,7 @@ def define(S):
             renderer.synthesis_identity = real
         assert r4['interrupted'] and r4['contract'] == 1 and r4['files']['project.json'] and not r4['files']['master.wav'], r4
         assert {f'stems/{t["id"]}.wav' for t in example()['tracks']} <= set(r4['files']), r4   # every part named, written or not
-        # a resume of the render that failed its check, stopped before any part (Astra p014b): the earlier run's master,
+        # a resume of the render that failed its check, stopped before any part: the earlier run's master,
         # stems and receipts lie in the folder still, and its report names none of them as written
         renderer.synthesis_identity = broken
         try:
@@ -872,7 +875,7 @@ def define(S):
         stems6 = {k: v for k, v in r6['files'].items() if k.startswith('stems/')}
         assert set(stems6) == {f'stems/{t["id"]}.wav' for t in loud['tracks']} and not any(stems6.values()), r6
         # a report of a contract version this skill does not read, or a map that is not one, is refused; the readers
-        # honour a false flag (Astra p014b)
+        # honour a false flag
         from musiclib import analysis
         odd = work / 'contract_odd'
         odd.mkdir()
@@ -917,7 +920,7 @@ def define(S):
         notes = sorted((n['tick'], n['end_tick'], n['pitch']) for tr in midi.read_own(work / 's3.mid')['tracks'] for n in tr['notes'])
         tpq = midi.read_own(work / 's3.mid')['division']
         want = [(round(on * tpq), round((on + d) * tpq), k) for on, d, k in sorted((n['on'], n['duration'], n['pitch']) for n in t['notes'])]
-        assert notes == want, (notes, want)   # each note's onset, its note-off (where the release region sounds) and key (p014f)
+        assert notes == want, (notes, want)   # each note's onset, its note-off (where the release region sounds) and key
         cfg = load_config(S['config']) if S.get('config') else {}
 
         def native(cfg_file, tag):
@@ -943,7 +946,7 @@ def define(S):
         if s3_plays_natively(cfg.get('sfizz')):
             return {'native': 'the switch selected, the sequence alternated and the release sounded', 'tones': native(S['config'], 'real')}
         if S.get('config'):
-            # a program registered as add-tool writes it (no version given) is played (Astra p014f: one was taken for none):
+            # a program registered as add-tool writes it (no version given) is played (one was taken for none):
             # the stand-in, which plays each note at its key's pitch, enters the playback and fails at the first tone
             prog = make_stand_in(work / 's3_stand_in')
             r = subprocess.run([sys.executable, '-B', str(SCRIPTS / 'studio.py'), 'add-tool', 'sfizz', '--path', str(prog), '--config', str(S['config']),
@@ -994,7 +997,7 @@ def define(S):
         save_json(song, p)
         # a registered instrument is found by instruments; configured validate warns of an unregistered name and review
         # names it as one that cannot render; review counts the notes no region plays, and none of a part whose
-        # instrument chooses its regions by an opcode the reading leaves unread (Astra's review p014b)
+        # instrument chooses its regions by an opcode the reading leaves unread
         from musiclib import instruments
         from musiclib.review import review
         from musiclib.audio import load_config
@@ -1030,7 +1033,7 @@ def define(S):
         renderer.render(song, work / 'sfizz_r2', cfg_path, cache, draft=True, quiet=('summary',))
         r2 = {r['track']: r for r in json.loads((work / 'sfizz_r2' / 'stem_receipts.json').read_text(encoding='utf-8'))}
         assert r2['lead']['cache_hit'] and r2['lead']['raw_sha256'] == r1['lead']['raw_sha256']
-        # an included file changed under the same main file stops the part, named (Astra d014a: a key moved 60 to 72)
+        # an included file changed under the same main file stops the part, named (a key moved 60 to 72)
         (lib / 'Programs' / 'group.inc').write_text('<group> ampeg_release=0.9\n', encoding='utf-8')
         try:
             renderer.render(song, work / 'sfizz_r3', cfg_path, cache, draft=True, quiet=('summary',))
@@ -1038,7 +1041,7 @@ def define(S):
         except ValueError as e:
             assert 'group.inc changed' in str(e) and 'add-sfz --replace --name tone' in str(e), e
         # the command it names registers the instrument again under the same name, into a new configuration that keeps
-        # the rest; without --replace the name is refused (Astra p014b)
+        # the rest; without --replace the name is refused
         again = studio + ['add-sfz', '--config', str(cfg_path), '--root', str(lib), '--main', 'Programs/main.sfz', '--name', 'tone',
                           '--license', 'CC0-1.0', '--source', 'selfcheck']
         r = subprocess.run(again + ['--output', str(work / 'cfg_sfizz_refused.json')], capture_output=True, text=True)
@@ -1058,7 +1061,7 @@ def define(S):
             raise AssertionError('a non-finite take passed')
         except ValueError as e:
             assert 'not finite' in str(e), e
-        # the take is checked before it is kept (design S3, Astra p014b): its format, its frames against the part's last
+        # the take is checked before it is kept: its format, its frames against the part's last
         # note, finite samples, not silent where notes play; a 16-bit take, as sfizz_render writes it (gate S1), is read to
         # scale, and one at full scale (cut off) is refused; a take that failed leaves nothing in the cache, so the next
         # render runs the program again, and the take follows the score
@@ -1118,7 +1121,7 @@ def define(S):
                 'failed_take_run_again': True}
 
     def vst3_check_reads_pitch_and_bend_range():
-        """vst3 check's pitch at three keys and its bend range (design V5), read on tones of known pitch; the probe that
+        """vst3 check's pitch at three keys and its bend range, read on tones of known pitch; the probe that
         plays them; and review's questions from a profile that holds them."""
         import numpy as np
         from musiclib import vst3, vst3check as v
@@ -1157,7 +1160,7 @@ def define(S):
             mono, second = pair(48, st, rise)
             got = v.bend_reading(mono, rate, 0.0, second, 48)
             assert v.bend_range_of([got, got]) == {'state': 'measured', 'semitones': st, 'readings': [got, got]}, (st, rise, got)
-        for st in (2, 7, 24):   # the wheel down, read the other way (Astra p014i: an upward range had been read for a downward bend)
+        for st in (2, 7, 24):   # the wheel down, read the other way (an upward range had been read for a downward bend)
             mono, second = pair(60, -st)
             got = v.bend_reading(mono, rate, 0.0, second, 60, down=True)
             assert v.bend_range_of([got, got], down=True) == {'state': 'measured', 'semitones': st, 'readings': [got, got]}, (st, got)
@@ -1205,7 +1208,7 @@ def define(S):
         asked = lambda song, tag: [q['id'] for q in review(song, work / f'pb_{tag}', cfg)['questions'] if q['id'].startswith('vst3')]
         lower = copy.deepcopy(p)
         for n in lower['tracks'][0]['notes']:
-            n['pitch'] -= 12   # below the keys tried: unknown there (Astra p014i, a keyboard split)
+            n['pitch'] -= 12   # below the keys tried: unknown there (a keyboard split)
         falls = copy.deepcopy(p)
         falls['tracks'][0]['performance']['bend'] = [[0, 0], [1, -1], [2, 0]]
         flat = copy.deepcopy(p)
@@ -1213,7 +1216,7 @@ def define(S):
         two = copy.deepcopy(bends)
         two['tracks'][0]['performance']['bend_range'] = 12
         # each song's performance as the render plays it, measured into the profile: review asks only of a part as it was
-        # measured (Astra r014a: an octave read at one part's keys was asked of the sound reused between them, across a split)
+        # measured (an octave read at one part's keys was asked of the sound reused between them, across a split)
         (work / 'pb_events').mkdir(exist_ok=True)
         played = {name: v.performed(song, 'piano', cfg, work / 'pb_events') for name, song in
                   (('p', p), ('bends', bends), ('lower', lower), ('falls', falls), ('flat', flat), ('two', two))}
@@ -1237,12 +1240,12 @@ def define(S):
         profile('over', 2)
         assert asked(p, 'a') == ['vst3_octave:piano'] and asked(bends, 'b') == ['vst3_octave:piano']
         assert asked(lower, 'a2') == []
-        # a part as it was not measured (the sound reused, a key between the keys tried) is asked nothing, only named (r014a)
+        # a part as it was not measured (the sound reused, a key between the keys tried) is asked nothing, only named
         profile('over', 2, measured=('bends',))
         r = review(p, work / 'pb_a3', cfg)
         assert [q['id'] for q in r['questions'] if q['id'].startswith('vst3')] == [] and r.get('vst3_unmeasured') == ['piano'], r.get('vst3_unmeasured')
-        # two parts on one sound, each checked: a part's octave is its own check's, not the latest check's of the sound (Astra
-        # r014b: a wider part read an octave over, checked after a part read at pitch, had review ask the first to move)
+        # two parts on one sound, each checked: a part's octave is its own check's, not the latest check's of the sound
+        # (a wider part read an octave over, checked after a part read at pitch, had review ask the first to move)
         profile('over', 2, octaves={'p': 'at pitch'})
         assert asked(p, 'a4') == [] and asked(bends, 'a5') == ['vst3_octave:piano']
         profile('over', 2, readings=False)   # performances measured before the readings were kept with them: unknown
@@ -1254,7 +1257,7 @@ def define(S):
         profile('at pitch', 12, at=bent_up[0] + 30)
         assert asked(bends, 'd4') == []   # measured far from the keys it bends: unknown
         profile('at pitch', 12, at=max(bent_up) + 1)
-        assert asked(bends, 'd5') == []   # measured a key away from them (r014a: across a split, another range): unknown
+        assert asked(bends, 'd5') == []   # measured a key away from them (across a split, another range): unknown
         profile('unclear', 0)
         q = [x for x in review(bends, work / 'pb_e', cfg)['questions'] if x['id'] == 'vst3_bend_range:piano']
         assert q and 'does not follow the wheel up' in q[0]['text'], q
@@ -1265,7 +1268,7 @@ def define(S):
         return {'readings': 'at pitch, over, under; bends up 0, 2, 12, 24 and down 2, 7, 24', 'questions': 4}
 
     def vst3_host_limits_hangs_and_crashes():
-        """The general host's time limit follows the job (design V6's failure cases): a hung host is stopped at it and the
+        """The general host's time limit follows the job: a hung host is stopped at it and the
         plugin named; one that ends without its own message is named as a crash; its own message is said alone.  And an
         instrument's reported latency is taken out of what it plays (a stand-in plugin: the host's play())."""
         import numpy as np
@@ -1326,7 +1329,7 @@ def define(S):
         return {'hang_stopped_s': 2, 'crash_named': True}
 
     def vst3_host_compensates_reported_latency():
-        """An effect's reported latency is taken out of a part's chain (design V7.3): the host gives pedalboard the whole
+        """An effect's reported latency is taken out of a part's chain: the host gives pedalboard the whole
         part in one call, whose compensation then applies; fed in buffers it had put the part late by the latency.  Run in a
         process of its own with pedalboard's latency test plugin, as the hosts run (GPL code apart)."""
         from musiclib.audio import load_config
@@ -1378,7 +1381,7 @@ def define(S):
         assert cfg['vst3']['fake']['executable'] == 'Contents/x86_64-win/Fake.vst3' and (rt / 'fake' / 'Fake.vst3' / 'Contents' / 'x86_64-win' / 'Fake.vst3').is_file()
         assert not (rt / 'fake' / 'README.md').exists() and not any((rt / '.staging').iterdir())
         trusted.install('fake', rt, base, work / 'trusted_2.json', yes=True, archive_cache=folder, offline=True, items=items, system_key='windows-x86_64')   # adopted
-        # a retry finds a changed file beside the pinned binary: refused, not adopted (Astra p014b)
+        # a retry finds a changed file beside the pinned binary: refused, not adopted
         readme = rt / 'fake' / 'Fake.vst3' / 'Contents' / 'Resources' / 'readme.txt'
         readme.write_text('changed', encoding='utf-8')
         rejects_with(ValueError, lambda: trusted.install('fake', rt, base, work / 'trusted_2b.json', yes=True, archive_cache=folder, offline=True,
@@ -1388,7 +1391,7 @@ def define(S):
         extra = rt / 'fake' / 'Fake.vst3' / 'Contents' / 'added_empty'
         extra.mkdir()
         rejects_with(ValueError, lambda: trusted.install('fake', rt, base, work / 'trusted_2c.json', yes=True, archive_cache=folder, offline=True,
-                                                         items=items, system_key='windows-x86_64'))   # an added empty folder (Astra p014d)
+                                                         items=items, system_key='windows-x86_64'))   # an added empty folder
         extra.rmdir()
         other = {k: dict(v) for k, v in items.items()}
         other['fake']['windows-x86_64'] = {**entry, 'executable_sha256': '0' * 64}
@@ -1402,7 +1405,7 @@ def define(S):
         return {'installed': 1, 'adopted': 1, 'refused': 4}
 
     def fixes_of_review_p014g():
-        """Astra's re-review p014g, each case that runs without a plugin binary."""
+        """Regression cases, each one that runs without a plugin binary."""
         import numpy as np
         from musiclib import perform, vst3, vst3check
         from musiclib.review import review
@@ -1473,7 +1476,7 @@ def define(S):
         return {'cases': 9}
 
     def fixes_of_review_p014h():
-        """Astra's re-review p014h, each case that runs without a plugin binary or a render."""
+        """Regression cases, each one that runs without a plugin binary or a render."""
         import numpy as np
         from musiclib import instruments, sfizz, vst3, vst3check
         from musiclib.review import review
@@ -1606,10 +1609,10 @@ def define(S):
         return {'cases': 13}
 
     def fixes_of_walkthrough_014b():
-        """The second docs walkthrough of 0.14, the cases that run without a plugin binary (the nearest step on a real plugin is
+        """Cases from following the documents step by step, those that run without a plugin binary (the nearest step on a real plugin is
         in vst3_instrument_through_the_general_host, the builder-form chain line in vst3_effects_on_a_part_chain)."""
         from musiclib import instruments, vst3check
-        # F10: a level by velocity within 1 dB is said to be flat, under the numbers; a level that follows velocity is not
+        # a level by velocity within 1 dB is said to be flat, under the numbers; a level that follows velocity is not
         rep = {'plugin': 'p', 'state_sha256': 'a' * 64, 'probed_notes': 3, 'sounding_notes': 3, 'repeat': 'exact', 'finite': True,
                'silent_notes': [], 'performance': None, 'level_by_velocity_db': {'40': -23.8, '80': -23.8, '120': -23.9},
                'reported_latency_samples': 0, 'onset_s': [0.007], 'release_s_longest': 0.2, 'release_censored': False,
@@ -1667,6 +1670,7 @@ def define(S):
             raise AssertionError('a word no bank has was found')
         except ValueError as e:
             assert "'night-keys:night_pad' is a synth preset of an enabled plugin" in str(e) and 'did you mean' not in str(e), e
+            assert 'start and audition take it as synth:night-keys:night_pad' in str(e), e   # as a part is named, not only as a project writes it
         finally:
             plugins.snapshot_for, instruments.banks = real, real_banks
         # F5: where a part's processing is chosen, the configuration's VST3 plugins are named for mix.vst3_fx (none without one)
@@ -1687,7 +1691,7 @@ def define(S):
         return {'cases': 6}
 
     def fixes_of_walkthrough_014c():
-        """The third docs walkthrough of 0.14 (two testers at once), the cases that run without a plugin binary; the report's
+        """More cases from following the documents step by step, those that run without a plugin binary; the report's
         plugins by hash, the stale check and doctor's count are in the configured VST3 checks."""
         from musiclib import effectscatalog, instruments, vst3, vst3check
         from musiclib.render import shareable
@@ -1703,7 +1707,7 @@ def define(S):
                           'disk': 'already installed at ' + volume, 'shared': 'made here from ' + system, 'own': 'made here from ' + tilde,
                           'ratio': 'played at 1/2 speed, mono and/or stereo',
                           'words': 'VSCO 2 Community Edition, built by soundbank.py', 'url': 'the release https://example.org/files' + home + 'b.sf2'})
-        # Astra r014a: the installer's sentences that name a local path; r014b: a macOS volume, a Linux system folder, a home
+        # the installer's sentences that name a local path; a macOS volume, a Linux system folder, a home
         assert sorted(said) == ['ratio', 'url', 'words'], said
         # the priming probe's third outcome says why
         rep = {'plugin': 'p', 'state_sha256': 'a' * 64, 'probed_notes': 3, 'sounding_notes': 3, 'repeat': 'varying', 'finite': True,
@@ -1720,7 +1724,7 @@ def define(S):
             raise AssertionError('a plugin tool was described without its plugin')
         except ValueError as e:
             assert "A plugin's tool (plugin:tool) is described with --config" in str(e), e
-        # a slot named by its number, as --slot counts it (the walkthrough read [1] as a JSON index)
+        # a slot named by its number, as --slot counts it ([1] was read as a JSON index)
         said = vst3.part_problems({'vst3': {'fx_a': {'path': 'x.vst3', 'executable_sha256': 'b' * 64}}},
                                   {'id': 'lead', 'engine': 'synth', 'mix': {'vst3_fx': [{'plugin': 'fx_a'}]}})
         assert said == ['lead.mix.vst3_fx slot 1: the effect has no state yet: studio.py vst3 setup fx_a --project <song.json> --part lead '
@@ -1763,7 +1767,7 @@ def define(S):
         return {'cases': 9}
 
     def fixes_of_walkthrough_014d():
-        """The fourth docs walkthrough of 0.14 (the two testers on each other's paths), the cases that run without a plugin
+        """Further cases from following the documents step by step, those that run without a plugin
         binary; the slot that holds another plugin is in vst3_effects_on_a_part_chain, review's three named patches in
         review_asks_about_loops_returns_arrivals_and_blocks."""
         from musiclib import summary, vst3
@@ -1783,7 +1787,13 @@ def define(S):
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'start', str(piece), '--title', 'W', '--section', 'a:4',
                             '--part', 'keys melody vst3:synth_a', '--part', 'pad harmony synth:warm_pad', '--config', str(cfg)],
                            capture_output=True, text=True, env=env)
-        assert r.returncode == 0 and 'keys: set its sound with studio.py vst3 setup <name>' in r.stdout and 'vst3 check before round one' in r.stdout, (r.stdout, r.stderr)
+        # each of the two commands with what start knows filled in: the plugin, the part, the project and the configuration
+        # (it printed <name> and <id> for an agent to work out); the label is left to the user, and the synth part gets no line
+        song = piece / 'song.json'
+        assert r.returncode == 0 and (f'keys: set its sound with studio.py vst3 setup synth_a --project "{song}" --part keys --sound "<label>" '
+                                      f'--config "{cfg}", and measure it with studio.py vst3 check synth_a --project "{song}" --part keys '
+                                      f'--config "{cfg}" before round one') in r.stdout, (r.stdout, r.stderr)
+        assert '<name>' not in r.stdout and '<id>' not in r.stdout and 'pad: set its sound' not in r.stdout, r.stdout
         # excerpt.py and selfcheck.py answer --help with an example, as every command does
         for script in ('excerpt.py', 'selfcheck.py'):
             r = subprocess.run([sys.executable, str(SCRIPTS / script), '--help'], capture_output=True, text=True, env=env)
@@ -1798,7 +1808,7 @@ def define(S):
         return {'cases': 6}
 
     def fixes_of_review_p014i():
-        """Astra's review p014i, the cases that run without a plugin binary (the review's scoping cases are in
+        """Regression cases that run without a plugin binary (the scoping cases are in
         vst3_check_reads_pitch_and_bend_range)."""
         import numpy as np
         from musiclib import sfizz, vst3
@@ -1824,7 +1834,7 @@ def define(S):
         return {'cases': 4}
 
     def fixes_of_review_p014f():
-        """Astra's re-review p014f, each case that runs without a plugin binary or a render."""
+        """Regression cases, each one that runs without a plugin binary or a render."""
         from musiclib import perform, vst3, vst3check
         from musiclib.review import review
         # 5 and 6. data reaches the parameter the file selects: a cancelled selection leaves none; a changed low byte with
@@ -1844,7 +1854,7 @@ def define(S):
         assert selected_at_data(cancel) == [127, 127], cancel
         low = run([cc(0, 101, 127), cc(0, 100, 127), cc(1, 101, 0), cc(1, 100, 0), cc(1, 6, 12), cc(2, 100, 1), cc(3, 6, 73)])
         assert selected_at_data(low) == [0, 1], low
-        # 4. (legato and re-struck keys: review now reads only the part's own measured performance, p014g's check)
+        # 4. (legato and re-struck keys: review now reads only the part's own measured performance)
         # 3. review reads a vst3 part's notes as the render plays them (its effective copy), not as written
         state, binary = 'c' * 64, 'a' * 64
         cfg = {'vst3': {'known': {'path': 'x.vst3', 'executable_sha256': binary}}, 'pedalboard': {'sha256': 'b' * 64},
@@ -1884,12 +1894,12 @@ def define(S):
         return {'cases': 6}
 
     def fixes_of_review_p014e():
-        """Astra's re-review p014e, each case that runs without a plugin binary."""
+        """Regression cases, each one that runs without a plugin binary."""
         key_name = 'test-pack' + '@' + '0.1.0'   # a receipt's name, built so that no line reads as an address
         import shutil
         from musiclib import sfizz, vst3, vst3check
         from musiclib.review import sfz_outside
-        # 1. a pair any probe heard is no evidence (the report's silent notes; review reads the part's own performance: p014g)
+        # 1. a pair any probe heard is no evidence (the report's silent notes; review reads the part's own performance)
         rows = [{'key': 60, 'velocity': 80, 'length_s': 1.0, 'silent': False}, {'key': 60, 'velocity': 80, 'length_s': 0.5, 'silent': True},
                 {'key': 62, 'velocity': 80, 'length_s': 0.5, 'silent': True}]
         assert vst3check.silences(rows, rows) == [[62, 80, 0.5]]
@@ -1939,11 +1949,11 @@ def define(S):
         return {'cases': 7}
 
     def fixes_of_review_p014d():
-        """Astra's re-review p014d, each case that runs without a plugin binary."""
+        """Regression cases, each one that runs without a plugin binary."""
         key_name = 'test-pack' + '@' + '0.1.0'   # a receipt's name, built so that no line reads as an address
         import shutil
         from musiclib import compare, contract, coderun, sfizz, vst3, vst3check
-        # 3. (a note under controllers changed while it sounds: review reads the part's own measured performance, p014g's check)
+        # 3. (a note under controllers changed while it sounds: review reads the part's own measured performance)
         # 4. an NRPN after the bend range keeps its data; a note between a bend transaction's selectors lets none leak
         cc = lambda t, c, v, ch=0: [t, 0xB0 | ch, c, v]
         run = lambda ev: [list(bytes.fromhex(h)[1:]) for h, _ in vst3.forwarded({'tracks': [{'events': ev}], 'tempos': [], 'division': 480},
@@ -1994,7 +2004,7 @@ def define(S):
         return {'cases': 9}
 
     def fixes_of_review_p014c():
-        """Astra's review p014c, each blocking case that runs without a plugin binary."""
+        """Regression cases, each one that runs without a plugin binary."""
         import shutil
         import numpy as np
         from musiclib import analysis, audition, vst3, vst3check
@@ -2005,8 +2015,8 @@ def define(S):
               [50, 0x90, 60, 100], [60, 0xC0, 5], cc(60, 0, 1), cc(70, 101, 0, 1), cc(70, 100, 0, 1), cc(70, 6, 2, 1)]
         got = [list(bytes.fromhex(h)[1:]) for h, _ in vst3.forwarded({'tracks': [{'events': ev}], 'tempos': [], 'division': 480}, lambda t, a, b: t / 10)]
         assert got == [[101, 0], [100, 1], [6, 63], [38, 127], [101, 0], [100, 2], [6, 65], [101, 127], [100, 127], [74, 90],
-                       [101, 127], [100, 127], [60, 100]], got   # (the null after the bend range goes through: p014g)
-        # 5. (a note under controllers the probe did not play: review reads the part's own measured performance, p014g's check)
+                       [101, 127], [100, 127], [60, 100]], got   # (the null after the bend range goes through)
+        # 5. (a note under controllers the probe did not play: review reads the part's own measured performance)
         # 6. the release is read on the envelope's last crossing, zero kept, a tail past the window censored
         rate = 48000
         t_ = np.arange(rate) / rate
@@ -2018,7 +2028,7 @@ def define(S):
         part = {'id': 'k', 'engine': 'vst3', 'vst3': {'plugin': 'unknown'}, 'mix': {'vst3_fx': [{'plugin': 'nope', 'state': 'b' * 64}, {'plugin': 'known'}]}}
         found = vst3.part_problems(cfgv, part)
         assert len(found) == 4 and "'unknown'" in found[0] and 'no state yet' in found[1] and "'nope'" in found[2] and 'slot 2' in found[3], found
-        # discovery: a configured VST3 plugin is found by instruments (can wait in p014c, done)
+        # discovery: a configured VST3 plugin is found by instruments
         from musiclib import instruments
         save_json(work / 'p014c_vst3_cfg.json', cfgv)
         assert [r['plugin'] for r in instruments.search(work / 'p014c_vst3_cfg.json', ['known'])['vst3']] == ['known']
@@ -2202,7 +2212,7 @@ def define(S):
         return {'cases': 9}
 
     def plugin_cases_through_the_cli():
-        # design P8's entry points run as an agent runs them, with a renderer configuration (Astra p014a: they had been run
+        # The entry points run as an agent runs them, with a renderer configuration (they had been run
         # only by hand): excerpt.py on a pack-style project, and an audition that names a pack's preset only on its command line
         if not S.get('config'):
             raise AssertionError('needs a configuration')
@@ -2247,8 +2257,45 @@ def define(S):
         assert found, f'no binary for this system inside {path}'
         return ['--path', str(path), '--executable', found[0].relative_to(path).as_posix()]
 
+    def surge_patch(state):
+        """The patch of a Surge XT VST3 state, parsed (xml.etree): the state's component is JUCE base64 (its byte count, a
+        dot, then 6-bit groups, least significant first), holding Surge XT's 'sub3' header (the patch XML's length at
+        bytes 4-8, the XML from byte 32)."""
+        import xml.etree.ElementTree as ET
+        found = re.search(rb'<IComponent>(\d+)\.([^<]*)</IComponent>', state)
+        assert found, 'no component in the state'
+        alphabet = '.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+'
+        blob, pos = bytearray(int(found[1])), 0
+        for ch in found[2].decode('ascii'):
+            v = alphabet.index(ch)
+            for b in range(6):
+                if v >> b & 1 and (pos + b) // 8 < len(blob):
+                    blob[(pos + b) // 8] |= 1 << ((pos + b) % 8)
+            pos += 6
+        assert blob[:4] == b'sub3', bytes(blob[:4])
+        return ET.fromstring(bytes(blob[32:32 + int.from_bytes(blob[4:8], 'little')]))
+
+    def patch_changes(a, b):
+        """Every difference between two Surge XT states' patches: [(element, attribute or 'text', in a, in b)]; the two
+        must hold the same elements at the same places, each named by its tag and its position under its parent all the
+        way up (a sequence of tags alone let an element moved inside its neighbour pass)."""
+        def placed(e, where):
+            yield where, e
+            for i, child in enumerate(e):
+                yield from placed(child, f'{where}/{i}:{child.tag}')
+        ra, rb = surge_patch(a), surge_patch(b)
+        x, y = dict(placed(ra, ra.tag)), dict(placed(rb, rb.tag))   # the root by its own tag too (a renamed root passed)
+        assert list(x) == list(y), 'the patches hold other elements, or hold them elsewhere'
+        out = []
+        for where, e in x.items():
+            f = y[where]
+            out += [(e.tag, k, e.attrib.get(k), f.attrib.get(k)) for k in sorted(set(e.attrib) | set(f.attrib)) if e.attrib.get(k) != f.attrib.get(k)]
+            if (e.text or '').strip() != (f.text or '').strip() or (e.tail or '').strip() != (f.tail or '').strip():
+                out.append((e.tag, 'text', e.text, f.text))
+        return out
+
     def vst3_instrument_through_the_general_host():
-        # design V1-V3 with the installed Surge XT as the plugin: add-vst3 loads nothing; a part without a state is refused;
+        # With the installed Surge XT as the plugin: add-vst3 loads nothing; a part without a state is refused;
         # vst3 setup writes the state and the builder line; the render plays it through the general host, the first take
         # twice for its repeat; a label edit keeps the take; the forwarded messages leave out bank, program and the bend RPN
         from musiclib import render as renderer, vst3
@@ -2292,15 +2339,15 @@ def define(S):
                            capture_output=True, text=True, env=env)
         assert r.returncode != 0 and "vst3_setup failed: the plugin has no parameter 'no_such_parameter'" in r.stderr, r.stderr
         assert 'Traceback' not in r.stderr and len(r.stderr) < 3500 and not (folder / 'song_bad.json').exists(), r.stderr
-        assert 'studio.py vst3 params lists' in r.stderr, r.stderr   # where the names are (the 0.14 walkthrough)
-        # the 0.14 walkthrough: Surge XT shows its defaults after a restore while the restored state plays the change, so a
+        assert 'studio.py vst3 params lists' in r.stderr, r.stderr   # where the names are
+        # Surge XT shows its defaults after a restore while the restored state plays the change, so a
         # value it keeps was refused ("did not keep"); its state is checked instead, and the setup says so
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
                             '--sound', 'quieter', '--param', 'global_volume=-6', '--config', str(cfg), '--output', str(folder / 'song_quiet.json')],
                            capture_output=True, text=True, env=env)
         assert r.returncode == 0 and 'checked as part of the saved state' in r.stdout, (r.stdout, r.stderr)
         assert 'Set: global_volume = -6' in r.stdout, r.stdout
-        # Astra r014a: the same setting applied again to the state that holds it changed nothing and was refused; it is the
+        # the same setting applied again to the state that holds it changed nothing and was refused; it is the
         # state's already (moved away, it changes the state; set again, the state is the same bytes)
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_quiet.json'), '--part', 'piano',
                             '--sound', 'quieter', '--param', 'global_volume=-6', '--config', str(cfg), '--output', str(folder / 'song_quiet_again.json')],
@@ -2308,7 +2355,67 @@ def define(S):
         assert r.returncode == 0 and 'checked as part of the saved state' in r.stdout and 'held them already' in r.stdout, (r.stdout, r.stderr)
         quiet = lambda f: next(t for t in json.loads((folder / f).read_text(encoding='utf-8'))['tracks'] if t['id'] == 'piano')['vst3']['state']
         assert quiet('song_quiet_again.json') == quiet('song_quiet.json')   # the same state: nothing changed
-        # Astra r014b: two switches set again were refused: moved halfway round, a switch at either end sat on its middle,
+        # A setup changes only what it is asked to set.  0.14's host built every parameter to set one, which left
+        # Surge XT's fx_disable at -2147483648 in every state set with a value, marked a patch that already held the
+        # value asked as changed, and read a filter subtype's choices before its type was set (and refused Clean).
+        default_state = vst3.state_file(folder, sha).read_bytes()
+        changed = patch_changes(default_state, vst3.state_file(folder, quiet('song_quiet.json')).read_bytes())
+        assert [(e, k) for e, k, _, _ in changed] == [('volume', 'value'), ('isDirty', 'v')], changed   # the value set, the patch marked edited
+        assert float(changed[0][3]) == -6.0 and changed[1][3] == '1', changed
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'unity', '--param', 'global_volume=0', '--config', str(cfg), '--output', str(folder / 'song_unity.json')],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        assert quiet('song_unity.json') == sha   # the value the patch holds: the default state, byte for byte
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'clean filter', '--param', 'a_filter_1_type=LP 12 dB', '--param', 'a_filter_1_subtype=Clean', '--config', str(cfg),
+                            '--output', str(folder / 'song_filter.json')], capture_output=True, text=True, env=env)
+        assert r.returncode == 0, (r.stdout, r.stderr)   # the subtype set after its type takes the type's choices
+        changed = patch_changes(default_state, vst3.state_file(folder, quiet('song_filter.json')).read_bytes())
+        assert [(e, k, v) for e, k, _, v in changed] == [('a_filter1_type', 'value', '1'), ('a_filter1_subtype', 'value', '2'), ('isDirty', 'v', '1')], changed
+        # the saved filter set again on the state that holds it was refused: the subtype, moved away to one its type lacks,
+        # changed nothing, which read as a parameter the plugin keeps nowhere; a subtype its type has is tried, and the
+        # same bytes are saved (the pair, and the subtype alone)
+        for out, again in (('song_filter_again.json', ('--param', 'a_filter_1_type=LP 12 dB', '--param', 'a_filter_1_subtype=Clean')),
+                           ('song_filter_subtype.json', ('--param', 'a_filter_1_subtype=Clean'))):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_filter.json'), '--part', 'piano',
+                                '--sound', 'clean filter', *again, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
+            assert r.returncode == 0 and 'held them already' in r.stdout, (out, r.stdout, r.stderr)
+            assert quiet(out) == quiet('song_filter.json'), out
+        # a text the plugin lists for values it does not offer (a filter's subtype 'None' where the type has subtypes) was
+        # reported as set while the patch held the type's last subtype, Clean: on the saved Clean, alone and beside the
+        # second filter's Clean, and on a filter saved Standard, which it changed to Clean.  It is refused with the text the
+        # state keeps it as, and nothing is saved
+        pair = ('--param', 'a_filter_1_type=LP 12 dB', '--param', 'a_filter_1_subtype={0}', '--param', 'a_filter_2_type=LP 12 dB', '--param', 'a_filter_2_subtype={0}')
+        for subtype, out in (('Clean', 'song_pair_clean.json'), ('Standard', 'song_pair_standard.json')):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                                '--sound', 'pair', *(p.format(subtype) for p in pair), '--config', str(cfg), '--output', str(folder / out)],
+                               capture_output=True, text=True, env=env)
+            assert r.returncode == 0, (out, r.stdout, r.stderr)
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'params', 'surge_vst3', '--project', str(folder / 'song_pair_clean.json'), '--part', 'piano',
+                            '--find', 'a_filter_1_subtype', '--json', '--config', str(cfg)], capture_output=True, text=True, env=env)
+        assert r.returncode == 0 and '"None"' in r.stdout and '"Clean"' in r.stdout, (r.stdout, r.stderr)   # the plugin's own list
+        for given, asked, out in (('song_pair_clean.json', ('--param', 'a_filter_1_subtype=None'), 'song_none.json'),
+                                  ('song_pair_clean.json', ('--param', 'a_filter_1_subtype=None', '--param', 'a_filter_2_subtype=Clean'), 'song_none_beside.json'),
+                                  ('song_pair_standard.json', ('--param', 'a_filter_1_subtype=None'), 'song_none_standard.json')):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / given), '--part', 'piano',
+                                '--sound', 'none', *asked, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
+            assert r.returncode != 0 and "keeps it as it keeps 'Clean'" in r.stderr and not (folder / out).exists(), (out, r.stdout, r.stderr)
+        # a value put back to the one the plugin shows after a restore moved nothing and was reported as set: -6 dB set
+        # back to 0 dB left -6 dB in the patch.  Set through another value, the patch holds 0 dB and nothing else changed
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_quiet.json'), '--part', 'piano',
+                            '--sound', 'unity again', '--param', 'global_volume=0', '--config', str(cfg), '--output', str(folder / 'song_quiet_back.json')],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0 and 'checked as part of the saved state: they changed it' in r.stdout, (r.stdout, r.stderr)
+        changed = patch_changes(vst3.state_file(folder, quiet('song_quiet.json')).read_bytes(), vst3.state_file(folder, quiet('song_quiet_back.json')).read_bytes())
+        assert [(e, k) for e, k, _, _ in changed] == [('volume', 'value')] and float(changed[0][3]) == 0.0, changed
+        # a value the plugin keeps nowhere in its state (the host's bypass) was reported as set where another value changed
+        # the state beside it: it is refused, and nothing is saved
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'x', '--param', 'global_volume=-9', '--param', 'bypass_surge_xt=Bypassed', '--config', str(cfg),
+                            '--output', str(folder / 'song_bypass.json')], capture_output=True, text=True, env=env)
+        assert r.returncode != 0 and 'did not keep bypass_surge_xt' in r.stderr and not (folder / 'song_bypass.json').exists(), (r.stdout, r.stderr)
+        # two switches set again were refused: moved halfway round, a switch at either end sat on its middle,
         # which it read as the value it held; moved to its other end, it changes the state, and the same bytes are saved
         switches = ('--param', 'a_osc_1_keytrack=false', '--param', 'a_osc_1_retrigger=true')
         for given, out in (('song.json', 'song_switch.json'), ('song_switch.json', 'song_switch_again.json')):
@@ -2316,7 +2423,29 @@ def define(S):
                                 '--sound', 'switches', *switches, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
             assert r.returncode == 0, (given, r.stdout, r.stderr)
         assert 'held them already' in r.stdout and quiet('song_switch_again.json') == quiet('song_switch.json'), r.stdout
-        # the second 0.14 walkthrough: a control shown on a grid of numbers (Surge XT's detune in cents, its envelope times from
+        # and a switch put back to the end the plugin shows after a restore is moved there in the state (set to the end
+        # the state holds first, which changes nothing, it changes the state when it is brought back)
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_switch.json'), '--part', 'piano',
+                            '--sound', 'keytrack back', '--param', 'a_osc_1_keytrack=true', '--config', str(cfg), '--output', str(folder / 'song_switch_back.json')],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+        changed = patch_changes(vst3.state_file(folder, quiet('song_switch.json')).read_bytes(), vst3.state_file(folder, quiet('song_switch_back.json')).read_bytes())
+        assert [(e, k, v) for e, k, _, v in changed] == [('a_osc1_keytrack', 'value', '1')], changed
+        # a selector with its control after it, set again on the state that holds both, was refused: to show that the state
+        # held them the selector was moved on the sound itself, which put its control back.  Each value has its own proof
+        osc = ('--param', 'a_osc_1_type=Classic', '--param', 'a_osc_1_shape=40')
+        for given, out in (('song.json', 'song_osc.json'), ('song_osc.json', 'song_osc_again.json')):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / given), '--part', 'piano',
+                                '--sound', 'shape', *osc, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
+            assert r.returncode == 0, (given, r.stdout, r.stderr)
+        assert 'held them already' in r.stdout and quiet('song_osc_again.json') == quiet('song_osc.json'), r.stdout
+        # a parameter that exists only under another's value may come later than the value: a wavetable's morph, asked for
+        # after the oscillator's type in one command, was said to be missing
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                            '--sound', 'wavetable', '--param', 'a_osc_1_type=Wavetable', '--param', 'a_osc_1_morph=75', '--config', str(cfg),
+                            '--output', str(folder / 'song_wavetable.json')], capture_output=True, text=True, env=env)
+        assert r.returncode == 0 and 'a_osc_1_morph = 75' in r.stdout, (r.stdout, r.stderr)
+        # a control shown on a grid of numbers (Surge XT's detune in cents, its envelope times from
         # ms to s) took only the exact text of one of its steps; a number in the units it shows, or with a unit word, now sets
         # the nearest step, a grid that changes units asks for the unit, and the setup says what it set
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
@@ -2333,17 +2462,17 @@ def define(S):
                            capture_output=True, text=True, env=env)
         listed = json.loads(r.stdout) if r.returncode == 0 else []
         assert [x['name'] for x in listed] == ['global_volume'] and listed[0]['takes'] and listed[0]['shown'] is not None, (listed, r.stderr)
-        # the second 0.14 walkthrough: doctor names the configured VST3 plugins, each binary checked by its hash, none loaded
+        # doctor names the configured VST3 plugins, each binary checked by its hash, none loaded
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'doctor', '--config', str(cfg)], capture_output=True, text=True, env=env)
         assert r.returncode == 0 and 'VST3 plugin surge_vst3 | GPL-3.0-or-later | its binary matches its configured SHA-256' in r.stdout, (r.stdout[-800:], r.stderr)
-        assert not base.get('surge_fx') or '19 effect types and the Airwindows algorithms' in r.stdout, r.stdout[-800:]   # the third walkthrough
+        assert not base.get('surge_fx') or '19 effect types and the Airwindows algorithms' in r.stdout, r.stdout[-800:]
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'start', str(work / 'v3_started'), '--title', 'V', '--section', 'a:4',
                             '--part', 'lead melody vst3:surge_vst3', '--config', str(cfg)], capture_output=True, text=True, env=env)
         assert r.returncode == 0 and "engine='vst3', vst3={'plugin': 'surge_vst3'}" in (work / 'v3_started' / 'compose.py').read_text(encoding='utf-8'), r.stderr
         renderer.render(folder / 'song_set.json', work / 'v3_r1', cfg, work / 'v3_cache', draft=True, quiet=('summary',))
         r1 = {x['track']: x for x in json.loads((work / 'v3_r1' / 'stem_receipts.json').read_text(encoding='utf-8'))}
         assert vst3.state_file(work / 'v3_r1', sha).is_file()   # the render's project carries its state
-        # the third 0.14 walkthrough: the report names the plugin that played the part, by hash, and no path of this machine
+        # the report names the plugin that played the part, by hash, and no path of this machine
         from musiclib.render import LOCAL_PATH
         rep1 = json.loads((work / 'v3_r1' / 'report.json').read_text(encoding='utf-8'))
         played = rep1['dependencies']['parts']['piano']['vst3']
@@ -2370,7 +2499,7 @@ def define(S):
         evts = vst3.events(q, next(t for t in q['tracks'] if t['id'] == 'piano'), work / 'v3_cache')
         kinds = [bytes.fromhex(h) for h, _ in evts]
         assert not any(b[0] >> 4 == 12 for b in kinds) and not any(b[0] >> 4 == 11 and b[1] in (0, 32) for b in kinds)
-        assert not any(b[0] >> 4 == 11 and b[1] in (100, 101) and b[2] == 0 for b in kinds)   # the bend range's selectors (its null goes: p014g)
+        assert not any(b[0] >> 4 == 11 and b[1] in (100, 101) and b[2] == 0 for b in kinds)   # the bend range's selectors (its null goes)
         assert any(b[0] >> 4 == 14 for b in kinds) and any(b[0] >> 4 == 9 for b in kinds)   # the bend and the notes go
         # V5: the check measures and writes the state's profile (in a folder of this run's own); review asks a range question
         # only at a repeatable silence at a note's own key and velocity: none here, then one written into a profile copy
@@ -2382,26 +2511,26 @@ def define(S):
         assert r.returncode == 0, r.stderr
         report = json.loads(r.stdout)
         assert report['probed_notes'] > 0 and report['host_tempo'] == 'not provided' and 'pedal' in report['not_measured'] and 'pitch' not in report['not_measured']
-        assert report['performance'] and len(report['performance']['events_sha256']) == 64, report.get('performance')   # the part's own (p014g)
-        # at the render's length, kept by its messages and length; each silent note confirmed without it (p014h)
+        assert report['performance'] and len(report['performance']['events_sha256']) == 64, report.get('performance')   # the part's own
+        # at the render's length, kept by its messages and length; each silent note confirmed without it
         assert report['performance']['frames'] > 0 and report['performance']['repeat'] in ('exact', 'varying'), report['performance']
         assert vst3check.performance_key(report['performance']['events_sha256'], report['performance']['frames']) in report['performances']
         assert report['performance']['repeat'] == 'exact' or report['performance']['silent'] == []
-        # pitch and the bend range (design V5): Surge XT's default sound at its keys, its wheel over its own 2 semitones
+        # pitch and the bend range: Surge XT's default sound at its keys, its wheel over its own 2 semitones
         assert report['pitch']['octave'] == 'at pitch' and len(report['pitch']['keys']) == 3, report['pitch']
         assert all((report['bend_range'][w]['state'], report['bend_range'][w]['semitones']) == ('measured', 2) for w in ('up', 'down')), report['bend_range']
         assert report['primed_against_unprimed']['state'] in ('same', 'differs', 'insufficient evidence') and 'primed against unprimed' not in report['not_measured']
         cfgd = {**load_config(cfg), 'vst3_profiles': str(profiles)}
         reviewed = review(q, work / 'v3_review_a', cfgd)
         assert 'vst3_unchecked' not in reviewed and 'vst3_unmeasured' not in reviewed, (reviewed.get('vst3_unchecked'), reviewed.get('vst3_unmeasured'))
-        # the third 0.14 walkthrough: a part checked and then changed (another tail) was passed over in silence; it is named
+        # a part checked and then changed (another tail) was passed over in silence; it is named
         from musiclib.summary import review as told
         later = copy.deepcopy(q)
         later['clock']['tail_seconds'] = float(q['clock'].get('tail_seconds', 2)) + 1.5
         stale = review(later, work / 'v3_review_stale', cfgd)
         assert stale.get('vst3_unmeasured') == ['piano'] and 'vst3_unchecked' not in stale, (stale.get('vst3_unmeasured'), stale.get('vst3_unchecked'))
         assert 'Checked before a change: piano' in told(stale, work / 'v3_review_stale'), 'the summary names the part'
-        # the 0.14 walkthrough: review and round take vst3 check's --profiles; without them review names the part it found no
+        # review and round take vst3 check's --profiles; without them review names the part it found no
         # profile for (a home with no profiles folder)
         bare_home = work / 'v3_bare_home'
         bare_home.mkdir(exist_ok=True)
@@ -2417,9 +2546,9 @@ def define(S):
         bp = next(t for t in bare['tracks'] if t['id'] == 'piano')
         bp['performance']['cc'] = []   # the probe's conditions: no controller, the bend at its centre,
         bp['performance'].pop('bend', None)
-        bp['notes'] = bp['notes'][:1]   # and the note alone: one begun over another held key is not the probe's (Astra p014f)
+        bp['notes'] = bp['notes'][:1]   # and the note alone: one begun over another held key is not the probe's
         bp['performance']['notes'] = {bp['notes'][0]['id']: bp['performance']['notes'][bp['notes'][0]['id']]}
-        # a profile marking that note silent in the part's own performance, as the render plays it (p014g): asked of while the
+        # a profile marking that note silent in the part's own performance, as the render plays it: asked of while the
         # part's messages are those measured, and not once they change
         (work / 'v3_events').mkdir(exist_ok=True)
         _, bare_evts, bare_digest, bare_frames = vst3check.performed(bare, 'piano', cfgd, work / 'v3_events')
@@ -2433,10 +2562,10 @@ def define(S):
         reviewed = review(bare, work / 'v3_review_b', {**cfgd, 'vst3_profiles': str(marked)})
         assert 'vst3_silent:piano' in [x['id'] for x in reviewed['questions']], [x['id'] for x in reviewed['questions']]
         wheel = copy.deepcopy(bare)
-        next(t for t in wheel['tracks'] if t['id'] == 'piano')['performance']['cc'] = [[0, 1, 127]]   # not the probe's: unknown (Astra p014c)
+        next(t for t in wheel['tracks'] if t['id'] == 'piano')['performance']['cc'] = [[0, 1, 127]]   # not the probe's: unknown
         reviewed = review(wheel, work / 'v3_review_c', {**cfgd, 'vst3_profiles': str(marked)})
         assert 'vst3_silent:piano' not in [x['id'] for x in reviewed['questions']], [x['id'] for x in reviewed['questions']]
-        # copies carry their states: vst3 setup --output and revise into another folder render at once (Astra p014c)
+        # copies carry their states: vst3 setup --output and revise into another folder render at once
         other = work / 'v3_other'
         other.mkdir(exist_ok=True)
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_set.json'), '--part', 'piano',
@@ -2448,7 +2577,7 @@ def define(S):
                             next(t for t in q['tracks'] if t['id'] == 'piano')['notes'][0]['id'], '--velocity', '90', '--output', str(work / 'v3_revised' / 'rev.json')],
                            capture_output=True, text=True, env=env)
         assert r.returncode == 0 and vst3.state_file(work / 'v3_revised', sha).is_file(), r.stderr
-        # a project that names a plugin's style is read by vst3 check with the configuration's plugins (Astra p014c)
+        # a project that names a plugin's style is read by vst3 check with the configuration's plugins
         pluginstall.add(str(SCRIPTS.parent / 'references' / 'plugin-example'), cfg, work / 'v3_cfg_pack.json', home() / 'v3_pack', yes=True)
         from musiclib import plugins as plugin_registry
         snap = plugin_registry.snapshot_for(work / 'v3_cfg_pack.json')
@@ -2461,7 +2590,7 @@ def define(S):
         return {'repeat': repeat, 'label_edit_reused': True, 'check_probes': report['probed_notes'], 'copies_carry_states': True}
 
     def vst3_effects_on_a_part_chain():
-        # design V7 with Surge XT Effects' VST3 as the slot: the chain is applied once with its level returned; a pan edit
+        # With Surge XT Effects' VST3 as the slot: the chain is applied once with its level returned; a pan edit
         # (after the chain) reuses the kept take, an EQ edit (before it) makes a new one, a label edit reuses the stem; a part
         # with mix.surge_fx and mix.vst3_fx together is refused in this build
         from musiclib import render as renderer, vst3
@@ -2486,7 +2615,7 @@ def define(S):
         save_json(folder / 'song.json', p)
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'fx_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
                             '--slot', '1', '--sound', 'default', '--config', str(cfg), '--output', str(folder / 'set.json')], capture_output=True, text=True, env=env)
-        # the whole chain as the builder takes it (the second 0.14 walkthrough translated mix['vst3_fx'][0] = ... by hand)
+        # the whole chain as the builder takes it (mix['vst3_fx'][0] = ... had to be translated by hand)
         assert r.returncode == 0 and "mix={'vst3_fx': [{'plugin': 'fx_vst3', 'state': '" in r.stdout and 'slot 1 of 1)' in r.stdout, (r.stdout, r.stderr)
         q = json.loads((folder / 'set.json').read_text(encoding='utf-8'))
         # an effect is refused as a part's instrument before anything is saved, with the host's own message (acceptance with
@@ -2503,7 +2632,7 @@ def define(S):
         assert r.returncode != 0 and 'is an effect, which plays no notes' in r.stderr and 'Traceback' not in r.stderr, r.stderr
         assert not (folder / 'fx_as_instrument_set.json').exists()
         # headless setup keeps what it sets: a type and a parameter that exists only under it, in one command; a preset; and a
-        # state set again unchanged comes back the same (Astra p014c: the default state was saved, Distortion came back as
+        # state set again unchanged comes back the same (the default state was saved, Distortion came back as
         # another type)
         def setup(out, *extra, project='song.json'):
             return subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'fx_vst3', '--project', str(folder / project), '--part',
@@ -2513,6 +2642,13 @@ def define(S):
             return next(t for t in json.loads((folder / name).read_text(encoding='utf-8'))['tracks'] if t['id'] == 'piano')['mix']['vst3_fx'][0]['state']
         r = setup('spring.json', '--param', 'fx_type=Spring Reverb', '--param', 'modulation_chaos=75')
         assert r.returncode == 0, r.stderr
+        # the saved type set again on the state that holds it leaves what depends on it: this plugin shows what a restored
+        # state holds, so the type is known held without a move (moved away and back on the sound being set, it had put the
+        # chaos back to 0, and the pair set again was refused)
+        for out, again in (('spring_type.json', ('--param', 'fx_type=Spring Reverb')),
+                           ('spring_again.json', ('--param', 'fx_type=Spring Reverb', '--param', 'modulation_chaos=75'))):
+            r = setup(out, *again, project='spring.json')
+            assert r.returncode == 0 and slot_state(out) == slot_state('spring.json'), (out, r.stdout, r.stderr)
         r = setup('dist.json', '--param', 'fx_type=Distortion')
         assert r.returncode == 0, r.stderr
         r = setup('dist_again.json', project='dist.json')
@@ -2530,7 +2666,7 @@ def define(S):
         assert made.returncode == 0, made.stderr
         r = setup('chorus.json', '--preset', str(preset))
         assert r.returncode == 0 and slot_state('chorus.json') != slot_state('set.json'), r.stderr
-        # the plugin's own default as a preset is taken (Astra p014d: it was refused as "not taken up"), and a listed value of
+        # the plugin's own default as a preset is taken (it was refused as "not taken up"), and a listed value of
         # a continuous control is set where it shows that value (a delay time's middle showed another)
         default_preset, listed = folder / 'default.vstpreset', folder / 'listed.txt'
         made = subprocess.run([sys.executable, '-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1]); import numpy as np, pedalboard\n'
@@ -2546,7 +2682,7 @@ def define(S):
         r = setup('delay.json', '--param', f'delay_time_left={listed.read_text(encoding="utf-8")}')
         assert r.returncode == 0, r.stderr
         # a copy that cannot carry another part's state writes nothing, not even the new state; a part whose own state is
-        # missing is set anew from a preset (Astra p014d)
+        # missing is set anew from a preset
         two = copy.deepcopy(q)
         bass = next(t for t in two['tracks'] if t['id'] == 'bass')
         bass['mix']['vst3_fx'] = [{'plugin': 'fx_vst3', 'state': 'd' * 64}]
@@ -2559,7 +2695,7 @@ def define(S):
         save_json(folder / 'lost.json', lost)
         r = setup('lost_preset.json', '--preset', str(preset), project='lost.json')
         assert r.returncode == 0 and slot_state('lost_preset.json') == slot_state('chorus.json'), r.stderr
-        # a missing state two parts share stays a missing state for the part not set (Astra p014e)
+        # a missing state two parts share stays a missing state for the part not set
         shared = copy.deepcopy(q)
         for tid in ('piano', 'bass'):
             next(t for t in shared['tracks'] if t['id'] == tid)['mix']['vst3_fx'] = [{'plugin': 'fx_vst3', 'state': 'f' * 64}]
@@ -2567,7 +2703,7 @@ def define(S):
         states_before = sorted((folder / vst3.STATES).iterdir())
         r = setup('shared_out.json', '--preset', str(preset), project='shared.json')
         assert r.returncode == 2 and not (folder / 'shared_out.json').exists() and sorted((folder / vst3.STATES).iterdir()) == states_before, r.stderr
-        # an effect's profile holds the identity an instrument's does, and says what it does not measure (p014e)
+        # an effect's profile holds the identity an instrument's does, and says what it does not measure
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'check', 'fx_vst3', '--project', str(folder / 'set.json'), '--part', 'piano',
                             '--slot', '1', '--config', str(cfg), '--profiles', str(work / 'v7_profiles'), '--json'], capture_output=True, text=True, env=env)
         assert r.returncode == 0, r.stderr
@@ -2597,14 +2733,14 @@ def define(S):
         next(t for t in both['tracks'] if t['id'] == 'piano')['mix']['surge_fx'] = [{'type': 'chorus', 'params': {}}]
         rejects_with(ValueError, lambda: validate(both))
         # a chain that leaves the part silent fails and the entry keeps its valid take: the chain A, a failed edit, A again
-        # reuses its stem, and its headphone version plays the same take (Astra p014c)
+        # reuses its stem, and its headphone version plays the same take
         heard = copy.deepcopy(q)
         heard['mix'].update(chain='bus', headphones=True)
         first = rendered('a_heard', heard)
         entry = work / 'v7_cache' / first['piano']['cache_key']
         kept_before = (entry / f'{vst3.FX_TAKE}.json').read_bytes()
         # a Vocoder whose input gate is at its top (0 dB) lets nothing through: a silence the chain makes, whatever its carrier
-        # (Astra p014d: the ungated Vocoder sounded on one machine)
+        # (the ungated Vocoder sounded on one machine)
         r = setup('mute.json', '--param', 'fx_type=Vocoder', '--param', 'input_gate=0', project='set.json')
         assert r.returncode == 0, r.stderr
         mute = copy.deepcopy(heard)
@@ -2613,24 +2749,24 @@ def define(S):
             rendered('mute', mute)
             raise AssertionError('a silent chain rendered')
         except ValueError as e:
-            assert 'leaves it silent (slot 1' in str(e), e   # the slot that gave no output, named (Astra p014e)
+            assert 'leaves it silent (slot 1' in str(e), e   # the slot that gave no output, named
         assert (entry / f'{vst3.FX_TAKE}.json').read_bytes() == kept_before   # the failed chain kept nothing
         again = rendered('a_heard_again', heard)
         centre = lambda name: (work / f'v7_{name}' / 'headphones' / 'centre' / 'stems' / 'piano.wav').read_bytes()
         assert again['piano']['stem_reused'] and centre('a_heard') == centre('a_heard_again'), again['piano']
         assert vst3.state_file(work / 'v7_a', next(t for t in q['tracks'] if t['id'] == 'piano')['mix']['vst3_fx'][0]['state']).is_file()
         chain = json.loads((work / 'v7_a' / 'report.json').read_text(encoding='utf-8'))['dependencies']['parts']['piano']['vst3_fx']
-        # the fourth walkthrough: a setup naming another plugin than the slot holds says what the slot holds
+        # a setup naming another plugin than the slot holds says what the slot holds
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'other_fx', '--project', str(folder / 'set.json'), '--part', 'piano',
                             '--slot', '1', '--sound', 'x', '--config', str(cfg)], capture_output=True, text=True, env=env)
         assert r.returncode != 0 and "that slot of the part's mix.vst3_fx holds 'fx_vst3', not 'other_fx'" in r.stderr, r.stderr
-        # Astra r014b: params took slot 0, and a slot holding another plugin, and listed that plugin's defaults; it checks a
+        # params took slot 0, and a slot holding another plugin, and listed that plugin's defaults; it checks a
         # slot as setup does
         for name, slot, said in (('fx_vst3', '0', 'no such slot'), ('other_fx', '1', "that slot of the part's mix.vst3_fx holds 'fx_vst3', not 'other_fx'")):
             r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'params', name, '--project', str(folder / 'set.json'), '--part', 'piano',
                                 '--slot', slot, '--config', str(cfg)], capture_output=True, text=True, env=env)
             assert r.returncode != 0 and said in r.stderr, (slot, r.stderr)
-        assert chain['slots'][0]['binary'] == json.loads(cfg.read_text(encoding='utf-8'))['vst3']['fx_vst3']['executable_sha256'], chain   # the third walkthrough
+        assert chain['slots'][0]['binary'] == json.loads(cfg.read_text(encoding='utf-8'))['vst3']['fx_vst3']['executable_sha256'], chain
         return {'level_change_db': a['piano']['vst3_fx']['level_change_db'], 'repeat': a['piano']['vst3_fx']['repeat']}
 
     return {

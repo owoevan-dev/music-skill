@@ -16,7 +16,7 @@ outside a range (7) arose there (a guardrail at the moment of writing: SWE-agent
     song.section('chorus', 8, 'the tune with the band')
     piano = song.part('piano', 'harmony', 'vcsl 0:0')    # bank and patch, or words: 'steinway'
     piano.chord(1, 1, ['C3', 'E3', 'G3'], 4, velocity=64)
-    lead = song.part('lead', 'melody', 'iowa_winds flute')
+    lead = song.part('lead', 'melody', 'iowa_winds 0:73')   # the alto flute: words must find one preset
     lead.note(1, 2, 'E5', 1.5)                         # bar 1, beat 2, for a beat and a half
     song.save('song.json')
 
@@ -36,6 +36,7 @@ PCS = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 
 
 def name(pitch):
+    """The name of a MIDI pitch, as pitch_of reads it back: name(60) is 'C4', name(54) is 'F#3'."""
     return f'{NAMES[pitch % 12]}{pitch // 12 - 1}'
 
 
@@ -58,17 +59,27 @@ def pitch_of(value, where='pitch'):
 
 
 class Song:
-    """A project being written: `song.project` is the dictionary saved."""
+    """A project being written: `song.project` is the dictionary saved.
+
+    `bars` is the piece's length in bars.  `tempo` is one quarter-note BPM, or a list of [beat, BPM] points from beat 0.
+    `meter` is (beats, unit), and `tail_seconds` the time kept after the last bar.  `config` is the renderer
+    configuration, by its path: with it a part's `instrument` is found in the configured banks and the project is
+    validated with the plugins it enables.  (The dictionary read from it serves the plugins and `vary`; a bank lookup
+    needs the path, which the banks' own paths are read from.)  `meters` changes the meter by bar, as
+    (bar, (beats, unit)) pairs in whole numbers, bar 1 taking `meter` unless a pair names it:
+    meters=[(9, (7, 8)), (10, (4, 4))].  `characters` is 'auto' in the script `studio.py start` writes, and is left as
+    written.  Any other field of the project may be given by name (brief=..., style=...) or written into
+    `song.project` before the save.  The mix starts as the bus chain with rules 2 at -14 LUFS."""
 
     def __init__(self, title, bars, tempo=120, meter=(4, 4), tail_seconds=4, config=None, meters=None, characters=None, **fields):
         self.config = config
-        # 0.13 (B3.4): characters='auto', which the script `studio.py start` writes carries, gives a new piece's sustained
+        # characters='auto', which the script `studio.py start` writes carries, gives a new piece's sustained
         # solo parts a seed character once the skill turns characters on (references/characters.json, default_on); a script
         # without it, any older one run again, writes none
         if characters not in (None, 'auto'):
             raise ValueError("characters is 'auto' (a new piece's sustained solo parts take a seed character where the skill gives them one) or None")
         self.characters = characters
-        self.merged_hits = 0   # second hits merged into the first on a drum part's key (Part.note; 0.12, B3.3)
+        self.merged_hits = 0   # second hits merged into the first on a drum part's key (Part.note)
         # a script that writes a song prints what it likes of it: a name its console cannot encode comes out as an
         # escape and does not stop the script (a chord quality's sign on a Traditional Chinese Windows console)
         files.escape_unprintable()
@@ -79,8 +90,8 @@ class Song:
                         'sections': [], 'tracks': [], 'mix': {'chain': 'bus', 'rules': 2, 'target_lufs': -14}, **fields}
         self.beats_per_bar = meter[0] * 4 / meter[1]   # bar 1's; with meters each bar has its own (`_bar`)
         if meters:
-            # 0.12: meter changes by bar, as (bar, (beats, unit)) pairs; bar 1 takes `meter` unless a pair names it
-            # in whole numbers: a bar of 2.5 was taken as bar 2 (Astra's review b012a)
+            # meter changes by bar, as (bar, (beats, unit)) pairs; bar 1 takes `meter` unless a pair names it
+            # in whole numbers: a bar of 2.5 was taken as bar 2
             whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
             items = list(meters.items() if isinstance(meters, dict) else meters)
             for item in items:
@@ -196,10 +207,10 @@ class Song:
     def part(self, ident, role, instrument=None, engine=None, keys=None, mix=None, performance=None, vary=None, **fields):
         """A part.  `instrument`, for a SoundFont part: "<bank> <bank number>:<program>" or words that find one preset in
         the configured banks (studio.py instruments): the part plays it (`soundfont`, `patch`), exports its program
-        (`program`, the authored General MIDI one: an export leaves `patch` out, schema.md), and its notes must fall on
+        (`program`, the authored General MIDI one: an export leaves `patch` out, schema-sounds.md), and its notes must fall on
         keys it gives a sample (for a part with a `key_map`, a kit not on General MIDI's keys, the keys they are moved to).  Another engine is named with its own fields (engine='surge', surge={'preset': ...}), its
         keys given as (lowest, highest) where they matter.  `mix` adds to a level of -24 dBFS and a reverb send of
-        -20 dB, so the project renders as it stands.  `vary` (0.13, D1: 'bass', 'guitar_distorted', 'guitar_clean', 'kit',
+        -20 dB, so the project renders as it stands.  `vary` ('bass', 'guitar_distorted', 'guitar_clean', 'kit',
         'piano'): where the part names no preset (`instrument`, or the fields `soundfont` or `patch`), the piece's own among
         the presets the guides give as equivalents for the style that governs the project's timbre (musiclib/variety.py),
         drawn from the title and this id, and with or without one a small colour (`mix.eq` on three bands) unless `mix`
@@ -218,7 +229,7 @@ class Song:
             if engine not in (None, 'soundfont'):
                 raise ValueError(f'{ident}: vary picks a SoundFont preset; engine {engine!r} takes its own fields')
             # A preset the part names through `soundfont` or `patch` stays as named, as one named through `instrument`
-            # does (b013d: vcsl's Steinway named so was replaced by an upright in a lo-fi piece)
+            # does (vcsl's Steinway named so was replaced by an upright in a lo-fi piece)
             if instrument is None and not {'soundfont', 'patch'} & set(fields):
                 picked = variety.choose(self._config_dict(), vary, self.project.get('style'), [self.project['title'], ident])
                 if picked is None:
@@ -230,7 +241,7 @@ class Song:
                     self.answer(identifier(decision[0], ident), decision[1])
             if 'eq' not in (mix or {}):
                 t['mix']['eq'] = variety.colour([self.project['title'], ident])
-        if engine == 'additive' and isinstance(instrument, dict):   # the additive engine's own field of that name (schema.md)
+        if engine == 'additive' and isinstance(instrument, dict):   # the additive engine's own field of that name (schema-sounds.md)
             t['instrument'], instrument = instrument, None
         if instrument is not None:
             if engine not in (None, 'soundfont'):
@@ -241,10 +252,10 @@ class Song:
             if found['bank'] != 'default':
                 t['soundfont'] = found['bank']
             t['patch'] = dict(found['patch'])
-            t.setdefault('program', found['patch']['program'])   # the export's program; one the script gives stays (the third review)
+            t.setdefault('program', found['patch']['program'])   # the export's program; one the script gives stays
             sampled = {k for lo, hi in found['key_ranges'] for k in range(lo, hi + 1)}
             # A written key plays the key the part's key_map moves it to (render time: a kit not on General MIDI's keys),
-            # so the keys a note may be written on are those that reach a sample through it (the whole review of 0.8: a
+            # so the keys a note may be written on are those that reach a sample through it (a
             # GM kick for a kit whose kick lies elsewhere was refused, and a key mapped onto no sample taken).
             moved = key_map_pitches(ident, t['key_map']) if 'key_map' in t else {}
             covered = {k for k in range(128) if moved.get(k, k) in sampled}
@@ -261,7 +272,7 @@ class Song:
             t.setdefault('drums', True)   # a kit's notes go to MIDI channel 10 (schema.md)
         if (self.characters == 'auto' and 'character' not in fields and role in ('melody', 'countermelody') and found is None
                 and t['engine'] == 'soundfont' and t.get('soundfont') and isinstance(t.get('patch'), dict) and self.config):
-            # a preset given as fields (soundfont=, patch=) is looked up as a named one is (b013c: it kept the recording)
+            # a preset given as fields (soundfont=, patch=) is looked up as a named one is (it kept the recording)
             try:
                 looked = self._preset(ident, f"{t['soundfont']} {t['patch'].get('bank', 0)}:{t['patch'].get('program', 0)}")
             except (OSError, ValueError):
@@ -276,7 +287,7 @@ class Song:
         return Part(self, t, found, covered)
 
     def _config_dict(self):
-        """The configuration as written, unverified: variety asks only which banks it names (0.13, D1)."""
+        """The configuration as written, unverified: variety asks only which banks it names."""
         if not self.config:
             return {}
         if isinstance(self.config, dict):
@@ -290,6 +301,9 @@ class Song:
     def _preset(self, ident, instrument):
         if not self.config:
             raise ValueError(f'{ident}: an instrument is found in the configured banks: give Song(..., config=<config.json>)')
+        if isinstance(self.config, dict):   # a TypeError deep in the lookup, where the reference offered the dictionary
+            raise ValueError(f'{ident}: an instrument is found through the configuration\'s path, which its banks\' paths are '
+                             'read from: give Song(..., config=<config.json>), not the dictionary read from it')
         from .instruments import search
         words = instrument.split()
         patch = re.fullmatch(r'(\d+):(\d+)', words[-1]) if len(words) == 2 else None
@@ -309,7 +323,7 @@ class Song:
         return rows[0]
 
     def decisions_from(self, path='decisions.md'):
-        """Add the decisions written in a plain-text file (0.12, B3.1): each paragraph, the lines between blank lines
+        """Add the decisions written in a plain-text file: each paragraph, the lines between blank lines
         joined by spaces, is one decision, its text kept as written (quotes, apostrophes and backslashes need no escaping,
         which a decision written into the script's source did: a test piece lost three runs to an apostrophe).  A
         paragraph that begins with a review question's identifier, a colon and a space answers that question.  A path
@@ -323,7 +337,7 @@ class Song:
         if path.stat().st_size > 1_000_000:
             raise ValueError(f'{path}: decisions are read from a text file of at most 1 MB')
         raw = path.read_text(encoding='utf-8-sig')
-        # a paragraph ends at a line that is empty or holds only spaces or tabs (b012b: a separator of three spaces joined
+        # a paragraph ends at a line that is empty or holds only spaces or tabs (a separator of three spaces joined
         # six decisions into one and left five questions open)
         paragraphs, block = [], []
         for line in raw.replace('\r\n', '\n').replace('\r', '\n').lstrip('\ufeff').split('\n'):
@@ -351,9 +365,9 @@ class Song:
         return self
 
     def pin(self, name, version, manifest_sha256, source=None, commit=None):
-        """Declare the version of a plugin this piece uses (0.14, design P5): the line `studio.py plugin list` prints for an
+        """Declare the version of a plugin this piece uses: the line `studio.py plugin list` prints for an
         enabled plugin.  The script declares its pins, so a run of it keeps them (a pin kept only in the earlier song.json was
-        lost when the script built a fresh project: Astra's third design review, d014c); save writes `plugins` from these
+        lost when the script built a fresh project); save writes `plugins` from these
         alone.  Changing a pin is editing this line: a pin never moves by itself."""
         from . import plugins
         pin = {'version': version, 'manifest_sha256': manifest_sha256, 'source': source, 'commit': commit}
@@ -362,14 +376,14 @@ class Song:
         return self
 
     def validated(self):
-        """validate's summary of the project, its plugin references read by what the script has (0.14): with a configuration
+        """validate's summary of the project, its plugin references read by what the script has: with a configuration
         (Song(..., config=...)) the snapshot of its enabled plugins, each reference resolved and its pin checked; without
         one, each reference needs a declared pin (song.pin) and the plugin's data is left to the next command that takes
         the configuration."""
         from . import plugins
         if not plugins.references(self.project) or plugins.current() is not None:
             return validate(self.project)
-        if self.config:   # a configuration the author gave: its enabled plugins decide, none enabled included (Astra p014a)
+        if self.config:   # a configuration the author gave: its enabled plugins decide, none enabled included
             with plugins.activate(plugins.registry(self._config_dict())):
                 return validate(self.project)
         with plugins.reading('pins'):
@@ -380,8 +394,8 @@ class Song:
         no file is there yet, it is made only while the name stays free: a file put there meanwhile is never replaced
         (files.publish_new).  With START_SAVE set (start set it for its run of compose.py before 0.10, which saves its skeleton
         itself) nothing there is the script's own: a song.json there was made by something else.  The flag alone decides, not a
-        comparison of resolved paths, which a link swapped for a file between the two resolutions defeated (the Astra
-        reviews of the fixes for 0.8.0): start's skeleton saves one file."""
+        comparison of resolved paths, which a link swapped for a file between the two resolutions defeated:
+        start's skeleton saves one file."""
         summary = self.validated()
         path = Path(path)
         try:
@@ -400,7 +414,8 @@ def spans(keys):
 
 
 class Part:
-    """A part's notes, written by bar and beat.  `keys`: the keys its preset gives a sample, or None (no preset)."""
+    """A part's notes, written by bar and beat.  `keys`: the keys its preset gives a sample, or None (no preset).
+    `track` is the part's own dictionary in the project (its `notes`, `performance` and `mix`), there to read or change."""
 
     def __init__(self, song, track, preset=None, covered=None):
         self.song, self.track, self.preset = song, track, preset
@@ -411,7 +426,7 @@ class Part:
 
     @property
     def playable(self):
-        """The keys this part can sound (0.12, B3.2): inside its `range` and reaching a sample (through its key_map) where
+        """The keys this part can sound: inside its `range` and reaching a sample (through its key_map) where
         the preset's samples are known; what `note` checks each note against.  voice_lead(..., playable=part.playable)."""
         lo, hi = self.track.get('range', [0, 127])
         return [k for k in range(lo, hi + 1) if self.keys is None or k in self._covered]
@@ -446,8 +461,8 @@ class Part:
             raise ValueError(f'{where}: {name(k)} (MIDI {k}) is outside {name(lo)}-{name(hi)}, the part\'s keys; move it into them, '
                              'or give it to a part that has it')
         on = round(start + beat - 1, 6)
-        if t.get('drums') or t.get('engine') in ('drums', 'drum_synth') or kit_patch(t):   # a drum machine too (b012b)
-            # 0.12, B3.3: a second hit on a key a drum part already strikes at this moment is merged into the first,
+        if t.get('drums') or t.get('engine') in ('drums', 'drum_synth') or kit_patch(t):   # a drum machine too
+            # a second hit on a key a drum part already strikes at this moment is merged into the first,
             # which keeps its id (an id the script holds stays valid) and takes the louder hit's velocity, length and
             # timing, the first's on a tie; validate refused the pair, and two of 0.11's test pieces lost a round to it.
             twin = next((n for n in t['notes'] if n['pitch'] == k and abs(n['on'] - on) < 1e-6), None)

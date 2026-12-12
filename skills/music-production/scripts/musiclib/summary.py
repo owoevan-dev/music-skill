@@ -43,7 +43,7 @@ def _g(x):
 
 def _cut(text, length):
     """`text` up to `length` characters, ended at a word with three dots where it is longer (a reason was cut in the middle
-    of a word: the walkthrough of 0.9.1)."""
+    of a word)."""
     return text if len(text) <= length else text[:length].rsplit(' ', 1)[0].rstrip(' ,;:') + '...'
 
 
@@ -80,25 +80,25 @@ def review(r, folder, since=None, plan_changed=None):
                          + (f'; widest stretch between stopped notes sounding together: {reach["frets"]} frets (frets {reach["lowest_fret"]} '
                             f'and {reach["highest_fret"]}, {reach["at"]})' if reach else '') + '.')
     if r.get('one_recorded_dynamic'):
-        # 0.12 (C2): a description, never a question
+        # a description, never a question
         lines.append('One recorded dynamic: ' + '; '.join(f'{x["part"]} ({x["preset"]})' for x in r['one_recorded_dynamic'])
                      + '. Their presets have one recorded dynamic where their banks record several for other instruments: a '
                        'crescendo written for them changes their level, not their tone, and the swells of version 2 pass them by.')
     if r.get('vst3_unchecked'):
-        # 0.14: a vst3 part whose state has no profile where review looks: said, never asked
+        # a vst3 part whose state has no profile where review looks: said, never asked
         lines.append('Not checked: ' + ', '.join(r['vst3_unchecked']) + ' (vst3 parts with no vst3 check profile of their state where '
                      'review looks: run vst3 check, and give review or round the same --profiles it was given).')
     if r.get('vst3_unmeasured'):
-        # 0.14: checked, but not as the part now plays (an edit or another tail since the check): said, never asked
+        # checked, but not as the part now plays (an edit or another tail since the check): said, never asked
         lines.append('Checked before a change: ' + ', '.join(r['vst3_unmeasured']) + ' (vst3 check measured their sound, not the part '
                      'as it now plays, after an edit or a change of the tail: run vst3 check again; until then review asks nothing '
                      'of their silent notes).')
     if r.get('character_makeovers'):
-        # 0.13 (B6): a description, never a question
+        # a description, never a question
         lines.append('Made over: ' + '; '.join(f'{k} ({v["makeover"]}: {v["purpose"]})' for k, v in r['character_makeovers'].items())
                      + '. Each is meant for the purpose it states (instrument-characters.md).')
     if r.get('character_past_measured'):
-        # 0.13 (B4.3, Part G): a description, never a question
+        # a description, never a question
         lines.append('Characters past what is measured: ' + '; '.join(f'{k} ({", ".join(v)})' for k, v in r['character_past_measured'].items())
                      + '. The parameters named lie outside what was measured on real players for the family, or have no measurement behind them (instrument-characters.md).')
     if r.get('plan'):
@@ -191,8 +191,8 @@ def tail_line(report):
 
 def performance_line(record):
     """One line of what version 2's defaults did (report.performance): the defaults applied, a part left as written because
-    its defaults made it invalid, the tempo line withdrawn; None for version 1.  The walkthrough of 0.12's fourth build found a
-    part's defaults dropped with nothing said outside effective.json."""
+    its defaults made it invalid, the tempo line withdrawn; None for version 1.  Before, a
+    part's defaults were dropped with nothing said outside effective.json."""
     if not isinstance(record, dict):
         return None
     skipped = record.get('skipped') or {}
@@ -289,8 +289,7 @@ def render(report, folder):
         lines.append('Surge XT Effects chains applied in the headphone version alone (the mix played those parts without them): '
                      + ', '.join(alone) + '.')
     # A chain is brought back to the level its part entered at; one that had moved it 12 dB or more usually has a setting at
-    # an extreme (Surge's distortion with its drive at the lowest and both high cuts at 440 Hz lost 38 dB on noise bursts,
-    # research/effects-0.11, 2026-11-28).
+    # an extreme (Surge's distortion with its drive at the lowest and both high cuts at 440 Hz lost 38 dB on noise bursts).
     moved = {k: v for k, v in (chains.get('applied') or {}).items() if v is not None and abs(v) >= 12}
     if moved:
         lines.append("Surge XT Effects chains that moved their part's level 12 dB or more before it was restored: "
@@ -345,7 +344,7 @@ def top_end_line(r, shown=8):
 
 
 def arc(a):
-    """The plan's arc beside the levels the render measured (0.12, D4): one line, a description."""
+    """The plan's arc beside the levels the render measured: one line, a description."""
     if a.get('note'):
         return f'Arc: {a["note"]}.'
     absent = set(a.get('not_in_piece') or [])
@@ -378,7 +377,7 @@ def analysis(r, path, render=None):
               f'{_signed(x.get("lead_minus_accompaniment_db_p10"))}, {x.get("masked_share_pct", "n/a")}%' if x else 'no lead')
         lines.append(f'  {k}: {own} | {ld} | {_signed(g.get("melody_group_minus_rest_db"))}')
     if r.get('lead_spans'):
-        # 0.12 (B3.8): one line for each span of the plan, by its own id (rows sharing a section's id showed as one)
+        # one line for each span of the plan, by its own id (rows sharing a section's id showed as one)
         lines.append('Lead spans of the plan, each carrier\'s stem against every other stem in its span: lead minus accompaniment dB: '
                      'level, median, 10th percentile, masked %')
         for x in r['lead_spans']:
@@ -452,7 +451,7 @@ def compare(r, path):
         c = r['clip']
         if c is None:
             # No passage to play: the masters are identical, or differ only by one gain (a level-only change was said
-            # to leave the masters alike: GPT Pro's eighth review of 0.4.0, Y04).
+            # to leave the masters alike).
             m = (r.get('files', {}).get('master') or {}).get('master') or {}
             why = ('the masters are identical' if m.get('identical') else
                    f'no passage differs once the levels are matched (the master moved {m["level_db"]:+.2f} dB as a whole)'

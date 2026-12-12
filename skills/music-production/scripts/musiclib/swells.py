@@ -1,6 +1,6 @@
-"""Swells by default (0.12, design C2): under version 2 a sustained part on a preset with at least two recorded dynamics
+"""Swells by default: under version 2 a sustained part on a preset with at least two recorded dynamics
 moves through them as its velocities rise and fall, as a sample library's long articulations take their dynamics along the
-mod wheel (research/notes-0.12/swells.md).
+mod wheel.
 
 A part takes it where it has notes, is pitched, plays a SoundFont preset at bank 0 whose program has two or more dynamic
 layers in its bank (the bank-16+k presets layered.banks reads) and whose name is not a short articulation (spiccato,
@@ -9,8 +9,8 @@ pizzicato, staccato, marcato) nor a struck or plucked instrument (DECAYING); and
 already).  Then its `performance.dynamics` is the curve layered.curve reads from its performed velocities (a point per
 onset at its velocity, a chord's loudest, linear between), so the values read as the velocities they are.  The mode is left
 at "take", layered's default: each note plays one recorded take, the level following the curve and the tone morphed toward
-the neighbouring dynamic, so no two takes of a note sound together and comb-filter (the design named "crossfade"; the
-choice is put to the owner).  The CC11 arc expression writes inside held notes is kept."""
+the neighbouring dynamic, so no two takes of a note sound together and comb-filter.
+The CC11 arc expression writes inside held notes is kept."""
 import re
 
 SHORT = re.compile(r'spicc|pizz|stacc|marcat|short', re.I)
@@ -51,7 +51,7 @@ def eligible(t, fonts):
 
 def single_dynamic(project, fonts):
     """The sustained parts on a preset with one recorded dynamic in a bank that records several for other programs (the
-    piccolo of vsco_extra): [{'part', 'preset'}].  review --config describes them (0.12, C2; a description, never a
+    piccolo of vsco_extra): [{'part', 'preset'}].  review --config describes them (a description, never a
     question): a crescendo written for one changes its level and not its tone, and the swells pass it by."""
     from . import kits, layered
     from .piano import TRUSTED as PIANOS

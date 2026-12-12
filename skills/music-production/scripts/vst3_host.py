@@ -453,6 +453,48 @@ def probe(job, name, value, state0, take_up):
     return False, None, None
 
 
+STEPS_WIDE = 2.5   # how many times the raw range of a text next to it a listed text's range is before it is tested (kept_as)
+
+
+def narrower(par, value):
+    """The listed texts next to `value` in the parameter's raw order whose raw ranges are much narrower than its own
+    (STEPS_WIDE times, and no narrower than the parameter's narrowest step: a list's two ends are half a step, and a
+    last value sampled at one point has no width).  A text that stands for several steps beside texts of one step each may
+    be the plugin's name for values it does not offer: Surge XT shows 'None' for the thirteen filter subtypes LP 12 dB
+    lacks, beside Standard, Driven and Clean."""
+    listed = sorted((key, str(text)) for key, text in (getattr(par, 'ranges', None) or {}).items() if isinstance(key, tuple) and len(key) == 2)
+    at = next((i for i, (_, text) in enumerate(listed) if text.lower() == str(value).lower()), None)
+    widths = [high - low for (low, high), _ in listed]
+    step = min((w for w in widths if w > 0), default=0.0)
+    if at is None or step <= 0:
+        return []
+    return [listed[j][1] for j in (at - 1, at + 1) if 0 <= j < len(listed) and widths[at] > STEPS_WIDE * max(widths[j], step)]
+
+
+def kept_as(job, name, value, others, state0, take_up):
+    """The text among `others` that the plugin keeps `value` as, or None.  A plugin may show a text for a value it does not
+    offer and keep another: Surge XT showed a filter subtype 'None' as set and kept the type's last subtype, Clean, in a
+    patch that had held Standard, and the setup reported None.  Its readout cannot tell (the text shown is that of the
+    value asked for), so the state is asked, on an instance of its own with `state0` restored (the sound being set is not
+    moved): `value` is set, then each of `others` after it, and one that changes nothing in the state is kept as `value`
+    is.  Only a text `narrower` names beside it is tried, so that of two texts kept alike the one refused is the one that
+    stands for several steps."""
+    _, one = load(job, state0)
+    take_up(one)
+    try:
+        for other in others:
+            if parameter(one, name) is None:
+                return None
+            choose(one, name, value, take_up)
+            held = read_state(one)
+            choose(one, name, other, take_up)
+            if read_state(one) == held:
+                return other
+    except SystemExit:
+        pass   # this instance does not show one of the two texts: the setup itself says what the plugin takes
+    return None
+
+
 def setup(job, np):
     """The sound set and its state saved: the given state restored, a preset loaded, the parameters set in the order given,
     the plugin let to take up each before the next is read (a parameter that exists only once an effect's type is set
@@ -500,6 +542,13 @@ def setup(job, np):
         texty = bool(listed) and (isinstance(value, str) or numeric_grid(listed))   # as choose decides it
         before[name] = ('text', shown(plugin, name)) if texty else ('raw', float(par.raw_value))
         state0 = read_state(plugin)
+        if isinstance(value, str) and listed and not numeric_grid(listed):
+            # a text the plugin lists and keeps as another is refused before the sound is moved
+            others = narrower(par, value)
+            same = kept_as(job, name, value, others, state0, take_up) if others else None
+            if same is not None:
+                raise SystemExit(f'the plugin lists {value!r} for {name} and keeps it as it keeps {same!r} ({same!r} set after it '
+                                 f'changes nothing in its state): give {same!r}; nothing is saved')
         expected[name] = choose(plugin, name, value, take_up)
         if read_state(plugin) != state0:
             proof[name] = 'changed'

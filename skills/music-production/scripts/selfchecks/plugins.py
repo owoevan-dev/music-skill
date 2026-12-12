@@ -2382,6 +2382,25 @@ def define(S):
                                 '--sound', 'clean filter', *again, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
             assert r.returncode == 0 and 'held them already' in r.stdout, (out, r.stdout, r.stderr)
             assert quiet(out) == quiet('song_filter.json'), out
+        # a text the plugin lists for values it does not offer (a filter's subtype 'None' where the type has subtypes) was
+        # reported as set while the patch held the type's last subtype, Clean: on the saved Clean, alone and beside the
+        # second filter's Clean, and on a filter saved Standard, which it changed to Clean.  It is refused with the text the
+        # state keeps it as, and nothing is saved
+        pair = ('--param', 'a_filter_1_type=LP 12 dB', '--param', 'a_filter_1_subtype={0}', '--param', 'a_filter_2_type=LP 12 dB', '--param', 'a_filter_2_subtype={0}')
+        for subtype, out in (('Clean', 'song_pair_clean.json'), ('Standard', 'song_pair_standard.json')):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song.json'), '--part', 'piano',
+                                '--sound', 'pair', *(p.format(subtype) for p in pair), '--config', str(cfg), '--output', str(folder / out)],
+                               capture_output=True, text=True, env=env)
+            assert r.returncode == 0, (out, r.stdout, r.stderr)
+        r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'params', 'surge_vst3', '--project', str(folder / 'song_pair_clean.json'), '--part', 'piano',
+                            '--find', 'a_filter_1_subtype', '--json', '--config', str(cfg)], capture_output=True, text=True, env=env)
+        assert r.returncode == 0 and '"None"' in r.stdout and '"Clean"' in r.stdout, (r.stdout, r.stderr)   # the plugin's own list
+        for given, asked, out in (('song_pair_clean.json', ('--param', 'a_filter_1_subtype=None'), 'song_none.json'),
+                                  ('song_pair_clean.json', ('--param', 'a_filter_1_subtype=None', '--param', 'a_filter_2_subtype=Clean'), 'song_none_beside.json'),
+                                  ('song_pair_standard.json', ('--param', 'a_filter_1_subtype=None'), 'song_none_standard.json')):
+            r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / given), '--part', 'piano',
+                                '--sound', 'none', *asked, '--config', str(cfg), '--output', str(folder / out)], capture_output=True, text=True, env=env)
+            assert r.returncode != 0 and "keeps it as it keeps 'Clean'" in r.stderr and not (folder / out).exists(), (out, r.stdout, r.stderr)
         # a value put back to the one the plugin shows after a restore moved nothing and was reported as set: -6 dB set
         # back to 0 dB left -6 dB in the patch.  Set through another value, the patch holds 0 dB and nothing else changed
         r = subprocess.run([sys.executable, str(SCRIPTS / 'studio.py'), 'vst3', 'setup', 'surge_vst3', '--project', str(folder / 'song_quiet.json'), '--part', 'piano',

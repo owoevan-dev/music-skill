@@ -101,7 +101,7 @@ python <skill>/scripts/selfcheck.py --work <new empty folder>
 python <skill>/scripts/selfcheck.py --work <new empty folder> --config ~/.music-skill/local-config.json
 ```
 
-Without a configuration it runs on its own; with one (`--config`) it also makes real renders. On a fast desktop computer the first took about three minutes and left under 1 GB in its folder, the second about half an hour and about 12 GB, with the full set of banks or with two (our measurements, 0.14); a laptop takes longer. The selfcheck deletes nothing, so its folder stays until it is removed.
+Without a configuration it runs on its own; with one (`--config`) it also makes real renders. On a fast desktop computer the first took about four minutes and left under 1 GB in its folder, the second about 40 minutes and about 12 GB with the full set of banks (our measurements, 0.15); a laptop takes longer. The selfcheck deletes nothing, so its folder stays until it is removed.
 
 ## Optional sound banks
 

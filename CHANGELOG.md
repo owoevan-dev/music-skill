@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] (0.15.0, in development)
+## [0.15.0] - 2026-12-13
 
 No new commands, options or project fields: this version makes what is there faster to check, easier to read and easier to look up.
 
@@ -26,7 +26,7 @@ No new commands, options or project fields: this version makes what is there fas
 - `studio.py effects --describe` and the messages that named `schema.md` name the page that now holds the field.
 - The code's comments say what the code does; notes on how a line came to be are no longer in the public files, but for the files whose bytes are part of a cache key, which are left as they were so that no part is synthesized again for a comment.
 - **A plugin pack that declares it needs a skill before 0.15** (`"skill": ">=0.14,<0.15"`) is refused by this version, as its author declared: install and enable a version of the pack that takes 0.15 and pin the project to it (`studio.py plugin pin`, or the script's `song.pin(...)` line), or keep 0.14 for that project.
-- The selfcheck with a configuration takes about 37 minutes where it took about 65, with every check and assertion it had and three new checks (315), and keeps its temporary files and the bytecode Python compiles for it under `--work`. CI runs a change that touches only prose on a short path in each of its five setups, and keeps the Windows downloads between runs.
+- The selfcheck with a configuration takes about 40 minutes where it took about 65, with every check and assertion it had and three new checks (315), and keeps its temporary files and the bytecode Python compiles for it under `--work`. CI runs a change that touches only prose on a short path in each of its five setups, and keeps the Windows downloads between runs.
 
 ### Fixed
 

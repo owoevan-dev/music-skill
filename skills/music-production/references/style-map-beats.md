@@ -15,7 +15,7 @@ Source tags: WP is Wikipedia, read on 9 November 2026, by article. The other sou
 ## Shared by the family
 
 - **The loop.** In hip-hop, sampled breakbeat grooves are looped at a moderate tempo (Chapman 2003, quoted by
-  Christodoulou 2020); for Schloss, breaks hold "cyclic motion, repetition and variation, and groove" in balance
+  Christodoulou 2020); for Schloss, breaks hold "cyclic motion, repetition and variation, and 'groove'" in balance
   (Schloss 2002, quoted there). Producers build beats from short loops and drum breaks of older records
   (Schloss 2004). Here every note is written: nothing is sampled ([beats.md](beats.md), Brief).
 - **Swing on sixteenths.** In 30 classic breaks the median swing ratio was 1.2:1, mild; the snare was often late on

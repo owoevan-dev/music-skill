@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] (0.16.0, in development)
+## [0.16.0] - 2026-12-15
 
 No new commands, options or project fields.
 
@@ -32,7 +32,7 @@ No new commands, options or project fields.
 
 ### Fixed
 
-- **What the cache keeps is named by everything that makes it.** Seven of its keys left something out, so a change there would have left the old sound, or the old measurement, in use: the code that plays notes backwards and that chooses a part's engine; the FFmpeg that decodes a lite bank's takes where a part's recorded dynamics are measured; the code that reads and writes a character's small bank, and what the `toward_erhu` makeover reads of the erhu; the code that reads what a Surge XT Effects chain, a VST3 chain or a `vst3 check` gave back; the gain an amplifier gives a lite bank. None of that changed between 0.13.0 and 0.15.0, so no render has played an old sound for it.
+- **Seven of the cache's keys left out something that makes what they keep.** They hold it now. A change there would have left the old sound, or the old measurement, in use: the code that plays notes backwards and that chooses a part's engine; the FFmpeg that decodes a lite bank's takes where a part's recorded dynamics are measured; the code that reads and writes a character's small bank, and what the `toward_erhu` makeover reads of the erhu; the code that reads what a Surge XT Effects chain, a VST3 chain or a `vst3 check` gave back; the gain an amplifier gives a lite bank. 0.13.0 had every part made again, and neither 0.14.0 nor 0.15.0 changed any of that, so no upgrade has left an old sound in use.
 
 ## [0.15.0] - 2026-12-13
 

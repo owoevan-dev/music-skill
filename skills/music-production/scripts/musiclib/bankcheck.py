@@ -9,15 +9,18 @@ whether or not a part plays that preset, since the file is loaded whole.
 
 The module is kept apart from sf2.py and audio.py so that adding it changes nothing a cached synthesis depends on
 (render.SYNTHESIS): a Surge take is not repeatable, so an upgrade that invalidated the cache would change a piece's sound."""
+
 import struct
 from itertools import islice
 from pathlib import Path
 
 from .sf2 import MAX_RECORDS, MOD, _chunks
 
-GEN_LAST = 63   # FluidSynth's count of generators (include/fluidsynth/gen.h): 0 to 62 exist
-TABLES = {b'pdta': (b'pmod', b'imod'), b'INFO': (b'DMOD',)}   # the modulator tables of each list, all read by one importer
-ORDER = (b'phdr', b'pbag', b'pmod', b'pgen', b'inst', b'ibag', b'imod', b'igen', b'shdr')   # what FluidSynth's process_pdta takes, in turn
+GEN_LAST = 63  # FluidSynth's count of generators (include/fluidsynth/gen.h): 0 to 62 exist
+# the modulator tables of each list, all read by one importer
+TABLES = {b'pdta': (b'pmod', b'imod'), b'INFO': (b'DMOD',)}
+# what FluidSynth's process_pdta takes, in turn
+ORDER = (b'phdr', b'pbag', b'pmod', b'pgen', b'inst', b'ibag', b'imod', b'igen', b'shdr')
 
 
 def refuse_unsafe(path):
@@ -35,12 +38,16 @@ def refuse_unsafe(path):
             raise ValueError(f'{path}: not a SoundFont 2 file')
         end, holds = 8 + struct.unpack('<I', head[4:8])[0], path.stat().st_size
         if end != holds:
-            raise ValueError(f'{path}: its RIFF header says {end} bytes and the file holds {holds}, so it is not played; '
-                             'it was cut short or has something after its end. Get a whole copy from its maker.')
+            raise ValueError(
+                f'{path}: its RIFF header says {end} bytes and the file holds {holds}, so it is not played; '
+                'it was cut short or has something after its end. Get a whole copy from its maker.'
+            )
         first_pdta = True
         for cid, off, size in _chunks(f, 12, end):
             if size & 1:
-                raise ValueError(f'{path}: its {cid.decode("latin-1")!r} chunk has an odd size, which SoundFont 2 does not allow, so it is not played')
+                raise ValueError(
+                    f'{path}: its {cid.decode("latin-1")!r} chunk has an odd size, which SoundFont 2 does not allow, so it is not played'
+                )
             if cid != b'LIST':
                 continue
             f.seek(off)
@@ -51,8 +58,10 @@ def refuse_unsafe(path):
             if kind == b'pdta' and first_pdta:
                 first_pdta = False
                 if tuple(sub for sub, _, _ in islice(_chunks(f, off + 4, off + size), len(ORDER))) != ORDER:
-                    raise ValueError(f'{path}: its pdta list does not begin with the nine SoundFont 2 tables in their order, so FluidSynth could read '
-                                     'other tables than this check does and it is not played. Choose another, or ask its maker for a corrected one.')
+                    raise ValueError(
+                        f'{path}: its pdta list does not begin with the nine SoundFont 2 tables in their order, so FluidSynth could read '
+                        'other tables than this check does and it is not played. Choose another, or ask its maker for a corrected one.'
+                    )
             for sub, table, length in _chunks(f, off + 4, off + size):
                 if sub not in tables:
                     continue
@@ -61,6 +70,8 @@ def refuse_unsafe(path):
                 f.seek(table)
                 for _, dest, *_rest in MOD.iter_unpack(f.read(length)):
                     if dest >= GEN_LAST:
-                        raise ValueError(f'{path}: a modulator in its {sub.decode()} table has the destination {dest}, past the '
-                                         f'{GEN_LAST} generators FluidSynth has. FluidSynth is not safe with such a bank '
-                                         '(CVE-2026-111123), so it is not played; choose another, or ask its maker for a corrected one.')
+                        raise ValueError(
+                            f'{path}: a modulator in its {sub.decode()} table has the destination {dest}, past the '
+                            f'{GEN_LAST} generators FluidSynth has. FluidSynth is not safe with such a bank '
+                            '(CVE-2026-111123), so it is not played; choose another, or ask its maker for a corrected one.'
+                        )

@@ -12,6 +12,7 @@ as played: their order kept and at least MIN_MS apart, or their written gap wher
 released (both notes take the values shaped now), and a pair that still fails takes its written timing, which the written
 score validates by itself.  Each release is named in the report.  The guarantee is that and no more: a note inside an
 edited phrase may move, as its arch is drawn again.  Without `keep` nothing here runs but the digests."""
+
 import hashlib
 import json
 from pathlib import Path
@@ -46,6 +47,7 @@ def phrases(track, starts=()):
     rests a beat (a piano's right hand) was one run from end to end, and an edit anywhere reshaped all of it (a checkpoint
     piece of 0.12)."""
     import bisect
+
     groups, run, end = {}, [], None
     section = lambda beat: bisect.bisect_right(starts, beat + 1e-9)
     for n in track['notes']:
@@ -78,9 +80,12 @@ def _starts(track, clock):
     """{note id: (written seconds, played seconds)} as the renderer places them (swing, the note's timing, the part's
     offset, nothing before the piece's start: played.onset_seconds)."""
     from .played import onset_seconds, swung
+
     sw = track['performance'].get('swing')
-    return {n['id']: (clock.seconds(swung(n['on'], sw, clock.beats_per_bar)), onset_seconds(track, n, clock))
-            for n in track['notes']}
+    return {
+        n['id']: (clock.seconds(swung(n['on'], sw, clock.beats_per_bar)), onset_seconds(track, n, clock))
+        for n in track['notes']
+    }
 
 
 def _failing(track, clock, kept):
@@ -108,6 +113,7 @@ def carry(project, track, written, previous=None, record=True):
     """Keep what the previous song shaped where nothing a note was shaped from has changed; check the neighbours; write
     the digests (with `record`).  Returns {'kept', 'released'} for the report, or {} without a previous song."""
     from .played import Clock
+
     perf = track['performance']['notes']
     clock = Clock(project)
     ins = digests(track, written, [clock.bar_beat(s['start_bar']) for s in project['sections']])
@@ -115,18 +121,21 @@ def carry(project, track, written, previous=None, record=True):
     if previous is not None:
         fresh = {i: {k: perf[i].get(k, DEFAULTS.get(k)) for k in SHAPED} for i in ins}
         before = (previous.get('performance') or {}).get('notes') or {}
-        kept = {i for i, d in ins.items() if isinstance(before.get(i), dict) and before[i].get('in') == d
-                and 'velocity' in before[i]}
+        kept = {
+            i
+            for i, d in ins.items()
+            if isinstance(before.get(i), dict) and before[i].get('in') == d and 'velocity' in before[i]
+        }
         for i in kept:
             perf[i].update({k: before[i].get(k, DEFAULTS.get(k)) for k in SHAPED})
         released, touched = [], set()
-        for i, j, ms in _failing(track, clock, kept):          # released: both shaped as now
+        for i, j, ms in _failing(track, clock, kept):  # released: both shaped as now
             for x in (i, j):
                 perf[x].update(fresh[x])
                 kept.discard(x)
             touched |= {i, j}
             released.append({'notes': [i, j], 'played_ms_apart': ms, 'now': 'shaped again'})
-        for _ in range(3):                                      # still too near: their written timing
+        for _ in range(3):  # still too near: their written timing
             still = _failing(track, clock, touched)
             for i, j, ms in still:
                 for x in (i, j):

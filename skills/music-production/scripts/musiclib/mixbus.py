@@ -50,6 +50,7 @@ limiter (deliver_2, musiclib/limiter.py), with no delay; and a project may ask h
 which sets one gain on the spaces' returns from what the project writes and from the spaces' own responses
 (clarity_setting; returns/mix_rules.json records it and a loop's layers read it back).
 """
+
 import contextlib
 import math
 import numpy as np
@@ -67,23 +68,25 @@ SEND_TO = {'drums': 'room', 'bass': 'room', 'rhythm': 'room', 'ensemble': 'hall'
 # own, from its first bus chain: no source gives them.  What is measured is that each space's impulse response meets
 # the decay written here, per octave band, within 4%.
 SPACES = {
-    'room': ((.55, .45, .28), .004, (.007, .013, .019, .027, .036), .003, .7, 220),
-    'plate': ((1.5, 1.7, 1.2), .022, (), .001, .9, 320),
-    'hall': ((2.6, 2.2, 1.2), .030, (.017, .029, .041, .053, .067), .025, .85, 260),
+    'room': ((0.55, 0.45, 0.28), 0.004, (0.007, 0.013, 0.019, 0.027, 0.036), 0.003, 0.7, 220),
+    'plate': ((1.5, 1.7, 1.2), 0.022, (), 0.001, 0.9, 320),
+    'hall': ((2.6, 2.2, 1.2), 0.030, (0.017, 0.029, 0.041, 0.053, 0.067), 0.025, 0.85, 260),
     # A large stone church: about twice the hall's decay, later and sparser first reflections, a slow build-up.
-    'church': ((5.5, 4.2, 2.2), .045, (.031, .048, .066, .087, .112), .040, .9, 100),
+    'church': ((5.5, 4.2, 2.2), 0.045, (0.031, 0.048, 0.066, 0.087, 0.112), 0.040, 0.9, 100),
 }
 BUS_FILTER = {
     'bass': 'volume=2dB,asoftclip=type=tanh:threshold=1,volume=-2dB',
     'rhythm': 'acompressor=threshold=0.1:ratio=2:attack=20:release=150:makeup=1,'
-              'volume=1.5dB,asoftclip=type=tanh:threshold=1,volume=-1.5dB',
+    'volume=1.5dB,asoftclip=type=tanh:threshold=1,volume=-1.5dB',
     'ensemble': 'acompressor=threshold=0.12:ratio=1.5:attack=30:release=250:makeup=1',
     'lead': 'acompressor=threshold=0.08:ratio=3:attack=6:release=120:makeup=1.6',
     'fx': 'anull',
 }
-DRUM_BUS = ['[sum_drums]asplit=2[dr_dry][dr_par]',
-            '[dr_par]acompressor=threshold=0.04:ratio=6:attack=2:release=80:makeup=4,volume=-20dB[dr_comp]',
-            '[dr_dry][dr_comp]amix=inputs=2:normalize=0,volume=2dB,asoftclip=type=tanh:threshold=1,volume=-2dB[bus_drums]']
+DRUM_BUS = [
+    '[sum_drums]asplit=2[dr_dry][dr_par]',
+    '[dr_par]acompressor=threshold=0.04:ratio=6:attack=2:release=80:makeup=4,volume=-20dB[dr_comp]',
+    '[dr_dry][dr_comp]amix=inputs=2:normalize=0,volume=2dB,asoftclip=type=tanh:threshold=1,volume=-2dB[bus_drums]',
+]
 # The mix's rules of version 2 (mix.rules: 2).  The buses keep the compressors of version 1 as they are:
 # thresholds, ratios, attack, release and make-up are this skill's starting values from its first versions, and no
 # source read gives others.
@@ -122,8 +125,9 @@ C80_STEP_MAX_DB = 30.0
 # its level.  In the experiment before it (the lead stems of 17 pieces through the compressor alone) the threshold
 # 3 dB over the written level took 0.2 to 1.9 dB from the bus's loudness, and at the written level 0.9 to 3.6 dB.
 LEAD_OVER_WRITTEN_DB = 6.0
-LEAD_MAKEUP_DB = .4
-SATURATING = ('drums', 'bass', 'rhythm')  # the buses whose streams pass the resamplers: padded and cut to the mix's length after
+LEAD_MAKEUP_DB = 0.4
+# the buses whose streams pass the resamplers: padded and cut to the mix's length after
+SATURATING = ('drums', 'bass', 'rhythm')
 
 
 def _saturation_2(drive_db):
@@ -136,11 +140,18 @@ BUS_FILTER_2 = {
     'ensemble': BUS_FILTER['ensemble'],
     'fx': 'anull',
 }
-DRUM_BUS_2 = [DRUM_BUS[0], DRUM_BUS[1], '[dr_dry][dr_comp]amix=inputs=2:normalize=0,' + _saturation_2(2) + '[bus_drums]']
+DRUM_BUS_2 = [
+    DRUM_BUS[0],
+    DRUM_BUS[1],
+    '[dr_dry][dr_comp]amix=inputs=2:normalize=0,' + _saturation_2(2) + '[bus_drums]',
+]
 RULES_FILE = 'mix_rules.json'  # in returns/: what version 2 set, which a loop's layers read back
 MASTER_EQ = 'highshelf=f=10000:g=2.5:t=q:w=0.7,equalizer=f=3200:t=q:w=1.2:g=0.8'
-MASTER = ('acompressor=threshold={thr:.6f}:ratio=2:attack=30:release=200:knee=4:makeup=1,'
-          + MASTER_EQ + ',alimiter=limit=0.891:attack=5:release=60:level=disabled')
+MASTER = (
+    'acompressor=threshold={thr:.6f}:ratio=2:attack=30:release=200:knee=4:makeup=1,'
+    + MASTER_EQ
+    + ',alimiter=limit=0.891:attack=5:release=60:level=disabled'
+)
 MIX_LUFS = -18
 LIMIT_DBFS = -1.5
 # The master under the rules of version 2: the glue compressor and the EQ of version 1, which are this skill's from
@@ -150,8 +161,8 @@ LIMIT_DBFS = -1.5
 # 0.5 projects FFmpeg's meter read the limited file between 0.04 dB under and 0.09 dB over this limiter's own
 # estimate (the two interpolate between samples differently).
 MASTER_2 = 'acompressor=threshold={thr:.6f}:ratio=2:attack=30:release=200:knee=4:makeup=1,' + MASTER_EQ
-LIMITER_RELEASE_S = .06
-LIMITER_MARGIN_DB = .1
+LIMITER_RELEASE_S = 0.06
+LIMITER_MARGIN_DB = 0.1
 
 
 def true_peak_ceiling(target_lufs):
@@ -168,7 +179,7 @@ def true_peak_ceiling(target_lufs):
 # rules of version 2 (a stab test piece, 8.45 dB taken, -14.21 LUFS against -14) raised its loudness by 0.15 of each
 # step of a dB or more; four bars of short noise pulses between silences, asked for -18 LUFS (the Linux test of 0.14),
 # by 0.0005, and went on to 143 dB of gain, all of it taken, the master still 9.7 LU short.
-STALL_STEP_DB, STALL_SHARE = 1.0, .1
+STALL_STEP_DB, STALL_SHARE = 1.0, 0.1
 
 
 def stalled(before, after):
@@ -183,20 +194,24 @@ def missed(target, master_lufs, source, margin):
     and, for one under it, the loudness one gain gives the mix with its true peak at the limiter's aim, which needs no
     limiting.  Empty for a master within 0.3 LU."""
     miss = master_lufs - target
-    if abs(miss) <= .3:
+    if abs(miss) <= 0.3:
         return {}
     out = {'missed_target_lu': round(miss, 2)}
     if miss < 0:
-        out['lufs_without_limiting'] = round(source['integrated_lufs'] + true_peak_ceiling(target) - margin - source['true_peak_dbtp'], 1)
+        out['lufs_without_limiting'] = round(
+            source['integrated_lufs'] + true_peak_ceiling(target) - margin - source['true_peak_dbtp'], 1
+        )
     return out
+
+
 DELAY_BAND = (500, 4000)  # a delay send's high- and low-pass (Hz), on both chains
-RETURN_LOWPASS = 13000    # each space's return low-pass (Hz); its high-pass is SPACES[name][5]
+RETURN_LOWPASS = 13000  # each space's return low-pass (Hz); its high-pass is SPACES[name][5]
 
 
 def delay_times(clock, fx):
     """A part's delay as FFmpeg's adelay takes it: left|right in ms, the right 1.5 times the left, from its
     delay_quarters (0.75 by default) at the first tempo."""
-    ms = clock.spb[0] * fx.get('delay_quarters', .75) * 1000
+    ms = clock.spb[0] * fx.get('delay_quarters', 0.75) * 1000
     return f'{ms:.6f}|{ms * 1.5:.6f}'
 
 
@@ -220,7 +235,9 @@ def send_db(track):
     fx = track['mix']
     if fx.get('reverb_db') is None:
         return None
-    return fx['reverb_db'] + (stage.send_boost_db(fx.get('pan', 0), fx['depth_m']) if fx.get('depth_m') is not None else 0)
+    return fx['reverb_db'] + (
+        stage.send_boost_db(fx.get('pan', 0), fx['depth_m']) if fx.get('depth_m') is not None else 0
+    )
 
 
 def rules(p):
@@ -250,7 +267,7 @@ def lead_filter_2(p):
 def held_spans(t, clock):
     """The spans in seconds in which the part's renderer holds a note, by engine as render.render takes them, each
     from the function that renderer plays from:
-    - a sampled part played backwards (`reverse`): each note's written span, which render.reversed_notes fills
+    - a sampled part played backwards (`reverse`): each note's written span, which rawtake.reversed_notes fills
       whatever the note's gate and timing say;
     - a sampled part on its recorded dynamics or with crossfade legato: layered.played, where a note that crosses
       into the next is held to the crossfade's end and a slur is one note;
@@ -270,7 +287,7 @@ def held_spans(t, clock):
     if t['engine'] == 'soundfont' and layered.wanted(t):
         return ticks(layered.played(t, clock)[0])
     if t['engine'] == 'soundfont' and t.get('strings'):
-        return ticks(sounded(t, clock))   # string by string, as strung.passes plays them (not the MIDI's one channel)
+        return ticks(sounded(t, clock))  # string by string, as strung.passes plays them (not the MIDI's one channel)
     if t['engine'] == 'surge':
         return ticks(midi.synthesis_notes(surge.as_played(t), clock)[0])
     if t['engine'] == 'soundfont':
@@ -308,8 +325,11 @@ def clarity_rooms(p, clock, responses):
     samples}): each room is (what the parts send into the space as written, the response's early and late energy
     after the return's filters)."""
     dry, sent = written_energies(p, clock)
-    return dry, [(sent[name], early_late(responses[name], SPACES[name][5], RETURN_LOWPASS)) for name in SPACES
-                 if name in sent and name in responses]
+    return dry, [
+        (sent[name], early_late(responses[name], SPACES[name][5], RETURN_LOWPASS))
+        for name in SPACES
+        if name in sent and name in responses
+    ]
 
 
 def clarity_setting(p, clock, responses):
@@ -325,8 +345,13 @@ def clarity_setting(p, clock, responses):
     gain = 0.0 if exact is None else round(exact, 6)
     written = clarity_c80(dry, rooms) if rooms else None
     got = clarity_c80(dry, rooms, gain) if rooms else None
-    return {'gain_db': gain, 'c80_asked_db': asked, 'c80_written_db': None if written is None else round(written, 2) + 0.0,
-            'c80_db': None if got is None else round(got, 2) + 0.0, 'c80_reached': got is not None and abs(got - asked) <= .05}
+    return {
+        'gain_db': gain,
+        'c80_asked_db': asked,
+        'c80_written_db': None if written is None else round(written, 2) + 0.0,
+        'c80_db': None if got is None else round(got, 2) + 0.0,
+        'c80_reached': got is not None and abs(got - asked) <= 0.05,
+    }
 
 
 def space_ir(name, seed=20261101):
@@ -339,10 +364,10 @@ def space_ir(name, seed=20261101):
     spec = np.fft.rfft(noise, axis=0)
     lf = np.log2(np.maximum(np.fft.rfftfreq(n, 1 / RATE), 1))
     out = np.zeros_like(noise)
-    centres = [62.5 * 2 ** k for k in range(9)]
+    centres = [62.5 * 2**k for k in range(9)]
     for k, c in enumerate(centres):
         x = lf - math.log2(c)
-        mask = np.where(np.abs(x) < 1, .5 + .5 * np.cos(np.pi * x), 0.0)
+        mask = np.where(np.abs(x) < 1, 0.5 + 0.5 * np.cos(np.pi * x), 0.0)
         if k == 0:
             mask = np.where(x < 0, 1.0, mask)
         if k == len(centres) - 1:
@@ -351,22 +376,26 @@ def space_ir(name, seed=20261101):
         t60 = float(np.interp(math.log2(c), [math.log2(125), math.log2(1000), math.log2(8000)], [t_lo, t_mid, t_hi]))
         out += band * (np.exp(-6.91 * np.maximum(t - pre, 0) / t60) * (t >= pre))[:, None]
     out *= (1 - np.exp(-np.maximum(t - pre, 0) / tau))[:, None]
-    tail = math.sqrt(np.sum(out ** 2) / 2)
+    tail = math.sqrt(np.sum(out**2) / 2)
     for k, d in enumerate(ers):
         # Discrete early reflections carry about 15% of the tail's energy, panned and slightly delayed per ear.
-        side, amp = rng.uniform(-.7, .7), .25 * .8 ** k * tail
+        side, amp = rng.uniform(-0.7, 0.7), 0.25 * 0.8**k * tail
         i = int(d * RATE)
         out[i, 0] += amp * math.sqrt(1 - side)
-        out[i + int(.0007 * RATE * (1 + side)), 1] += amp * math.sqrt(1 + side)
-    out *= math.sqrt(.35 / (np.sum(out ** 2) / 2))  # about the energy of the room chain's impulse response
+        out[i + int(0.0007 * RATE * (1 + side)), 1] += amp * math.sqrt(1 + side)
+    out *= math.sqrt(0.35 / (np.sum(out**2) / 2))  # about the energy of the room chain's impulse response
     return out.astype(np.float32)
 
 
 def unsaturated(line):
     """A bus's filter line without its saturation (the headphone version: a curve bends each ear's signal by itself,
     where a compressor gives both one gain)."""
-    for s in (_saturation_2(2), _saturation_2(1.5), 'volume=2dB,asoftclip=type=tanh:threshold=1,volume=-2dB',
-              'volume=1.5dB,asoftclip=type=tanh:threshold=1,volume=-1.5dB'):
+    for s in (
+        _saturation_2(2),
+        _saturation_2(1.5),
+        'volume=2dB,asoftclip=type=tanh:threshold=1,volume=-2dB',
+        'volume=1.5dB,asoftclip=type=tanh:threshold=1,volume=-1.5dB',
+    ):
         line = line.replace(',' + s, '').replace(s + ',', '').replace(s, 'anull')
     return line
 
@@ -402,14 +431,23 @@ def mix(p, clock, cfg, output, frames, tracks=None, premix=None, ears=False):
     # project and the responses just written; a layer reads what the full mix set.
     state = None
     if second:
-        state = files.read_json(returns / RULES_FILE) if not full else {
-            'rules': 2, 'lead_threshold_dbfs': lead_threshold_2(p),
-            'reverb': clarity_setting(p, clock, {name: audio.read_wav(path)[0] for name, path in irs.items()})}
+        state = (
+            files.read_json(returns / RULES_FILE)
+            if not full
+            else {
+                'rules': 2,
+                'lead_threshold_dbfs': lead_threshold_2(p),
+                'reverb': clarity_setting(p, clock, {name: audio.read_wav(path)[0] for name, path in irs.items()}),
+            }
+        )
     graph, dry, sends, delays = [], {b: [] for b in BUSES}, {s: [] for s in SPACES}, []
     for k, t in enumerate(tracks):
         fx = t['mix']
-        outs = [f'[d{k}]'] + ([f'[r{k}]'] if fx.get('reverb_db') is not None else []) + (
-            [f'[e{k}]'] if fx.get('delay_db') is not None else [])
+        outs = (
+            [f'[d{k}]']
+            + ([f'[r{k}]'] if fx.get('reverb_db') is not None else [])
+            + ([f'[e{k}]'] if fx.get('delay_db') is not None else [])
+        )
         if ears:
             # channels 0 and 1: the part placed; 2 and 3: the part before its place, for its sends
             if len(outs) > 1:
@@ -425,18 +463,28 @@ def mix(p, clock, cfg, output, frames, tracks=None, premix=None, ears=False):
             graph.append(f'[r{k}]volume={send_db(t):.6f}dB[rs{k}]')
             sends[space_of(t)].append(f'[rs{k}]')
         if fx.get('delay_db') is not None:
-            graph.append(f'[e{k}]highpass=f={DELAY_BAND[0]},lowpass=f={DELAY_BAND[1]},adelay={delay_times(clock, fx)},volume={fx["delay_db"]}dB[es{k}]')
+            graph.append(
+                f'[e{k}]highpass=f={DELAY_BAND[0]},lowpass=f={DELAY_BAND[1]},adelay={delay_times(clock, fx)},volume={fx["delay_db"]}dB[es{k}]'
+            )
             delays.append(f'[es{k}]')
     sums = []
     wide = p['mix'].get('dynamics') == 'wide'
     for b, members in dry.items():
         if not members:
             continue
-        graph.append(''.join(members) + (f'amix=inputs={len(members)}:normalize=0' if len(members) > 1 else 'anull') + f'[sum_{b}]')
+        graph.append(
+            ''.join(members)
+            + (f'amix=inputs={len(members)}:normalize=0' if len(members) > 1 else 'anull')
+            + f'[sum_{b}]'
+        )
         if wide:
             graph.append(f'[sum_{b}]anull[bus_{b}]')  # no bus compression or saturation: the written dynamics stay
         elif second:
-            made = list(DRUM_BUS_2) if b == 'drums' else [f'[sum_{b}]{lead_filter_2(p) if b == "lead" else BUS_FILTER_2[b]}[bus_{b}]']
+            made = (
+                list(DRUM_BUS_2)
+                if b == 'drums'
+                else [f'[sum_{b}]{lead_filter_2(p) if b == "lead" else BUS_FILTER_2[b]}[bus_{b}]']
+            )
             if b in SATURATING:  # the resamplers may hand back a few frames more or fewer
                 made[-1] = made[-1].replace(f'[bus_{b}]', f',apad,atrim=end_sample={frames}[bus_{b}]')
             graph += [unsaturated(line) for line in made] if ears else made
@@ -450,16 +498,28 @@ def mix(p, clock, cfg, output, frames, tracks=None, premix=None, ears=False):
         if not items:
             graph.append(f'[{ir_input[name]}:a]anullsink')
             continue
-        graph.append(''.join(items) + (f'amix=inputs={len(items)}:normalize=0' if len(items) > 1 else 'anull') + f'[send_{name}]')
-        graph.append(f'[send_{name}][{ir_input[name]}:a]afir={audio.afir_options(cfg)},'
-                     f'highpass=f={SPACES[name][5]},lowpass=f={RETURN_LOWPASS},apad,atrim=end_sample={frames}'
-                     + (f',volume={state["reverb"]["gain_db"]:.6f}dB' if state and state.get('reverb') and state['reverb']['gain_db'] else '')
-                     + (f',asplit=2[ret_{name}][retexp_{name}]' if full else f'[ret_{name}]'))
+        graph.append(
+            ''.join(items) + (f'amix=inputs={len(items)}:normalize=0' if len(items) > 1 else 'anull') + f'[send_{name}]'
+        )
+        graph.append(
+            f'[send_{name}][{ir_input[name]}:a]afir={audio.afir_options(cfg)},'
+            f'highpass=f={SPACES[name][5]},lowpass=f={RETURN_LOWPASS},apad,atrim=end_sample={frames}'
+            + (
+                f',volume={state["reverb"]["gain_db"]:.6f}dB'
+                if state and state.get('reverb') and state['reverb']['gain_db']
+                else ''
+            )
+            + (f',asplit=2[ret_{name}][retexp_{name}]' if full else f'[ret_{name}]')
+        )
         sums.append(f'[ret_{name}]')
         returned.append((f'retexp_{name}', returns / f'{name}_return.wav'))
     if delays:
-        graph.append(''.join(delays) + (f'amix=inputs={len(delays)}:normalize=0' if len(delays) > 1 else 'anull')
-                     + f',apad,atrim=end_sample={frames}' + (',asplit=2[ret_delay][retexp_delay]' if full else '[ret_delay]'))
+        graph.append(
+            ''.join(delays)
+            + (f'amix=inputs={len(delays)}:normalize=0' if len(delays) > 1 else 'anull')
+            + f',apad,atrim=end_sample={frames}'
+            + (',asplit=2[ret_delay][retexp_delay]' if full else '[ret_delay]')
+        )
         sums.append('[ret_delay]')
         returned.append(('retexp_delay', returns / 'delay_return.wav'))
     # A loop from bar 1 replays the first frames on every repeat, where a fade-in would dent each downbeat.
@@ -467,23 +527,32 @@ def mix(p, clock, cfg, output, frames, tracks=None, premix=None, ears=False):
     # (every input padded by a second before the last mix and the sum cut to length: render.py, the room chain's mix)
     padded = [f'[last{i}]' for i in range(len(sums))]
     graph += [f'{s}apad=pad_dur=1{q}' for s, q in zip(sums, padded)]
-    graph.append(''.join(padded) + f'amix=inputs={len(sums)}:normalize=0:duration=longest,'
-                 f'atrim=end_sample={frames}{fade}[mix]')
+    graph.append(
+        ''.join(padded) + f'amix=inputs={len(sums)}:normalize=0:duration=longest,atrim=end_sample={frames}{fade}[mix]'
+    )
     text = ';\n'.join(graph)
-    graph_options = audio.graph_file(cfg, output / 'mix.filtergraph.txt' if full else premix.with_suffix('.filtergraph.txt'), text)
+    graph_options = audio.graph_file(
+        cfg, output / 'mix.filtergraph.txt' if full else premix.with_suffix('.filtergraph.txt'), text
+    )
     exports = []
     for b in BUSES:
         if dry[b] and full:
             exports += ['-map', f'[busexp_{b}]', '-ar', str(RATE), '-c:a', 'pcm_f32le', returns / f'bus_{b}.wav']
     for label, path in returned if full else ():
         exports += ['-map', f'[{label}]', '-ar', str(RATE), '-c:a', 'pcm_f32le', path]
-    audio.ffmpeg(cfg, [*args, *graph_options, '-map', '[mix]', '-ar', str(RATE), '-c:a', 'pcm_f32le',
-                       premix, *exports], output / 'logs', 'mix' if full else 'mix_' + premix.stem)
+    audio.ffmpeg(
+        cfg,
+        [*args, *graph_options, '-map', '[mix]', '-ar', str(RATE), '-c:a', 'pcm_f32le', premix, *exports],
+        output / 'logs',
+        'mix' if full else 'mix_' + premix.stem,
+    )
     if not full:
         return None
-    made = {'assignment': {t['id']: bus_of(t) for t in tracks}, 'spaces': {t['id']: space_of(t) for t in tracks
-                                                                         if t['mix'].get('reverb_db') is not None},
-            'returns': [path.name for _, path in returned]}
+    made = {
+        'assignment': {t['id']: bus_of(t) for t in tracks},
+        'spaces': {t['id']: space_of(t) for t in tracks if t['mix'].get('reverb_db') is not None},
+        'returns': [path.name for _, path in returned],
+    }
     if second:
         save_json(returns / RULES_FILE, state)
         made['rules'] = state
@@ -509,9 +578,13 @@ def verify(p, output, buses):
     save_json(output / 'bus_level_change_db.json', change)
     # Summed, the buses and returns give the premix back up to float rounding (the premix fades in over its first 5 ms).
     mixed = np.asarray(audio.read_wav(output / 'premix.wav')[0], dtype=np.float64)
-    ok, worst, share = adds_up(total, mag, mixed, int(.01 * RATE))
-    return {'level_change_db': change, 'sum_minus_premix_peak_dbfs': round(20 * math.log10(max(worst, 1e-12)), 1),
-            'sum_error_share_of_allowance': round(share, 4), 'adds_up_to_premix': ok}
+    ok, worst, share = adds_up(total, mag, mixed, int(0.01 * RATE))
+    return {
+        'level_change_db': change,
+        'sum_minus_premix_peak_dbfs': round(20 * math.log10(max(worst, 1e-12)), 1),
+        'sum_error_share_of_allowance': round(share, 4),
+        'adds_up_to_premix': ok,
+    }
 
 
 def adds_up(total, mag, mixed, skip=0):
@@ -521,11 +594,11 @@ def adds_up(total, mag, mixed, skip=0):
     d = np.abs(total[skip:] - mixed[skip:])
     if not d.size:
         return True, 0.0, 0.0
-    share = float(np.max(d / (1e-6 + 16 * 2.0 ** -23 * mag[skip:])))
+    share = float(np.max(d / (1e-6 + 16 * 2.0**-23 * mag[skip:])))
     return share <= 1, float(d.max()), share
 
 
-def soft_clip(x, ceiling, knee=.75, factor=4, block=1 << 16, margin=2048, split=False, linked=False):
+def soft_clip(x, ceiling, knee=0.75, factor=4, block=1 << 16, margin=2048, split=False, linked=False):
     """Peaks rounded toward `ceiling` (linear amplitude): unchanged below `knee` times it, a tanh curve above that
     meets the line with the same slope and approaches the ceiling.  Computed at `factor` times the rate, in blocks
     whose margins are discarded, and brought back through an FFT low-pass, so the harmonics the curve adds above the
@@ -548,7 +621,7 @@ def soft_clip(x, ceiling, knee=.75, factor=4, block=1 << 16, margin=2048, split=
         halved = split and m % 2 == 0
         spec = np.fft.rfft(seg, axis=0)
         if halved:
-            spec[m // 2] *= .5
+            spec[m // 2] *= 0.5
         up = np.fft.irfft(spec, n=m * factor, axis=0) * factor
         if linked:
             most = np.abs(up).max(axis=1)
@@ -560,12 +633,12 @@ def soft_clip(x, ceiling, knee=.75, factor=4, block=1 << 16, margin=2048, split=
             mag = np.abs(up)
             over = mag > t
             up[over] = np.sign(up[over]) * (t + (ceiling - t) * np.tanh((mag[over] - t) / (ceiling - t)))
-        back = np.fft.rfft(up, axis=0)[:m // 2 + 1]
+        back = np.fft.rfft(up, axis=0)[: m // 2 + 1]
         if halved:
             back[m // 2] *= 2
         down = np.fft.irfft(back, n=m, axis=0) / factor
         keep = min(block, n - s)
-        out[s:s + keep] = down[s - a:s - a + keep]
+        out[s : s + keep] = down[s - a : s - a + keep]
     return out
 
 
@@ -576,9 +649,10 @@ def premix_production(p, x=None):
     the layers skipped it, and kept the stereo lows mono_below_hz takes out.
     Without `x`, whether the mix has any."""
     from . import production
+
     if x is None:
         return bool(production.wobbling(p['mix']) or p['mix'].get('mono_below_hz'))
-    if production.wobbling(p['mix']):   # {} plays the defaults, as on a part
+    if production.wobbling(p['mix']):  # {} plays the defaults, as on a part
         x, _ = production.wow_flutter(x, p['mix']['wow_flutter'], 'premix')
     if p['mix'].get('mono_below_hz'):
         x = production.mono_below(x, p['mix']['mono_below_hz'])
@@ -610,7 +684,9 @@ def master(p, cfg, output, ears=False):
         glue = MASTER.format(thr=10 ** (-16 / 20))
     chain = f'volume={gain:.6f}dB,' + glue
     mixed = output / 'mixed.wav'
-    audio.ffmpeg(cfg, ['-i', source_in, '-af', chain, '-ar', str(RATE), '-c:a', 'pcm_f32le', mixed], logs, 'master_chain')
+    audio.ffmpeg(
+        cfg, ['-i', source_in, '-af', chain, '-ar', str(RATE), '-c:a', 'pcm_f32le', mixed], logs, 'master_chain'
+    )
     source = audio.measure(cfg, mixed, logs, 'measure_mixed')
     target = p['mix'].get('target_lufs', -16)
     if wide:
@@ -625,7 +701,11 @@ def master(p, cfg, output, ears=False):
         return before, delivered, measured
     if second:
         delivered, measured = deliver_2(p, cfg, output, mixed, source, target, ears)
-        return before, {'chain': 'bus', 'rules': 2, 'mix_gain_db': round(gain, 6), 'master_chain': chain, **delivered}, measured
+        return (
+            before,
+            {'chain': 'bus', 'rules': 2, 'mix_gain_db': round(gain, 6), 'master_chain': chain, **delivered},
+            measured,
+        )
     tp_max = true_peak_ceiling(target)
     # The sample-peak limiter starts as far under the true-peak ceiling as at -1 dBTP (half a dB).
     delivery, passes, ceiling = target - source['integrated_lufs'], [], LIMIT_DBFS + tp_max + 1
@@ -638,15 +718,28 @@ def master(p, cfg, output, ears=False):
         # so the limiter works less and pumps less at -8 to -10 LUFS.
         if loud:
             x, _ = audio.read_wav(mixed)
-            audio.write_wav(clipped, soft_clip(np.asarray(x, dtype=np.float64) * 10 ** (delivery / 20), 10 ** (ceiling / 20), linked=ears))
+            audio.write_wav(
+                clipped,
+                soft_clip(np.asarray(x, dtype=np.float64) * 10 ** (delivery / 20), 10 ** (ceiling / 20), linked=ears),
+            )
             del x
-            source_file, limiter = clipped, f'alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled'
+            source_file, limiter = (
+                clipped,
+                f'alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled',
+            )
         else:
             source_file = mixed
-            limiter = f'volume={delivery:.6f}dB,alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled'
+            limiter = (
+                f'volume={delivery:.6f}dB,alimiter=limit={10 ** (ceiling / 20):.6f}:attack=5:release=60:level=disabled'
+            )
         if trim is not None:
             limiter += f',volume={trim:.6f}dB'
-        audio.ffmpeg(cfg, ['-i', source_file, '-af', limiter, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, f'deliver_{label}')
+        audio.ffmpeg(
+            cfg,
+            ['-i', source_file, '-af', limiter, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'],
+            logs,
+            f'deliver_{label}',
+        )
         return audio.measure(cfg, output / 'master.wav', logs, f'measure_delivery_{label}'), limiter
 
     stopped, trim = False, None
@@ -654,23 +747,39 @@ def master(p, cfg, output, ears=False):
         for k in range(4):
             m, limiter = run(k, delivery, ceiling)
             used = delivery, ceiling
-            passes.append({'gain_db': round(delivery, 3), 'limit_dbfs': round(ceiling, 3), 'lufs': m['integrated_lufs'],
-                           'true_peak_dbtp': m['true_peak_dbtp']})
-            if (len(passes) > 1 and not stopped and passes[-2]['limit_dbfs'] == passes[-1]['limit_dbfs']
-                    and stalled((passes[-2]['gain_db'], passes[-2]['lufs']), (delivery, m['integrated_lufs']))):
+            passes.append(
+                {
+                    'gain_db': round(delivery, 3),
+                    'limit_dbfs': round(ceiling, 3),
+                    'lufs': m['integrated_lufs'],
+                    'true_peak_dbtp': m['true_peak_dbtp'],
+                }
+            )
+            if (
+                len(passes) > 1
+                and not stopped
+                and passes[-2]['limit_dbfs'] == passes[-1]['limit_dbfs']
+                and stalled((passes[-2]['gain_db'], passes[-2]['lufs']), (delivery, m['integrated_lufs']))
+            ):
                 # more gain only went to the limiter: back to the pass before's gain, and no more
                 stopped, delivery = True, passes[-2]['gain_db']
                 m, limiter = run(f'{k}_back', delivery, ceiling)
                 used = delivery, ceiling
-                passes.append({'gain_db': round(delivery, 3), 'limit_dbfs': round(ceiling, 3), 'lufs': m['integrated_lufs'],
-                               'true_peak_dbtp': m['true_peak_dbtp']})
-            close, peak = abs(m['integrated_lufs'] - target) <= .3, m['true_peak_dbtp'] <= tp_max
+                passes.append(
+                    {
+                        'gain_db': round(delivery, 3),
+                        'limit_dbfs': round(ceiling, 3),
+                        'lufs': m['integrated_lufs'],
+                        'true_peak_dbtp': m['true_peak_dbtp'],
+                    }
+                )
+            close, peak = abs(m['integrated_lufs'] - target) <= 0.3, m['true_peak_dbtp'] <= tp_max
             if close and peak:
                 break
             if not peak:
                 # The limiter holds sample peaks; bright transients (cymbals, mallets) can still overshoot between samples.
                 # Lower its ceiling by the overshoot and a margin, and let the gain restore the loudness.
-                ceiling -= m['true_peak_dbtp'] - tp_max + .2
+                ceiling -= m['true_peak_dbtp'] - tp_max + 0.2
             if stopped:
                 if peak:
                     break
@@ -679,23 +788,47 @@ def master(p, cfg, output, ears=False):
         if m['true_peak_dbtp'] > tp_max:
             # four passes left the true peak over the ceiling: one gain after the limiter brings it under, as a gain moves
             # the true peak by itself (the last pass again, with the ceiling it had)
-            trim, (delivery, ceiling) = tp_max - .05 - m['true_peak_dbtp'], used
+            trim, (delivery, ceiling) = tp_max - 0.05 - m['true_peak_dbtp'], used
             m, limiter = run('trim', delivery, ceiling, trim)
-            passes.append({'gain_db': round(delivery, 3), 'limit_dbfs': round(ceiling, 3), 'trim_db': round(trim, 3),
-                           'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
-    finally:   # the clipped mix is this loop's scratch file: gone whether the passes ended or one of them failed
+            passes.append(
+                {
+                    'gain_db': round(delivery, 3),
+                    'limit_dbfs': round(ceiling, 3),
+                    'trim_db': round(trim, 3),
+                    'lufs': m['integrated_lufs'],
+                    'true_peak_dbtp': m['true_peak_dbtp'],
+                }
+            )
+    finally:  # the clipped mix is this loop's scratch file: gone whether the passes ended or one of them failed
         if loud:
             with contextlib.suppress(OSError):
                 clipped.unlink()
     applied = passes[-1]['gain_db']
     if loud:
-        limiter = f'volume={applied:.6f}dB, soft clip to {10 ** (ceiling / 20):.4f} above {.75 * 10 ** (ceiling / 20):.4f} at 4x (NumPy), ' + limiter
-    return before, {'chain': 'bus', 'mix_gain_db': round(gain, 6), 'master_chain': chain,
-                    'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')},
-                    'target_lufs': target, 'true_peak_ceiling_dbtp': tp_max, 'limiter_dbfs': round(ceiling, 3),
-                    'delivery_chain': limiter, 'passes': passes, **({'gain_stopped': True} if stopped else {}),
-                    **missed(target, m['integrated_lufs'], source, -(LIMIT_DBFS + 1)),
-                    'limiting_db': section_limiting(p, mixed, output / 'master.wav', applied if trim is None else applied + trim)}, m
+        limiter = (
+            f'volume={applied:.6f}dB, soft clip to {10 ** (ceiling / 20):.4f} above {0.75 * 10 ** (ceiling / 20):.4f} at 4x (NumPy), '
+            + limiter
+        )
+    return (
+        before,
+        {
+            'chain': 'bus',
+            'mix_gain_db': round(gain, 6),
+            'master_chain': chain,
+            'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')},
+            'target_lufs': target,
+            'true_peak_ceiling_dbtp': tp_max,
+            'limiter_dbfs': round(ceiling, 3),
+            'delivery_chain': limiter,
+            'passes': passes,
+            **({'gain_stopped': True} if stopped else {}),
+            **missed(target, m['integrated_lufs'], source, -(LIMIT_DBFS + 1)),
+            'limiting_db': section_limiting(
+                p, mixed, output / 'master.wav', applied if trim is None else applied + trim
+            ),
+        },
+        m,
+    )
 
 
 def deliver_2(p, cfg, output, mixed, source, target, ears=False):
@@ -723,23 +856,26 @@ def deliver_2(p, cfg, output, mixed, source, target, ears=False):
         """The mix at `gain` dB through the clipper (a loud master) and the limiter: the result, the limiter's gain (dB
         per sample) and the level the two took (dB, at most 0)."""
         driven = x * 10 ** (gain / 20)
-        power = float(np.mean(driven ** 2))
+        power = float(np.mean(driven**2))
         if loud:
             driven = np.asarray(soft_clip(driven, ceiling, split=True, linked=ears), dtype=np.float64)
         g = limiter.gain_db(limiter.true_peak(driven) if loud else peak * 10 ** (gain / 20), ceiling, release)
         y = driven * (10 ** (g / 20))[:, None]
-        return y, g, 10 * math.log10(max(float(np.mean(y ** 2)), 1e-30) / max(power, 1e-30))
+        return y, g, 10 * math.log10(max(float(np.mean(y**2)), 1e-30) / max(power, 1e-30))
 
     def write(label, y):
         audio.write_wav(scratch, y.astype(np.float32))
-        audio.ffmpeg(cfg, ['-i', scratch, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, f'deliver_{label}')
+        audio.ffmpeg(
+            cfg, ['-i', scratch, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, f'deliver_{label}'
+        )
         return audio.measure(cfg, output / 'master.wav', logs, f'measure_delivery_{label}')
 
     wanted, margin, passes, stopped = target - source['integrated_lufs'], LIMITER_MARGIN_DB, [], False
+    gain = wanted
     try:
         for k in range(4):
             ceiling = 10 ** ((tp_max - margin) / 20)
-            if stopped:   # the gain stays where more stopped raising the level; only the limiter's aim moves
+            if stopped:  # the gain stays where more stopped raising the level; only the limiter's aim moves
                 y, g, lost = drive(gain, ceiling)
             else:
                 gain, tried = wanted, None
@@ -753,27 +889,45 @@ def deliver_2(p, cfg, output, mixed, source, target, ears=False):
                     # and a mix that four tries did not settle was recorded with a gain it never had; a loop's layers and
                     # the limiting by section read that record).  0.03 dB is this skill's: a tenth of the 0.3 LU the
                     # delivery may miss its target by.
-                    if attempt == 3 or abs(gain + lost - wanted) <= .03:
+                    if attempt == 3 or abs(gain + lost - wanted) <= 0.03:
                         break
                     tried, gain = (gain, gain + lost), wanted - lost
             m = write(k, y)
             del y
-            passes.append({'gain_db': round(gain, 3), 'limit_dbtp': round(tp_max - margin, 3), 'taken_db': round(-lost, 3),
-                           'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
-            if (len(passes) > 1 and not stopped and passes[-2]['limit_dbtp'] == passes[-1]['limit_dbtp']
-                    and stalled((passes[-2]['gain_db'], passes[-2]['lufs']), (gain, m['integrated_lufs']))):
+            passes.append(
+                {
+                    'gain_db': round(gain, 3),
+                    'limit_dbtp': round(tp_max - margin, 3),
+                    'taken_db': round(-lost, 3),
+                    'lufs': m['integrated_lufs'],
+                    'true_peak_dbtp': m['true_peak_dbtp'],
+                }
+            )
+            if (
+                len(passes) > 1
+                and not stopped
+                and passes[-2]['limit_dbtp'] == passes[-1]['limit_dbtp']
+                and stalled((passes[-2]['gain_db'], passes[-2]['lufs']), (gain, m['integrated_lufs']))
+            ):
                 # under the same aim, the meter's loudness did not follow the gain either: back to the pass before's gain
                 stopped, gain = True, passes[-2]['gain_db']
                 y, g, lost = drive(gain, ceiling)
                 m = write(f'{k}_back', y)
                 del y
-                passes.append({'gain_db': round(gain, 3), 'limit_dbtp': round(tp_max - margin, 3), 'taken_db': round(-lost, 3),
-                               'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
-            close, under = abs(m['integrated_lufs'] - target) <= .3, m['true_peak_dbtp'] <= tp_max
+                passes.append(
+                    {
+                        'gain_db': round(gain, 3),
+                        'limit_dbtp': round(tp_max - margin, 3),
+                        'taken_db': round(-lost, 3),
+                        'lufs': m['integrated_lufs'],
+                        'true_peak_dbtp': m['true_peak_dbtp'],
+                    }
+                )
+            close, under = abs(m['integrated_lufs'] - target) <= 0.3, m['true_peak_dbtp'] <= tp_max
             if close and under:
                 break
             if not under:
-                margin += m['true_peak_dbtp'] - tp_max + .05
+                margin += m['true_peak_dbtp'] - tp_max + 0.05
             if stopped:
                 if under:
                     break
@@ -781,27 +935,49 @@ def deliver_2(p, cfg, output, mixed, source, target, ears=False):
                 wanted += target - m['integrated_lufs']
         trim = None
         if m['true_peak_dbtp'] > tp_max:
-            trim = tp_max - .05 - m['true_peak_dbtp']
+            trim = tp_max - 0.05 - m['true_peak_dbtp']
             y, g, lost = drive(gain, ceiling)
             m = write('trim', y * 10 ** (trim / 20))
             del y
-            passes.append({'gain_db': round(gain, 3), 'limit_dbtp': passes[-1]['limit_dbtp'], 'taken_db': round(-lost, 3),
-                           'trim_db': round(trim, 3), 'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']})
-    finally:   # the limited mix is this loop's scratch file: gone whether the passes ended or one of them failed
+            passes.append(
+                {
+                    'gain_db': round(gain, 3),
+                    'limit_dbtp': passes[-1]['limit_dbtp'],
+                    'taken_db': round(-lost, 3),
+                    'trim_db': round(trim, 3),
+                    'lufs': m['integrated_lufs'],
+                    'true_peak_dbtp': m['true_peak_dbtp'],
+                }
+            )
+    finally:  # the limited mix is this loop's scratch file: gone whether the passes ended or one of them failed
         with contextlib.suppress(OSError):
             scratch.unlink()
     applied = passes[-1]['gain_db']
-    described = (f'volume={applied:.6f}dB, ' + (f'soft clip to {ceiling:.4f} above {.75 * ceiling:.4f} at 4x (NumPy), ' if loud else '')
-                 + f'true-peak limiter to {passes[-1]["limit_dbtp"]:g} dBTP (look-ahead {limiter.LOOKAHEAD * 1000:g} ms, '
-                   f'release {release * 1000:.0f} ms; NumPy)' + (f', then {trim:+.3f} dB to the true-peak ceiling' if trim is not None else ''))
-    return {'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')}, 'target_lufs': target,
-            'true_peak_ceiling_dbtp': tp_max, 'limiter_dbtp': passes[-1]['limit_dbtp'],
-            'limiter': {'release_ms': round(release * 1000, 1),
-                        'lookahead_ms': limiter.LOOKAHEAD * 1000, 'lowest_steady_hz': limiter.LOWEST_STEADY_HZ,
-                        'share_of_time_pct': round(100 * float((g < -.01).mean()), 2), 'deepest_db': round(float(g.min()), 2)},
-            'delivery_chain': described, 'passes': passes, **({'gain_stopped': True} if stopped else {}),
-            **missed(target, m['integrated_lufs'], source, LIMITER_MARGIN_DB),
-            'limiting_db': section_limiting(p, mixed, output / 'master.wav', applied if trim is None else applied + trim)}, m
+    described = (
+        f'volume={applied:.6f}dB, '
+        + (f'soft clip to {ceiling:.4f} above {0.75 * ceiling:.4f} at 4x (NumPy), ' if loud else '')
+        + f'true-peak limiter to {passes[-1]["limit_dbtp"]:g} dBTP (look-ahead {limiter.LOOKAHEAD * 1000:g} ms, '
+        f'release {release * 1000:.0f} ms; NumPy)'
+        + (f', then {trim:+.3f} dB to the true-peak ceiling' if trim is not None else '')
+    )
+    return {
+        'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')},
+        'target_lufs': target,
+        'true_peak_ceiling_dbtp': tp_max,
+        'limiter_dbtp': passes[-1]['limit_dbtp'],
+        'limiter': {
+            'release_ms': round(release * 1000, 1),
+            'lookahead_ms': limiter.LOOKAHEAD * 1000,
+            'lowest_steady_hz': limiter.LOWEST_STEADY_HZ,
+            'share_of_time_pct': round(100 * float((g < -0.01).mean()), 2),
+            'deepest_db': round(float(g.min()), 2),
+        },
+        'delivery_chain': described,
+        'passes': passes,
+        **({'gain_stopped': True} if stopped else {}),
+        **missed(target, m['integrated_lufs'], source, LIMITER_MARGIN_DB),
+        'limiting_db': section_limiting(p, mixed, output / 'master.wav', applied if trim is None else applied + trim),
+    }, m
 
 
 def section_limiting(p, mixed, master, gain_db):
@@ -809,12 +985,16 @@ def section_limiting(p, mixed, master, gain_db):
     its RMS in the master, in dB.  A dense section loses more than a sparse one, which turns a drop or a chorus quieter
     than the intro around it once the loss passes a few dB."""
     from .model import Clock
+
     clock = Clock(p)
     x, _ = audio.read_wav(mixed)
     y, _ = audio.read_wav(master)
     out = {}
     for s in p['sections']:
-        a, b = (int(round(clock.seconds(clock.bar_beat(bar)) * RATE)) for bar in (s['start_bar'], s['start_bar'] + s['bars']))
+        a, b = (
+            int(round(clock.seconds(clock.bar_beat(bar)) * RATE))
+            for bar in (s['start_bar'], s['start_bar'] + s['bars'])
+        )
         rx = float(np.sqrt(np.mean(np.asarray(x[a:b], dtype=np.float64) ** 2)))
         ry = float(np.sqrt(np.mean(np.asarray(y[a:b], dtype=np.float64) ** 2)))
         if rx > 1e-6 and ry > 1e-6:
@@ -831,15 +1011,40 @@ def wide_delivery(cfg, output, mixed, source, target, gain, chain, guarded=True)
     logs = output / 'logs'
     tp_max = true_peak_ceiling(target)
     wanted = target - source['integrated_lufs']
-    delivery = min(wanted, tp_max - .2 - source['true_peak_dbtp'])
-    guard = f'volume={delivery:.6f}dB' + (f',alimiter=limit={10 ** (tp_max / 20):.6f}:attack=5:release=60:level=disabled' if guarded else '')
-    audio.ffmpeg(cfg, ['-i', mixed, '-af', guard, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'], logs, 'deliver_wide')
+    delivery = min(wanted, tp_max - 0.2 - source['true_peak_dbtp'])
+    guard = f'volume={delivery:.6f}dB' + (
+        f',alimiter=limit={10 ** (tp_max / 20):.6f}:attack=5:release=60:level=disabled' if guarded else ''
+    )
+    audio.ffmpeg(
+        cfg,
+        ['-i', mixed, '-af', guard, '-ar', str(RATE), '-c:a', 'pcm_s24le', output / 'master.wav'],
+        logs,
+        'deliver_wide',
+    )
     m = audio.measure(cfg, output / 'master.wav', logs, 'measure_delivery_wide')
-    passes = [{'gain_db': round(delivery, 3), 'limit_dbfs': tp_max if guarded else None, 'lufs': m['integrated_lufs'], 'true_peak_dbtp': m['true_peak_dbtp']}]
-    return {'chain': 'bus', 'dynamics': 'wide', **({} if guarded else {'rules': 2}), 'mix_gain_db': round(gain, 6), 'master_chain': chain,
-            'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')}, 'target_lufs': target,
-            'peak_held_db': round(max(0.0, wanted - delivery), 2), 'lra_lu': m['lra_lu'],
-            'true_peak_ceiling_dbtp': tp_max, 'limiter_dbfs': tp_max if guarded else None, 'delivery_chain': guard, 'passes': passes}, m
+    passes = [
+        {
+            'gain_db': round(delivery, 3),
+            'limit_dbfs': tp_max if guarded else None,
+            'lufs': m['integrated_lufs'],
+            'true_peak_dbtp': m['true_peak_dbtp'],
+        }
+    ]
+    return {
+        'chain': 'bus',
+        'dynamics': 'wide',
+        **({} if guarded else {'rules': 2}),
+        'mix_gain_db': round(gain, 6),
+        'master_chain': chain,
+        'mixed': {k: source[k] for k in ('integrated_lufs', 'true_peak_dbtp', 'lra_lu')},
+        'target_lufs': target,
+        'peak_held_db': round(max(0.0, wanted - delivery), 2),
+        'lra_lu': m['lra_lu'],
+        'true_peak_ceiling_dbtp': tp_max,
+        'limiter_dbfs': tp_max if guarded else None,
+        'delivery_chain': guard,
+        'passes': passes,
+    }, m
 
 
 def short_term(x):
@@ -879,12 +1084,14 @@ def range_control(src, dst, target):
     for _ in range(5):
         if share <= 0:
             break
-        lift = np.convolve(np.pad(share * (hi - np.clip(level, lo, hi)), 7, mode='edge'), np.ones(15) / 15, mode='valid')
+        lift = np.convolve(
+            np.pad(share * (hi - np.clip(level, lo, hi)), 7, mode='edge'), np.ones(15) / 15, mode='valid'
+        )
         out = (x * (10 ** (np.interp(np.arange(len(x)), centres, lift) / 20))[:, None]).astype(np.float32)
         after, _ = loudness_range(short_term(out)[1])
-        if after <= target + .3:
+        if after <= target + 0.3:
             break
-        share = min(.95, share + (after - target) / before)
+        share = min(0.95, share + (after - target) / before)
     audio.write_wav(dst, out)
     info.update(lra_after_lu=round(after, 2), share=round(share, 3), max_lift_db=round(float(lift.max()), 2))
     return info
@@ -894,8 +1101,10 @@ def linear_master(mastering):
     """The master's gains and EQ without its compressor and limiters: what a layer of a game loop gets, so the layers
     played together add up to the mix before the master's dynamics."""
     last = mastering['passes'][-1]
-    return (f'volume={mastering["mix_gain_db"]:.6f}dB,{MASTER_EQ},'
-            f'volume={last["gain_db"] if "trim_db" not in last else last["gain_db"] + last["trim_db"]:.6f}dB')
+    return (
+        f'volume={mastering["mix_gain_db"]:.6f}dB,{MASTER_EQ},'
+        f'volume={last["gain_db"] if "trim_db" not in last else last["gain_db"] + last["trim_db"]:.6f}dB'
+    )
 
 
 def _decoded(cfg, mp3, output, label):
@@ -903,8 +1112,23 @@ def _decoded(cfg, mp3, output, label):
     removed once measured (as mp3_check's)."""
     decoded = files.stage_name(output / 'logs' / 'preview_decoded.wav', '.wav')
     try:
-        audio.run([cfg['ffmpeg']['path'], '-hide_banner', '-nostdin', '-y', '-i', mp3, '-ar', str(RATE),
-                   '-c:a', 'pcm_f32le', decoded], output / 'logs', f'decode_{label}')
+        audio.run(
+            [
+                cfg['ffmpeg']['path'],
+                '-hide_banner',
+                '-nostdin',
+                '-y',
+                '-i',
+                mp3,
+                '-ar',
+                str(RATE),
+                '-c:a',
+                'pcm_f32le',
+                decoded,
+            ],
+            output / 'logs',
+            f'decode_{label}',
+        )
         return audio.measure(cfg, decoded, output / 'logs', f'measure_{label}')
     finally:
         try:
@@ -924,8 +1148,14 @@ def deliver_mp3(cfg, master, output, master_lufs, ceiling):
     tried, gain, best = [], 0.0, None
     for k in range(3):
         staged = files.stage_name(output / f'preview.{k + 1}.mp3', '.mp3')
-        audio.ffmpeg(cfg, ['-i', master] + (['-af', f'volume={gain:.3f}dB'] if gain else []) + ['-c:a', 'libmp3lame', '-b:a', '256k', staged],
-                     output / 'logs', 'mp3' if k == 0 else f'mp3_{k + 1}')
+        audio.ffmpeg(
+            cfg,
+            ['-i', master]
+            + (['-af', f'volume={gain:.3f}dB'] if gain else [])
+            + ['-c:a', 'libmp3lame', '-b:a', '256k', staged],
+            output / 'logs',
+            'mp3' if k == 0 else f'mp3_{k + 1}',
+        )
         d = _decoded(cfg, staged, output, 'mp3' if k == 0 else f'mp3_{k + 1}')
         tried.append((staged, gain, d))
         if d['true_peak_dbtp'] <= ceiling:
@@ -933,7 +1163,7 @@ def deliver_mp3(cfg, master, output, master_lufs, ceiling):
             break
         if best is None or d['true_peak_dbtp'] < best[2]['true_peak_dbtp']:
             best = tried[-1]
-        gain -= d['true_peak_dbtp'] - ceiling + .1
+        gain -= d['true_peak_dbtp'] - ceiling + 0.1
     staged, gain, d = best
     files.replace(staged, output / 'preview.mp3')
     for other, _, _ in tried:
@@ -942,9 +1172,16 @@ def deliver_mp3(cfg, master, output, master_lufs, ceiling):
                 other.unlink()
             except OSError:
                 pass
-    return {'mp3_lufs': d['integrated_lufs'], 'mp3_true_peak_dbtp': d['true_peak_dbtp'], 'encodes': len(tried),
-            'gain_db': round(gain, 3), 'ceiling_dbtp': ceiling, 'ceiling_met': d['true_peak_dbtp'] <= ceiling,
-            'matches': abs(d['integrated_lufs'] - (master_lufs + gain)) <= .2, 'over_full_scale': d['true_peak_dbtp'] > 0}
+    return {
+        'mp3_lufs': d['integrated_lufs'],
+        'mp3_true_peak_dbtp': d['true_peak_dbtp'],
+        'encodes': len(tried),
+        'gain_db': round(gain, 3),
+        'ceiling_dbtp': ceiling,
+        'ceiling_met': d['true_peak_dbtp'] <= ceiling,
+        'matches': abs(d['integrated_lufs'] - (master_lufs + gain)) <= 0.2,
+        'over_full_scale': d['true_peak_dbtp'] > 0,
+    }
 
 
 def mp3_check(cfg, output, master_lufs):
@@ -955,8 +1192,23 @@ def mp3_check(cfg, output, master_lufs):
     journal, so a render killed while it existed could not be taken up: found by the random-kill stress test of 0.5.)"""
     decoded = files.stage_name(output / 'logs' / 'preview_decoded.wav', '.wav')
     try:
-        audio.run([cfg['ffmpeg']['path'], '-hide_banner', '-nostdin', '-y', '-i', output / 'preview.mp3', '-ar', str(RATE),
-                   '-c:a', 'pcm_f32le', decoded], output / 'logs', 'decode_mp3')
+        audio.run(
+            [
+                cfg['ffmpeg']['path'],
+                '-hide_banner',
+                '-nostdin',
+                '-y',
+                '-i',
+                output / 'preview.mp3',
+                '-ar',
+                str(RATE),
+                '-c:a',
+                'pcm_f32le',
+                decoded,
+            ],
+            output / 'logs',
+            'decode_mp3',
+        )
         d = audio.measure(cfg, decoded, output / 'logs', 'measure_mp3')
     finally:
         try:
@@ -965,5 +1217,9 @@ def mp3_check(cfg, output, master_lufs):
             pass  # held by another program a moment: the journal names it, and the next run removes it
     # Encoding raises the peaks between samples (the ceiling's reason: true_peak_ceiling); an MP3 above full scale can
     # clip where it is decoded to fixed point, so the summary names it.
-    return {'mp3_lufs': d['integrated_lufs'], 'mp3_true_peak_dbtp': d['true_peak_dbtp'],
-            'matches': abs(d['integrated_lufs'] - master_lufs) <= .2, 'over_full_scale': d['true_peak_dbtp'] > 0}
+    return {
+        'mp3_lufs': d['integrated_lufs'],
+        'mp3_true_peak_dbtp': d['true_peak_dbtp'],
+        'matches': abs(d['integrated_lufs'] - master_lufs) <= 0.2,
+        'over_full_scale': d['true_peak_dbtp'] > 0,
+    }

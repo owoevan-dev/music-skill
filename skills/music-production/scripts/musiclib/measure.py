@@ -5,6 +5,7 @@ of a whole song or section by the filter's response.  Over a song this matches r
 apart from the first few milliseconds.  Levels are ungated means, comparable between sections and stems, not an
 integrated loudness; the master's integrated loudness comes from FFmpeg (audio.measure).
 """
+
 import functools
 import math
 
@@ -59,7 +60,7 @@ def k_filter(x):
     m = fast_length(len(x))
     h = k_response(m)
     spectrum = np.fft.rfft(x, n=m, axis=0)
-    return np.fft.irfft(spectrum * (h if x.ndim == 1 else h[:, None]), n=m, axis=0)[:len(x)]
+    return np.fft.irfft(spectrum * (h if x.ndim == 1 else h[:, None]), n=m, axis=0)[: len(x)]
 
 
 def level(y):
@@ -67,7 +68,7 @@ def level(y):
     y = np.asarray(y, dtype=np.float64)
     if y.ndim == 1:
         y = y[:, None]
-    power = float(np.mean(y ** 2, axis=0).sum()) if len(y) else 0.0
+    power = float(np.mean(y**2, axis=0).sum()) if len(y) else 0.0
     return -0.691 + 10 * math.log10(max(power, 1e-20))
 
 
@@ -95,7 +96,7 @@ def k_level(x):
 # project writes them (mixbus.written_energies), never as their audio measures: what a part's sound does within
 # its notes does not change it, and how long the notes are written does.
 HALL_C80_DB = (-2.0, 2.0)
-EARLY_S = .08
+EARLY_S = 0.08
 MID_OCTAVES_HZ = (500.0, 1000.0, 2000.0)
 
 
@@ -105,7 +106,7 @@ def biquad(kind, hz, freqs):
     FFmpeg 9.0): an impulse through each space's two filters came out within 5e-5 of the same impulse through this
     response, and the magnitudes agree within 0.09 dB from 20 Hz to 20 kHz."""
     w = 2 * math.pi * hz / RATE
-    cs, alpha = math.cos(w), math.sin(w) / (2 * math.sqrt(.5))
+    cs, alpha = math.cos(w), math.sin(w) / (2 * math.sqrt(0.5))
     b = ((1 + cs) / 2, -(1 + cs), (1 + cs) / 2) if kind == 'highpass' else ((1 - cs) / 2, 1 - cs, (1 - cs) / 2)
     z = np.exp(-2j * np.pi * np.asarray(freqs) / RATE)
     return (b[0] + b[1] * z + b[2] * z * z) / (1 + alpha - 2 * cs * z + (1 - alpha) * z * z)
@@ -125,7 +126,7 @@ def early_late(response, highpass_hz=None, lowpass_hz=None):
     n = fast_length(len(h) + RATE)  # a second of room for the filters to ring out
     freqs = np.fft.rfftfreq(n, 1 / RATE)
     path = np.zeros((n, h.shape[1]))
-    path[:len(h)] = h
+    path[: len(h)] = h
     if highpass_hz or lowpass_hz:
         spectrum = np.fft.rfft(path, axis=0)
         for kind, hz in (('highpass', highpass_hz), ('lowpass', lowpass_hz)):
@@ -207,10 +208,10 @@ def k_power(x):
     for s in range(0, n, step):
         a, b = max(0, s - K_MARGIN), min(n, s + step + K_MARGIN)
         seg = np.zeros((K_SIZE, x.shape[1]), dtype=np.float32)
-        seg[a - (s - K_MARGIN):b - (s - K_MARGIN)] = x[a:b]
+        seg[a - (s - K_MARGIN) : b - (s - K_MARGIN)] = x[a:b]
         y = np.fft.irfft(np.fft.rfft(seg, axis=0) * h, n=K_SIZE, axis=0)
         keep = min(step, n - s)
-        out[s:s + keep] = (y[K_MARGIN:K_MARGIN + keep].astype(np.float64) ** 2).sum(axis=1)
+        out[s : s + keep] = (y[K_MARGIN : K_MARGIN + keep].astype(np.float64) ** 2).sum(axis=1)
     return out
 
 
@@ -220,7 +221,7 @@ def momentary(x):
     with silence (this skill's reading, see integrated)."""
     power = k_power(x)
     c = np.concatenate([[0.0], np.cumsum(power)])
-    window, hop = int(.4 * RATE), int(.1 * RATE)
+    window, hop = int(0.4 * RATE), int(0.1 * RATE)
     starts = np.arange(0, max(1, len(power) - window + 1), hop)
     return -0.691 + 10 * np.log10(np.maximum((c[np.minimum(starts + window, len(power))] - c[starts]) / window, 1e-20))
 

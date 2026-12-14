@@ -12,6 +12,7 @@ own tempo map gives it, the same parts stay within 3 ms of where they start, fro
 A file whose tempo never changes is played as it is, however often it names that tempo, so what a piece at a steady tempo
 sounds like does not change.
 """
+
 import bisect
 import contextlib
 import os
@@ -20,7 +21,7 @@ import struct
 
 from . import files
 
-DIVISION, TEMPO = 24_000, 500_000   # ticks and microseconds a quarter note: a tick of the copy is 1/48,000 s
+DIVISION, TEMPO = 24_000, 500_000  # ticks and microseconds a quarter note: a tick of the copy is 1/48,000 s
 SET_TEMPO = b'\xff\x51'
 
 
@@ -62,7 +63,7 @@ def _messages(data, pos, end):
         elif running is None:
             raise ValueError('a MIDI message without its status byte')
         length = 1 if running >> 4 in (0xC, 0xD) else 2
-        out.append((tick, bytes([running]) + data[pos:pos + length]))
+        out.append((tick, bytes([running]) + data[pos : pos + length]))
         pos += length
     if pos != end:
         raise ValueError('a MIDI message past the end of its track')
@@ -83,12 +84,15 @@ def one_tempo(data):
             pos += 8 + size
     except (IndexError, struct.error):
         raise ValueError('a MIDI file that ends before its tracks do') from None
-    tempos = sorted(((tick, int.from_bytes(m[3:6], 'big')) for t in tracks for tick, m in t if m[:2] == SET_TEMPO), key=lambda x: x[0])
+    tempos = sorted(
+        ((tick, int.from_bytes(m[3:6], 'big')) for t in tracks for tick, m in t if m[:2] == SET_TEMPO),
+        key=lambda x: x[0],
+    )
     if tempos and tempos[0][0]:
-        tempos.insert(0, (0, TEMPO))   # a MIDI file's tempo until its first event: 120
+        tempos.insert(0, (0, TEMPO))  # a MIDI file's tempo until its first event: 120
     if len({tempo for _, tempo in tempos}) < 2:
         return data
-    starts, spans, done = [], [], 0    # done: microseconds times `division` up to a tempo's start, a whole number
+    starts, spans, done = [], [], 0  # done: microseconds times `division` up to a tempo's start, a whole number
     for k, (tick, tempo) in enumerate(tempos):
         if k:
             done += (tick - tempos[k - 1][0]) * tempos[k - 1][1]
@@ -98,7 +102,9 @@ def one_tempo(data):
 
     def moved(tick):
         start, tempo, before = spans[bisect.bisect_right(starts, tick) - 1]
-        return (2 * (before + (tick - start) * tempo) * DIVISION + whole) // (2 * whole)   # to the nearest tick of the copy
+        # to the nearest tick of the copy
+        return (2 * (before + (tick - start) * tempo) * DIVISION + whole) // (2 * whole)
+
     out = [data[:12] + struct.pack('>H', DIVISION)]
     for k, messages in enumerate(tracks):
         body, last = bytearray(), 0

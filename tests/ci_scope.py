@@ -11,6 +11,7 @@ with the code.
 
     git diff --name-status --no-renames BASE HEAD | python tests/ci_scope.py >> "$GITHUB_OUTPUT"
 """
+
 import re
 import sys
 from pathlib import Path
@@ -41,8 +42,9 @@ def paths(lines):
 
 def docs_only(lines, packs=()):
     found = paths(lines)
-    return bool(found) and all(PROSE.fullmatch(p) and p not in RUNTIME_MARKDOWN and not any(p.startswith(k) for k in packs)
-                               for p in found)
+    return bool(found) and all(
+        PROSE.fullmatch(p) and p not in RUNTIME_MARKDOWN and not any(p.startswith(k) for k in packs) for p in found
+    )
 
 
 if __name__ == '__main__':

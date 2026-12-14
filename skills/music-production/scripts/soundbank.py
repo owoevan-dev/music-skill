@@ -20,6 +20,7 @@ split:   recordings of notes played one at a time (a chromatic scale per file an
 cut:     the notes of a split manifest cut again from the same sources and checked against their hashes (installs).
 Sample data is never executed.  The output inherits the sample set's license.
 """
+
 import argparse
 import contextlib
 import hashlib
@@ -37,12 +38,14 @@ from musiclib.model import RESERVED, file_hash, save_json
 
 PCS = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 
+
 def note_number(name):
     m = re.fullmatch(r'([A-Ga-g])([#b]?)(-?\d)', name)
     if not m:
         raise ValueError(f'Unparsed note name {name!r}')
     pc = PCS[m.group(1).upper()] + {'#': 1, 'b': -1, '': 0}[m.group(2)]
     return 12 * (int(m.group(3)) + 1) + pc
+
 
 def yin_f0(x, rate, fmin=25.0, fmax=4200.0, threshold=0.12):
     """YIN fundamental estimate over a steady excerpt; None when no clear period exists."""
@@ -52,7 +55,7 @@ def yin_f0(x, rate, fmin=25.0, fmax=4200.0, threshold=0.12):
     if tmax <= tmin + 2:
         return None
     w = len(x) - tmax
-    d = np.array([np.sum((x[:w] - x[t:t + w]) ** 2) for t in range(tmax + 1)])
+    d = np.array([np.sum((x[:w] - x[t : t + w]) ** 2) for t in range(tmax + 1)])
     cmnd = np.ones_like(d)
     cmnd[1:] = d[1:] * np.arange(1, tmax + 1) / np.maximum(np.cumsum(d[1:]), 1e-12)
     cand = np.where(cmnd[tmin:] < threshold)[0]
@@ -67,6 +70,7 @@ def yin_f0(x, rate, fmin=25.0, fmax=4200.0, threshold=0.12):
         t = t + max(-1.0, min(1.0, shift))
     return rate / t
 
+
 def onset(x, rate, threshold_db=-45.0, preroll_ms=3.0):
     env = np.abs(x).max(axis=1) if x.ndim == 2 else np.abs(x)
     peak = float(env.max())
@@ -75,8 +79,10 @@ def onset(x, rate, threshold_db=-45.0, preroll_ms=3.0):
     idx = int(np.argmax(env > peak * 10 ** (threshold_db / 20)))
     return max(0, idx - int(rate * preroll_ms / 1000))
 
+
 def _rms_db(seg):
     return 20 * np.log10(np.sqrt(np.mean(np.asarray(seg, dtype=np.float64) ** 2)) + 1e-12) if len(seg) else -240.0
+
 
 def quiet_before(mono, start, rate, back_ms=300.0):
     """`start` moved back to the latest point where the 5 ms before it lie 12 dB under the loudest 2 ms of the 40 ms
@@ -85,15 +91,16 @@ def quiet_before(mono, start, rate, back_ms=300.0):
     their sound, a tam-tam 490 ms in)."""
     if start <= 0:
         return 0
-    w5, w2, step = int(.005 * rate), max(1, int(.002 * rate)), max(1, int(.001 * rate))
-    after = [_rms_db(mono[i:i + w2]) for i in range(start, min(len(mono) - w2, start + int(.04 * rate)), w2)]
+    w5, w2, step = int(0.005 * rate), max(1, int(0.002 * rate)), max(1, int(0.001 * rate))
+    after = [_rms_db(mono[i : i + w2]) for i in range(start, min(len(mono) - w2, start + int(0.04 * rate)), w2)]
     if not after:
         return 0
     loud = max(after)
     for s in range(start, max(w5, start - int(back_ms * rate / 1000)) - 1, -step):
-        if _rms_db(mono[s - w5:s]) <= loud - 12:
+        if _rms_db(mono[s - w5 : s]) <= loud - 12:
             return s
     return 0
+
 
 def _last_rise(under, k, gap):
     """The first frame after the latest run of at least `gap` frames of `under` before frame `k`: where the sound last
@@ -107,10 +114,11 @@ def _last_rise(under, k, gap):
             return i + run
     return 0
 
+
 def stroke(x, rate, preroll_ms=4.0):
-    """0.13, D2 (`"onset": "stroke"`): where a struck or plucked take's stroke begins, for recordings that keep the
-    room's sound between notes, 25 to 40 dB under them (the Iowa pizzicati, gongs and kit), which the -45 dB trim keeps
-    whole; kept from `preroll_ms` before it and never from inside a sound (quiet_before).
+    """`"onset": "stroke"`: where a struck or plucked take's stroke begins, for recordings that keep the room's sound
+    between notes, 25 to 40 dB under them (the Iowa pizzicati, gongs and kit), which the -45 dB trim keeps whole; kept
+    from `preroll_ms` before it and never from inside a sound (quiet_before).
     - The room: the median 10 ms level from the take's start to 50 ms before its loudest 1 ms in its first 4.5 s (the
       latest stroke measured was the cello's at 3.9 s; a later louder sound in a long take is not the note); where it lies
       at least 20 dB under that loudest, the stroke is where the 1 ms level last rose out of 30 ms under the room + 25 dB
@@ -125,47 +133,48 @@ def stroke(x, rate, preroll_ms=4.0):
     mono = np.asarray(x.mean(axis=1) if x.ndim == 2 else x, dtype=np.float64)
     ms = max(1, int(rate / 1000))
     n = len(mono) // ms
-    ten = max(1, int(.01 * rate))
+    ten = max(1, int(0.01 * rate))
     if n < 2 or len(mono) < 5 * ten:
         return 0
-    lev = 20 * np.log10(np.sqrt(np.mean(mono[:n * ms].reshape(n, ms) ** 2, axis=1)) + 1e-12)
-    k = int(np.argmax(lev[:min(n, 4500)]))
-    head = mono[:max(5 * ten, k * ms - int(.05 * rate))]
+    lev = 20 * np.log10(np.sqrt(np.mean(mono[: n * ms].reshape(n, ms) ** 2, axis=1)) + 1e-12)
+    k = int(np.argmax(lev[: min(n, 4500)]))
+    head = mono[: max(5 * ten, k * ms - int(0.05 * rate))]
     m = len(head) // ten
-    room = float(np.median(20 * np.log10(np.sqrt(np.mean(head[:m * ten].reshape(m, ten) ** 2, axis=1)) + 1e-12)))
+    room = float(np.median(20 * np.log10(np.sqrt(np.mean(head[: m * ten].reshape(m, ten) ** 2, axis=1)) + 1e-12)))
     found = 0
     if lev[k] - room >= 20:
-        found = _last_rise(lev[:k + 1] < room + min(25.0, .5 * (lev[k] - room)), k, max(1, int(.03 * rate / ms)))
+        found = _last_rise(lev[: k + 1] < room + min(25.0, 0.5 * (lev[k] - room)), k, max(1, int(0.03 * rate / ms)))
     elif n > 40:
-        power = np.concatenate([[0.0], np.cumsum(mono[:n * ms] ** 2)])
+        power = np.concatenate([[0.0], np.cumsum(mono[: n * ms] ** 2)])
         at = np.arange(0, n * ms - ten, ms)
         env = 10 * np.log10((power[at + ten] - power[at]) / ten + 1e-24)
         top = int(np.argmax(env[:3000]))
         below = np.flatnonzero(env[:top] < env[top] - 12)
         if len(below) and top - below[-1] <= 30 and below[-1] > 10:
-            before = env[:int(below[-1]) + 1]
+            before = env[: int(below[-1]) + 1]
             if float(np.percentile(before, 95) - np.percentile(before, 5)) <= 10:
                 found = int(below[-1]) + 1
     return quiet_before(mono, max(0, found * ms - int(rate * preroll_ms / 1000)), rate) if found else 0
 
+
 def tone_stroke(x, rate, pitch, preroll_ms=4.0):
-    """0.13, D2 (`"onset": "tone"`): where a struck take's own pitch strikes, for pitched struck metal recorded so
-    softly that the room between notes stands as loud as the stroke across the band (the Iowa bells and crotales at pp,
-    where a cut can hold seconds of the run before its note, and noise there as loud as the stroke: stroke() finds no
-    stroke in 38 of their 163 takes).  The take is read in a band of +-3% around its pitch (`pitch`, MIDI: the measured
-    one where the split measured it), a window of 2048 frames under 1 kHz and 1024 above, hop 64, the way stroke() reads
-    the room: the band's floor is its 10th percentile before its loudest window, and the take is kept from the start of
-    the window where the band last rose out of 30 ms under that floor + 20 dB (or half the band's range, where that is
-    nearer) before its loudest (_last_rise), which lies before the stroke by up to the window's length (46 or 23 ms at
-    44.1 kHz): `preroll_ms` is not needed.  Nothing places the cut within the window: the first pass placed it by the
-    loudest millisecond there and, with the first window within 12 dB of the band's loudest, cut into crotales whose
-    partial grows after the stroke and into a bell followed by a knock.  None where the band stands less than
-    25 dB over its floor (a short take that rings throughout, read by stroke() instead)."""
+    """`"onset": "tone"`: where a struck take's own pitch strikes, for pitched struck metal recorded so softly that the
+    room between notes stands as loud as the stroke across the band (the Iowa bells and crotales at pp, where a cut can
+    hold seconds of the run before its note, and noise there as loud as the stroke: stroke() finds no stroke in 38 of
+    their 163 takes).  The take is read in a band of +-3% around its pitch (`pitch`, MIDI: the measured one where the
+    split measured it), a window of 2048 frames under 1 kHz and 1024 above, hop 64, the way stroke() reads the room: the
+    band's floor is its 10th percentile before its loudest window, and the take is kept from the start of the window
+    where the band last rose out of 30 ms under that floor + 20 dB (or half the band's range, where that is nearer)
+    before its loudest (_last_rise), which lies before the stroke by up to the window's length (46 or 23 ms at 44.1
+    kHz): `preroll_ms` is not needed.  Nothing places the cut within the window: the first pass placed it by the loudest
+    millisecond there and, with the first window within 12 dB of the band's loudest, cut into crotales whose partial
+    grows after the stroke and into a bell followed by a knock.  None where the band stands less than 25 dB over its
+    floor (a short take that rings throughout, read by stroke() instead)."""
     mono = np.asarray(x.mean(axis=1) if x.ndim == 2 else x, dtype=np.float64)
     f0 = 440.0 * 2 ** ((pitch - 69) / 12)
     size, hop = (2048 if f0 < 1000 else 1024), 64
     freqs = np.fft.rfftfreq(size, 1 / rate)
-    band = (freqs > .97 * f0) & (freqs < 1.03 * f0)
+    band = (freqs > 0.97 * f0) & (freqs < 1.03 * f0)
     if len(mono) < 2 * size or not band.any():
         return None
     frames = 1 + (len(mono) - size) // hop
@@ -183,13 +192,22 @@ def tone_stroke(x, rate, pitch, preroll_ms=4.0):
         return None
     # (a click before the stroke reaches the band for one window's length and falls back: the quiet stretch after it is
     # the last one, and the rise out of it the stroke)
-    return _last_rise(tone[:k + 1] < floor + min(20.0, .5 * (tone[k] - floor)), k, max(1, int(.03 * rate / hop))) * hop
+    return (
+        _last_rise(tone[: k + 1] < floor + min(20.0, 0.5 * (tone[k] - floor)), k, max(1, int(0.03 * rate / hop))) * hop
+    )
 
 
 def inspect(path):
     bank = sf2.read(path)
-    return {'path': str(path), 'sha256': file_hash(path), 'info': {k: v for k, v in bank['info'].items()},
-            'samples': len(bank['samples']), 'sm24': bool(bank['sm24']), 'presets': sf2.inventory(bank)}
+    return {
+        'path': str(path),
+        'sha256': file_hash(path),
+        'info': {k: v for k, v in bank['info'].items()},
+        'samples': len(bank['samples']),
+        'sm24': bool(bank['sm24']),
+        'presets': sf2.inventory(bank),
+    }
+
 
 def _zones_for(notes, keys):
     """Split the keyboard between sampled roots: each root owns keys up to the midpoint, clamped to
@@ -204,11 +222,15 @@ def _zones_for(notes, keys):
             out[r] = (lo, hi)
     return out
 
+
 AUDIO = ('.wav', '.flac', '.aif', '.aiff')
-MAX_SOURCE_SECONDS = 600  # the longest FLAC recording decoded; the sources the builds pin are 11 MB at most, a minute or two
+# the longest FLAC recording decoded; the sources the builds pin are 11 MB at most, a minute or two
+MAX_SOURCE_SECONDS = 600
+
 
 def audio_files(folder):
     return [f for f in sorted(Path(folder).iterdir()) if f.is_file() and f.suffix.lower() in AUDIO]
+
 
 def _ext80(b):
     """An IEEE 754 80-bit extended float (AIFF's sample rate)."""
@@ -218,6 +240,7 @@ def _ext80(b):
         return mantissa * 2.0 ** (exponent - 16383 - 63) if exponent else 0.0
     except OverflowError:  # an exponent no double holds (the format's infinity among them): no rate a recording has
         return float('inf')
+
 
 def read_aiff(path):
     """Uncompressed AIFF or AIFC (big-endian PCM, or 'sowt' little-endian) as float frames, with read_audio's info.
@@ -238,21 +261,25 @@ def read_aiff(path):
         if len(head) < 12 or head[:4] != b'FORM' or head[8:12] not in (b'AIFF', b'AIFC'):
             raise ValueError(f'{name}: not an AIFF file')
         aifc = head[8:12] == b'AIFC'
-        pos, comm, ssnd = 12, None, None              # ssnd: where its payload starts, and how many bytes of it the file holds
+        pos, comm, ssnd = 12, None, None  # ssnd: where its payload starts, and how many bytes of it the file holds
         while pos + 8 <= size:
             f.seek(pos)
             cid, csize = (lambda h: (h[:4], int.from_bytes(h[4:8], 'big')))(f.read(8))
             printable = all(32 <= b < 127 for b in cid)
             if comm is not None and ssnd is not None and (not printable or pos + 8 + csize > size):
-                break                                 # bytes after both that make no chunk: left unread
+                break  # bytes after both that make no chunk: left unread
             if not printable:
                 raise ValueError(f'{name}: not an AIFF file (a chunk ID of unprintable bytes at byte {pos})')
             if cid == b'COMM':
                 if comm is not None:
-                    raise ValueError(f'{name}: two COMM chunks (the second at byte {pos}); which one is meant is not known')
-                comm = f.read(min(csize, 280))        # 22 and a name of at most 255 characters, padded
+                    raise ValueError(
+                        f'{name}: two COMM chunks (the second at byte {pos}); which one is meant is not known'
+                    )
+                comm = f.read(min(csize, 280))  # 22 and a name of at most 255 characters, padded
                 if len(comm) != csize:
-                    raise ValueError(f'{name}: a COMM chunk of {csize} bytes, where AIFF has 18 and AIFC 22 and its compression name')
+                    raise ValueError(
+                        f'{name}: a COMM chunk of {csize} bytes, where AIFF has 18 and AIFC 22 and its compression name'
+                    )
             elif cid == b'SSND':
                 ssnd = (pos + 8, min(csize, size - pos - 8))
             pos += 8 + csize + (csize & 1)
@@ -261,18 +288,30 @@ def read_aiff(path):
         # AIFC's compression name: its count, that many characters, and a pad byte where those two make an odd length
         right = (len(comm) > 22 and len(comm) == 23 + comm[22] + (1 - comm[22] % 2)) if aifc else len(comm) == 18
         if not right:
-            raise ValueError(f'{name}: a COMM chunk of {len(comm)} bytes, where {"AIFC has 22 and its compression name" if aifc else "AIFF has 18"}')
-        channels, frames, bits = int.from_bytes(comm[:2], 'big'), int.from_bytes(comm[2:6], 'big'), int.from_bytes(comm[6:8], 'big')
+            raise ValueError(
+                f'{name}: a COMM chunk of {len(comm)} bytes, where {"AIFC has 22 and its compression name" if aifc else "AIFF has 18"}'
+            )
+        channels, frames, bits = (
+            int.from_bytes(comm[:2], 'big'),
+            int.from_bytes(comm[2:6], 'big'),
+            int.from_bytes(comm[6:8], 'big'),
+        )
         rate = _ext80(comm[8:18])
         kind = comm[18:22] if aifc else b'NONE'
         # The rate within the range a WAV's is held to (wavfile.info: 8 to 192 kHz).  The header's number sized working
         # arrays whatever it claimed: a build's ring measure makes one of a twentieth of a second, and a rate of a million
         # million asked for 400 GB.
-        if (kind not in (b'NONE', b'twos', b'sowt') or bits not in (8, 16, 24, 32) or not 1 <= channels <= 8
-                or not 8000 <= rate <= 192000):
+        if (
+            kind not in (b'NONE', b'twos', b'sowt')
+            or bits not in (8, 16, 24, 32)
+            or not 1 <= channels <= 8
+            or not 8000 <= rate <= 192000
+        ):
             raise ValueError(f'{name}: unsupported AIFF ({kind!r}, {bits} bits, {rate:g} Hz)')
         if frames > MAX_SOURCE_SECONDS * rate:
-            raise ValueError(f'{name}: longer than {MAX_SOURCE_SECONDS // 60} minutes, more than a sample recording; cut it first')
+            raise ValueError(
+                f'{name}: longer than {MAX_SOURCE_SECONDS // 60} minutes, more than a sample recording; cut it first'
+            )
         width = bits // 8
         start, held = ssnd
         if held < 8:
@@ -287,12 +326,17 @@ def read_aiff(path):
     order = '<' if kind == b'sowt' else '>'
     if width == 3:
         b3 = np.frombuffer(raw, dtype='u1').reshape(-1, 3).astype(np.int32)
-        v = (b3[:, 2] | (b3[:, 1] << 8) | (b3[:, 0] << 16)) if order == '>' else (b3[:, 0] | (b3[:, 1] << 8) | (b3[:, 2] << 16))
+        v = (
+            (b3[:, 2] | (b3[:, 1] << 8) | (b3[:, 0] << 16))
+            if order == '>'
+            else (b3[:, 0] | (b3[:, 1] << 8) | (b3[:, 2] << 16))
+        )
         x = ((v ^ 0x800000) - 0x800000).astype(np.float32) / 8388608
     else:
         x = np.frombuffer(raw, dtype=f'{order}i{width}').astype(np.float32) / float(1 << (bits - 1))
-    x = x[:len(x) // channels * channels].reshape(-1, channels)
+    x = x[: len(x) // channels * channels].reshape(-1, channels)
     return x, {'rate': int(round(rate)), 'channels': channels, 'bits': bits, 'frames': len(x), 'loops': []}
+
 
 def write_float_wav(path, x, rate):
     """A 32-bit float WAV at any rate (the splitter's notes keep their source's rate)."""
@@ -301,10 +345,18 @@ def write_float_wav(path, x, rate):
         x = x[:, None]
     data = x.tobytes()
     ch = x.shape[1]
-    fmt = (3).to_bytes(2, 'little') + ch.to_bytes(2, 'little') + int(rate).to_bytes(4, 'little') + (rate * ch * 4).to_bytes(4, 'little') + (ch * 4).to_bytes(2, 'little') + (32).to_bytes(2, 'little')
+    fmt = (
+        (3).to_bytes(2, 'little')
+        + ch.to_bytes(2, 'little')
+        + int(rate).to_bytes(4, 'little')
+        + (rate * ch * 4).to_bytes(4, 'little')
+        + (ch * 4).to_bytes(2, 'little')
+        + (32).to_bytes(2, 'little')
+    )
     body = b'WAVE' + b'fmt ' + len(fmt).to_bytes(4, 'little') + fmt + b'data' + len(data).to_bytes(4, 'little') + data
     with files.staged(path) as f:  # whole or not at all (musiclib.files)
         f.write(b'RIFF' + len(body).to_bytes(4, 'little') + body)
+
 
 def pitch_track(mono, rate, fmin, fmax, hop, threshold=0.15, chunk=400, guide=None):
     """YIN (de Cheveigne and Kawahara 2002) on frames `hop` samples apart: f0 in Hz, nan where no period's
@@ -323,12 +375,12 @@ def pitch_track(mono, rate, fmin, fmax, hop, threshold=0.15, chunk=400, guide=No
     if guide:
         glo, ghi = max(tmin, int(rate / guide[1])), min(tmax - 1, int(rate / guide[0]) + 1)
     nfft = 1 << int(math.ceil(math.log2(W + w)))
-    cs = np.concatenate([[0.0], np.cumsum(mono ** 2)])
+    cs = np.concatenate([[0.0], np.cumsum(mono**2)])
     taus = np.arange(tmax + 1)
     for c0 in range(0, n, chunk):
         idx = np.arange(c0, min(n, c0 + chunk)) * hop
         frames = mono[idx[:, None] + np.arange(W)]
-        r = np.fft.irfft(np.conj(np.fft.rfft(frames[:, :w], nfft)) * np.fft.rfft(frames, nfft), nfft)[:, :tmax + 1]
+        r = np.fft.irfft(np.conj(np.fft.rfft(frames[:, :w], nfft)) * np.fft.rfft(frames, nfft), nfft)[:, : tmax + 1]
         e1 = cs[idx + w] - cs[idx]
         e2 = cs[idx[:, None] + taus + w] - cs[idx[:, None] + taus]
         d = np.maximum(e1[:, None] + e2 - 2 * r, 0.0)
@@ -336,7 +388,7 @@ def pitch_track(mono, rate, fmin, fmax, hop, threshold=0.15, chunk=400, guide=No
         cm = np.ones_like(d)
         cm[:, 1:] = d[:, 1:] * taus[1:] / np.maximum(np.cumsum(d[:, 1:], axis=1), 1e-12)
         if guide:
-            sub = cm[:, glo:ghi + 1]
+            sub = cm[:, glo : ghi + 1]
             deepest = sub.min(axis=1)
             dip = np.zeros_like(sub, dtype=bool)
             dip[:, 1:-1] = (sub[:, 1:-1] <= sub[:, :-2]) & (sub[:, 1:-1] <= sub[:, 2:])
@@ -358,8 +410,10 @@ def pitch_track(mono, rate, fmin, fmax, hop, threshold=0.15, chunk=400, guide=No
             f0[c0 + k] = rate / t
     return f0, W
 
-def align_run(x, rate, expected, quiet_db=25.0, edge_db=35.0, min_note=0.25, tolerance=0.8, skip=0.1, partial=False,
-              level_db=24.0):
+
+def align_run(
+    x, rate, expected, quiet_db=25.0, edge_db=35.0, min_note=0.25, tolerance=0.8, skip=0.1, partial=False, level_db=24.0
+):
     """Where each note of `expected` (MIDI numbers, rising, in playing order) lies in a recording of them played one
     at a time, as a chromatic scale is recorded for a sample library.
 
@@ -414,7 +468,11 @@ def align_run(x, rate, expected, quiet_db=25.0, edge_db=35.0, min_note=0.25, tol
         # frames an octave or more away are left out of the pitch.
         # The seed is the commonest semitone of the first 50 pitched frames: an octave slip at the attack cannot set it.
         head = vals[:50]
-        mode = np.bincount(np.round(head).astype(int) - int(np.round(head).min())).argmax() + int(np.round(head).min()) if len(head) else 0
+        mode = (
+            np.bincount(np.round(head).astype(int) - int(np.round(head).min())).argmax() + int(np.round(head).min())
+            if len(head)
+            else 0
+        )
         cuts, cur, k, slips = [a], [float(np.median(head[np.round(head) == mode]))] if len(head) else [], 0, set()
         while k < len(at):
             ref = float(np.median(cur[-30:]))
@@ -424,10 +482,16 @@ def align_run(x, rate, expected, quiet_db=25.0, edge_db=35.0, min_note=0.25, tol
                 k += 1
                 continue
             if step > 0.6:
-                ahead = vals[k:k + 25]
+                ahead = vals[k : k + 25]
                 dev = np.abs(ahead - ref)
-                if (len(ahead) == 25 and abs(np.median(ahead) - ref) > 0.6 and np.mean(dev > 0.45) >= 0.8
-                        and np.all(dev < 3.5) and np.ptp(ahead) <= 1.2 and at[min(k + 24, len(at) - 1)] - at[k] <= 50):
+                if (
+                    len(ahead) == 25
+                    and abs(np.median(ahead) - ref) > 0.6
+                    and np.mean(dev > 0.45) >= 0.8
+                    and np.all(dev < 3.5)
+                    and np.ptp(ahead) <= 1.2
+                    and at[min(k + 24, len(at) - 1)] - at[k] <= 50
+                ):
                     cuts.append(int(at[k]))
                     cur, k = list(ahead), k + 25
                 else:
@@ -447,11 +511,11 @@ def align_run(x, rate, expected, quiet_db=25.0, edge_db=35.0, min_note=0.25, tol
     for c in cands:
         if (c['b'] - c['a']) * 0.01 < min_note or len(c['p']) < 0.3 * (c['b'] - c['a']):
             continue
-        top = float(e[c['a']:c['b']].max())
+        top = float(e[c['a'] : c['b']].max())
         if top < loud - level_db or top < peak - level_db - 12:
             continue
         q = np.array(c['p'])
-        c['pitch'] = float(np.median(q[len(q) // 4:max(len(q) // 4 + 1, 3 * len(q) // 4)]))
+        c['pitch'] = float(np.median(q[len(q) // 4 : max(len(q) // 4 + 1, 3 * len(q) // 4)]))
         if keep and keep[-1]['b'] >= c['a'] - 1 and abs(keep[-1]['pitch'] - c['pitch']) < 0.4:
             keep[-1]['b'], keep[-1]['p'] = c['b'], keep[-1]['p'] + c['p']
             continue
@@ -486,10 +550,14 @@ def align_run(x, rate, expected, quiet_db=25.0, edge_db=35.0, min_note=0.25, tol
             best = int(np.argmin(options))
             D[k, j], move[k, j] = options[best], best + 1
     if not np.isfinite(D[K, J]):
-        near = [min(((abs(c['pitch'] - w), c['pitch']) for c in cands), default=(INF, float('nan')))[1] for w in expected]
+        near = [
+            min(((abs(c['pitch'] - w), c['pitch']) for c in cands), default=(INF, float('nan')))[1] for w in expected
+        ]
         bad = [f'MIDI {w} (nearest {p:.2f})' for w, p in zip(expected, near) if not abs(p - w) <= tolerance]
-        raise ValueError(f'{K} notes named, {J} found; no in-order match for '
-                         + (', '.join(bad) or 'the run ' + ' '.join(f'{c["pitch"]:.2f}' for c in cands)))
+        raise ValueError(
+            f'{K} notes named, {J} found; no in-order match for '
+            + (', '.join(bad) or 'the run ' + ' '.join(f'{c["pitch"]:.2f}' for c in cands))
+        )
     pairs, k, j = [], K, J
     while k or j:
         mv = move[k, j]
@@ -528,9 +596,21 @@ def align_run(x, rate, expected, quiet_db=25.0, edge_db=35.0, min_note=0.25, tol
         while b < hi and e[b] > level - edge_db - 5 and e[b] <= e[b - 1] + 1.0:
             b += 1
         heard = c['pitch'] + octave[k, j]
-        out.append({'start': int(max(0, centre[a] - hop // 2)), 'end': int(min(len(m), centre[b - 1] + hop // 2)),
-                    'midi': w, 'cents': round((heard - w) * 100, 1), 'f0': round(440 * 2 ** ((heard - 69) / 12), 3)})
-    return out, {'candidates': J, 'left_out': J - len(used), 'missing': [w for k, w in enumerate(expected) if k not in matched]}
+        out.append(
+            {
+                'start': int(max(0, centre[a] - hop // 2)),
+                'end': int(min(len(m), centre[b - 1] + hop // 2)),
+                'midi': w,
+                'cents': round((heard - w) * 100, 1),
+                'f0': round(440 * 2 ** ((heard - 69) / 12), 3),
+            }
+        )
+    return out, {
+        'candidates': J,
+        'left_out': J - len(used),
+        'missing': [w for k, w in enumerate(expected) if k not in matched],
+    }
+
 
 def spectral_pitch(x, rate, midi, window=(0.05, 0.65), reach=1.0):
     """The frequency of the strongest spectral peak within `reach` semitones of `midi`, from a Hann-windowed spectrum
@@ -538,7 +618,7 @@ def spectral_pitch(x, rate, midi, window=(0.05, 0.65), reach=1.0):
     None when that peak is more than 30 dB under the stretch's strongest, and when the stretch is too short to tell a
     semitone (under 0.1 s or 20 periods of the named note: a short take ends before a default window) or silent.  For
     struck metal (crotales, gongs), whose partials are not harmonic, so that YIN's period is not the pitch heard."""
-    seg = np.asarray(x, dtype=np.float64)[int(window[0] * rate):int(window[1] * rate)]
+    seg = np.asarray(x, dtype=np.float64)[int(window[0] * rate) : int(window[1] * rate)]
     f = 440 * 2 ** ((midi - 69) / 12)
     if len(seg) < max(0.1 * rate, 20 * rate / f) or not np.any(seg):
         return None
@@ -549,14 +629,17 @@ def spectral_pitch(x, rate, midi, window=(0.05, 0.65), reach=1.0):
     k = int(band[np.argmax(spec[band])])
     if spec[k] < spec.max() * 10 ** (-30 / 20) or not 0 < k < len(spec) - 1:
         return None
-    a, b, c = np.log(spec[k - 1:k + 2] + 1e-12)
+    a, b, c = np.log(spec[k - 1 : k + 2] + 1e-12)
     shift = 0.5 * (a - c) / (a - 2 * b + c) if a - 2 * b + c else 0.0
     return (k + shift) * rate / n
 
+
 NOTE_NAMES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
+
 
 def note_name(midi):
     return f'{NOTE_NAMES[midi % 12]}{midi // 12 - 1}'
+
 
 def _note_run(names):
     """MIDI numbers of a chromatic run given by its first and last note (one name for a single note)."""
@@ -564,6 +647,7 @@ def _note_run(names):
     if hi < lo:
         raise ValueError(f'Run {names} goes down')
     return list(range(lo, hi + 1))
+
 
 def contained(root, rel, what):
     """`root`/`rel` for a relative path that stays inside `root` (no absolute path, "..", drive or backslash), and on
@@ -585,22 +669,32 @@ def contained(root, rel, what):
 def unlinked(path, root, what):
     """`path`, below `root`, refused where it is a link or a junction, naming it (CWE-59)."""
     if files.linked(path):
-        raise ValueError(f'{what}: {Path(path).relative_to(root).as_posix()} is a link or a junction; the build opens none below its root')
+        raise ValueError(
+            f'{what}: {Path(path).relative_to(root).as_posix()} is a link or a junction; the build opens none below its root'
+        )
     return path
+
 
 # The characters a label that becomes part of a file's name may hold: POSIX's portable filename character set, which
 # leaves out every character a system reads as a folder, a drive or a stream, and no hyphen first (IEEE Std 1003.1,
 # Base Definitions 3.282 "Portable Filename Character Set" and 4.8 "File Portability").
 LABEL = re.compile(r'[A-Za-z0-9._][A-Za-z0-9._-]{0,63}')
 
+
 def label(text, what):
     """`text` as a label a note file is named by (a split group's name, a dynamic, an `out` name): one name of
     portable characters, not "." or "..", nor a name Windows keeps for a device.  A label holding a path separator
     or ".." named the note's file outside the output folder, over a file that was there."""
-    if (not isinstance(text, str) or not LABEL.fullmatch(text) or text.strip('.') == '' or text.endswith('.')
-            or text.split('.')[0].lower() in RESERVED):
+    if (
+        not isinstance(text, str)
+        or not LABEL.fullmatch(text)
+        or text.strip('.') == ''
+        or text.endswith('.')
+        or text.split('.')[0].lower() in RESERVED
+    ):
         raise ValueError(f'{what} {text!r}: a name of letters, digits, "_", "." and "-" (at most 64, no path)')
     return text
+
 
 # CWE-1333, Inefficient Regular Expression Complexity: no regular expression from outside runs here.  A
 # spec names a layer's files with a `template`; the skill's own recipes keep the regular expressions (`pattern`) they
@@ -634,13 +728,17 @@ def template_parts(text, where):
             i += 1
             continue
         j = text.find('}', i)
-        name = text[i + 1:j] if j > i else None
+        name = text[i + 1 : j] if j > i else None
         if name not in TEMPLATE_FIELDS:
-            raise ValueError(f'{where}: template {text!r}: a field is one of {{note}}, {{dyn}}, {{id}} and {{rr}}, in braces')
+            raise ValueError(
+                f'{where}: template {text!r}: a field is one of {{note}}, {{dyn}}, {{id}} and {{rr}}, in braces'
+            )
         if any(f == name for _, f in parts):
             raise ValueError(f'{where}: template {text!r} names {{{name}}} twice')
         if parts and parts[-1][1] and not literal:
-            raise ValueError(f'{where}: template {text!r} has two fields with no text between them; nothing would tell where one ends')
+            raise ValueError(
+                f'{where}: template {text!r} has two fields with no text between them; nothing would tell where one ends'
+            )
         if literal:
             parts.append((literal, None))
             literal = ''
@@ -670,7 +768,11 @@ def template_match(parts, name):
         else:
             end = name.find(parts[k + 1][0], pos)
         value = name[pos:end] if end >= pos else ''  # none of the tests below takes an empty value
-        if not (NOTE_FIELD.fullmatch(value) if field == 'note' else value.isascii() and (value.isdigit() if field == 'rr' else value.isalnum())):
+        if not (
+            NOTE_FIELD.fullmatch(value)
+            if field == 'note'
+            else value.isascii() and (value.isdigit() if field == 'rr' else value.isalnum())
+        ):
             return None
         got[field] = value
         pos = end
@@ -693,12 +795,17 @@ def _as_template(pattern):
             return None
         else:
             out, i = out + c, i + 1
-    return out.replace('\0note\0', '{note}').replace('\0dyn\0', '{dyn}').replace('\0id\0', '{id}').replace('\0rr\0', '{rr}')
+    return (
+        out.replace('\0note\0', '{note}')
+        .replace('\0dyn\0', '{dyn}')
+        .replace('\0id\0', '{id}')
+        .replace('\0rr\0', '{rr}')
+    )
 
 
 def step3_fields(layer, where):
-    """The layer fields 0.8 step 3 added, checked before any recording is read: a span of [0.5, 5] stopped the build
-    with TypeError and [0] with IndexError, a tune of "20" with TypeError."""
+    """The layer fields whose wrong value once ended in a traceback, checked before any recording is read: a span of
+    [0.5, 5] stopped the build with TypeError and [0] with IndexError, a tune of "20" with TypeError."""
     whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
     # a whole number is compared as it is (math.isfinite of a JSON integer of 401 digits raised OverflowError)
     real = lambda v: whole(v) or (isinstance(v, float) and math.isfinite(v))
@@ -706,43 +813,59 @@ def step3_fields(layer, where):
         v = layer.get(name, [0, 1])
         ok = isinstance(v, list) and len(v) == 2 and whole(v[0]) and v[0] >= 0
         if ok and name == 'loop_points' and v[1] is None:
-            continue   # a loop to the end of what is kept (an SFZ loop with no loop_end, on a sample with no loop of its own)
+            continue  # a loop to the end of what is kept (an SFZ loop with no loop_end, on a sample with no loop of its own)
         if not (ok and whole(v[1]) and v[0] < v[1]):
-            raise ValueError(f'{where}: `{name}` is [the first frame, the frame after the last] in whole numbers, the first below the other'
-                             + (' (or null: to the end of what is kept)' if name == 'loop_points' else ''))
+            raise ValueError(
+                f'{where}: `{name}` is [the first frame, the frame after the last] in whole numbers, the first below the other'
+                + (' (or null: to the end of what is kept)' if name == 'loop_points' else '')
+            )
     if (layer.get('loop') == 'points') != ('loop_points' in layer):
         raise ValueError(f'{where}: `"loop": "points"` and `loop_points` come together')
     if 'tune_cents' in layer and not (real(layer['tune_cents']) and -100 <= layer['tune_cents'] <= 100):
-        raise ValueError(f'{where}: `tune_cents` is a number of cents from -100 to 100 (whole semitones go into `root`)')
+        raise ValueError(
+            f'{where}: `tune_cents` is a number of cents from -100 to 100 (whole semitones go into `root`)'
+        )
     if layer.get('onset_db') is not None and not (real(layer['onset_db']) and layer['onset_db'] < 0):
         raise ValueError(f'{where}: `onset_db` is a level below 0 dB, or null to keep each take from its first frame')
     if layer.get('onset', 'level') not in ('level', 'stroke', 'tone'):
-        raise ValueError(f'{where}: `onset` is "stroke" (each take kept from just before its stroke, over the room between notes), "tone" (from just before its own pitch strikes: soft struck metal), or absent')
+        raise ValueError(
+            f'{where}: `onset` is "stroke" (each take kept from just before its stroke, over the room between notes), "tone" (from just before its own pitch strikes: soft struck metal), or absent'
+        )
     sw = layer.get('swell', False)
     if not (isinstance(sw, bool) or (isinstance(sw, list) and all(isinstance(d, str) and d for d in sw))):
-        raise ValueError(f'{where}: `swell` is true (every take of the layer swells in: a bloom, not a late stroke) or a list of its dynamics')
+        raise ValueError(
+            f'{where}: `swell` is true (every take of the layer swells in: a bloom, not a late stroke) or a list of its dynamics'
+        )
     dyns = layer.get('dynamics')
-    if isinstance(sw, list) and isinstance(dyns, list) and all(isinstance(d, str) for d in dyns) and set(sw) - set(dyns):
+    if (
+        isinstance(sw, list)
+        and isinstance(dyns, list)
+        and all(isinstance(d, str) for d in dyns)
+        and set(sw) - set(dyns)
+    ):
         # (a dynamic the layer does not have matched nothing, silently)
-        raise ValueError(f'{where}: `swell` names {sorted(set(sw) - set(layer["dynamics"]))}, which are not among the layer\'s dynamics {layer["dynamics"]}')
+        raise ValueError(
+            f"{where}: `swell` names {sorted(set(sw) - set(layer['dynamics']))}, which are not among the layer's dynamics {layer['dynamics']}"
+        )
     if layer.get('loop_mode', 'sustain') != 'sustain':
         raise ValueError(f'{where}: `loop_mode` is "sustain" (the loop plays while the key is held), or absent')
     env = layer.get('envelope')
     if isinstance(env, dict) and 'delay' in env and not (real(env['delay']) and 0 <= env['delay'] <= 100):
-        raise ValueError(f'{where}: the envelope\'s `delay` is seconds from 0 to 100')
+        raise ValueError(f"{where}: the envelope's `delay` is seconds from 0 to 100")
 
 
 def naming(spec):
     """Each layer's way of naming its files, checked before any recording is read: its template's parts, or None for
     the regular expression of one of the skill's own recipes.  A `pattern` in any other spec, or beside a template,
-    is refused, naming the preset and layer, with the nearest template where it has the usual form.  The layer fields
-    of step 3 are checked here too (step3_fields)."""
+    is refused, naming the preset and layer, with the nearest template where it has the usual form.  The fields
+    step3_fields checks are checked here too."""
     from musiclib.model import digest
+
     ours, out = None, []
     whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
     span = lambda v: isinstance(v, list) and len(v) == 2 and all(map(whole, v)) and 0 <= v[0] <= v[1] <= 127
     for p in spec['presets']:
-        if not p['layers']:   # a bank of no zone was built and published
+        if not p['layers']:  # a bank of no zone was built and published
             raise ValueError(f'preset {p.get("name")!r}: no layers; a preset plays the takes of its layers')
         for k, layer in enumerate(p['layers']):
             where = f'preset {p.get("name")!r}, layer {k + 1}'
@@ -750,53 +873,81 @@ def naming(spec):
                 raise ValueError(f'{where}: a layer is an object')
             step3_fields(layer, where)
             mics = layer.get('mics')
-            if mics:   # each microphone's folder, which the build reads (a mic of no dir was a KeyError)
-                if not isinstance(mics, list) or not all(isinstance(m, dict) and isinstance(m.get('dir'), str) for m in mics):
-                    raise ValueError(f'{where}: `mics` lists objects, each with its `dir`, the folder of its takes below the root')
-            elif not isinstance(layer.get('dir'), str):   # a KeyError past the command's handler
+            if mics:  # each microphone's folder, which the build reads (a mic of no dir was a KeyError)
+                if not isinstance(mics, list) or not all(
+                    isinstance(m, dict) and isinstance(m.get('dir'), str) for m in mics
+                ):
+                    raise ValueError(
+                        f'{where}: `mics` lists objects, each with its `dir`, the folder of its takes below the root'
+                    )
+            elif not isinstance(layer.get('dir'), str):  # a KeyError past the command's handler
                 raise ValueError(f'{where}: no `dir`, the folder of its takes below the root ("." for the root itself)')
             if 'template' in layer:
                 if 'pattern' in layer:
                     raise ValueError(f'{where}: a `pattern` beside its `template`; the template alone names the files')
                 parts = template_parts(layer['template'], where)
                 if 'note' not in [f for _, f in parts] and 'root' not in layer and 'pitches' not in layer:
-                    raise ValueError(f'{where}: template {layer["template"]!r} has no {{note}}: give the layer a `root` key, or '
-                                     '`pitches` by {id}')
+                    raise ValueError(
+                        f'{where}: template {layer["template"]!r} has no {{note}}: give the layer a `root` key, or '
+                        '`pitches` by {id}'
+                    )
                 out.append(parts)
             elif 'pattern' in layer:
                 ours = digest(spec) in bundled_digests() if ours is None else ours
                 if not ours:
                     shown = _as_template(layer['pattern'])
                     try:
-                        template_parts(shown, where) if shown else None   # a hint the grammar refuses (n_{note}{dyn}.wav) is not shown
+                        # a hint the grammar refuses (n_{note}{dyn}.wav) is not shown
+                        template_parts(shown, where) if shown else None
                     except ValueError:
                         shown = None
-                    raise ValueError(f'{where}: names its files with a regular expression (`pattern`), which only the skill\'s own '
-                                     'recipes keep (0.8). Name them with a `template` instead: '
-                                     + (f'"template": "{shown}" (the nearest one: each field takes any value of its kind, which the regex may have narrowed)' if shown else
-                                        '"template": "p_{note}_vl{dyn}_rr{rr}.wav", literal text and the fields {note}, {dyn}, {id} and {rr}'))
+                    raise ValueError(
+                        f"{where}: names its files with a regular expression (`pattern`), which only the skill's own "
+                        'recipes keep (0.8). Name them with a `template` instead: '
+                        + (
+                            f'"template": "{shown}" (the nearest one: each field takes any value of its kind, which the regex may have narrowed)'
+                            if shown
+                            else '"template": "p_{note}_vl{dyn}_rr{rr}.wav", literal text and the fields {note}, {dyn}, {id} and {rr}'
+                        )
+                    )
                 out.append(None)
             else:
-                raise ValueError(f'{where}: no `template` naming its files, e.g. "template": "p_{{note}}_vl{{dyn}}.wav"')
-            for field, what in (('dynamics', 'the dynamics its takes are recorded at, softest first (["default"] for one)'),
-                                ('keys', 'the keys it plays: [low, high], or "auto"'),
-                                ('velocity', 'the velocities each dynamic takes, e.g. {"default": [1, 127]}')):
-                if field not in layer:   # each read by the build: a KeyError past the command's handler, as `dir` was
+                raise ValueError(
+                    f'{where}: no `template` naming its files, e.g. "template": "p_{{note}}_vl{{dyn}}.wav"'
+                )
+            for field, what in (
+                ('dynamics', 'the dynamics its takes are recorded at, softest first (["default"] for one)'),
+                ('keys', 'the keys it plays: [low, high], or "auto"'),
+                ('velocity', 'the velocities each dynamic takes, e.g. {"default": [1, 127]}'),
+            ):
+                if field not in layer:  # each read by the build: a KeyError past the command's handler, as `dir` was
                     raise ValueError(f'{where}: no `{field}`, {what}')
             # the ranges its zones are made of, as the build reads them: keys or a velocity range given high first left the
             # preset no key or no velocity that plays, and the bank was published
             dyns = layer['dynamics']
-            if not (isinstance(dyns, list) and dyns and all(isinstance(d, str) for d in dyns) and len(set(dyns)) == len(dyns)):
-                raise ValueError(f'{where}: `dynamics` is a list of names, each once, softest first (["default"] for one); it is {dyns!r}')
+            if not (
+                isinstance(dyns, list)
+                and dyns
+                and all(isinstance(d, str) for d in dyns)
+                and len(set(dyns)) == len(dyns)
+            ):
+                raise ValueError(
+                    f'{where}: `dynamics` is a list of names, each once, softest first (["default"] for one); it is {dyns!r}'
+                )
             if layer['keys'] != 'auto' and not span(layer['keys']):
-                raise ValueError(f'{where}: `keys` is [low, high] as MIDI numbers, 0 <= low <= high <= 127, or "auto"; it is {layer["keys"]!r}')
+                raise ValueError(
+                    f'{where}: `keys` is [low, high] as MIDI numbers, 0 <= low <= high <= 127, or "auto"; it is {layer["keys"]!r}'
+                )
             margin = layer.get('key_margin', 2)
-            if layer['keys'] == 'auto' and not (whole(margin) and margin >= 0):   # below 0, one note's span ran high first
+            # below 0, one note's span ran high first
+            if layer['keys'] == 'auto' and not (whole(margin) and margin >= 0):
                 raise ValueError(f'{where}: `key_margin` is a whole number of semitones, 0 or more; it is {margin!r}')
             vel = layer['velocity']
             if not (isinstance(vel, dict) and all(d in vel and span(vel[d]) for d in dyns)):
-                raise ValueError(f'{where}: `velocity` gives each dynamic [low, high], 0 <= low <= high <= 127, e.g. '
-                                 f'{{"default": [1, 127]}}; it is {vel!r}')
+                raise ValueError(
+                    f'{where}: `velocity` gives each dynamic [low, high], 0 <= low <= high <= 127, e.g. '
+                    f'{{"default": [1, 127]}}; it is {vel!r}'
+                )
     return out
 
 
@@ -808,7 +959,9 @@ def _span(note, frames):
     if not all(isinstance(v, int) and not isinstance(v, bool) for v in (s, e, f)):
         raise ValueError(f'{note.get("file")!r}: its start, end and fade are whole numbers of samples')
     if not (0 <= s <= e <= frames and 0 <= f <= e - s):
-        raise ValueError(f'{note.get("file")!r}: samples {s} to {e} with a fade of {f} do not fit a source of {frames} samples')
+        raise ValueError(
+            f'{note.get("file")!r}: samples {s} to {e} with a fade of {f} do not fit a source of {frames} samples'
+        )
     return s, e, f
 
 
@@ -819,6 +972,7 @@ def _cut_note(x, start, end, fade, rate, path):
         y[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)[:, None]
     write_float_wav(path, y, rate)
     return file_hash(path)
+
 
 def save_manifest(path, manifest):
     """A split manifest with one record per line: compact enough to keep beside the spec, and line-diffable."""
@@ -831,13 +985,15 @@ def save_manifest(path, manifest):
     with files.staged(path) as f:  # whole or not at all; bytes, so the lines end in LF on every system as before
         f.write(('\n'.join(lines) + '\n').encode('utf-8'))
 
+
 def cut_sources(manifest, src_root, out_root):
     """Cut the notes a `split` manifest records (source, sample span, fade) from the same source files, each checked
     against its recorded SHA-256: an installer reproduces the intake's notes exactly without re-running the note finder,
     whose floating-point decisions could differ by a frame on another platform.  Each note is written under a name of
     its own and takes its file's name only once it is checked; if any note fails, the notes this run cut are removed
     again (they are its own: every one was a new file), so no note that does not match, nor half a set, is left."""
-    src_root, out_root = Path(src_root).resolve(), Path(out_root).resolve()  # each once: a link below either is refused (contained)
+    # each once: a link below either is refused (contained)
+    src_root, out_root = Path(src_root).resolve(), Path(out_root).resolve()
     by_source, targets = {}, {}
     for n in manifest['notes']:
         contained(src_root, n['source'], 'source')
@@ -858,8 +1014,10 @@ def cut_sources(manifest, src_root, out_root):
                 temp = files.stage_name(path, '.wav')
                 try:
                     if _cut_note(x, *_span(n, len(x)), info['rate'], temp) != n['sha256']:
-                        raise ValueError(f'{n["file"]}: the cut does not reproduce the recorded note (is {source} the '
-                                         'recording the manifest was made from?); no note was kept')
+                        raise ValueError(
+                            f'{n["file"]}: the cut does not reproduce the recorded note (is {source} the '
+                            'recording the manifest was made from?); no note was kept'
+                        )
                     files.fresh(path, 'cut writes into a new folder')
                     files.replace(temp, path)
                     made.append(path)
@@ -874,13 +1032,16 @@ def cut_sources(manifest, src_root, out_root):
         raise
     return len(manifest['notes'])
 
+
 SOFT_CLEAR_DB, SOFT_PARTIALS = 12.0, 4
 CLOSE_GUARD_DB = 0.5
-CLOSE_NARROW_OVER_DB, CLOSE_NARROW_TO_HISS_DB, CLOSE_NARROW_SHARE = 12.0, -10.0, 0.03   # all ours: close_settled_bands
+CLOSE_NARROW_OVER_DB, CLOSE_NARROW_TO_HISS_DB, CLOSE_NARROW_SHARE = 12.0, -10.0, 0.03  # all ours: close_settled_bands
+
 
 def _onset(x):
     env = np.abs(np.asarray(x, dtype=np.float64)).max(axis=1)
     return int(np.argmax(env > 0.1 * env.max())) if len(env) and env.max() > 0 else 0
+
 
 def soft_curve(soft, loud, rate, f0):
     """How a soft blow on a key differs from a loud one, partial by partial: {'hz', 'db', 'slope', 'clear'}, or None
@@ -896,15 +1057,17 @@ def soft_curve(soft, loud, rate, f0):
     own take; a median of three takes out one misread partial, the first and the last keeping their own value.
     `slope` is the fall of those ratios per octave, never a rise: above the last clear partial the soft take shows
     its noise and not its partials, and the trend is all there is to go on.  `clear` counts the partials used."""
+
     def early(x):
         m = np.asarray(x, dtype=np.float64).mean(axis=1)
         on = _onset(x)
-        part = m[on + int(0.03 * rate):on + int((0.03 + max(0.3, 12 / f0)) * rate)]
+        part = m[on + int(0.03 * rate) : on + int((0.03 + max(0.3, 12 / f0)) * rate)]
         if len(part) < 512:
             return None
         w = np.hanning(len(part))
         n = 4 * len(part)
         return np.fft.rfftfreq(n, 1 / rate), 20 * np.log10(np.abs(np.fft.rfft(part * w, n)) / w.sum() * 2 + 1e-12)
+
     a, b = early(loud), early(soft)
     if a is None or b is None or len(a[0]) != len(b[0]):
         if a is None or b is None:
@@ -932,19 +1095,22 @@ def soft_curve(soft, loud, rate, f0):
         if not near.any() or not between.any():
             break
         # A peak of noise lies about 9 dB over the noise's median.
-        rows.append((peak, float(loud_db[sel][k]), float(soft_db[near].max()), float(np.median(soft_db[between])) + 9.0))
+        rows.append(
+            (peak, float(loud_db[sel][k]), float(soft_db[near].max()), float(np.median(soft_db[between])) + 9.0)
+        )
         step = min(max(peak - last if len(rows) > 1 else f0, 0.9 * f0), 1.25 * f0)
         last = peak
     clear = [(hz, s - l) for hz, l, s, noise in rows if s > noise + SOFT_CLEAR_DB]
-    while len(clear) > 2 and clear[-1][1] > clear[-2][1] + 6:      # a last partial that jumps up is noise read as one
+    while len(clear) > 2 and clear[-1][1] > clear[-2][1] + 6:  # a last partial that jumps up is noise read as one
         clear.pop()
     if len(clear) < 2:
         return {'hz': [], 'db': [], 'slope': 0.0, 'clear': len(clear)}
     hz = np.array([c[0] for c in clear])
     db = np.array([c[1] for c in clear])
-    smooth = np.array([db[i] if i in (0, len(db) - 1) else float(np.median(db[i - 1:i + 2])) for i in range(len(db))])
+    smooth = np.array([db[i] if i in (0, len(db) - 1) else float(np.median(db[i - 1 : i + 2])) for i in range(len(db))])
     slope = min(float(np.polyfit(np.log2(hz), smooth, 1)[0]), 0.0)
     return {'hz': [float(v) for v in hz], 'db': [float(v) for v in smooth], 'slope': slope, 'clear': len(clear)}
+
 
 def soft_from_loud(soft, loud, rate, curve):
     """The loud take with each partial brought to the level `curve` gives it, at the soft take's level: a soft note
@@ -960,11 +1126,16 @@ def soft_from_loud(soft, loud, rate, curve):
     gain = np.interp(lf, np.log2(hz), db)
     above = f > hz[-1]
     gain[above] = db[-1] + curve['slope'] * (lf[above] - np.log2(hz[-1]))
-    out = np.fft.irfft(np.fft.rfft(np.pad(y, ((pad, pad), (0, 0))), axis=0) * (10 ** (gain / 20))[:, None], n=n, axis=0)[pad:pad + len(y)]
+    out = np.fft.irfft(
+        np.fft.rfft(np.pad(y, ((pad, pad), (0, 0))), axis=0) * (10 ** (gain / 20))[:, None], n=n, axis=0
+    )[pad : pad + len(y)]
+
     def early(z):
         on = _onset(z)
-        return float(np.sqrt(np.mean(np.asarray(z, dtype=np.float64)[on:on + int(0.3 * rate)] ** 2)))
+        return float(np.sqrt(np.mean(np.asarray(z, dtype=np.float64)[on : on + int(0.3 * rate)] ** 2)))
+
     return (out * (early(soft) / max(early(out), 1e-12))).astype(np.float32)
+
 
 def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.06):
     """A take with each half-octave band from `from_hz` up taken out from the moment it has come down to the
@@ -996,10 +1167,12 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
     pad = int(0.2 * rate)
     n = len(y) + 2 * pad
     f = np.fft.rfftfreq(n, 1 / rate)
+
     def hp(hz, order=12):
         h = np.zeros(len(f))
         h[1:] = 1 / np.sqrt(1 + (hz / f[1:]) ** (2 * order))
         return h
+
     edges = [from_hz * 2 ** (k / 2) for k in range(24) if from_hz * 2 ** (k / 2) < 0.4 * rate]
     hop = int(0.02 * rate)
     on = _onset(x)
@@ -1010,8 +1183,8 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
     parts, envs = [], []
     for k, e in enumerate(edges):
         mask = hp(e) - (hp(edges[k + 1]) if k + 1 < len(edges) else 0.0)
-        part = np.fft.irfft(X * mask[:, None], n=n, axis=0)[pad:pad + len(y)]
-        p = (part ** 2).mean(axis=1)[on:on + frames * hop].reshape(frames, hop).mean(axis=1)
+        part = np.fft.irfft(X * mask[:, None], n=n, axis=0)[pad : pad + len(y)]
+        p = (part**2).mean(axis=1)[on : on + frames * hop].reshape(frames, hop).mean(axis=1)
         parts.append(part)
         envs.append(np.convolve(10 * np.log10(np.maximum(p, 1e-20)), np.ones(5) / 5, mode='same'))
     top = envs[-1]
@@ -1030,15 +1203,14 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
     # with a bass note's partials still shows its hiss between them: a floor taken from the later part of the take
     # made the earlier hiss of a faded recording stand over it, and its chance peaks pass for tones.
     # Every window is read, to the end of the take: read as one average, the later part hid a tone
-    # that lasts a quarter second in it (R1).  A band's filter reaches into its neighbours (at a band's upper edge
-    # the band above passes 0.7 of the amplitude), so a band is held by every tone it would take more than
-    # CLOSE_NARROW_SHARE of, and it closes after the last window that holds one.  Where that is in the take's last
-    # 15 per cent the band stays as recorded, the tone with its hiss: a tone left alone where the hiss around it
-    # was taken out is heard more than before.
-    # Each channel is read on its own, and a tone in either holds the band: with the channels' powers averaged, a
-    # tone in one channel lay under the other's noise and was removed from both.  The frames
-    # run to the end of the take, the last one anchored there, and a window ends where its last frame ends: the
-    # frames had stopped up to 85 ms short of the end, and a window was taken to end one step early (N2).
+    # that lasts a quarter second in it.  A band's filter reaches into its neighbours (at a band's upper edge the band
+    # above passes 0.7 of the amplitude), so a band is held by every tone it would take more than CLOSE_NARROW_SHARE of,
+    # and it closes after the last window that holds one.  Where that is in the take's last 15 per cent the band stays
+    # as recorded, the tone with its hiss: a tone left alone where the hiss around it was taken out is heard more than
+    # before.  Each channel is read on its own, and a tone in either holds the band: with the channels' powers averaged,
+    # a tone in one channel lay under the other's noise and was removed from both.  The frames run to the end of the
+    # take, the last one anchored there, and a window ends where its last frame ends: the frames had stopped up to 85 ms
+    # short of the end, and a window was taken to end one step early.
     nfft = 1 << int(round(math.log2(0.085 * rate)))
     step = nfft // 2
     span = max(4, int(round(0.25 * rate / step)))
@@ -1046,13 +1218,18 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
     starts = list(range(0, length - nfft + 1, step))
     if starts and starts[-1] + nfft < length:
         starts.append(length - nfft)
-    holds_until = None                    # per band: the sample, from the onset, at which the last window that holds a tone of it ends
+    holds_until = None  # per band: the sample, from the onset, at which the last window that holds a tone of it ends
     if len(starts) >= span:
         taper = np.hanning(nfft)[:, None]
-        power = np.stack([np.abs(np.fft.rfft(y[on + i:on + i + nfft] * taper, axis=0)) ** 2 for i in starts])   # frame, bin, channel
+        # frame, bin, channel
+        power = np.stack([np.abs(np.fft.rfft(y[on + i : on + i + nfft] * taper, axis=0)) ** 2 for i in starts])
         bins = np.fft.rfftfreq(nfft, 1 / rate)
-        limits = [from_hz / 2, from_hz / 2 ** 0.5] + edges + [rate / 2]
-        halves = [sel for sel in (np.flatnonzero((bins >= lo) & (bins < hi) & (bins > 0)) for lo, hi in zip(limits, limits[1:])) if len(sel) >= 8]
+        limits = [from_hz / 2, from_hz / 2**0.5] + edges + [rate / 2]
+        halves = [
+            sel
+            for sel in (np.flatnonzero((bins >= lo) & (bins < hi) & (bins > 0)) for lo, hi in zip(limits, limits[1:]))
+            if len(sel) >= 8
+        ]
         # Each frame is first set against its own level in each half octave (its median bin there), and the frames of
         # a window are averaged after that.  Averaged as they stood, a window that lies over a fade inside the take
         # (a recording's own fade-out at its end) was ruled by its loudest frame or two, whose chance peaks then
@@ -1063,13 +1240,13 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
         # of a take that fades to nothing holds 'components' 140 to 200 dB under its peak, which are what
         # arithmetic leaves and not sound; set against the frame's own level they were tones, in the last window
         # of the take, and held the band.
-        stored = (float(np.abs(y).max()) / 32767.0) ** 2 / 4 * float((taper ** 2).sum())
+        stored = (float(np.abs(y).max()) / 32767.0) ** 2 / 4 * float((taper**2).sum())
         level = np.zeros_like(power)
         for sel in halves:
             level[:, sel] = np.maximum(np.median(power[:, sel], axis=1)[:, None], stored)
         power = np.divide(power, level, out=np.zeros_like(power), where=level > 0)
         run = np.concatenate([np.zeros((1,) + power.shape[1:]), np.cumsum(power, axis=0)])
-        windows = (run[span:] - run[:-span]) / span                                # window i: frames i to i + span - 1
+        windows = (run[span:] - run[:-span]) / span  # window i: frames i to i + span - 1
         # The stored sample's floor in each window's own units: the mean over its frames of that floor over the
         # frame's level.  It is 1 where a take has faded to nothing and next to nothing where it sounds.
         share = np.divide(stored, level, out=np.zeros_like(level), where=level > 0)
@@ -1084,19 +1261,28 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
                 # under that floor, the window's own floor would be as far under it again.  Held at 1, the level
                 # the frames were set against, it hid the partials of a low note, whose median bin in a crowded
                 # half octave is itself partials and whose hiss lies far under it.
-                floor[:, sel] = np.maximum(np.minimum(np.median(part, axis=1), np.percentile(part, 10, axis=1) / 0.55)[:, None], least[:, sel])
+                floor[:, sel] = np.maximum(
+                    np.minimum(np.median(part, axis=1), np.percentile(part, 10, axis=1) / 0.55)[:, None], least[:, sel]
+                )
                 width[sel] = len(sel)
         edge = np.pad(windows, ((0, 0), (1, 1), (0, 0)), mode='edge')
         over = np.pad(np.where(floor > 0, windows - floor, 0.0), ((0, 0), (2, 2), (0, 0)))
         lobe = over[:, :-4] + over[:, 1:-3] + over[:, 2:-2] + over[:, 3:-1] + over[:, 4:]
-        heard = ((floor > 0) & (windows >= floor * 10 ** (CLOSE_NARROW_OVER_DB / 10)) & (windows >= edge[:, :-2])
-                 & (windows >= edge[:, 2:]) & (lobe >= floor * width[None, :, None] * 10 ** (CLOSE_NARROW_TO_HISS_DB / 10))).any(axis=2)
-        through = lambda edge_hz: 1 / np.sqrt(1 + (edge_hz / np.maximum(bins, 1.0)) ** 24)   # the filters of hp(), order 12
+        heard = (
+            (floor > 0)
+            & (windows >= floor * 10 ** (CLOSE_NARROW_OVER_DB / 10))
+            & (windows >= edge[:, :-2])
+            & (windows >= edge[:, 2:])
+            & (lobe >= floor * width[None, :, None] * 10 ** (CLOSE_NARROW_TO_HISS_DB / 10))
+        ).any(axis=2)
+        # the filters of hp(), order 12
+        through = lambda edge_hz: 1 / np.sqrt(1 + (edge_hz / np.maximum(bins, 1.0)) ** 24)
         holds_until = []
         for k in range(len(edges)):
             share = through(edges[k]) - (through(edges[k + 1]) if k + 1 < len(edges) else 0.0)
             rows = np.flatnonzero((heard & (share > CLOSE_NARROW_SHARE)).any(axis=1))
             holds_until.append(int(ends[rows[-1]]) if len(rows) else 0)
+
     def closing(settle):
         start = on + settle * hop if settle else 0
         fade = int(min(0.3, max(0.03, 0.5 * settle * 0.02)) * rate)
@@ -1104,8 +1290,9 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
         gain[:start] = 0.0
         if settle:
             m = min(fade, len(y) - start)
-            gain[start:start + m] = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / fade)
+            gain[start : start + m] = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / fade)
         return gain
+
     def first_held(under):
         run = 0
         for i, ok in enumerate(under):
@@ -1113,15 +1300,16 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
             if run >= hold:
                 return i - hold + 1
         return None
+
     for k in range(len(edges)):
         band = [round(edges[k]), round(edges[k + 1] if k + 1 < len(edges) else rate / 2)]
         if k == len(edges) - 1:
-            early = float(np.median(top[int(0.5 / 0.02):int(1.5 / 0.02)]))
+            early = float(np.median(top[int(0.5 / 0.02) : int(1.5 / 0.02)]))
             settle = first_held(top[:b] <= early + settled_db)
         else:
             d = envs[k] - top
             window = d[a:b]
-            drift = float(np.median(window[:len(window) // 2]) - np.median(window[len(window) // 2:]))
+            drift = float(np.median(window[: len(window) // 2]) - np.median(window[len(window) // 2 :]))
             if abs(drift) > 1.5 or float(np.percentile(window, 95) - np.percentile(window, 5)) > 4.0:
                 report.append({'band': band, 'left': 'it does not hold still against the top band: partials'})
                 continue
@@ -1136,20 +1324,35 @@ def close_settled_bands(x, rate, from_hz=1000.0, settled_db=6.0, not_before_s=0.
             # where that reaches the take's last 15 per cent.
             after = -(-holds_until[k] // hop)
             if after >= b:
-                report.append({'band': band, 'left': 'a narrow component is heard in it into the last part of the take: a partial'})
+                report.append(
+                    {
+                        'band': band,
+                        'left': 'a narrow component is heard in it into the last part of the take: a partial',
+                    }
+                )
                 continue
             waited, settle = after > settle, max(settle, after)
         out -= closing(settle)[:, None] * parts[k]
-        report.append({'band': band, 'closed_s': round(settle * 0.02, 2), **({'after_a_partial': True} if waited else {})})
+        report.append(
+            {'band': band, 'closed_s': round(settle * 0.02, 2), **({'after_a_partial': True} if waited else {})}
+        )
     # Hiss holds no part of a take's peak or of its level.  Where taking the bands out lowers either by more than
     # CLOSE_GUARD_DB, a band read as settled held the note after all: a take that begins with a knock or a touch of
     # the string and sounds its note 0.3 s later reads as settled in between.  Such a take stays as recorded.
-    rms = lambda v: float(np.sqrt(np.mean(v ** 2))) + 1e-30
-    lost = max(20 * math.log10((float(np.abs(y).max()) + 1e-30) / (float(np.abs(out).max()) + 1e-30)), 20 * math.log10(rms(y) / rms(out)))
+    rms = lambda v: float(np.sqrt(np.mean(v**2))) + 1e-30
+    lost = max(
+        20 * math.log10((float(np.abs(y).max()) + 1e-30) / (float(np.abs(out).max()) + 1e-30)),
+        20 * math.log10(rms(y) / rms(out)),
+    )
     if lost > CLOSE_GUARD_DB:
-        return np.asarray(x), [{'band': [round(from_hz), round(rate / 2)],
-                                'left': f'closing its bands would take {lost:.1f} dB from the take: they hold more than hiss'}]
+        return np.asarray(x), [
+            {
+                'band': [round(from_hz), round(rate / 2)],
+                'left': f'closing its bands would take {lost:.1f} dB from the take: they hold more than hiss',
+            }
+        ]
     return out.astype(np.asarray(x).dtype), report
+
 
 def highpass(x, rate, hz, order=6):
     """A zero-phase high-pass by FFT with a Butterworth magnitude, |H| = 1 / sqrt(1 + (hz / f) ** (2 * order)): no
@@ -1165,8 +1368,11 @@ def highpass(x, rate, hz, order=6):
     f = np.fft.rfftfreq(n, 1 / rate)
     H = np.zeros(len(f))
     H[1:] = 1 / np.sqrt(1 + (hz / f[1:]) ** (2 * order))
-    out = np.fft.irfft(np.fft.rfft(np.pad(y, ((pad, pad), (0, 0))), axis=0) * H[:, None], n=n, axis=0)[pad:pad + len(y)]
+    out = np.fft.irfft(np.fft.rfft(np.pad(y, ((pad, pad), (0, 0))), axis=0) * H[:, None], n=n, axis=0)[
+        pad : pad + len(y)
+    ]
     return (out if two else out[:, 0]).astype(dtype)
+
 
 def split_sources(split, src_root, out_root):
     """Cut each source file of `split['groups']` into one float WAV per note, named <group>_<dyn>_<note>.wav.
@@ -1182,7 +1388,8 @@ def split_sources(split, src_root, out_root):
     note at the same dynamic (a violin's notes on more than one string), `strings` gives each string's preferred notes
     and the nearest string that has the note is used.  Returns the manifest: every note's source, sample span, pitch,
     and each source's noise floor."""
-    src_root, out_root = Path(src_root).resolve(), Path(out_root).resolve()  # each once: a link below either is refused (contained)
+    # each once: a link below either is refused (contained)
+    src_root, out_root = Path(src_root).resolve(), Path(out_root).resolve()
     manifest = {'groups': [], 'notes': [], 'sources': []}
     for group in split['groups']:
         label(group.get('name'), 'group name')
@@ -1198,7 +1405,12 @@ def split_sources(split, src_root, out_root):
             x, info = read_audio(path)
             rate = info['rate']
             x = np.asarray(x, dtype=np.float32)
-            source = {'file': entry['file'], 'sha256': file_hash(path), 'rate': rate, 'seconds': round(len(x) / rate, 3)}
+            source = {
+                'file': entry['file'],
+                'sha256': file_hash(path),
+                'rate': rate,
+                'seconds': round(len(x) / rate, 3),
+            }
             if entry.get('whole'):
                 mono = x.mean(axis=1)
                 start = max(0, onset(x, rate, entry.get('floor_db', group.get('floor_db', -45.0)), 10.0))
@@ -1207,7 +1419,7 @@ def split_sources(split, src_root, out_root):
                 how = entry.get('pitch', group.get('pitch', True))
                 if how:
                     want = _note_run(entry['notes'])[0]
-                    seg = mono[start + int(.05 * rate):start + int(.65 * rate)].astype(np.float64)
+                    seg = mono[start + int(0.05 * rate) : start + int(0.65 * rate)].astype(np.float64)
                     f0 = spectral_pitch(mono[start:], rate, want) if how == 'spectrum' else None
                     for threshold in (0.12, 0.2) if how != 'spectrum' else ():
                         f0 = f0 or yin_f0(seg, rate, entry.get('fmin', fmin), entry.get('fmax', fmax), threshold)
@@ -1229,31 +1441,41 @@ def split_sources(split, src_root, out_root):
                 if hp:
                     source['analysis_highpass_hz'] = hp
                 try:
-                    found, summary = align_run(highpass(x, rate, hp) if hp else x, rate, _note_run(entry['notes']),
-                                               tolerance=tolerance / 100, **fo)
+                    found, summary = align_run(
+                        highpass(x, rate, hp) if hp else x,
+                        rate,
+                        _note_run(entry['notes']),
+                        tolerance=tolerance / 100,
+                        **fo,
+                    )
                 except ValueError as exc:
                     raise ValueError(f'{entry["file"]}: {exc}') from None
                 source.update(left_out=summary['left_out'], missing=[note_name(w) for w in summary['missing']])
                 for k, n in enumerate(found):
                     # 10 ms before the note and 30 ms after its release, never into the next one.
                     nxt = found[k + 1]['start'] if k + 1 < len(found) else len(x)
-                    n['cut'] = (max(0, n['start'] - int(.01 * rate)), min(nxt - int(.005 * rate), n['end'] + int(.03 * rate)))
+                    n['cut'] = (
+                        max(0, n['start'] - int(0.01 * rate)),
+                        min(nxt - int(0.005 * rate), n['end'] + int(0.03 * rate)),
+                    )
                 spans = found
                 # The noise floor: the median level away from every note, under the loudest 5 ms.
                 mono = x.mean(axis=1).astype(np.float64)
-                hop = int(round(.005 * rate))
+                hop = int(round(0.005 * rate))
                 frames = len(mono) // hop
-                e = 10 * np.log10(np.maximum((mono[:frames * hop].reshape(frames, hop) ** 2).mean(axis=1), 1e-20))
+                e = 10 * np.log10(np.maximum((mono[: frames * hop].reshape(frames, hop) ** 2).mean(axis=1), 1e-20))
                 inside = np.zeros(frames, dtype=bool)
                 for n in found:
-                    inside[max(0, n['start'] // hop - 4):n['end'] // hop + 20] = True
+                    inside[max(0, n['start'] // hop - 4) : n['end'] // hop + 20] = True
                 source['noise_db'] = round(float(np.median(e[~inside]) - e.max()), 1) if (~inside).sum() > 20 else None
                 source['noise_bands'] = noise_bands(x, rate, found)
             manifest['sources'].append(source)
             for n in spans:
                 a, b = n['cut']
                 key = (entry['dyn'], entry.get('out') or n['midi'])
-                candidates.setdefault(key, []).append({'entry': entry, 'x': x, 'rate': rate, 'start': a, 'end': b, 'note': n})
+                candidates.setdefault(key, []).append(
+                    {'entry': entry, 'x': x, 'rate': rate, 'start': a, 'end': b, 'note': n}
+                )
         prefer = group.get('strings')
         order = list(prefer) if prefer else []
         folder = contained(out_root, group['name'], 'group')
@@ -1266,16 +1488,22 @@ def split_sources(split, src_root, out_root):
             if (dyn, which if isinstance(which, str) else note_name(which)) in dropped:
                 continue
             if prefer and len(cands) > 1:
+
                 def distance(c):
                     lo, hi = prefer[c['entry']['string']]
                     m = c['note']['midi']
                     return (0 if lo <= m <= hi else min(abs(m - lo), abs(m - hi)), order.index(c['entry']['string']))
+
                 pick = min(cands, key=distance)
             elif len(cands) > 1:
-                raise ValueError(f'{group["name"]}: {dyn} {which} comes from {len(cands)} files and the group has no `strings` choice')
+                raise ValueError(
+                    f'{group["name"]}: {dyn} {which} comes from {len(cands)} files and the group has no `strings` choice'
+                )
             else:
                 pick = cands[0]
-            fade = 0 if pick['entry'].get('whole') else min((pick['end'] - pick['start']) // 4, int(.02 * pick['rate']))
+            fade = (
+                0 if pick['entry'].get('whole') else min((pick['end'] - pick['start']) // 4, int(0.02 * pick['rate']))
+            )
             name = f'{group["name"]}_{dyn}_{which if isinstance(which, str) else note_name(which)}.wav'
             # The whole path is checked, as cut_sources checks a manifest's, and a name another note took is refused:
             # the output is new, so a file there is this run's own (two groups of one name, or of names that differ
@@ -1286,14 +1514,24 @@ def split_sources(split, src_root, out_root):
             digest = _cut_note(pick['x'], pick['start'], pick['end'], fade, pick['rate'], dest)
             written += 1
             n = pick['note']
-            manifest['notes'].append({'file': f'{group["name"]}/{name}', 'source': pick['entry']['file'],
-                                      'string': pick['entry'].get('string'), 'start': pick['start'], 'end': pick['end'],
-                                      'fade': fade, 'sha256': digest,
-                                      'seconds': round((pick['end'] - pick['start']) / pick['rate'], 3),
-                                      'f0_hz': n['f0'], 'cents': n['cents'],
-                                      'alternatives': [c['entry']['file'] for c in cands if c is not pick]})
+            manifest['notes'].append(
+                {
+                    'file': f'{group["name"]}/{name}',
+                    'source': pick['entry']['file'],
+                    'string': pick['entry'].get('string'),
+                    'start': pick['start'],
+                    'end': pick['end'],
+                    'fade': fade,
+                    'sha256': digest,
+                    'seconds': round((pick['end'] - pick['start']) / pick['rate'], 3),
+                    'f0_hz': n['f0'],
+                    'cents': n['cents'],
+                    'alternatives': [c['entry']['file'] for c in cands if c is not pick],
+                }
+            )
         manifest['groups'].append({'name': group['name'], 'files': len(group['files']), 'notes': written})
     return manifest
+
 
 def read_audio(path, ffmpeg=None):
     """A WAV as it is; an AIFF read directly; a FLAC decoded losslessly by FFmpeg into a temporary float WAV first."""
@@ -1314,20 +1552,47 @@ def read_audio(path, ffmpeg=None):
     try:
         # Decoded to at most a second past MAX_SOURCE_SECONDS, so the temporary WAV stays bounded whatever the file
         # claims; a longer recording is refused rather than cut.
-        try:   # a file FFmpeg cannot decode, or not in time, is named (its errors went past the command's handler)
-            subprocess.run([str(ffmpeg), '-hide_banner', '-nostdin', '-v', 'error', '-y', '-protocol_whitelist', 'file',
-                            '-f', 'flac', '-i', str(path), '-t', str(MAX_SOURCE_SECONDS + 1), '-c:a', 'pcm_f32le', tmp],
-                           check=True, stdin=subprocess.DEVNULL, timeout=600, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        try:  # a file FFmpeg cannot decode, or not in time, is named (its errors went past the command's handler)
+            subprocess.run(
+                [
+                    str(ffmpeg),
+                    '-hide_banner',
+                    '-nostdin',
+                    '-v',
+                    'error',
+                    '-y',
+                    '-protocol_whitelist',
+                    'file',
+                    '-f',
+                    'flac',
+                    '-i',
+                    str(path),
+                    '-t',
+                    str(MAX_SOURCE_SECONDS + 1),
+                    '-c:a',
+                    'pcm_f32le',
+                    tmp,
+                ],
+                check=True,
+                stdin=subprocess.DEVNULL,
+                timeout=600,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            )
         except subprocess.CalledProcessError as e:
-            raise ValueError(f'{path.name}: FFmpeg could not decode this FLAC (exit code {e.returncode}; its message is above)') from None
+            raise ValueError(
+                f'{path.name}: FFmpeg could not decode this FLAC (exit code {e.returncode}; its message is above)'
+            ) from None
         except subprocess.TimeoutExpired:
             raise ValueError(f'{path.name}: FFmpeg did not decode this FLAC within 600 seconds') from None
         x, info = wavfile.read(tmp)
         if len(x) > MAX_SOURCE_SECONDS * info['rate']:
-            raise ValueError(f'{path.name}: longer than {MAX_SOURCE_SECONDS // 60} minutes, more than a sample recording; cut it first')
+            raise ValueError(
+                f'{path.name}: longer than {MAX_SOURCE_SECONDS // 60} minutes, more than a sample recording; cut it first'
+            )
         return x, info
     finally:
         os.unlink(tmp)
+
 
 def mic_mix(paths, mics, ffmpeg):
     """One hit from several microphones of the same take, summed sample-aligned: each scaled by its gain, a mono one
@@ -1352,6 +1617,7 @@ def mic_mix(paths, mics, ffmpeg):
             out = np.pad(out, ((0, n - len(out)), (0, 0))) + np.pad(x, ((0, n - len(x)), (0, 0)))
     return out.astype(np.float32), {'rate': rate}
 
+
 DENOISE_FRAME, DENOISE_HOP = 2048, 512
 
 
@@ -1364,7 +1630,7 @@ def _stft(x, frame=DENOISE_FRAME, hop=DENOISE_HOP):
     return np.fft.rfft(xp[idx] * win[None, :, None], axis=1), win, len(xp)
 
 
-def quiet_power(x, below_db=35.0, share=.2, margin=.05, rate=44100):
+def quiet_power(x, below_db=35.0, share=0.2, margin=0.05, rate=44100):
     """Power per bin (mean over channels) of a take's quietest frames: the lowest `share` of frames that are also
     `below_db` under its loud frames, skipping digital silence and every frame within `margin` seconds of either end
     (where the analysis pads with zeros and a cut fades), so a quiet frame is the noise a recording carries between
@@ -1386,7 +1652,7 @@ def quiet_power(x, below_db=35.0, share=.2, margin=.05, rate=44100):
 NOISE_BANDS = 20 * 2 ** (np.arange(60) / 6)  # 1/6-octave centres from 20 Hz to about 18 kHz
 
 
-def noise_bands(x, rate, notes, margins=((.3, .5), (.15, .3), (.05, .1)), least=40, spread_db=6.0):
+def noise_bands(x, rate, notes, margins=((0.3, 0.5), (0.15, 0.3), (0.05, 0.1)), least=40, spread_db=6.0):
     """The noise of a recording away from its notes, in dB per 1/6-octave band (the power per bin of the denoiser's
     frames, averaged over the channels), or None when fewer than `least` frames qualify.
 
@@ -1451,11 +1717,11 @@ def partial_bins(pitch, below, rate):
     f = np.fft.rfftfreq(DENOISE_FRAME, 1 / rate)
     keep = np.zeros(len(f), dtype=bool)
     for h in range(1, int(below // f0) + 1):
-        keep |= np.abs(f - h * f0) <= max(1.5 * rate / DENOISE_FRAME, .03 * h * f0)
+        keep |= np.abs(f - h * f0) <= max(1.5 * rate / DENOISE_FRAME, 0.03 * h * f0)
     return keep
 
 
-def denoise(x, noise, reduce_db=12.0, alpha=.98, keep=None):
+def denoise(x, noise, reduce_db=12.0, alpha=0.98, keep=None):
     """Reduce stationary recording noise (`noise`: its power per bin in this frame size) by up to `reduce_db`.
 
     A short-time Wiener gain per bin from a decision-directed estimate of the a-priori SNR (Ephraim and Malah 1984;
@@ -1474,7 +1740,7 @@ def denoise(x, noise, reduce_db=12.0, alpha=.98, keep=None):
     G = np.empty_like(gamma)
     prev_g, prev_gamma = np.ones(gamma.shape[1]), np.ones(gamma.shape[1])
     for t in range(len(gamma)):
-        xi = alpha * prev_g ** 2 * prev_gamma + (1 - alpha) * np.maximum(gamma[t] - 1, 0)
+        xi = alpha * prev_g**2 * prev_gamma + (1 - alpha) * np.maximum(gamma[t] - 1, 0)
         g = np.maximum(xi / (1 + xi), floor)
         G[t], prev_g, prev_gamma = g, g, gamma[t]
     G[:, 1:-1] = (G[:, :-2] + G[:, 1:-1] + G[:, 2:]) / 3
@@ -1482,12 +1748,11 @@ def denoise(x, noise, reduce_db=12.0, alpha=.98, keep=None):
         G[:, keep] = 1.0
     y = np.fft.irfft(X * G[:, :, None], n=DENOISE_FRAME, axis=1) * win[None, :, None]
     out = np.zeros((size, ch))
-    count = len(y)
     for j in range(DENOISE_FRAME // DENOISE_HOP):
-        seg = y[:, j * DENOISE_HOP:(j + 1) * DENOISE_HOP, :].reshape(-1, ch)
-        out[j * DENOISE_HOP:j * DENOISE_HOP + len(seg)] += seg
+        seg = y[:, j * DENOISE_HOP : (j + 1) * DENOISE_HOP, :].reshape(-1, ch)
+        out[j * DENOISE_HOP : j * DENOISE_HOP + len(seg)] += seg
     # A periodic Hann window (the product of the two square roots) sums to 2 at a quarter-frame hop.
-    return (out[DENOISE_FRAME:DENOISE_FRAME + n] / 2).astype(dtype)
+    return (out[DENOISE_FRAME : DENOISE_FRAME + n] / 2).astype(dtype)
 
 
 CLICK_FRAME, CLICK_HOP = 1024, 128
@@ -1503,6 +1768,7 @@ def _side_means(L, near, far):
     def mean(lo, hi):
         lo, hi = np.clip(lo, 0, n), np.clip(hi, 0, n)
         return (c[hi] - c[lo]) / np.maximum(hi - lo, 1)[:, None], hi > lo
+
     before, has_b = mean(t - far, t - near + 1)
     after, has_a = mean(t + near, t + far + 1)
     before[~has_b] = after[~has_b]
@@ -1510,7 +1776,7 @@ def _side_means(L, near, far):
     return before, after
 
 
-def find_clicks(x, rate, after=.15, share=.4, rise_db=6.0, strength_db=6.0, alone=.25, alone_db=4.0, longest=.15):
+def find_clicks(x, rate, after=0.15, share=0.4, rise_db=6.0, strength_db=6.0, alone=0.25, alone_db=4.0, longest=0.15):
     """Mechanical clicks in a ringing take (a key or the action knocking while the string rings on): spans of
     samples [start, end, strength_db], `after` seconds past the onset at the earliest.
 
@@ -1524,14 +1790,14 @@ def find_clicks(x, rate, after=.15, share=.4, rise_db=6.0, strength_db=6.0, alon
     L = 10 * np.log10(np.abs(X[:, :, 0]) ** 2 + 1e-30)
     f = np.fft.rfftfreq(CLICK_FRAME, 1 / rate)
     wide = (f >= 2000) & (f < 12000)
-    before, behind = _side_means(L[:, wide], int(.05 * rate / CLICK_HOP), int(.12 * rate / CLICK_HOP))
+    before, behind = _side_means(L[:, wide], int(0.05 * rate / CLICK_HOP), int(0.12 * rate / CLICK_HOP))
     lifted = (L[:, wide] - np.maximum(before, behind) > rise_db).mean(axis=1)
     band = 10 * np.log10((10 ** (L[:, (f >= 3000) & (f < 12000)] / 10)).sum(axis=1) + 1e-30)
-    band = np.maximum(band, band.max() - 100)                     # the zeros padded past either end
-    near, far = int(.02 * rate / CLICK_HOP), int(.11 * rate / CLICK_HOP)
+    band = np.maximum(band, band.max() - 100)  # the zeros padded past either end
+    near, far = int(0.02 * rate / CLICK_HOP), int(0.11 * rate / CLICK_HOP)
     window = np.lib.stride_tricks.sliding_window_view(np.pad(band, far, mode='edge'), 2 * far + 1)
-    rise = band - np.median(np.concatenate([window[:, :far - near + 1], window[:, far + near:]], axis=1), axis=1)
-    starts = np.arange(len(L)) * CLICK_HOP - CLICK_FRAME          # frame t holds x[starts[t]:starts[t] + CLICK_FRAME]
+    rise = band - np.median(np.concatenate([window[:, : far - near + 1], window[:, far + near :]], axis=1), axis=1)
+    starts = np.arange(len(L)) * CLICK_HOP - CLICK_FRAME  # frame t holds x[starts[t]:starts[t] + CLICK_FRAME]
     events, t = [], int(np.searchsorted(starts, after * rate))
     while t < len(L):
         if lifted[t] <= share / 4 and rise[t] <= 2:
@@ -1540,7 +1806,7 @@ def find_clicks(x, rate, after=.15, share=.4, rise_db=6.0, strength_db=6.0, alon
         first = t
         while t + 1 < len(L) and (lifted[t + 1] > share / 4 or rise[t + 1] > 2):
             t += 1
-        events.append((first, t, float(lifted[first:t + 1].max()), float(rise[first:t + 1].max())))
+        events.append((first, t, float(lifted[first : t + 1].max()), float(rise[first : t + 1].max())))
         t += 1
     reach = int(alone * rate / CLICK_HOP)
     spans = []
@@ -1591,16 +1857,27 @@ def declick(x, rate, spans, margin_db=1.5, reference=4):
         frames = np.fft.irfft(X, n=CLICK_FRAME, axis=1) * win[None, :, None]
         out = np.zeros((size, seg.shape[1]))
         for t in range(len(frames)):
-            out[t * CLICK_HOP:t * CLICK_HOP + CLICK_FRAME] += frames[t]
+            out[t * CLICK_HOP : t * CLICK_HOP + CLICK_FRAME] += frames[t]
         # A periodic Hann window (the product of the two square roots) sums to frame / (2 hop) at that hop.
-        out = out[CLICK_FRAME:CLICK_FRAME + len(seg)] / (CLICK_FRAME / (2 * CLICK_HOP))
+        out = out[CLICK_FRAME : CLICK_FRAME + len(seg)] / (CLICK_FRAME / (2 * CLICK_HOP))
         w0, w1 = max(0, st[inside[0]]), min(len(seg), en[inside[-1]])
-        y[a0 + w0:a0 + w1] = out[w0:w1]
+        y[a0 + w0 : a0 + w1] = out[w0:w1]
     return y
 
 
-def steady_loop(x, rate, loop, sag_db=2.0, crossfade=0.15, found=False, noise_db=4.0, period_search=False, f0=None,
-                min_loop=0.8, match_seconds=0.0):
+def steady_loop(
+    x,
+    rate,
+    loop,
+    sag_db=2.0,
+    crossfade=0.15,
+    found=False,
+    noise_db=4.0,
+    period_search=False,
+    f0=None,
+    min_loop=0.8,
+    match_seconds=0.0,
+):
     """A recorded loop whose end sags (the player easing off at the end of the take) pulses on every repeat.  This
     keeps the loop start, moves the end back to the last point where the 0.3 s before it stays within `sag_db` of the
     loop's median level, then within 25 ms to where the last 20 ms best match the 20 ms before the loop start, and
@@ -1613,14 +1890,16 @@ def steady_loop(x, rate, loop, sag_db=2.0, crossfade=0.15, found=False, noise_db
     correlation)."""
     ls, le = loop
     mono = x.mean(axis=1) if x.ndim == 2 else x
-    hop, span = int(.05 * rate), 6
-    level = np.array([20 * np.log10(np.sqrt(np.mean(mono[i:i + hop] ** 2)) + 1e-12) for i in range(ls, le - hop + 1, hop)])
+    hop, span = int(0.05 * rate), 6
+    level = np.array(
+        [20 * np.log10(np.sqrt(np.mean(mono[i : i + hop] ** 2)) + 1e-12) for i in range(ls, le - hop + 1, hop)]
+    )
     if found:
         # A take with no loop of its own may hold noises (a key, a valve, a breath) that a loop would repeat every
         # cycle: the loop takes the longest stretch between frames more than `noise_db` over the median of their own
         # half second (slow beating between organ ranks or a bow's swell moves that median along), 0.3 s clear of each.
         # A tremolo flickers by itself and needs a higher threshold.
-        local = np.array([np.median(level[max(0, i - 5):i + 6]) for i in range(len(level))])
+        local = np.array([np.median(level[max(0, i - 5) : i + 6]) for i in range(len(level))])
         noise = np.flatnonzero(level - local > noise_db)
         if len(noise):
             edges = [-1 - span] + list(noise) + [len(level) + span]
@@ -1629,54 +1908,58 @@ def steady_loop(x, rate, loop, sag_db=2.0, crossfade=0.15, found=False, noise_db
             if b - a >= 16:
                 ls, le, level = ls + a * hop, ls + b * hop, level[a:b]
     floor = np.median(level) - sag_db
-    end = next((ls + k * hop for k in range(len(level), span - 1, -1) if level[k - span:k].min() >= floor), le)
+    end = next((ls + k * hop for k in range(len(level), span - 1, -1) if level[k - span : k].min() >= floor), le)
     if end - ls < int(min_loop * rate):
         end = ls + int(min_loop * rate) if found else le
-    w = int(.02 * rate)
-    ref = mono[ls - w:ls]
+    w = int(0.02 * rate)
+    ref = mono[ls - w : ls]
+
     def match(c):
-        seg = mono[c - w:c]
+        seg = mono[c - w : c]
         return float(np.dot(seg, ref) / (np.linalg.norm(seg) * np.linalg.norm(ref) + 1e-12))
+
     if period_search and f0:
         # The end is searched over the last 0.3 s of the steady part, keeping at least 0.5 s of loop, and always over
         # at least 1.2 periods (or 25 ms) even where the steady part is short.
         w = min(max(w, int(rate / f0), int(match_seconds * rate)), ls)
-        ref = mono[ls - w:ls]
-        least = max(int(.025 * rate), int(1.2 * rate / f0))
-        lower = max(ls + w, min(max(end - int(.3 * rate), ls + int(min(.5, min_loop) * rate)), end - least))
-        segs = np.lib.stride_tricks.sliding_window_view(mono[lower - w:end], w)
-        scores = segs @ ref / (np.sqrt((segs ** 2).sum(axis=1)) * np.linalg.norm(ref) + 1e-12)
+        ref = mono[ls - w : ls]
+        least = max(int(0.025 * rate), int(1.2 * rate / f0))
+        lower = max(ls + w, min(max(end - int(0.3 * rate), ls + int(min(0.5, min_loop) * rate)), end - least))
+        segs = np.lib.stride_tricks.sliding_window_view(mono[lower - w : end], w)
+        scores = segs @ ref / (np.sqrt((segs**2).sum(axis=1)) * np.linalg.norm(ref) + 1e-12)
         end = lower + int(np.argmax(scores))
     else:
-        end = max(range(end - int(.025 * rate), end + 1), key=match)
+        end = max(range(end - int(0.025 * rate), end + 1), key=match)
     score = match(end)
-    n = min(int(crossfade * rate), ls - int(.25 * rate))
+    n = min(int(crossfade * rate), ls - int(0.25 * rate))
     if n > 0:
-        t = ((np.arange(n) + .5) / n)[:, None]
+        t = ((np.arange(n) + 0.5) / n)[:, None]
         # Matched in phase the two stretches add like one signal (gains summing to 1); otherwise keep their power.
-        a, b = (1 - t, t) if score > .5 else (np.cos(t * np.pi / 2), np.sin(t * np.pi / 2))
+        a, b = (1 - t, t) if score > 0.5 else (np.cos(t * np.pi / 2), np.sin(t * np.pi / 2))
         x = x.copy()
-        x[end - n:end] = x[end - n:end] * a + x[ls - n:ls] * b
-    return np.concatenate([x[:end], x[ls:ls + 16]]), (ls, end), score
+        x[end - n : end] = x[end - n : end] * a + x[ls - n : ls] * b
+    return np.concatenate([x[:end], x[ls : ls + 16]]), (ls, end), score
+
 
 def attack_end(x, rate, loop=None, margin=0.02, cap=0.6):
     """Where a sustained take has finished its attack, in samples: the first 10 ms frame within 2 dB of the take's
     steady level (the median over its loop, or from 0.4 to 2.5 s), plus `margin`.  A legato note starts there, as SFZ
     legato regions skip a sustained sample's start with `offset`; it stays under `cap` seconds and before the loop."""
     mono = x.mean(axis=1) if x.ndim == 2 else x
-    hop = int(.01 * rate)
+    hop = int(0.01 * rate)
     frames = len(mono) // hop
     if frames < 10:
         return 0
-    level = 20 * np.log10(np.sqrt(np.mean(mono[:frames * hop].reshape(frames, hop) ** 2, axis=1)) + 1e-12)
-    a, b = (loop[0] // hop, loop[1] // hop) if loop else (int(.4 * rate) // hop, min(frames, int(2.5 * rate) // hop))
+    level = 20 * np.log10(np.sqrt(np.mean(mono[: frames * hop].reshape(frames, hop) ** 2, axis=1)) + 1e-12)
+    a, b = (loop[0] // hop, loop[1] // hop) if loop else (int(0.4 * rate) // hop, min(frames, int(2.5 * rate) // hop))
     if b - a < 5:
         return 0
     reached = np.flatnonzero(level[:b] >= np.median(level[a:b]) - 2.0)
     end = min(cap, (reached[0] + 1) * hop / rate + margin if len(reached) else 0.0)
     if loop:
-        end = min(end, loop[0] / rate - .02)
+        end = min(end, loop[0] / rate - 0.02)
     return max(0, int(end * rate))
+
 
 def _borrowed_cb(layer, src, dyn):
     """With `borrowed_level: "served"`, a dynamic borrowed from a louder one plays that much quieter (centibels of
@@ -1687,6 +1970,7 @@ def _borrowed_cb(layer, src, dyn):
     if src == dyn or layer.get('borrowed_level') != 'served' or not shape:
         return 0
     return max(0, int(round(10 * (shape[src] - shape[dyn]))))
+
 
 def _derived_presets(pspec, contexts, stored, instruments, presets, receipt, root):
     """The `dynamic_layers` and `legato` presets of a sustained preset.
@@ -1706,7 +1990,13 @@ def _derived_presets(pspec, contexts, stored, instruments, presets, receipt, roo
         return
     count = max(len(c['layer']['dynamics']) for c in contexts)
     neutral = sf2.override(sf2.VELOCITY_TO_ATTENUATION, 0) + sf2.override(sf2.VELOCITY_TO_FILTER, 0)
-    report = {'preset': pspec['name'], 'program': pspec['program'], 'layer_banks': [], 'legato_banks': [], 'legato_offsets_ms': []}
+    report = {
+        'preset': pspec['name'],
+        'program': pspec['program'],
+        'layer_banks': [],
+        'legato_banks': [],
+        'legato_offsets_ms': [],
+    }
     patched = {}
     for kind, base in (('layer', dl['bank']), ('legato', leg['bank'] if leg else None)):
         if base is None:
@@ -1725,13 +2015,25 @@ def _derived_presets(pspec, contexts, stored, instruments, presets, receipt, roo
                         continue
                     lo_key, hi_key = c['keymap'][note]
                     have = [d for d in order if (note, d) in by]
-                    src = dyn if (note, dyn) in by else min(have, key=lambda d: (abs(order.index(d) - order.index(dyn)), -order.index(d)))
+                    src = (
+                        dyn
+                        if (note, dyn) in by
+                        else min(have, key=lambda d: (abs(order.index(d) - order.index(dyn)), -order.index(d)))
+                    )
                     group = sorted(by[(note, src)], key=lambda e: str(e['rr']))
                     quieter = _borrowed_cb(layer, src, dyn)
                     for pos, e in enumerate(group):
                         ids, _, lift_cb = stored[_store_key(e, layer)]
-                        fine = 0 if e['cents'] is None or abs(e['cents']) > layer.get('max_correction_cents', 45) else -int(round(e['cents']))
-                        spans = [(v, min(127, v + 15)) for v in range(1, 128, 16) if ((v - 1) // 16) % len(group) == pos] if len(group) > 1 else [(1, 127)]
+                        fine = (
+                            0
+                            if e['cents'] is None or abs(e['cents']) > layer.get('max_correction_cents', 45)
+                            else -int(round(e['cents']))
+                        )
+                        spans = (
+                            [(v, min(127, v + 15)) for v in range(1, 128, 16) if ((v - 1) // 16) % len(group) == pos]
+                            if len(group) > 1
+                            else [(1, 127)]
+                        )
                         offset = attack_end(e['x'], e['rate'], e.get('loop')) if kind == 'legato' else 0
                         if kind == 'legato':
                             report['legato_offsets_ms'].append(round(1000 * offset / e['rate'], 1))
@@ -1745,27 +2047,42 @@ def _derived_presets(pspec, contexts, stored, instruments, presets, receipt, roo
                                 if offset:
                                     z[0], z[4] = offset % 32768, offset // 32768
                                 if e.get('loop'):
-                                    z[54] = 3 if layer.get('loop_mode') == 'sustain' else 1   # as the main preset's zones
+                                    # as the main preset's zones
+                                    z[54] = 3 if layer.get('loop_mode') == 'sustain' else 1
                                 if layer.get('exclusive_class'):
                                     z[57] = int(layer['exclusive_class'])
                                 if len(ids) == 2:
                                     z[17] = -500 if ch == 0 else 500
                                 zones.append({'gens': z, 'sample': sid})
-                        if spans:   # a round robin past the eighth has no block of velocities here
+                        if spans:  # a round robin past the eighth has no block of velocities here
                             c['played'].update(ids)
                             if e.get('stored_patch'):
-                                row = patched.setdefault((e['file'], tuple(ids)), {'file': str(e['file'].relative_to(root)), 'banks': [],
-                                                                                   **_patch_row(e, ids)})
+                                row = patched.setdefault(
+                                    (e['file'], tuple(ids)),
+                                    {'file': str(e['file'].relative_to(root)), 'banks': [], **_patch_row(e, ids)},
+                                )
                                 if base + k not in row['banks']:
                                     row['banks'].append(base + k)
                 gens = dict(c['gens'])
                 if kind == 'legato':
                     gens[34] = sf2.timecents(leg.get('attack', 0.01))
-                instruments.append({'name': f'{pspec["name"][:12]} {"dL"[kind == "legato"]}{k + 1}.{len(instruments) - first + 1}',
-                                    'global': gens, 'zones': zones, 'mods': neutral})
-            presets.append({'name': f'{pspec["name"][:15]} {"dL"[kind == "legato"]}{k + 1}', 'bank': base + k,
-                            'program': pspec['program'], 'global': {},
-                            'zones': [{'gens': {}, 'instrument': i} for i in range(first, len(instruments))]})
+                instruments.append(
+                    {
+                        'name': f'{pspec["name"][:12]} {"dL"[kind == "legato"]}{k + 1}.{len(instruments) - first + 1}',
+                        'global': gens,
+                        'zones': zones,
+                        'mods': neutral,
+                    }
+                )
+            presets.append(
+                {
+                    'name': f'{pspec["name"][:15]} {"dL"[kind == "legato"]}{k + 1}',
+                    'bank': base + k,
+                    'program': pspec['program'],
+                    'global': {},
+                    'zones': [{'gens': {}, 'instrument': i} for i in range(first, len(instruments))],
+                }
+            )
             report[f'{kind}_banks'].append(base + k)
     offsets = report.pop('legato_offsets_ms')
     if offsets:
@@ -1774,10 +2091,16 @@ def _derived_presets(pspec, contexts, stored, instruments, presets, receipt, roo
         report['stored_patch'] = list(patched.values())
     receipt.setdefault('derived', []).append(report)
 
+
 def _split_pitches(root):
     """Each note file's measured offset in cents from its name, from the manifest `split` wrote beside the notes."""
-    manifest = files.read_object(unlinked(Path(root) / 'split.json', root, 'the split manifest'), 'a split manifest', needs=(('notes', list, 'the notes split cut'),))
+    manifest = files.read_object(
+        unlinked(Path(root) / 'split.json', root, 'the split manifest'),
+        'a split manifest',
+        needs=(('notes', list, 'the notes split cut'),),
+    )
     return {n['file'].replace('\\', '/'): n['cents'] for n in manifest['notes'] if n.get('cents') is not None}
+
 
 def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
     """Match, load, trim and measure one layer's takes; returns its entries (octave-checked) and per-dynamic medians.
@@ -1798,16 +2121,21 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
     if listing is None:
         listing = loaded[('folder', str(folder))] = audio_files(folder)
     literal = parts is not None and all(f is None for _, f in parts)
-    if literal:   # its one file by its name, not each of the folder's matched against it (a region a file: R x F)
+    if literal:  # its one file by its name, not each of the folder's matched against it (a region a file: R x F)
         names = loaded.get(('names', str(folder)))
         if names is None:
             names = loaded[('names', str(folder))] = {f.name: f for f in listing}
         listing = [names[parts[0][0]]] if parts[0][0] in names else []
     for f in listing:
         m = rx.fullmatch(f.name) if rx else template_match(parts, f.name)
-        if m is None:   # a template of no field matches with no fields: {}
+        if m is None:  # a template of no field matches with no fields: {}
             if not literal:
-                receipt['files'].append({'file': str(f.relative_to(root)), 'skipped': f'name does not match {"pattern" if rx else "template"}'})
+                receipt['files'].append(
+                    {
+                        'file': str(f.relative_to(root)),
+                        'skipped': f'name does not match {"pattern" if rx else "template"}',
+                    }
+                )
             continue
         g = m.groupdict() if rx else m
         dyn = g.get('dyn') or 'default'
@@ -1821,18 +2149,28 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
         if 'pitches' in layer and measured is None:
             receipt['files'].append({'file': str(f.relative_to(root)), 'skipped': 'position not in the layer pitches'})
             continue
-        named = (layer['root'] if 'root' in layer else round(measured) if measured is not None
-                 else note_number(g['note']) + layer.get('octave_offset', 0))
-        if not 0 <= named <= 127:   # Cb-1 is -1, B9 131: one stopped the bank's writer, the other left the preset no sample
-            raise ValueError(f'{f.relative_to(root).as_posix()}: its key is MIDI {named}' + (f' (note {g["note"]})' if g.get('note') else '')
-                             + ', outside 0-127; rename the take or leave it out')
+        named = (
+            layer['root']
+            if 'root' in layer
+            else round(measured)
+            if measured is not None
+            else note_number(g['note']) + layer.get('octave_offset', 0)
+        )
+        # Cb-1 is -1, B9 131: one stopped the bank's writer, the other left the preset no sample
+        if not 0 <= named <= 127:
+            raise ValueError(
+                f'{f.relative_to(root).as_posix()}: its key is MIDI {named}'
+                + (f' (note {g["note"]})' if g.get('note') else '')
+                + ', outside 0-127; rename the take or leave it out'
+            )
         if split_cents is not None:
             rel = f.relative_to(root).as_posix()
             if rel not in split_cents:
                 raise ValueError(f'{rel}: not in split.json')
             measured = named + split_cents[rel] / 100
-        if 'tune_cents' in layer:   # an SFZ region's tune: played that many cents sharp, as a take that much flat is
+        if 'tune_cents' in layer:  # an SFZ region's tune: played that many cents sharp, as a take that much flat is
             measured = named - layer['tune_cents'] / 100
+
         # Every microphone recorded the same take in its own folder, under the same file name or one that differs by the
         # microphone's own tag (`name`: [text in the first microphone's file name, text in this one's]).
         # (Named takes, not files: a local `files` hid the module, and the denoise of notes cut by split, which reads
@@ -1842,16 +2180,25 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             there = under(mic['dir'], 'microphone dir')
             # One name in that folder: a separator, "..", or on Windows a drive ("D:take.wav", which a path joined to
             # it starts from) names another place.
-            if '/' in name or '\\' in name or name in ('.', '..') or (there / name).parent != there or (there / name).name != name:
-                raise ValueError(f'{name!r}: a microphone\'s `name` changes a take\'s file name, not its folder')
+            if (
+                '/' in name
+                or '\\' in name
+                or name in ('.', '..')
+                or (there / name).parent != there
+                or (there / name).name != name
+            ):
+                raise ValueError(f"{name!r}: a microphone's `name` changes a take's file name, not its folder")
             return there / name
+
         takes = [f] + [take_of(mic) for mic in (mics or [])[1:]]
         for take in takes:
             unlinked(take, root, 'a take')
         for other in takes[1:]:
             if not other.is_file():
                 raise ValueError(f'{other.relative_to(root)}: no take for this microphone')
-        entries.append({'file': f, 'files': takes, 'named': named, 'dyn': dyn, 'rr': g.get('rr') or '1', 'measured': measured})
+        entries.append(
+            {'file': f, 'files': takes, 'named': named, 'dyn': dyn, 'rr': g.get('rr') or '1', 'measured': measured}
+        )
     if not entries:
         raise ValueError(f'No samples matched {folder.relative_to(root)}')
     # Load, trim, measure pitch and level.
@@ -1868,8 +2215,11 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
         # it was split (the manifest stores it, rounded, so every build gets the same numbers).  A recording played
         # without pauses borrows the median, band by band, of the recordings of the same layer and dynamic that have
         # one (one session, one setup), or of all the layer's.
-        manifest = files.read_object(unlinked(root / 'split.json', root, 'the split manifest'), 'a split manifest',
-                                     needs=(('notes', list, 'the notes split cut'), ('sources', list, 'the recordings it cut them from')))
+        manifest = files.read_object(
+            unlinked(root / 'split.json', root, 'the split manifest'),
+            'a split manifest',
+            needs=(('notes', list, 'the notes split cut'), ('sources', list, 'the recordings it cut them from')),
+        )
         bands = {s['file']: s.get('noise_bands') for s in manifest['sources']}
         source_of = {n['file']: n['source'] for n in manifest['notes']}
         measured = {}
@@ -1883,7 +2233,9 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             rel = e['file'].relative_to(root).as_posix()
             near = measured.get(e['dyn']) or everywhere
             if rel in source_of and rel not in per_take and near:
-                per_take[rel] = [round(float(v), 1) for v in np.median(np.array([near[s] for s in sorted(near)]), axis=0)]
+                per_take[rel] = [
+                    round(float(v), 1) for v in np.median(np.array([near[s] for s in sorted(near)]), axis=0)
+                ]
                 profile_from[rel] = 'same dynamic' if measured.get(e['dyn']) else 'same layer'
     if dn:
         # Takes without a measured recording: the noise of each recorded dynamic, the quiet frames of its takes pooled
@@ -1908,51 +2260,93 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
         # note where the high-pass or the loop's pitch follows it, and the measured pitch where the partials the
         # denoiser keeps follow it), so a layer that trims or measures it otherwise loads its own.
         rel = e['file'].relative_to(root).as_posix()
-        cleaned_with = (per_take[rel] if dn and rel in per_take else
-                        hashlib.sha256(np.ascontiguousarray(noise[e['dyn']]).tobytes()).hexdigest() if dn and e['dyn'] in noise else None)
-        # (onset_db as written: absent apart from -45 written out, as 0.7 kept them apart, and from null, step 3's "keep
-        # the take from its first frame")
-        key = json.dumps([[str(f) for f in e['files']], mics, layer.get('onset_db', 'unset'), layer.get('onset', 'level'), layer.get('max_seconds'), layer.get('ring_db'),
-                          layer.get('level'), layer.get('loop'), layer.get('loop_window'), layer.get('loop_repair'), dn, cleaned_with, dc, hpf,
-                          e['named'] if looped or hpf else None,
-                          e['measured'] if dn and dn.get('keep_partials_below') else None] + ([['close_hiss', close]] if close is not None else [])
-                         + ([['span', layer.get('span'), layer.get('loop_points')]] if 'span' in layer or 'loop_points' in layer else [])
-                         # the pitch the tone reading listens for (one file at two roots shared the first one's cut)
-                         + ([['tone', e['measured'] if e['measured'] is not None else e['named']]] if layer.get('onset') == 'tone' else []))
+        cleaned_with = (
+            per_take[rel]
+            if dn and rel in per_take
+            else hashlib.sha256(np.ascontiguousarray(noise[e['dyn']]).tobytes()).hexdigest()
+            if dn and e['dyn'] in noise
+            else None
+        )
+        # (onset_db as written: absent apart from -45 written out, as 0.7 kept them apart, and from null, which keeps
+        # the take from its first frame)
+        key = json.dumps(
+            [
+                [str(f) for f in e['files']],
+                mics,
+                layer.get('onset_db', 'unset'),
+                layer.get('onset', 'level'),
+                layer.get('max_seconds'),
+                layer.get('ring_db'),
+                layer.get('level'),
+                layer.get('loop'),
+                layer.get('loop_window'),
+                layer.get('loop_repair'),
+                dn,
+                cleaned_with,
+                dc,
+                hpf,
+                e['named'] if looped or hpf else None,
+                e['measured'] if dn and dn.get('keep_partials_below') else None,
+            ]
+            + ([['close_hiss', close]] if close is not None else [])
+            + (
+                [['span', layer.get('span'), layer.get('loop_points')]]
+                if 'span' in layer or 'loop_points' in layer
+                else []
+            )
+            # the pitch the tone reading listens for (one file at two roots shared the first one's cut)
+            + (
+                [['tone', e['measured'] if e['measured'] is not None else e['named']]]
+                if layer.get('onset') == 'tone'
+                else []
+            )
+        )
         if key not in loaded:
             x, info = mic_mix(e['files'], mics, ffmpeg) if mics else read_audio(e['file'], ffmpeg)
             cut = 0
-            if 'span' in layer:   # an SFZ region's offset and end, in the file's own frames
+            if 'span' in layer:  # an SFZ region's offset and end, in the file's own frames
                 cut, end = layer['span'][0], min(layer['span'][1], len(x))
                 if not 0 <= cut < end:
-                    raise ValueError(f'{e["file"].name}: offset {cut} and end {layer["span"][1]} leave nothing of its {len(x)} frames')
+                    raise ValueError(
+                        f'{e["file"].name}: offset {cut} and end {layer["span"][1]} leave nothing of its {len(x)} frames'
+                    )
                 x = x[cut:end]
             if hpf:
                 f0 = 440.0 * 2 ** ((e['named'] - 69) / 12)
                 x = highpass(x, info['rate'], min(hpf.get('max_hz', 120.0), hpf.get('ratio', 0.73) * f0))
             closed = None
-            if close is not None:           # `{}` asks for it with its defaults
-                x, closed = close_settled_bands(x, info['rate'], float(close.get('from_hz', 1000.0)), float(close.get('settled_db', 6.0)),
-                                                float(close.get('not_before_s', 0.06)))
+            if close is not None:  # `{}` asks for it with its defaults
+                x, closed = close_settled_bands(
+                    x,
+                    info['rate'],
+                    float(close.get('from_hz', 1000.0)),
+                    float(close.get('settled_db', 6.0)),
+                    float(close.get('not_before_s', 0.06)),
+                )
             noise_db = noise_from = None
-            keep = (partial_bins(e['measured'], dn['keep_partials_below'], info['rate'])
-                    if dn and dn.get('keep_partials_below') and e['measured'] is not None else None)
+            keep = (
+                partial_bins(e['measured'], dn['keep_partials_below'], info['rate'])
+                if dn and dn.get('keep_partials_below') and e['measured'] is not None
+                else None
+            )
             if dn and rel in per_take:
                 profile = bands_to_bins(per_take[rel], info['rate'])
                 x = denoise(x, profile, dn.get('reduce_db', 12.0), keep=keep)
-                noise_db = round(10 * math.log10(4 * profile.sum() / DENOISE_FRAME ** 2 + 1e-30), 1)
+                noise_db = round(10 * math.log10(4 * profile.sum() / DENOISE_FRAME**2 + 1e-30), 1)
                 noise_from = profile_from[rel]
             elif dn and e['dyn'] in noise:
                 x = denoise(x, noise[e['dyn']], dn.get('reduce_db', 12.0), keep=keep)
-                noise_db = round(10 * math.log10(4 * noise[e['dyn']].sum() / DENOISE_FRAME ** 2 + 1e-30), 1)
+                noise_db = round(10 * math.log10(4 * noise[e['dyn']].sum() / DENOISE_FRAME**2 + 1e-30), 1)
                 noise_from = 'quiet frames'
             # Short articulations use a higher threshold so pre-attack bow/breath noise is cut.
             threshold = layer.get('onset_db', -45.0)
-            start = onset(x, info['rate'], threshold) if threshold is not None else 0   # None: kept as cut (an SFZ region's offset)
+            # None: kept as cut (an SFZ region's offset)
+            start = onset(x, info['rate'], threshold) if threshold is not None else 0
             trimmed = 0
-            if layer.get('onset') == 'stroke':   # from just before the stroke, over the room's sound
+            if layer.get('onset') == 'stroke':  # from just before the stroke, over the room's sound
                 trimmed = stroke(x, info['rate'])
-            elif layer.get('onset') == 'tone':   # from just before its own pitch strikes (stroke() where that reads too weak)
+            # from just before its own pitch strikes (stroke() where that reads too weak)
+            elif layer.get('onset') == 'tone':
                 found = tone_stroke(x, info['rate'], e['measured'] if e['measured'] is not None else e['named'])
                 trimmed = found if found is not None else stroke(x, info['rate'])
             if trimmed > start:
@@ -1960,8 +2354,10 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                 # stroke, so its first frame does not click
                 start = trimmed
                 x = np.array(x[start:])
-                fade = min(len(x), int(.004 * info['rate']))
-                x[:fade] *= (.5 - .5 * np.cos(np.pi * np.arange(fade) / max(1, fade))).reshape(-1, *([1] * (x.ndim - 1)))
+                fade = min(len(x), int(0.004 * info['rate']))
+                x[:fade] *= (0.5 - 0.5 * np.cos(np.pi * np.arange(fade) / max(1, fade))).reshape(
+                    -1, *([1] * (x.ndim - 1))
+                )
             else:
                 x = x[start:]
             # `declick` (options of find_clicks, {} for its defaults): a take that rings on while the action knocks
@@ -1976,23 +2372,28 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                 ls, le = info['loops'][0]
                 if ls < cut + start:
                     raise ValueError(f'{e["file"].name}: the silence trim reaches into the recorded loop')
-                if le > cut + start + len(x):   # an SFZ region's end short of the file's loop
-                    raise ValueError(f'{e["file"].name}: the end kept, frame {cut + start + len(x)}, cuts into the recorded loop {ls}-{le}')
+                if le > cut + start + len(x):  # an SFZ region's end short of the file's loop
+                    raise ValueError(
+                        f'{e["file"].name}: the end kept, frame {cut + start + len(x)}, cuts into the recorded loop {ls}-{le}'
+                    )
                 loop = (ls - cut - start, le - cut - start)
-            elif layer.get('loop') == 'points':   # an SFZ region's loop_start and loop_end, in the file's frames
+            elif layer.get('loop') == 'points':  # an SFZ region's loop_start and loop_end, in the file's frames
                 ls, le = layer['loop_points']
-                le = cut + start + len(x) if le is None else le   # null: to the end of what is kept (ARIA's loop with no loop_end)
+                # null: to the end of what is kept (ARIA's loop with no loop_end)
+                le = cut + start + len(x) if le is None else le
                 if not cut + start <= ls < le <= cut + start + len(x):
-                    raise ValueError(f'{e["file"].name}: loop {ls}-{le} lies outside the {len(x)} frames kept from {cut + start}')
+                    raise ValueError(
+                        f'{e["file"].name}: loop {ls}-{le} lies outside the {len(x)} frames kept from {cut + start}'
+                    )
                 loop = (ls - cut - start, le - cut - start)
             elif layer.get('loop') == 'found':
                 # A take recorded without a loop: one is cut from `loop_window` (seconds after the onset), its end
                 # moved back to the last steady point and matched to the start by steady_loop below.
-                a, b = layer.get('loop_window', [.8, 600.0])
-                shortest = layer.get('loop_repair', {}).get('min_loop', .8)
+                a, b = layer.get('loop_window', [0.8, 600.0])
+                shortest = layer.get('loop_repair', {}).get('min_loop', 0.8)
                 # A take too short for the window's start loops from earlier, never inside its first 0.15 s.
                 if len(x) - 8 - int(a * info['rate']) < int(shortest * info['rate']):
-                    a = max(.15, (len(x) - 8) / info['rate'] - shortest - .02)
+                    a = max(0.15, (len(x) - 8) / info['rate'] - shortest - 0.02)
                 loop = (int(a * info['rate']), min(len(x) - 8, int(b * info['rate'])))
                 if loop[1] - loop[0] < int(shortest * info['rate']):
                     raise ValueError(f'{e["file"].name}: less than {shortest} s after {a} s to loop')
@@ -2000,14 +2401,25 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             # so a low piano note keeps 30 s and a high one 4; `max_seconds` still caps it.
             ring_end = None
             if layer.get('ring_db') is not None and not loop:
-                env = np.sqrt(np.convolve((x.astype(np.float64) ** 2).mean(axis=1), np.ones(int(.05 * info['rate'])) / int(.05 * info['rate']), mode='same'))
+                env = np.sqrt(
+                    np.convolve(
+                        (x.astype(np.float64) ** 2).mean(axis=1),
+                        np.ones(int(0.05 * info['rate'])) / int(0.05 * info['rate']),
+                        mode='same',
+                    )
+                )
                 above = np.flatnonzero(env > float(env.max()) * 10 ** (layer['ring_db'] / 20))
                 ring_end = int(above[-1]) + int(0.05 * info['rate']) if len(above) else len(x)
             if layer.get('max_seconds') or ring_end is not None:
-                n = min(int(layer['max_seconds'] * info['rate']) if layer.get('max_seconds') else len(x), ring_end if ring_end is not None else len(x))
+                n = min(
+                    int(layer['max_seconds'] * info['rate']) if layer.get('max_seconds') else len(x),
+                    ring_end if ring_end is not None else len(x),
+                )
                 if n < 1:
-                    raise ValueError(f'{e["file"].name}: max_seconds {layer["max_seconds"]} keeps no sample at '
-                                     f'{info["rate"]} Hz; give it a positive length')
+                    raise ValueError(
+                        f'{e["file"].name}: max_seconds {layer["max_seconds"]} keeps no sample at '
+                        f'{info["rate"]} Hz; give it a positive length'
+                    )
                 if len(x) > n:
                     if loop and loop[1] > n:
                         raise ValueError(f'{e["file"].name}: max_seconds would cut the recorded loop')
@@ -2018,41 +2430,81 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                     x[-fade:] *= np.linspace(1, 0, fade)[:, None]
             match = None
             if loop and (layer.get('loop_repair') or layer.get('loop') == 'found'):
-                x, loop, match = steady_loop(x, info['rate'], loop, **layer.get('loop_repair', {}),
-                                             found=layer.get('loop') == 'found', f0=440 * 2 ** ((e['named'] - 69) / 12))
+                x, loop, match = steady_loop(
+                    x,
+                    info['rate'],
+                    loop,
+                    **layer.get('loop_repair', {}),
+                    found=layer.get('loop') == 'found',
+                    f0=440 * 2 ** ((e['named'] - 69) / 12),
+                )
             elif loop and len(x) - loop[1] < 8:
                 # Interpolation reads a few frames past the loop end: there they repeat the loop's first frames.
-                x = np.concatenate([x[:loop[1]], x[loop[0]:loop[0] + 16]])
+                x = np.concatenate([x[: loop[1]], x[loop[0] : loop[0] + 16]])
             # A take kept from its first frame (onset_db null: an SFZ's sample) is measured from where it sounds: a second
             # of silence before a tone measured 0, and the preset was refused as silent.
             lead = 0
             if layer.get('onset_db', -45.0) is None and len(x):
                 peaks = np.abs(x).max(axis=1)
                 loud = np.flatnonzero(peaks > 1e-4)
-                if not len(loud):   # quieter than -80 dBFS throughout: from its first sound (it measured 0, then divided
-                    loud = np.flatnonzero(peaks > 0)   # the level match by 0)
+                if not len(loud):  # quieter than -80 dBFS throughout: from its first sound (it measured 0, then divided
+                    loud = np.flatnonzero(peaks > 0)  # the level match by 0)
                 lead = int(loud[0]) if len(loud) else len(x)
-            body = x[lead:lead + int(1.0 * info['rate'])]
+            body = x[lead : lead + int(1.0 * info['rate'])]
             # Sustained layers are matched by early RMS; percussive layers by peak (a take silent throughout: 0).
-            level = (float(np.abs(x).max()) * 0.115 if layer.get('level') == 'peak'
-                     else float(np.sqrt(np.mean(body ** 2))) if len(body) else 0.0)
+            level = (
+                float(np.abs(x).max()) * 0.115
+                if layer.get('level') == 'peak'
+                else float(np.sqrt(np.mean(body**2)))
+                if len(body)
+                else 0.0
+            )
             hashes = [file_hash(f) for f in e['files']]
-            loaded[key] = {'x': x, 'rate': info['rate'], 'loop': loop, 'loop_match': match, 'noise_db': noise_db, 'noise_from': noise_from,
-                           'closed_bands': closed,
-                           'trim_ms': round(1000 * start / info['rate'], 1),
-                           'clicks_ms': [[round(1000 * a / info['rate'], 1), round(1000 * b / info['rate'], 1), s] for a, b, s in clicks],
-                           'rms': level, 'sha256': hashes[0] if not mics else hashlib.sha256(''.join(hashes).encode()).hexdigest(),
-                           'mic_files': ([{'file': str(f.relative_to(root)), 'sha256': h, 'gain': mic.get('gain', 1.0),
-                                           'pan': mic.get('pan')} for f, h, mic in zip(e['files'], hashes, mics)]
-                                         if mics else None)}
+            loaded[key] = {
+                'x': x,
+                'rate': info['rate'],
+                'loop': loop,
+                'loop_match': match,
+                'noise_db': noise_db,
+                'noise_from': noise_from,
+                'closed_bands': closed,
+                'trim_ms': round(1000 * start / info['rate'], 1),
+                'clicks_ms': [
+                    [round(1000 * a / info['rate'], 1), round(1000 * b / info['rate'], 1), s] for a, b, s in clicks
+                ],
+                'rms': level,
+                'sha256': hashes[0] if not mics else hashlib.sha256(''.join(hashes).encode()).hexdigest(),
+                'mic_files': (
+                    [
+                        {
+                            'file': str(f.relative_to(root)),
+                            'sha256': h,
+                            'gain': mic.get('gain', 1.0),
+                            'pan': mic.get('pan'),
+                        }
+                        for f, h, mic in zip(e['files'], hashes, mics)
+                    ]
+                    if mics
+                    else None
+                ),
+            }
         e.update(loaded[key])
         e['take'] = key
         # The pitch follows this layer's own settings and named note, not the first layer that loaded the take: kept
         # apart in the shared cache under its own key (a tuple; the audio's keys are strings).
         rate = loaded[key]['rate']
-        how = ('f0', key, e['named'], layer.get('pitch_source'), tuple(layer.get('spectrum_window', (0.2, 1.2))),
-               layer.get('fmin', 25.0), layer.get('fmax', 4200.0), layer.get('yin_threshold', 0.12),
-               bool(layer.get('pitch_check', True)), split_cents is None)
+        how = (
+            'f0',
+            key,
+            e['named'],
+            layer.get('pitch_source'),
+            tuple(layer.get('spectrum_window', (0.2, 1.2))),
+            layer.get('fmin', 25.0),
+            layer.get('fmax', 4200.0),
+            layer.get('yin_threshold', 0.12),
+            bool(layer.get('pitch_check', True)),
+            split_cents is None,
+        )
         if how not in loaded:
             x = loaded[key]['x']
             if layer.get('pitch_source') == 'spectrum':
@@ -2060,12 +2512,20 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                 # plucked strings recorded over a room's rumble, which can pull YIN or the split's tracker off pitch.
                 loaded[how] = spectral_pitch(x.mean(axis=1), rate, e['named'], how[4])
             else:
-                seg = x[int(0.25 * rate):int(0.85 * rate)].mean(axis=1)
-                loaded[how] = (yin_f0(seg, rate, fmin=how[5], fmax=how[6], threshold=how[7])
-                               if how[8] and how[9] and len(seg) > 2048 else None)
+                seg = x[int(0.25 * rate) : int(0.85 * rate)].mean(axis=1)
+                loaded[how] = (
+                    yin_f0(seg, rate, fmin=how[5], fmax=how[6], threshold=how[7])
+                    if how[8] and how[9] and len(seg) > 2048
+                    else None
+                )
         e['f0'] = loaded[how]
-        e['cents'] = (100 * (e['measured'] - e['named']) if e['measured'] is not None else
-                      None if e['f0'] is None else 1200 * math.log2(e['f0'] / (440 * 2 ** ((e['named'] - 69) / 12))))
+        e['cents'] = (
+            100 * (e['measured'] - e['named'])
+            if e['measured'] is not None
+            else None
+            if e['f0'] is None
+            else 1200 * math.log2(e['f0'] / (440 * 2 ** ((e['named'] - 69) / 12)))
+        )
     checked = [e['cents'] for e in entries if e['cents'] is not None]
     octave_fix = 0
     if checked:
@@ -2079,9 +2539,11 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             # short one): +12 wrote a root of 139 into the bank, -12 stopped its writer
             for e in entries:
                 if not 0 <= e['named'] <= 127:
-                    raise ValueError(f"{e['file'].relative_to(root).as_posix()}: its key is MIDI {e['named'] - octave_fix} by its name and "
-                                     f"{e['named']} with the octave ({octave_fix:+d}) its layer's measured takes agree on, outside 0-127; "
-                                     "rename the take or leave it out")
+                    raise ValueError(
+                        f'{e["file"].relative_to(root).as_posix()}: its key is MIDI {e["named"] - octave_fix} by its name and '
+                        f"{e['named']} with the octave ({octave_fix:+d}) its layer's measured takes agree on, outside 0-127; "
+                        'rename the take or leave it out'
+                    )
     if layer.get('fold_octaves'):
         # The pitch tracker can lock onto the second harmonic or an octave below the note: a reading an octave or two
         # away from the named note, give or take a few cents, is taken as the named note that many cents out.
@@ -2098,10 +2560,14 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
         # the curve of the nearest key that showed them; with none to borrow, or no louder take, it stays as recorded.
         if layer.get('loop'):
             raise ValueError('soft_from is for takes that ring out, not for looped layers')
-        if not isinstance(made, dict) or any(k not in layer['dynamics'] or v not in layer['dynamics'] or k == v for k, v in made.items()):
+        if not isinstance(made, dict) or any(
+            k not in layer['dynamics'] or v not in layer['dynamics'] or k == v for k, v in made.items()
+        ):
             raise ValueError('soft_from maps a recorded dynamic to another recorded dynamic of the layer')
         if any(v in made for v in made.values()):
-            raise ValueError('soft_from: a dynamic that is itself made cannot be the one another is made from; name a recorded one')
+            raise ValueError(
+                'soft_from: a dynamic that is itself made cannot be the one another is made from; name a recorded one'
+            )
         by = {}
         for e in entries:
             by.setdefault((e['dyn'], e['named']), []).append(e)
@@ -2127,7 +2593,10 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             if not curve or curve['clear'] < SOFT_PARTIALS:
                 near = [n for d, n in good if d == e['dyn']]
                 if not near:
-                    e['soft_from'] = {'kept': 'recorded', 'why': 'too few clear partials, and no key to borrow a curve from'}
+                    e['soft_from'] = {
+                        'kept': 'recorded',
+                        'why': 'too few clear partials, and no key to borrow a curve from',
+                    }
                     continue
                 borrowed = min(near, key=lambda n: (abs(n - e['named']), n))
                 own = curve['clear'] if curve else 0
@@ -2135,9 +2604,12 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             else:
                 own = curve['clear']
             e['x'] = soft_from_loud(e['x'], loud['x'], e['rate'], curve)
-            body = e['x'][:int(1.0 * e['rate'])]
-            e['rms'] = (float(np.abs(e['x']).max()) * 0.115 if layer.get('level') == 'peak'
-                        else float(np.sqrt(np.mean(body.astype(np.float64) ** 2))))
+            body = e['x'][: int(1.0 * e['rate'])]
+            e['rms'] = (
+                float(np.abs(e['x']).max()) * 0.115
+                if layer.get('level') == 'peak'
+                else float(np.sqrt(np.mean(body.astype(np.float64) ** 2)))
+            )
             e['f0'], e['cents'], e['trim_ms'] = loud['f0'], loud['cents'], loud['trim_ms']
             # Named by what it was made from: two layers that make the same soft take from different loud ones, or
             # with another key's curve, store two samples.
@@ -2145,15 +2617,25 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             # robin, which is another curve (both layers stored the first one's take).
             shape = hashlib.sha256(json.dumps([curve['hz'], curve['db'], curve['slope']]).encode()).hexdigest()[:16]
             e['take'] = json.dumps([e['take'], 'soft_from', loud['take'], borrowed, shape])
-            for field in ('noise_db', 'noise_from', 'clicks_ms', 'closed_bands'):   # the repairs its samples carry
+            for field in ('noise_db', 'noise_from', 'clicks_ms', 'closed_bands'):  # the repairs its samples carry
                 e[field] = loud.get(field)
-            e['soft_from'] = {'made_from': str(loud['file'].relative_to(root)), 'made_from_sha256': loud['sha256'],
-                              'clear_partials': own, **({'curve_of_key': borrowed} if borrowed is not None else {}),
-                              'last_clear_hz': round(curve['hz'][-1]), 'gain_db_first_partial': round(curve['db'][0], 1),
-                              'gain_db_last_clear': round(curve['db'][-1], 1), 'db_per_octave_above': round(curve['slope'], 1)}
-    layer_med = {d: float(np.median([e['rms'] for e in entries if e['dyn'] == d])) for d in layer['dynamics']
-                 if any(e['dyn'] == d for e in entries)}
+            e['soft_from'] = {
+                'made_from': str(loud['file'].relative_to(root)),
+                'made_from_sha256': loud['sha256'],
+                'clear_partials': own,
+                **({'curve_of_key': borrowed} if borrowed is not None else {}),
+                'last_clear_hz': round(curve['hz'][-1]),
+                'gain_db_first_partial': round(curve['db'][0], 1),
+                'gain_db_last_clear': round(curve['db'][-1], 1),
+                'db_per_octave_above': round(curve['slope'], 1),
+            }
+    layer_med = {
+        d: float(np.median([e['rms'] for e in entries if e['dyn'] == d]))
+        for d in layer['dynamics']
+        if any(e['dyn'] == d for e in entries)
+    }
     return entries, octave_fix, layer_med
+
 
 def _local_levels(entries, width=2):
     """Each note's target level within its dynamic: the median over that note and its `width` nearest recorded
@@ -2166,8 +2648,9 @@ def _local_levels(entries, width=2):
                 level.setdefault(e['named'], []).append(e['rms'])
         notes = sorted(level)
         for i, n in enumerate(notes):
-            out[(n, dyn)] = float(np.median([np.median(level[m]) for m in notes[max(0, i - width):i + width + 1]]))
+            out[(n, dyn)] = float(np.median([np.median(level[m]) for m in notes[max(0, i - width) : i + width + 1]]))
     return out
+
 
 def _across_levels(local, layer_med):
     """`match_notes: "across"`: every recorded dynamic of a note at one level.  Local levels keep each dynamic's own
@@ -2178,6 +2661,7 @@ def _across_levels(local, layer_med):
     for (n, dyn), v in local.items():
         common.setdefault(n, []).append(v / layer_med[dyn])
     return {(n, dyn): float(np.median(common[n])) * layer_med[dyn] for (n, dyn) in local}
+
 
 # `stored_patch`: numbers added to named takes as they are stored, a correction made once to a recording of one
 # of the skill's banks.  They are in a file beside the recipes, which the recipe names with the digest of what it holds,
@@ -2196,31 +2680,60 @@ def read_stored_patch(field, folder=None):
     the hash of its 16-bit words as stored without the patch, "start": the frame the numbers start at, "add": [whole
     numbers of 16 bits]}]}.  The digest is of the parsed document (model.digest), whatever the file's line endings."""
     from musiclib.model import digest
-    if not (isinstance(field, dict) and set(field) == {'file', 'digest'} and isinstance(field['file'], str)
-            and field['file'].endswith('.json') and isinstance(field['digest'], str)
-            and re.fullmatch(r'[0-9a-f]{64}', field['digest'])):
-        raise ValueError('`stored_patch` is {"file": "<name>.json", "digest": "<64 hex digits>"}, a file in the skill\'s '
-                         'references/soundbanks')
+
+    if not (
+        isinstance(field, dict)
+        and set(field) == {'file', 'digest'}
+        and isinstance(field['file'], str)
+        and field['file'].endswith('.json')
+        and isinstance(field['digest'], str)
+        and re.fullmatch(r'[0-9a-f]{64}', field['digest'])
+    ):
+        raise ValueError(
+            '`stored_patch` is {"file": "<name>.json", "digest": "<64 hex digits>"}, a file in the skill\'s '
+            'references/soundbanks'
+        )
     label(field['file'], '`stored_patch` file')
     try:
-        document = files.read_object(Path(folder or PATCH_FOLDER) / field['file'], 'a stored patch', PATCH_BYTES,
-                                     needs=(('takes', dict, 'the numbers to add, by take'),))
+        document = files.read_object(
+            Path(folder or PATCH_FOLDER) / field['file'],
+            'a stored patch',
+            PATCH_BYTES,
+            needs=(('takes', dict, 'the numbers to add, by take'),),
+        )
     except FileNotFoundError:
-        raise ValueError(f'{field["file"]}, which this recipe names, is missing from the skill\'s references/soundbanks: '
-                         'its files are incomplete; install the skill again') from None
+        raise ValueError(
+            f"{field['file']}, which this recipe names, is missing from the skill's references/soundbanks: "
+            'its files are incomplete; install the skill again'
+        ) from None
     if digest(document) != field['digest']:
-        raise ValueError(f'{field["file"]} is not the file its recipe names: its digest differs; the skill\'s files are '
-                         'damaged or from two versions; install the skill again')
+        raise ValueError(
+            f"{field['file']} is not the file its recipe names: its digest differs; the skill's files are "
+            'damaged or from two versions; install the skill again'
+        )
     if not document['takes']:
         raise ValueError(f'{field["file"]} names no take: the bank would come out without a correction')
     for take, channels in document['takes'].items():
-        if not (isinstance(channels, list) and channels and all(
-                isinstance(c, dict) and set(c) == {'before_sha256', 'start', 'add'} and isinstance(c['before_sha256'], str)
-                and re.fullmatch(r'[0-9a-f]{64}', c['before_sha256']) and type(c['start']) is int and c['start'] >= 0
-                and isinstance(c['add'], list) and c['add'] and all(type(v) is int and -32768 <= v <= 32767 for v in c['add'])
-                for c in channels)):
-            raise ValueError(f'{field["file"]}: {take}: a take holds a list of channels, each with "before_sha256", a '
-                             'whole-number "start" and "add", a list of whole numbers of 16 bits')
+        if not (
+            isinstance(channels, list)
+            and channels
+            and all(
+                isinstance(c, dict)
+                and set(c) == {'before_sha256', 'start', 'add'}
+                and isinstance(c['before_sha256'], str)
+                and re.fullmatch(r'[0-9a-f]{64}', c['before_sha256'])
+                and type(c['start']) is int
+                and c['start'] >= 0
+                and isinstance(c['add'], list)
+                and c['add']
+                and all(type(v) is int and -32768 <= v <= 32767 for v in c['add'])
+                for c in channels
+            )
+        ):
+            raise ValueError(
+                f'{field["file"]}: {take}: a take holds a list of channels, each with "before_sha256", a '
+                'whole-number "start" and "add", a list of whole numbers of 16 bits'
+            )
     return document['takes']
 
 
@@ -2232,10 +2745,15 @@ def _refuse_misplaced_patch(spec):
         if isinstance(node, dict):
             return ('stored_patch' in node and id(node) not in layers) or any(holds(v) for v in node.values())
         return isinstance(node, list) and any(holds(v) for v in node)
-    for part, where in (({k: v for k, v in spec.items() if k != 'presets'}, 'the recipe'),
-                        *((p, f'preset {p.get("name")!r}') for p in spec['presets'])):
+
+    for part, where in (
+        ({k: v for k, v in spec.items() if k != 'presets'}, 'the recipe'),
+        *((p, f'preset {p.get("name")!r}') for p in spec['presets']),
+    ):
         if holds(part):
-            raise ValueError(f'`stored_patch` belongs on a layer: {where} holds it outside one, where it would do nothing')
+            raise ValueError(
+                f'`stored_patch` belongs on a layer: {where} holds it outside one, where it would do nothing'
+            )
 
 
 def _store_key(e, layer):
@@ -2265,7 +2783,11 @@ def _take_words(e, full_scale):
         lift_cb = steps * sf2.EMU_ATTENUATION
         x = x * 10 ** (lift_cb / 200)
     rng = np.random.default_rng(int(e['sha256'][:8], 16))  # TPDF dither to 16-bit
-    return np.clip(np.round(x * 32767 + rng.random(x.shape) - rng.random(x.shape)), -32768, 32767).astype(np.int16), gain_db, lift_cb
+    return (
+        np.clip(np.round(x * 32767 + rng.random(x.shape) - rng.random(x.shape)), -32768, 32767).astype(np.int16),
+        gain_db,
+        lift_cb,
+    )
 
 
 def _bind_stored_patch(takes, field, entries, root):
@@ -2290,9 +2812,11 @@ def _patched_words(q, channels, name):
     for ch, c in enumerate(channels):
         found = hashlib.sha256(q[:, ch].astype('<i2').tobytes()).hexdigest()
         if found != c['before_sha256']:
-            raise StoredPatchMismatch(f'{name}: channel {ch + 1} as stored here (SHA-256 {found[:12]}...) is not what its `stored_patch` '
-                                      f'was made for ({c["before_sha256"][:12]}...): the recording, the layer\'s levels or the '
-                                      'rounding of another NumPy differ')
+            raise StoredPatchMismatch(
+                f'{name}: channel {ch + 1} as stored here (SHA-256 {found[:12]}...) is not what its `stored_patch` '
+                f"was made for ({c['before_sha256'][:12]}...): the recording, the layer's levels or the "
+                'rounding of another NumPy differ'
+            )
         a, b = c['start'], c['start'] + len(c['add'])
         if b > len(q):
             raise ValueError(f'{name}: channel {ch + 1}: the `stored_patch` runs to frame {b} of a take of {len(q)}')
@@ -2305,17 +2829,31 @@ def _patched_words(q, channels, name):
 
 def _patch_row(e, ids):
     """What a receipt says of a patched take: its patch, and for each channel the sample holding it, where and how much."""
-    return {'digest': e['stored_patch_digest'], 'channels': [
-        {'sample': sid, 'from_frame': c['start'], 'frames': len(c['add']), 'words_changed': sum(map(bool, c['add'])),
-         'largest_change': max(map(abs, c['add']))} for sid, c in zip(ids, e['stored_patch'])]}
+    return {
+        'digest': e['stored_patch_digest'],
+        'channels': [
+            {
+                'sample': sid,
+                'from_frame': c['start'],
+                'frames': len(c['add']),
+                'words_changed': sum(map(bool, c['add'])),
+                'largest_change': max(map(abs, c['add'])),
+            }
+            for sid, c in zip(ids, e['stored_patch'])
+        ],
+    }
 
 
 def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
     root = Path(root).resolve()  # once: a link below it is refused where the build opens it (contained, unlinked)
     named = iter(naming(spec))  # every layer's naming checked before any recording is read
     _refuse_misplaced_patch(spec)
-    patches = {id(layer): read_stored_patch(layer['stored_patch'], patch_folder)   # so are the corrections
-               for p in spec['presets'] for layer in p['layers'] if 'stored_patch' in layer}
+    patches = {
+        id(layer): read_stored_patch(layer['stored_patch'], patch_folder)  # so are the corrections
+        for p in spec['presets']
+        for layer in p['layers']
+        if 'stored_patch' in layer
+    }
     samples, instruments, presets, receipt = [], [], [], {'spec': spec.get('name'), 'files': [], 'layers': []}
     loaded, stored, unpatched = {}, {}, {}
     for pspec in spec['presets']:
@@ -2331,8 +2869,11 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
         common = max(max(med.values()) for _, _, med in prepared) if shared else None
         for layer, (entries, octave_fix, layer_med) in zip(pspec['layers'], prepared):
             ref = common if shared else max(layer_med.values())
-            if not ref > 0:   # silent takes alone (an SFZ's onset_db null lets them by): nothing to set the others' level by
-                raise ValueError(f'preset {pspec.get("name")!r}: its samples are silent (a level of 0); leave the silent ones out')
+            # silent takes alone (an SFZ's onset_db null lets them by): nothing to set the others' level by
+            if not ref > 0:
+                raise ValueError(
+                    f'preset {pspec.get("name")!r}: its samples are silent (a level of 0); leave the silent ones out'
+                )
             # Optional `layer_levels_db` sets each recorded dynamic's level relative to the loudest one (a soft
             # layer keeps its timbre but stops being 15-25 dB down, and sections in one patch match).
             shape = layer.get('layer_levels_db')
@@ -2341,12 +2882,25 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
             # the median of each dynamic it names (each a division by 0).
             # Where nothing divides by it (no match, and no shape of a dynamic whose median is 0), it is kept as before.
             zero = {d for d in (shape or {}) if d in layer_med and not layer_med[d] > 0}
-            silent = sorted({Path(e['files'][0]).name for e in entries
-                             if not e['rms'] > 0 and (layer.get('match_notes', True) or e['dyn'] in zero)})
+            silent = sorted(
+                {
+                    Path(e['files'][0]).name
+                    for e in entries
+                    if not e['rms'] > 0 and (layer.get('match_notes', True) or e['dyn'] in zero)
+                }
+            )
             if silent:
-                raise ValueError(f'preset {pspec.get("name")!r}: {", ".join(silent)} ' + ('is silent (a level of 0); leave it out' if len(silent) == 1
-                                                                                          else 'are silent (a level of 0); leave them out'))
-            layer_gain = {d: (ref * 10 ** (shape[d] / 20) / m if shape and d in shape else 1.0) for d, m in layer_med.items()}
+                raise ValueError(
+                    f'preset {pspec.get("name")!r}: {", ".join(silent)} '
+                    + (
+                        'is silent (a level of 0); leave it out'
+                        if len(silent) == 1
+                        else 'are silent (a level of 0); leave them out'
+                    )
+                )
+            layer_gain = {
+                d: (ref * 10 ** (shape[d] / 20) / m if shape and d in shape else 1.0) for d, m in layer_med.items()
+            }
             local = _local_levels(entries) if layer.get('match_notes') in ('local', 'across') else None
             if layer.get('match_notes') == 'across':
                 local = _across_levels(local, layer_med)
@@ -2354,10 +2908,20 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                 target = local[(e['named'], e['dyn'])] if local else layer_med[e['dyn']]
                 pull = target / e['rms'] if layer.get('match_notes', True) else 1.0
                 limit = layer.get('match_limit_db', 6)  # how far a take may be pulled; more raises its noise too
-                e['gain'] = (float(np.clip(pull, 10 ** (-limit / 20), 10 ** (limit / 20))) * layer_gain[e['dyn']] * layer.get('gain', 1.0)
-                             * spec.get('target_rms', 0.08) / ref)
-            layer_targets.append({'dir': layer['mics'][0]['dir'] if layer.get('mics') else layer['dir'],
-                                  'octave_fix': octave_fix, 'medians': layer_med})
+                e['gain'] = (
+                    float(np.clip(pull, 10 ** (-limit / 20), 10 ** (limit / 20)))
+                    * layer_gain[e['dyn']]
+                    * layer.get('gain', 1.0)
+                    * spec.get('target_rms', 0.08)
+                    / ref
+                )
+            layer_targets.append(
+                {
+                    'dir': layer['mics'][0]['dir'] if layer.get('mics') else layer['dir'],
+                    'octave_fix': octave_fix,
+                    'medians': layer_med,
+                }
+            )
         if shared:
             # If the kit's loudest hit would clip, the whole kit comes down together, never one sample.
             loudest = max(float(np.abs(e['x']).max()) * e['gain'] for entries, _, _ in prepared for e in entries)
@@ -2373,8 +2937,11 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
             notes = sorted({e['named'] for e in entries})
             # `keys: "auto"` spans the notes found, after any octave fix, plus `key_margin` (2) semitones each side: for a
             # library whose names may sit an octave off, where a fixed range would drop the corrected notes.
-            keys = layer['keys'] if layer['keys'] != 'auto' else [max(0, notes[0] - layer.get('key_margin', 2)),
-                                                                     min(127, notes[-1] + layer.get('key_margin', 2))]
+            keys = (
+                layer['keys']
+                if layer['keys'] != 'auto'
+                else [max(0, notes[0] - layer.get('key_margin', 2)), min(127, notes[-1] + layer.get('key_margin', 2))]
+            )
             keymap = _zones_for(notes, keys)
             vel_ranges = layer['velocity']
             env = layer.get('envelope', {})
@@ -2400,10 +2967,14 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
             mods = []
             if 'velocity_attenuation_cb' in layer:
                 amount = layer['velocity_attenuation_cb']
-                mods += (sf2.linear_velocity_attenuation(amount) if layer.get('velocity_curve') == 'linear'
-                         else sf2.override(sf2.VELOCITY_TO_ATTENUATION, amount))
+                mods += (
+                    sf2.linear_velocity_attenuation(amount)
+                    if layer.get('velocity_curve') == 'linear'
+                    else sf2.override(sf2.VELOCITY_TO_ATTENUATION, amount)
+                )
             if 'velocity_filter_cents' in layer:
                 mods += sf2.override(sf2.VELOCITY_TO_FILTER, layer['velocity_filter_cents'])
+
             def store(e):
                 """Write one source file once (stereo as a linked pair) and return its sample ids."""
                 skey = _store_key(e, layer)
@@ -2415,7 +2986,10 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                 # for, and a preset without the field keeps what it had, before or after the patched one.
                 plain = skey[:4]
                 if plain in stored:
-                    q, gain_db, lift_cb = np.stack([samples[i]['data'] for i in stored[plain][0]], axis=1), *stored[plain][1:]
+                    q, gain_db, lift_cb = (
+                        np.stack([samples[i]['data'] for i in stored[plain][0]], axis=1),
+                        *stored[plain][1:],
+                    )
                 else:
                     q, gain_db, lift_cb = unpatched.get(plain) or _take_words(e, layer.get('full_scale'))
                 e['effective_gain_db'], e['stored_lift_cb'] = gain_db, lift_cb
@@ -2425,9 +2999,17 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                 ids = []
                 for ch in range(q.shape[1]):
                     ids.append(len(samples))
-                    samples.append({'name': f'{e["file"].stem[:15]}{"LR"[ch] if q.shape[1] == 2 else ""}', 'data': q[:, ch],
-                                    'rate': e['rate'], 'root': e['named'], 'correction': 0, 'loop': e.get('loop'),
-                                    'type': (4 if ch == 0 else 2) if q.shape[1] == 2 else 1})
+                    samples.append(
+                        {
+                            'name': f'{e["file"].stem[:15]}{"LR"[ch] if q.shape[1] == 2 else ""}',
+                            'data': q[:, ch],
+                            'rate': e['rate'],
+                            'root': e['named'],
+                            'correction': 0,
+                            'loop': e.get('loop'),
+                            'type': (4 if ch == 0 else 2) if q.shape[1] == 2 else 1,
+                        }
+                    )
                 if len(ids) == 2:
                     samples[ids[0]]['link'], samples[ids[1]]['link'] = ids[1], ids[0]
                 stored[skey] = (ids, gain_db, lift_cb)
@@ -2445,18 +3027,33 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                 for dyn in order:
                     # A dynamic missing for this note borrows the nearest recorded dynamic of the same note.
                     have = [d for d in order if (note, d) in by]
-                    src = dyn if (note, dyn) in by else min(have, key=lambda d: (abs(order.index(d) - order.index(dyn)), -order.index(d)))
+                    src = (
+                        dyn
+                        if (note, dyn) in by
+                        else min(have, key=lambda d: (abs(order.index(d) - order.index(dyn)), -order.index(d)))
+                    )
                     group = sorted(by[(note, src)], key=lambda e: str(e['rr']))
                     vlo, vhi = vel_ranges[dyn]
                     quieter = _borrowed_cb(layer, src, dyn)
                     for pos, e in enumerate(group):
                         ids = store(e)
-                        fine = 0 if e['cents'] is None or abs(e['cents']) > layer.get('max_correction_cents', 45) else -int(round(e['cents']))
+                        fine = (
+                            0
+                            if e['cents'] is None or abs(e['cents']) > layer.get('max_correction_cents', 45)
+                            else -int(round(e['cents']))
+                        )
                         # Round robins alternate in small blocks of neighbouring velocities, so performed
                         # velocity variation also varies the recording (SF2 has no round-robin opcode).
                         block = layer.get('rr_block', 4)
-                        spans = ([(v, min(vhi, v + block - 1)) for v in range(vlo, vhi + 1, block)
-                                  if ((v - vlo) // block) % len(group) == pos] if len(group) > 1 else [(vlo, vhi)])
+                        spans = (
+                            [
+                                (v, min(vhi, v + block - 1))
+                                for v in range(vlo, vhi + 1, block)
+                                if ((v - vlo) // block) % len(group) == pos
+                            ]
+                            if len(group) > 1
+                            else [(vlo, vhi)]
+                        )
                         for span in spans:
                             for ch, sid in enumerate(ids):
                                 z = {43: (lo_key, hi_key), 44: span, 58: e['named']}
@@ -2473,15 +3070,24 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                                 if len(ids) == 2:
                                     z[17] = -500 if ch == 0 else 500
                                 inst_zones.append({'gens': z, 'sample': sid})
-                        row = {'file': str(e['file'].relative_to(root)), 'sha256': e['sha256'], 'root_key': e['named'],
-                               'dynamic': e['dyn'], 'serves_dynamic': dyn, 'round_robin': e['rr'],
-                               **({'served_attenuation_db': quieter / 10} if quieter else {}),
-                               'keys': [lo_key, hi_key], 'velocities': [vlo, vhi],
-                               'f0_hz': None if e['f0'] is None else round(e['f0'], 2),
-                               'deviation_cents': None if e['cents'] is None else round(e['cents'], 1),
-                               'fine_tune_cents': fine, 'trimmed_ms': e['trim_ms'],
-                               'requested_gain_db': round(20 * math.log10(e['gain']), 2),
-                               'applied_gain_db': e.get('effective_gain_db'), 'preset': pspec['name']}
+                        row = {
+                            'file': str(e['file'].relative_to(root)),
+                            'sha256': e['sha256'],
+                            'root_key': e['named'],
+                            'dynamic': e['dyn'],
+                            'serves_dynamic': dyn,
+                            'round_robin': e['rr'],
+                            **({'served_attenuation_db': quieter / 10} if quieter else {}),
+                            'keys': [lo_key, hi_key],
+                            'velocities': [vlo, vhi],
+                            'f0_hz': None if e['f0'] is None else round(e['f0'], 2),
+                            'deviation_cents': None if e['cents'] is None else round(e['cents'], 1),
+                            'fine_tune_cents': fine,
+                            'trimmed_ms': e['trim_ms'],
+                            'requested_gain_db': round(20 * math.log10(e['gain']), 2),
+                            'applied_gain_db': e.get('effective_gain_db'),
+                            'preset': pspec['name'],
+                        }
                         if e.get('mic_files'):
                             row['microphones'] = e['mic_files']
                         if e.get('loop'):
@@ -2492,35 +3098,63 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                             row['denoised_noise_dbfs'] = e['noise_db']
                             row['noise_measured_from'] = e['noise_from']
                         if e.get('clicks_ms'):
-                            row['declicked_ms'] = e['clicks_ms']    # [start, end, 3-12 kHz rise in dB] after the onset
+                            row['declicked_ms'] = e['clicks_ms']  # [start, end, 3-12 kHz rise in dB] after the onset
                         if e.get('soft_from'):
                             row['soft_from'] = e['soft_from']
                         if e.get('closed_bands'):
                             row['closed_bands'] = e['closed_bands']
                         if e.get('stored_lift_cb'):
-                            row['stored_lift_db'] = round(e['stored_lift_cb'] / 10, 2)   # stored this much louder, attenuated as much in the zone
-                        if e.get('stored_patch') and any(hi >= 1 for _, hi in spans):   # on the rows that play it (a take may serve a dynamic in name only)
+                            # stored this much louder, attenuated as much in the zone
+                            row['stored_lift_db'] = round(e['stored_lift_cb'] / 10, 2)
+                        # on the rows that play it (a take may serve a dynamic in name only)
+                        if e.get('stored_patch') and any(hi >= 1 for _, hi in spans):
                             row['stored_patch'] = _patch_row(e, ids)
                         receipt['files'].append(row)
-            contexts.append({'layer': layer, 'entries': entries, 'notes': notes, 'keymap': keymap, 'gens': dict(gens),
-                             'played': {z['sample'] for z in inst_zones if z['gens'][44][1] >= 1}})
-            instrument = {'name': f'{pspec["name"][:16]} {len(instruments) - first_instrument + 1}', 'global': gens,
-                          'zones': inst_zones}
+            contexts.append(
+                {
+                    'layer': layer,
+                    'entries': entries,
+                    'notes': notes,
+                    'keymap': keymap,
+                    'gens': dict(gens),
+                    'played': {z['sample'] for z in inst_zones if z['gens'][44][1] >= 1},
+                }
+            )
+            instrument = {
+                'name': f'{pspec["name"][:16]} {len(instruments) - first_instrument + 1}',
+                'global': gens,
+                'zones': inst_zones,
+            }
             if mods:
                 instrument['mods'] = mods
             instruments.append(instrument)
-        presets.append({'name': pspec['name'][:19], 'bank': pspec.get('bank', 0), 'program': pspec['program'], 'global': {},
-                        'zones': [{'gens': {}, 'instrument': i} for i in range(first_instrument, len(instruments))]})
+        presets.append(
+            {
+                'name': pspec['name'][:19],
+                'bank': pspec.get('bank', 0),
+                'program': pspec['program'],
+                'global': {},
+                'zones': [{'gens': {}, 'instrument': i} for i in range(first_instrument, len(instruments))],
+            }
+        )
         receipt['layers'].append({'preset': pspec['name'], 'layers': layer_targets})
         _derived_presets(pspec, contexts, stored, instruments, presets, receipt, root)
-        for c in contexts:   # a take no zone of its layer or of a preset made from it plays (outside the keys, a round robin no velocity
-            # is left for, or at velocity 0 alone, which MIDI reads as a note's end): the bank would lack the correction, with no word of it
+        # a take no zone of its layer or of a preset made from it plays (outside the keys, a round robin no velocity is
+        # left for, or at velocity 0 alone, which MIDI reads as a note's end): the bank would lack the correction, with
+        # no word of it
+        for c in contexts:
             if id(c['layer']) in patches:
-                unused = sorted(e['file'].name for e in c['entries'] if e.get('stored_patch')
-                                and not c['played'].intersection(stored.get(_store_key(e, c['layer']), ((),))[0]))
+                unused = sorted(
+                    e['file'].name
+                    for e in c['entries']
+                    if e.get('stored_patch')
+                    and not c['played'].intersection(stored.get(_store_key(e, c['layer']), ((),))[0])
+                )
                 if unused:
-                    raise ValueError(f'{c["layer"]["stored_patch"]["file"]} names {", ".join(unused)}, which no key or velocity '
-                                     'of this layer or of a preset made from it plays')
+                    raise ValueError(
+                        f'{c["layer"]["stored_patch"]["file"]} names {", ".join(unused)}, which no key or velocity '
+                        'of this layer or of a preset made from it plays'
+                    )
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     # Attenuations are kept in the centibels meant to be heard and written for FluidSynth (sf2.EMU_ATTENUATION).
@@ -2533,16 +3167,31 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                     # The file holds 144 dB in this field and FluidSynth plays 0.4 of it: 57.6 dB heard.  Cut to
                     # the limit, a take stored louder (`full_scale`) under a large `attenuation_db` played louder
                     # than the spec asks, by up to 18 dB.
-                    raise ValueError(f'{item.get("name", "a zone")}: an attenuation of {gens[48] / 10:.1f} dB cannot be written '
-                                     '(the file holds 57.6 dB as heard). Lower attenuation_db or the velocity attenuation, '
-                                     'or build the layer without full_scale.')
+                    raise ValueError(
+                        f'{item.get("name", "a zone")}: an attenuation of {gens[48] / 10:.1f} dB cannot be written '
+                        '(the file holds 57.6 dB as heard). Lower attenuation_db or the velocity attenuation, '
+                        'or build the layer without full_scale.'
+                    )
                 gens[48] = field
             seen.add(id(gens))
-    sf2.write(output, spec['name'], samples, instruments, presets, comment=spec.get('comment', ''),
-              copyright_notice=spec.get('copyright', ''), new=new)
-    receipt['output'] = {'path': str(output), 'sha256': file_hash(output), 'bytes': output.stat().st_size,
-                         'presets': sf2.inventory(sf2.read(output))}
+    sf2.write(
+        output,
+        spec['name'],
+        samples,
+        instruments,
+        presets,
+        comment=spec.get('comment', ''),
+        copyright_notice=spec.get('copyright', ''),
+        new=new,
+    )
+    receipt['output'] = {
+        'path': str(output),
+        'sha256': file_hash(output),
+        'bytes': output.stat().st_size,
+        'presets': sf2.inventory(sf2.read(output)),
+    }
     return receipt
+
 
 def latin1(text):
     """Text as a SoundFont's INFO fields hold it, Latin-1: a character beyond it as its escape (U+9304 as \\u9304), so
@@ -2554,7 +3203,9 @@ def preset_name(name):
     """A preset's name as the folder and sfz commands take it: what a SoundFont's preset header holds, 19 Latin-1
     characters (a longer or other one was cut or turned into ? without a word)."""
     if not isinstance(name, str) or not name.strip() or len(name) > 19 or latin1(name) != name:
-        raise ValueError(f'--name {name!r}: a SoundFont preset name holds at most 19 Latin-1 characters (letters, digits, spaces), e.g. "My Piano"')
+        raise ValueError(
+            f'--name {name!r}: a SoundFont preset name holds at most 19 Latin-1 characters (letters, digits, spaces), e.g. "My Piano"'
+        )
     return name
 
 
@@ -2562,8 +3213,10 @@ def licence_lines(license, receipt):
     """The printout's line for the licence: as kept in the receipt and the bank, and how the bank holds it."""
     if latin1(license) == license:
         return f'Licence, kept in the bank and in {receipt}: {license}'
-    return (f'Licence, kept in {receipt} as given: {license}; the bank\'s copyright field holds Latin-1 text, so it keeps it '
-            f'as {latin1(license)}')
+    return (
+        f"Licence, kept in {receipt} as given: {license}; the bank's copyright field holds Latin-1 text, so it keeps it "
+        f'as {latin1(license)}'
+    )
 
 
 def folder_spec(folder, template, name, program, license, dynamics=None, keys='auto', loop=None, bank=0):
@@ -2575,26 +3228,44 @@ def folder_spec(folder, template, name, program, license, dynamics=None, keys='a
     parts = template_parts(template, 'the template')
     fields = {f for _, f in parts if f}
     if 'note' not in fields:
-        raise ValueError(f'--template {template!r}: a take\'s pitch comes from {{note}} in its name here; takes named by position '
-                         '({id}) or one take for every key need a spec of their own (soundbank-building.md: pitches, root)')
-    found = sorted({m.get('dyn', 'default') for f in audio_files(folder) if (m := template_match(parts, f.name)) is not None})
+        raise ValueError(
+            f"--template {template!r}: a take's pitch comes from {{note}} in its name here; takes named by position "
+            '({id}) or one take for every key need a spec of their own (soundbank-building.md: pitches, root)'
+        )
+    found = sorted(
+        {m.get('dyn', 'default') for f in audio_files(folder) if (m := template_match(parts, f.name)) is not None}
+    )
     if not found:
         raise ValueError(f'No file in {folder} is named as {template!r}')
     if dynamics is None:
         if len(found) > 1:
-            raise ValueError(f'The folder holds the dynamics {", ".join(found)}, and their names do not say which is softer: give '
-                             'them all, softest first, as --dynamics <softest>,...,<loudest>')
+            raise ValueError(
+                f'The folder holds the dynamics {", ".join(found)}, and their names do not say which is softer: give '
+                'them all, softest first, as --dynamics <softest>,...,<loudest>'
+            )
         dynamics = found
     elif sorted(dynamics) != found or len(set(dynamics)) != len(dynamics):
-        raise ValueError(f'--dynamics {",".join(dynamics)}: the folder holds {", ".join(found)}; name each once, softest first')
+        raise ValueError(
+            f'--dynamics {",".join(dynamics)}: the folder holds {", ".join(found)}; name each once, softest first'
+        )
     n = len(dynamics)
-    if n > 127:   # 127 velocities to share: 128 dynamics gave one an empty range
+    if n > 127:  # 127 velocities to share: 128 dynamics gave one an empty range
         raise ValueError(f'{n} dynamics: MIDI has 127 velocities to share among them')
     edges = [round(127 * k / n) for k in range(n + 1)]
-    layer = {'dir': '.', 'template': template, 'dynamics': list(dynamics),
-             'velocity': {d: [edges[k] + 1, edges[k + 1]] for k, d in enumerate(dynamics)}, 'keys': keys, **({'loop': loop} if loop else {})}
-    return {'name': name, 'comment': latin1(f'Built by soundbank.py folder from the user\'s own samples ({folder.name})'), 'copyright': latin1(license),
-            'presets': [{'name': name, 'program': program, **({'bank': bank} if bank else {}), 'layers': [layer]}]}
+    layer = {
+        'dir': '.',
+        'template': template,
+        'dynamics': list(dynamics),
+        'velocity': {d: [edges[k] + 1, edges[k + 1]] for k, d in enumerate(dynamics)},
+        'keys': keys,
+        **({'loop': loop} if loop else {}),
+    }
+    return {
+        'name': name,
+        'comment': latin1(f"Built by soundbank.py folder from the user's own samples ({folder.name})"),
+        'copyright': latin1(license),
+        'presets': [{'name': name, 'program': program, **({'bank': bank} if bank else {}), 'layers': [layer]}],
+    }
 
 
 def sfz_spec(sfz_path, root, name, program, license):
@@ -2608,7 +3279,8 @@ def sfz_spec(sfz_path, root, name, program, license):
     the range its page of the SFZ documentation gives (a volume of 100000 overflowed)."""
     from collections import Counter
     from musiclib import sfz
-    parsed = sfz.read(sfz_path, root)   # the root as given: resolved there, once (one resolved here hid a link)
+
+    parsed = sfz.read(sfz_path, root)  # the root as given: resolved there, once (one resolved here hid a link)
     root = Path(root).resolve()
     file = Path(sfz_path).name
 
@@ -2619,27 +3291,29 @@ def sfz_spec(sfz_path, root, name, program, license):
         if not lo <= cast(value) <= hi:
             raise ValueError(f'{where}: {op}={r.get(op)!r} is outside {lo:g} to {hi:g}')
         return cast(value)
-    FRAMES = 2 ** 32 - 1   # offset, end and the loop points: the documentation's 0 to 4294967296 sample units
+
+    FRAMES = 2**32 - 1  # offset, end and the loop points: the documentation's 0 to 4294967296 sample units
     # group and off_by are numbers (0, the default, is no group and no off_by); a region of no group that another cuts
     # gets a group of its own, so the other regions of group 0 do not cut each other in SF2's mutual classes.
     parent, groups, silent = {}, [], set()
 
-    def find(g):   # iterative (a chain of 1,100 groups overflowed the recursion), each walk made one step for the next
+    def find(g):  # iterative (a chain of 1,100 groups overflowed the recursion), each walk made one step for the next
         top = g
         while parent[top] != top:
             top = parent[top]
         while parent[g] != top:
             parent[g], g = top, parent[g]
         return top
+
     offs = []
     for k, r in enumerate(parsed['regions']):
         where = f'{file}, region {k + 1}'
         if 'end' in r and num(r, 'end', 0, where, int, -1, FRAMES) == -1:
-            silent.add(k)   # end=-1: a region that does not play (SFZ uses one to cut others)
+            silent.add(k)  # end=-1: a region that does not play (SFZ uses one to cut others)
             groups.append(None)
             continue
-        g = num(r, 'group', 0, where, int, -2 ** 31, 2 ** 31 - 1)
-        off = num(r, 'off_by', 0, where, int, -2 ** 31, 2 ** 31 - 1)
+        g = num(r, 'group', 0, where, int, -(2**31), 2**31 - 1)
+        off = num(r, 'off_by', 0, where, int, -(2**31), 2**31 - 1)
         groups.append(('region', k) if off and not g else g)
         offs.append((k, off))
     # A class only between groups a playing region belongs to: an off_by naming a group no region plays in cuts nothing
@@ -2668,6 +3342,7 @@ def sfz_spec(sfz_path, root, name, program, license):
                     raise ValueError(f'{where}: {ends[1]} below {ends[0]}')
                 low, high = (max(low, (a + b) // 2 + 1), high) if edge == 'in' else (low, min(high, (a + b) // 2))
         return low, high
+
     layers, notes, splits = [], [], Counter()
     for k, r in enumerate(parsed['regions']):
         if k in silent:
@@ -2680,14 +3355,17 @@ def sfz_spec(sfz_path, root, name, program, license):
         key = lambda op, d: sfz.key(str(r.get(op, d)), where)
         lo, hi, centre = key('lokey', '0'), key('hikey', '127'), key('pitch_keycenter', '60')
         vel = lambda r_, op, d: num(r_, op, d, where, int, 0, 127)
-        lovel, hivel = max(1, vel(r, 'lovel', 1)), vel(r, 'hivel', 127)   # velocity 0 is no note-on
+        lovel, hivel = max(1, vel(r, 'lovel', 1)), vel(r, 'hivel', 127)  # velocity 0 is no note-on
         # A crossfade (xfin_ rising from silence, xfout_ falling to it) becomes a split at its middle: SF2 has none, and
         # layers left overlapping both sound there at full level (Meta Piano's four velocity groups overlapped by 16).
         was = (lo, hi, lovel, hivel)
         lo, hi = split(lo, hi, r, 'key', lambda r_, op, d: sfz.key(str(r_.get(op, d)), where), where)
         lovel, hivel = split(lovel, hivel, r, 'vel', vel, where)
         if not (lo <= hi and lovel <= hivel):
-            raise ValueError(f'{where}: keys {lo}-{hi} and velocities {lovel}-{hivel} are no ranges' + (' once its crossfades are splits' if (lo, hi, lovel, hivel) != was else ''))
+            raise ValueError(
+                f'{where}: keys {lo}-{hi} and velocities {lovel}-{hivel} are no ranges'
+                + (' once its crossfades are splits' if (lo, hi, lovel, hivel) != was else '')
+            )
         for kind, before, after in (('keys', was[:2], (lo, hi)), ('velocities', was[2:], (lovel, hivel))):
             if before != after:
                 splits[(kind, *before, *after)] += 1
@@ -2695,40 +3373,63 @@ def sfz_spec(sfz_path, root, name, program, license):
         whole = round(shift / 100)
         if not 0 <= centre - whole <= 127:
             raise ValueError(f'{where}: pitch_keycenter {centre} with transpose and tune lands outside the keys')
-        layer = {'dir': rel.parent.as_posix() or '.', 'template': rel.name, 'root': centre - whole, 'keys': [lo, hi],
-                 'dynamics': ['default'], 'velocity': {'default': [lovel, hivel]}, 'pitch_check': False, 'match_notes': False,
-                 'onset_db': None, 'max_correction_cents': 50}
+        layer = {
+            'dir': rel.parent.as_posix() or '.',
+            'template': rel.name,
+            'root': centre - whole,
+            'keys': [lo, hi],
+            'dynamics': ['default'],
+            'velocity': {'default': [lovel, hivel]},
+            'pitch_check': False,
+            'match_notes': False,
+            'onset_db': None,
+            'max_correction_cents': 50,
+        }
         if shift - 100 * whole:
             layer['tune_cents'] = shift - 100 * whole
-        if 'volume' in r:   # the documentation's -144.6 to 6, and up to the +24 some players take
+        if 'volume' in r:  # the documentation's -144.6 to 6, and up to the +24 some players take
             layer['gain'] = 10 ** (num(r, 'volume', 0, where, float, -144.6, 24) / 20)
         if 'offset' in r or 'end' in r:
             start, end = num(r, 'offset', 0, where, int, 0, FRAMES), num(r, 'end', FRAMES - 1, where, int, -1, FRAMES)
             if not start <= end:
                 raise ValueError(f'{where}: offset {start} and end {end} are no span')
-            layer['span'] = [start, end + 1]   # SFZ's end is the last frame played
+            layer['span'] = [start, end + 1]  # SFZ's end is the last frame played
         mode = r.get('loop_mode', '')
         if mode not in ('', 'no_loop', 'one_shot', 'loop_continuous', 'loop_sustain'):
             raise ValueError(f'{where}: loop_mode={mode!r} is none of no_loop, one_shot, loop_continuous, loop_sustain')
-        held = (wavfile.info(sample).get('loops') or [None])[0] if sample.suffix.lower() == '.wav' and sample.is_file() else None
-        points = [num(r, 'loop_start', 0, where, int, 0, FRAMES) if 'loop_start' in r else None,
-                  num(r, 'loop_end', 0, where, int, 0, FRAMES) + 1 if 'loop_end' in r else None]
+        held = (
+            (wavfile.info(sample).get('loops') or [None])[0]
+            if sample.suffix.lower() == '.wav' and sample.is_file()
+            else None
+        )
+        points = [
+            num(r, 'loop_start', 0, where, int, 0, FRAMES) if 'loop_start' in r else None,
+            num(r, 'loop_end', 0, where, int, 0, FRAMES) + 1 if 'loop_end' in r else None,
+        ]
         # Without loop_mode a sample plays as its file says: looped on its own loop where it holds one, else not; each
         # loop point the SFZ gives replaces the file's (the loop_start and loop_end pages).
         if mode in ('loop_continuous', 'loop_sustain') or (not mode and held):
             if points == [None, None] and held:
-                layer['loop'] = 'recorded'   # the file's own loop (its smpl chunk), moved with the offset
+                layer['loop'] = 'recorded'  # the file's own loop (its smpl chunk), moved with the offset
             else:
-                points = [p if p is not None else (held[n] if held else (0 if n == 0 else None)) for n, p in enumerate(points)]
-                if points[1] is not None and not points[0] < points[1]:   # null: to the sample's end, as ARIA has it
+                points = [
+                    p if p is not None else (held[n] if held else (0 if n == 0 else None)) for n, p in enumerate(points)
+                ]
+                if points[1] is not None and not points[0] < points[1]:  # null: to the sample's end, as ARIA has it
                     raise ValueError(f'{where}: loop_start {points[0]} is not before loop_end {points[1] - 1}')
                 layer.update(loop='points', loop_points=points)
             if mode == 'loop_sustain':
                 layer['loop_mode'] = 'sustain'
         elif not mode and points != [None, None]:
-            notes.append(f'{where}: loop_start or loop_end with no loop_mode, and no loop in {rel.name}: played unlooped, as SFZ has it')
-        env = {n: num(r, f'ampeg_{n}', 0, where, float, 0, 100) for n in ('delay', 'attack', 'hold', 'decay', 'release') if f'ampeg_{n}' in r}
-        if 'ampeg_sustain' in r:   # a percentage of the level, as its level in dB (-144, SF2's least, for 0)
+            notes.append(
+                f'{where}: loop_start or loop_end with no loop_mode, and no loop in {rel.name}: played unlooped, as SFZ has it'
+            )
+        env = {
+            n: num(r, f'ampeg_{n}', 0, where, float, 0, 100)
+            for n in ('delay', 'attack', 'hold', 'decay', 'release')
+            if f'ampeg_{n}' in r
+        }
+        if 'ampeg_sustain' in r:  # a percentage of the level, as its level in dB (-144, SF2's least, for 0)
             s = num(r, 'ampeg_sustain', 100, where, float, 0, 100)
             env['sustain_db'] = -144.0 if s <= 0 else max(-144.0, 20 * math.log10(s / 100))
         if env:
@@ -2741,37 +3442,86 @@ def sfz_spec(sfz_path, root, name, program, license):
     if not layers:
         raise ValueError(f'{file} holds no region that plays')
     for (kind, a, b, c, d), n in sorted(splits.items()):
-        notes.append(f'{n} region{"s" * (n > 1)} of {kind} {a}-{b} play {kind} {c}-{d}: each crossfade is a split at its middle (SF2 has no crossfade)')
+        notes.append(
+            f'{n} region{"s" * (n > 1)} of {kind} {a}-{b} play {kind} {c}-{d}: each crossfade is a split at its middle (SF2 has no crossfade)'
+        )
     if silent:
-        notes.append(f'{len(silent)} region{"s" * (len(silent) > 1)} with end=-1, which do not play, left out (one that cuts others by group and off_by no longer does)')
-    spec = {'name': name, 'comment': latin1(f'Built by soundbank.py sfz from {file}'), 'copyright': latin1(license),
-            'presets': [{'name': name, 'program': program, 'level_reference': 'preset', 'layers': layers}]}
+        notes.append(
+            f'{len(silent)} region{"s" * (len(silent) > 1)} with end=-1, which do not play, left out (one that cuts others by group and off_by no longer does)'
+        )
+    spec = {
+        'name': name,
+        'comment': latin1(f'Built by soundbank.py sfz from {file}'),
+        'copyright': latin1(license),
+        'presets': [{'name': name, 'program': program, 'level_reference': 'preset', 'layers': layers}],
+    }
     return spec, {'not_used': parsed['not_used'], 'approximated': notes}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest='command', required=True)
-    sz = sub.add_parser('sfz', help='build a bank from an SFZ instrument (a documented subset; what it does not use is listed in the receipt)')
+    sz = sub.add_parser(
+        'sfz',
+        help='build a bank from an SFZ instrument (a documented subset; what it does not use is listed in the receipt)',
+    )
     sz.add_argument('sfz', type=Path, help='the .sfz file')
-    sz.add_argument('--root', type=Path, help='the folder the .sfz file, its includes and its samples lie in or below (default: the .sfz file\'s folder)')
+    sz.add_argument(
+        '--root',
+        type=Path,
+        help="the folder the .sfz file, its includes and its samples lie in or below (default: the .sfz file's folder)",
+    )
     sz.add_argument('--name', required=True, help="the bank's and the preset's name")
     sz.add_argument('--program', type=int, required=True, help='the General MIDI program the preset takes, 0-127')
-    sz.add_argument('--license', required=True, help="the instrument's licence, as you state it: written into the bank and its receipt")
+    sz.add_argument(
+        '--license',
+        required=True,
+        help="the instrument's licence, as you state it: written into the bank and its receipt",
+    )
     sz.add_argument('--output', type=Path, required=True, help='the new bank (.sf2)')
-    sz.add_argument('--receipt', type=Path, required=True, help='the new receipt: every file, every decision, what the SFZ held that is not used')
+    sz.add_argument(
+        '--receipt',
+        type=Path,
+        required=True,
+        help='the new receipt: every file, every decision, what the SFZ held that is not used',
+    )
     sz.add_argument('--ffmpeg', type=Path, help='FFmpeg executable, needed for FLAC samples')
-    fo = sub.add_parser('folder', help="build a bank from a folder of one's own samples in one step: one preset, named by a template")
+    fo = sub.add_parser(
+        'folder', help="build a bank from a folder of one's own samples in one step: one preset, named by a template"
+    )
     fo.add_argument('folder', type=Path, help='the folder of samples (WAV, AIFF; FLAC through --ffmpeg)')
-    fo.add_argument('--template', required=True, help='the form of their names, e.g. "piano_{note}_{dyn}.wav" ({note} needed; {dyn} and {rr} as they come)')
+    fo.add_argument(
+        '--template',
+        required=True,
+        help='the form of their names, e.g. "piano_{note}_{dyn}.wav" ({note} needed; {dyn} and {rr} as they come)',
+    )
     fo.add_argument('--name', required=True, help="the bank's and the preset's name")
-    fo.add_argument('--program', type=int, required=True, help='the General MIDI program the preset takes, 0-127 (0 is a piano)')
-    fo.add_argument('--license', required=True, help="the samples' licence, as you state it: written into the bank and its receipt")
-    fo.add_argument('--dynamics', help='with more than one {dyn} value: all of them, softest first, comma-separated, e.g. p,mf,f')
-    fo.add_argument('--keys', default='auto', help='the playable keys LOW-HIGH as MIDI numbers, or auto (the notes found and 2 keys each side)')
-    fo.add_argument('--loop', choices=('recorded', 'found'), help="hold notes on each take's own loop (recorded) or on one the builder finds")
+    fo.add_argument(
+        '--program', type=int, required=True, help='the General MIDI program the preset takes, 0-127 (0 is a piano)'
+    )
+    fo.add_argument(
+        '--license', required=True, help="the samples' licence, as you state it: written into the bank and its receipt"
+    )
+    fo.add_argument(
+        '--dynamics', help='with more than one {dyn} value: all of them, softest first, comma-separated, e.g. p,mf,f'
+    )
+    fo.add_argument(
+        '--keys',
+        default='auto',
+        help='the playable keys LOW-HIGH as MIDI numbers, or auto (the notes found and 2 keys each side)',
+    )
+    fo.add_argument(
+        '--loop',
+        choices=('recorded', 'found'),
+        help="hold notes on each take's own loop (recorded) or on one the builder finds",
+    )
     fo.add_argument('--output', type=Path, required=True, help='the new bank (.sf2)')
-    fo.add_argument('--receipt', type=Path, required=True, help='the new receipt: every file, every decision, the spec written and the licence')
+    fo.add_argument(
+        '--receipt',
+        type=Path,
+        required=True,
+        help='the new receipt: every file, every decision, the spec written and the licence',
+    )
     fo.add_argument('--ffmpeg', type=Path, help='FFmpeg executable, needed for FLAC samples')
     i = sub.add_parser('inspect')
     i.add_argument('bank', type=Path)
@@ -2786,11 +3536,21 @@ def main():
     ct.add_argument('manifest', type=Path)
     ct.add_argument('--root', type=Path, required=True)
     ct.add_argument('--output', type=Path, required=True)
-    lt = sub.add_parser('lite', help='write a built SF2 again as an SF3 of the same presets, each take encoded alone as Ogg Vorbis (the lite banks)')
+    lt = sub.add_parser(
+        'lite',
+        help='write a built SF2 again as an SF3 of the same presets, each take encoded alone as Ogg Vorbis (the lite banks)',
+    )
     lt.add_argument('bank', type=Path, help='the built bank (.sf2)')
     lt.add_argument('--output', type=Path, required=True, help='the new bank (.sf3)')
-    lt.add_argument('--ffmpeg', type=Path, required=True, help='FFmpeg with the libvorbis encoder (the bytes are locked for one FFmpeg build)')
-    lt.add_argument('--quality', type=int, default=6, help='Ogg Vorbis quality, 0-10 (6: the setting of the lite banks)')
+    lt.add_argument(
+        '--ffmpeg',
+        type=Path,
+        required=True,
+        help='FFmpeg with the libvorbis encoder (the bytes are locked for one FFmpeg build)',
+    )
+    lt.add_argument(
+        '--quality', type=int, default=6, help='Ogg Vorbis quality, 0-10 (6: the setting of the lite banks)'
+    )
     sp = sub.add_parser('split', help="cut a spec's `split` sources into one WAV per note (manifest: split.json)")
     sp.add_argument('spec', type=Path)
     sp.add_argument('--root', type=Path, required=True)
@@ -2800,29 +3560,44 @@ def main():
         if files.occupied(args.output) or files.occupied(args.receipt):
             raise ValueError('Choose new output and receipt paths')
         if os.path.normcase(str(args.output.resolve())) == os.path.normcase(str(args.receipt.resolve())):
-            raise ValueError('--output and --receipt name one file: the receipt would replace the bank; give each its own')
+            raise ValueError(
+                '--output and --receipt name one file: the receipt would replace the bank; give each its own'
+            )
         if not args.sfz.is_file():
             raise ValueError(f'{args.sfz} is no SFZ file')
         if not 0 <= args.program <= 127:
             raise ValueError(f'--program {args.program}: a General MIDI program is 0-127')
         if not args.license.strip():
             raise ValueError("--license: state the instrument's licence (as its author gives it)")
-        root = args.root or args.sfz.parent   # as given: sfz.read resolves it once, after it has looked for links below it
+        # as given: sfz.read resolves it once, after it has looked for links below it
+        root = args.root or args.sfz.parent
         spec, left = sfz_spec(args.sfz, root, preset_name(args.name), args.program, args.license)
         receipt = build(spec, root, args.output, args.ffmpeg, new=True)
-        receipt.update(license=args.license, sfz_spec=spec, sfz_not_used=left['not_used'], sfz_approximated=left['approximated'])
+        receipt.update(
+            license=args.license, sfz_spec=spec, sfz_not_used=left['not_used'], sfz_approximated=left['approximated']
+        )
         save_json(args.receipt, receipt, new=True)
         unused = {**left['not_used']['headers'], **left['not_used']['opcodes']}
-        print(files.joined([f'Built {args.output}: preset {args.name!r} at program {args.program}, {len(spec["presets"][0]["layers"])} regions.',
-                            ('Not used (the receipt lists them): ' + ', '.join(f'{k} ({n})' for k, n in sorted(unused.items()))) if unused else 'Every header and opcode was used.',
-                            *left['approximated'],
-                            licence_lines(args.license, args.receipt)]))
+        print(
+            files.joined(
+                [
+                    f'Built {args.output}: preset {args.name!r} at program {args.program}, {len(spec["presets"][0]["layers"])} regions.',
+                    ('Not used (the receipt lists them): ' + ', '.join(f'{k} ({n})' for k, n in sorted(unused.items())))
+                    if unused
+                    else 'Every header and opcode was used.',
+                    *left['approximated'],
+                    licence_lines(args.license, args.receipt),
+                ]
+            )
+        )
         return
     if args.command == 'folder':
         if files.occupied(args.output) or files.occupied(args.receipt):
             raise ValueError('Choose new output and receipt paths')
         if os.path.normcase(str(args.output.resolve())) == os.path.normcase(str(args.receipt.resolve())):
-            raise ValueError('--output and --receipt name one file: the receipt would replace the bank; give each its own')
+            raise ValueError(
+                '--output and --receipt name one file: the receipt would replace the bank; give each its own'
+            )
         if not args.folder.is_dir():
             raise ValueError(f'{args.folder} is not a folder of samples')
         if not 0 <= args.program <= 127:
@@ -2837,23 +3612,36 @@ def main():
             keys = [int(m[1]), int(m[2])]
         dynamics = [d.strip() for d in args.dynamics.split(',') if d.strip()] if args.dynamics else None
         folder = args.folder.resolve()
-        spec = folder_spec(folder, args.template, preset_name(args.name), args.program, args.license, dynamics, keys, args.loop)
+        spec = folder_spec(
+            folder, args.template, preset_name(args.name), args.program, args.license, dynamics, keys, args.loop
+        )
         receipt = build(spec, folder, args.output, args.ffmpeg, new=True)
-        receipt.update(license=args.license, folder_spec=spec)   # the licence as stated, and the spec to build on
+        receipt.update(license=args.license, folder_spec=spec)  # the licence as stated, and the spec to build on
         save_json(args.receipt, receipt, new=True)
         from musiclib.instruments import key_ranges, measured, note
+
         bank = sf2.read(args.output)
         held, ranges = measured(bank, bank['presets'][0])
         used = [r for r in receipt['files'] if 'skipped' not in r and 'file' in r]
         skipped = [r for r in receipt['files'] if 'skipped' in r and 'file' in r]
-        print(files.joined([f'Built {args.output}: preset {args.name!r} at program {args.program}, from {len({r["file"] for r in used})} takes'
-                            + (f' ({len(skipped)} files left out; the receipt says why)' if skipped else '') + '.',
-                            'Keys with a sample: ' + ', '.join(note(a) if a == b else f'{note(a)}-{note(b)}' for a, b in key_ranges(held)) + '.',
-                            'Velocity layers: ' + ', '.join(f'{d} {v[0]}-{v[1]}' for d, v in spec['presets'][0]['layers'][0]['velocity'].items())
-                            + f' ({len(ranges)} velocity ranges in the bank, round robins counted).',
-                            licence_lines(args.license, args.receipt),
-                            'To play it: studio.py add-soundfont --config <config.json> --name <a name> --path <the bank> --license <its licence> '
-                            '--source <where the samples come from> --version <a version> --output <a new config.json>']))
+        print(
+            files.joined(
+                [
+                    f'Built {args.output}: preset {args.name!r} at program {args.program}, from {len({r["file"] for r in used})} takes'
+                    + (f' ({len(skipped)} files left out; the receipt says why)' if skipped else '')
+                    + '.',
+                    'Keys with a sample: '
+                    + ', '.join(note(a) if a == b else f'{note(a)}-{note(b)}' for a, b in key_ranges(held))
+                    + '.',
+                    'Velocity layers: '
+                    + ', '.join(f'{d} {v[0]}-{v[1]}' for d, v in spec['presets'][0]['layers'][0]['velocity'].items())
+                    + f' ({len(ranges)} velocity ranges in the bank, round robins counted).',
+                    licence_lines(args.license, args.receipt),
+                    'To play it: studio.py add-soundfont --config <config.json> --name <a name> --path <the bank> --license <its licence> '
+                    '--source <where the samples come from> --version <a version> --output <a new config.json>',
+                ]
+            )
+        )
         return
     if args.command == 'inspect':
         # An output never replaces anything, the bank it reads least of all (musiclib.files.fresh).
@@ -2868,7 +3656,11 @@ def main():
         # The notes and their manifest are made in a private folder that becomes the output only when all of them
         # are: a failure at any point, the manifest's write included, leaves no output folder.
         files.fresh(args.output, 'choose a new output folder')
-        manifest = files.read_object(args.manifest, 'a cut manifest', needs=(('notes', list, 'the notes split cut, each with its source and span'),))
+        manifest = files.read_object(
+            args.manifest,
+            'a cut manifest',
+            needs=(('notes', list, 'the notes split cut, each with its source and span'),),
+        )
         staging = files.staging_folder(args.output)
         try:
             count = cut_sources(manifest, args.root, staging)
@@ -2881,6 +3673,7 @@ def main():
         return
     if args.command == 'lite':
         from musiclib import sf3
+
         if files.occupied(args.output):
             raise ValueError('Choose a new output path')
         if not 0 <= args.quality <= 10:
@@ -2892,9 +3685,13 @@ def main():
     if args.command == 'split':
         # As cut: made in a private folder that becomes the output only when every note and the manifest are written.
         files.fresh(args.output, 'choose a new output folder')
-        spec = files.read_object(args.spec, 'a split spec', needs=(('split', dict, 'the recordings to split, as {"groups": [...]}'),))
+        spec = files.read_object(
+            args.spec, 'a split spec', needs=(('split', dict, 'the recordings to split, as {"groups": [...]}'),)
+        )
         if not isinstance(spec['split'].get('groups'), list):
-            raise ValueError(f'{args.spec}: a split spec needs "split": {{"groups": [...]}}, the groups of recordings to split')
+            raise ValueError(
+                f'{args.spec}: a split spec needs "split": {{"groups": [...]}}, the groups of recordings to split'
+            )
         staging = files.staging_folder(args.output)
         try:
             manifest = split_sources(spec['split'], args.root, staging)
@@ -2911,24 +3708,40 @@ def main():
         raise ValueError('--output and --receipt name one file: the receipt would replace the bank; give each its own')
     # The bank and its receipt are published only where nothing has taken their names since they were found free:
     # a build takes minutes.
-    spec = files.read_object(args.spec, 'a bank spec', needs=(('name', str, "the bank's name"), ('presets', list, 'the presets the bank holds')))
+    spec = files.read_object(
+        args.spec,
+        'a bank spec',
+        needs=(('name', str, "the bank's name"), ('presets', list, 'the presets the bank holds')),
+    )
     # Each preset's own fields, as build reads them (a spec without them stopped it with a traceback).
     # A layer's own fields are read as each layer is loaded, unchecked there (a known limit).
     for k, p in enumerate(spec['presets']):
-        if not (isinstance(p, dict) and isinstance(p.get('name'), str) and isinstance(p.get('layers'), list)
-                and isinstance(p.get('program'), int) and not isinstance(p.get('program'), bool) and 0 <= p['program'] <= 127):
-            raise ValueError(f'{args.spec}: presets[{k}] is an object with a text "name", a "program" 0-127 and a list of "layers"')
+        if not (
+            isinstance(p, dict)
+            and isinstance(p.get('name'), str)
+            and isinstance(p.get('layers'), list)
+            and isinstance(p.get('program'), int)
+            and not isinstance(p.get('program'), bool)
+            and 0 <= p['program'] <= 127
+        ):
+            raise ValueError(
+                f'{args.spec}: presets[{k}] is an object with a text "name", a "program" 0-127 and a list of "layers"'
+            )
     receipt = build(spec, args.root, args.output, args.ffmpeg, new=True)
     # Two names for one file that the paths do not show (a case-insensitive volume, a link not yet resolvable): the
     # receipt's path now holds the bank just built, which stays.
     if files.occupied(args.receipt):
-        raise ValueError(f'--receipt {args.receipt} now names the bank just built (another name for --output); the bank is kept, '
-                         'its receipt is not written: give the receipt a path of its own')
+        raise ValueError(
+            f'--receipt {args.receipt} now names the bank just built (another name for --output); the bank is kept, '
+            'its receipt is not written: give the receipt a path of its own'
+        )
     save_json(args.receipt, receipt, new=True)
     print(json.dumps(receipt['output'], ensure_ascii=True, indent=1))
 
+
 if __name__ == '__main__':
     import sys
+
     files.escape_unprintable()
     try:
         main()

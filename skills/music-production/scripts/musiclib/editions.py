@@ -4,6 +4,7 @@ A lite edition holds its full bank's presets, zones and loops, every take encode
 full bank's levels (sf3.normalized), so a table that picks behaviour by a bank's SHA-256 (amp.BANK_FILES, kits.GM_KITS
 and kits.ROLE_OVERRIDES) reads a lite edition's hash as its full bank's (`full_of`).  A hash the lock does not give a
 lite edition stays its own.  Outside the synthesis closure: amp.py and kits.py read it."""
+
 import json
 from pathlib import Path
 
@@ -19,8 +20,12 @@ def lite_hashes():
             lite = json.loads(LOCK.read_text(encoding='utf-8')).get('prebuilt', {}).get('lite', {})
         except (OSError, ValueError):
             lite = {}
-        _cache['map'] = {e['from_sha256']: e['sha256'] for group in ('builds', 'archives')
-                         for e in (lite.get(group) or {}).values() if isinstance(e, dict) and e.get('from_sha256') and e.get('sha256')}
+        _cache['map'] = {
+            e['from_sha256']: e['sha256']
+            for group in ('builds', 'archives')
+            for e in (lite.get(group) or {}).values()
+            if isinstance(e, dict) and e.get('from_sha256') and e.get('sha256')
+        }
     return _cache['map']
 
 

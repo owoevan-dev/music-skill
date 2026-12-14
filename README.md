@@ -57,7 +57,7 @@ Safety is part of it: the skill tells the agent to install or enable a plugin on
 
 The plugin interface (version 1) is experimental until 1.0 and may still change; 1.0 freezes it.
 
-> **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.15. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
+> **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.16. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## The model matters
 
@@ -285,7 +285,7 @@ Every recorded bank is CC0, free for any use without restrictions (the Iowa reco
 <details>
 <summary><b>How well it works</b></summary>
 
-`selfcheck.py` runs 315 checks (245 without a renderer configuration), from MIDI round trips and archive safety to real renders. In its test piece, a one-note revision synthesizes one part again, and `compare` finds the change from that note on, in every file it reached and nowhere else. The older single-room mix reproduces an earlier release bit for bit. The loudness meter reads −3.01 LUFS for the BS.1770 reference tone. CI runs these checks, renders included, on Ubuntu with FluidSynth 2.3 and FFmpeg 6.1, on macOS with FluidSynth 2.6 and FFmpeg 9.0, and on Windows with the pinned FluidSynth 2.6.3 and FFmpeg 9.0.2 and with Surge XT.
+`selfcheck.py` runs 319 checks (247 without a renderer configuration), from MIDI round trips and archive safety to real renders. In its test piece, a one-note revision synthesizes one part again, and `compare` finds the change from that note on, in every file it reached and nowhere else. The older single-room mix reproduces an earlier release bit for bit. The loudness meter reads −3.01 LUFS for the BS.1770 reference tone. CI runs these checks, renders included, on Ubuntu with FluidSynth 2.3 and FFmpeg 6.1, on macOS with FluidSynth 2.6 and FFmpeg 9.0, and on Windows with the pinned FluidSynth 2.6.3 and FFmpeg 9.0.2 and with Surge XT.
 
 Whether the music is good is another matter, and only listening can tell. The pieces above are the best evidence this repository has.
 

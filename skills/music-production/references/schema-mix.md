@@ -35,7 +35,7 @@ One page of the project schema; [schema.md](schema.md) holds what every project 
 
 With `rules: 2`, optional `c80_db` (−5 to 25): the clarity of the mix (C80: in the response the mix gives its parts, the energy within 80 ms of the direct sound over the energy after it, in dB, at mid frequencies).
 
-- The spaces' returns move together by the one gain that gives the mix that clarity, however far from where the sends were written (30 dB at most).
+- The spaces' returns move together by the one gain that gives the mix that clarity, however far from where the sends were written (30 dB at most). No gain takes a mix under the clarity of its space alone: +9.4 dB for `room`, −2.2 for `plate`, −6.3 for `hall`, −10.3 for `church` (measured on the skill's own responses).
 - It is worked out from the project file and the spaces' impulse responses: each part counts by its `level_dbfs`, the time its notes sound and its send. That time is the time the part's renderer holds a note: a slur counts as the one note it sounds as, a mono synth line to the end of the note that owns the voice, a drum hit dropped by `key_map` not at all, and a part played backwards for its written spans.
 - Some part must send to a reverb (`reverb_db`), or the project is refused.
 - Barron (2013) recommends −2 to +2 dB for concert halls; a fughetta for harpsichord and strings written with the orchestral guide's starting sends has +16 dB, far on the clear side. The number compares the balance of early and late sound with a hall's and says nothing else of a hall.
@@ -99,7 +99,7 @@ Bus chain only: optional `bus` (`drums`, `bass`, `rhythm`, `ensemble`, `lead`, `
 
 Optional `depth_m` (0–10) stands the part that many metres behind the first desks of a modelled stage: its pan and early reflections from that position replace the plain pan, its energy stays the same, and its reverb send rises by half the distance loss (`stage` in the stem receipt; see [orchestration.md](orchestration.md)).
 
-- With `facing: "back"` (needs `depth_m`), for horns, whose bells point away from the hall: the direct sound and the side reflections lose 8 dB above 2 kHz and the stage shell's reflections come back 6 dB stronger, at the same energy.
+- With `facing: "back"` (needs `depth_m`), for horns, whose bells point away from the hall: the direct sound and the side reflections grow darker from about 1 kHz up (0.8 dB less at 2 kHz, 2 dB at 4 kHz, close to 4 dB at the top) and the stage shell's reflections come back 6 dB stronger, at the same energy.
 
 ### `width`
 
@@ -151,11 +151,11 @@ Optional `compressor`: `{"threshold_db": -24, "ratio": 2.5, "attack_ms": 20, "re
 Production tools on a part's processed stem (musiclib/production.py), in this order:
 
 1. `wow_flutter` `{"wow_cents": 0–50, "wow_hz": 0.1–4, "flutter_cents": 0–20, "flutter_hz": 4–25}` (defaults `wow_cents` 8, `wow_hz` 0.5, `flutter_cents` 2, `flutter_hz` 8; `{}` plays them), tape speed variation that bends the pitch by those peak amounts with no net shift in time (a few cents is a worn machine, 15–25 an obvious warble);
-2. `filter_sweep` `{"type": lowpass|highpass, "points": [[beat, Hz], ...], "resonance"}`; the cutoff runs straight in Hz from point to point, the first point's before it and the last one's after it, so two points from 420 Hz to 15 kHz stand at 2.2 kHz an eighth of the way along, nearly half of their octaves: for an opening heard as even, write a point a beat or so along the curve you want; in a loop the cutoff is not brought round, so a sweep that ends elsewhere than it began jumps at the seam;
+2. `filter_sweep` `{"type": lowpass|highpass, "points": [[beat, Hz], ...], "resonance": 0–1}`; the cutoff runs straight in Hz from point to point, the first point's before it and the last one's after it, so two points from 420 Hz to 15 kHz stand at 2.2 kHz an eighth of the way along, nearly half of their octaves: for an opening heard as even, write a point a beat or so along the curve you want; in a loop the cutoff is not brought round, so a sweep that ends elsewhere than it began jumps at the seam;
 3. `saturate` (0–1, tanh at 4× oversampling, loudness kept; from 0.11 also `{"drive": 0–1, "curve": "atan"|"alg"|"tanh"|"erf"}`, on the same path, drive 0.5 and tanh by default, so `{}` saturates: four rounded curves from the softest knee, `atan`, through `alg` and `tanh` to the firmest, `erf`; a drive of 0 is no saturation in either form);
-4. `gate` `{"pattern": "x.x.xx.x", "step_beats": 0.25, "depth_db": 60}` (an excerpt adds `phase_beats`, where the pattern stands at its first beat, so the passage gates as it did in the piece);
-5. `delay` `{"beats", "feedback", "send_db", "ping_pong", "highpass", "lowpass"}`, each echo landing that many beats later on the tempo map, to the sample;
-6. `duck` `{"by": part id, "keys": [36], "depth_db", "attack_ms", "hold_ms", "release_ms"}`, the part pulled down on each of that part's notes, as a sidechain compressor keyed by the kick does.
+4. `gate` `{"pattern": "x.x.xx.x", "step_beats": 0.25, "depth_db": 60}` (a pattern of up to 64 steps, `step_beats` 0.03125–4, `depth_db` 3–90; an excerpt adds `phase_beats`, where the pattern stands at its first beat, so the passage gates as it did in the piece);
+5. `delay` `{"beats": 0.0625–8, "feedback": 0–0.9, "send_db": −40–0, "ping_pong": true|false, "highpass": 20–5000, "lowpass": 500–20000}` (left out: 0.75, 0.35, −12, false, and the filters at 300 and 6000 Hz), each echo landing that many beats later on the tempo map (to the sample at one tempo, near it where the tempo changes on the way; one due in the file's last 10 ms may be cut short or lost);
+6. `duck` `{"by": part id, "keys": [36], "depth_db": 0–30, "attack_ms": 0–50, "hold_ms": 0–500, "release_ms": 0–2000}` (left out: every key, 6, 4, 20, 160), the part pulled down on each of that part's notes, as a sidechain compressor keyed by the kick does.
 
 ### `surge_fx`
 
@@ -164,7 +164,7 @@ Production tools on a part's processed stem (musiclib/production.py), in this or
 - each `type` one of the nineteen in [surge-fx.json](surge-fx.json) with its parameters' units, limits and defaults (every parameter is set on each render, what the project gives or the default),
 - or `airwindows` with an `algorithm`, one of the 75 by its Airwindows name, and that algorithm's knobs: `{"type": "airwindows", "algorithm": "ToTape6", "params": {"input_gain": 3}}` (`studio.py effects --describe airwindows` lists them).
 - After the chain a 5 Hz first-order high-pass removes any DC offset, and the part is brought back to the level it entered the chain at, so the chain itself leaves the part's level as it found it (the compressor before it still changes it); the stem receipt's `surge_fx` gives each parameter as the plugin showed it, `level_change_db`, what the chain had done to the level, and `repeat`.
-- A setting the table marks (`varies_when`: Tape's degrade, the combulator's extra noise, the spring reverb's chaos and knock, the flanger's and phaser's noise waveforms) renders otherwise each time the part is processed anew; its output is kept with the part, so the headphone version and later renders play the same take until the part's audio into the chain or the chain changes.
+- A setting the table marks (`varies_when`: Tape's degrade, the combulator's extra noise, the spring reverb's chaos and knock, the flanger's and phaser's noise waveforms) renders otherwise each time the part is processed anew; its output is kept with the part, so the headphone version and later renders play the same take until the part is synthesized again, its audio into the chain changes or the chain does.
 - Surge XT Effects is a separate GPL-3.0-or-later program that bootstrap.py installs with Surge XT; without it the part plays without its chain, and the receipt, `report.json` (`surge_fx`) and the render's summary say so.
 - How to choose and set them: [processing.md](processing.md).
 

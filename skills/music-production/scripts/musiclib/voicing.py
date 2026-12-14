@@ -38,6 +38,7 @@ semitone under the root), then any tone that would rub against `against` whereve
 under a melody that sings the root: the chord becomes a triad; the third stays), before any rule is given up.  A slash
 chord's bass note belongs to the bass part; the voicing uses the chord's own tones.
 """
+
 import itertools
 import warnings
 
@@ -48,9 +49,24 @@ from .harmony import QUALITIES, parse
 # The lowest note (MIDI number) of each interval, in semitones up to a major tenth, that stays clear of mud: Robin
 # Hoffmann's chart of low interval limits (https://www.robin-hoffmann.com/dfsb/low-interval-limits/).  Arrangers' guides,
 # not laws; Sweetwater's glossary gives a close table (https://www.sweetwater.com/insync/low-interval-limit/).
-LOW_INTERVAL_LIMITS = {1: 52, 2: 51, 3: 48, 4: 46, 5: 46, 6: 46, 7: 34, 8: 43, 9: 41, 10: 41, 11: 41,
-                       13: 40, 14: 39, 15: 36, 16: 34}
-TOP_WEIGHT, LEAP_COST, DRIFT_COST = 1.5, 1.0, .3
+LOW_INTERVAL_LIMITS = {
+    1: 52,
+    2: 51,
+    3: 48,
+    4: 46,
+    5: 46,
+    6: 46,
+    7: 34,
+    8: 43,
+    9: 41,
+    10: 41,
+    11: 41,
+    13: 40,
+    14: 39,
+    15: 36,
+    16: 34,
+}
+TOP_WEIGHT, LEAP_COST, DRIFT_COST = 1.5, 1.0, 0.3
 PARALLEL_COST = 1e6  # more than any motion can cost: parallels go first wherever the range allows
 
 
@@ -78,7 +94,7 @@ def chord_tones(symbol, voices, rotation=0, omit=0, exclude=(), keep_root=False,
     def rank(i):
         """How readily a tone is left out: lower goes first; 9 never."""
         if i == 7:
-            return .5 if major_seventh else 0
+            return 0.5 if major_seventh else 0
         if i == 0:
             return 9 if keep_root else 0 if major_seventh else 1
         if i == 5 and third:
@@ -86,24 +102,29 @@ def chord_tones(symbol, voices, rotation=0, omit=0, exclude=(), keep_root=False,
         if i == 2 and third and colour:
             return 3
         return 9
+
     keep = sorted(iv, key=rank)
     while len(keep) > voices and rank(keep[0]) < 9:
         keep.pop(0)
     if len(keep) > voices:
         if not thin:
-            raise ValueError(f'{symbol} needs at least {len(keep)} voices; voice_lead(..., thin=True) keeps those that name it (the third, then the seventh)')
+            raise ValueError(
+                f'{symbol} needs at least {len(keep)} voices; voice_lead(..., thin=True) keeps those that name it (the third, then the seventh)'
+            )
         # Asked for: three runs of 0.9.1 voiced their one- and two-part pads in three and thinned them by hand.  Those that
         # name the chord come first, the root where it is to be kept, the third (a suspended chord's fourth), then the
         # seventh (a sixth, a diminished seventh).
-        third = next((i for i in (4, 3, 5) if i in iv), None)      # a major third first: in a 7#9 the 3 is the ninth
-        seventh = next((i for i in (10, 11, 9) if i in iv), None)  # a sixth or a diminished seventh where there is no seventh
+        third = next((i for i in (4, 3, 5) if i in iv), None)  # a major third first: in a 7#9 the 3 is the ninth
+        # a sixth or a diminished seventh where there is no seventh
+        seventh = next((i for i in (10, 11, 9) if i in iv), None)
         named = lambda i: 0 if keep_root and i == 0 else 1 if i == third else 2 if i == seventh else 3
         keep = sorted(keep, key=named)[:voices]
     for _ in range(omit):
         if len(keep) > 1 and rank(keep[0]) < 9:
             keep.pop(0)
-    order = ([i for i in (0, 7) if i in keep] + [i for i in keep if i not in (0, 7, 3, 4)]
-             + [i for i in keep if i in (3, 4)])
+    order = (
+        [i for i in (0, 7) if i in keep] + [i for i in keep if i not in (0, 7, 3, 4)] + [i for i in keep if i in (3, 4)]
+    )
     clear = [i for i in order if not any((i - j) % 12 in (1, 11) for j in keep if j != i)]
     doubling = clear or order
     out, k = list(keep), rotation
@@ -128,9 +149,11 @@ def candidates(pcs, low, high, max_gap=12, limits=True, against=(), unisons=True
         v = tuple(sorted(combo))
         if len(set(v)) < len(v) or any(b - a > max_gap for a, b in zip(v, v[1:])):
             continue
-        if limits and (any(a < LOW_INTERVAL_LIMITS.get(b - a, 0) for a, b in zip(v, v[1:]))
-                       or any(_rubs(a, b) for a, b in itertools.combinations(v, 2))
-                       or any(_rubs(a, b) or (a == b and not unisons) for a in v for b in against)):
+        if limits and (
+            any(a < LOW_INTERVAL_LIMITS.get(b - a, 0) for a, b in zip(v, v[1:]))
+            or any(_rubs(a, b) for a, b in itertools.combinations(v, 2))
+            or any(_rubs(a, b) or (a == b and not unisons) for a in v for b in against)
+        ):
             continue
         found.add(v)
     return sorted(found)
@@ -150,8 +173,22 @@ def _parallels(a, b, d):
     return count
 
 
-def voice_lead(symbols, voices=4, low=48, high=79, start=None, ceilings=None, avoid_parallels=False, max_gap=12,
-               against=None, keep_root=False, thin=False, playable=None, relax=False, notes=None):
+def voice_lead(
+    symbols,
+    voices=4,
+    low=48,
+    high=79,
+    start=None,
+    ceilings=None,
+    avoid_parallels=False,
+    max_gap=12,
+    against=None,
+    keep_root=False,
+    thin=False,
+    playable=None,
+    relax=False,
+    notes=None,
+):
     """One voicing per chord symbol (a list of MIDI pitches, low to high), chosen across the whole progression to move
     as little as possible.  `start` is a voicing to begin near; `ceilings` gives, per chord, a highest pitch the voices
     may reach (under a melody, say) or None; `against` gives, per chord, the pitches other parts sound with it;
@@ -191,20 +228,27 @@ def voice_lead(symbols, voices=4, low=48, high=79, start=None, ceilings=None, av
         thirds = {(c0['root'] + i) % 12 for i in (3, 4, 5) if i in QUALITIES[c0['quality']]}
         if blocked and not blocked & thirds and len(tones - blocked) >= 2:
             for r in range(voices):
-                pcs = chord_tones(symbol, voices, r, 0, exclude=blocked - ({c0['root']} if root else set()),
-                                  keep_root=root, thin=thin)
+                pcs = chord_tones(
+                    symbol, voices, r, 0, exclude=blocked - ({c0['root']} if root else set()), keep_root=root, thin=thin
+                )
                 if sorted(pcs) not in [sorted(x) for x in sets]:
                     sets.append(pcs)
+
         def search(floor):
             for rules in ({'against': others, 'unisons': False}, {'against': others}, {}, {'limits': False}):
-                c = next((found for pcs in sets if (found := on_keys(candidates(pcs, floor, top, max_gap, **rules)))), None)
+                c = next(
+                    (found for pcs in sets if (found := on_keys(candidates(pcs, floor, top, max_gap, **rules)))), None
+                )
                 if c:
                     return c, rules
             return None, rules
+
         floor = low
-        if relax and low >= top:   # a floor at or above the ceiling is refused, not relaxed
-            raise ValueError(f'No voicing of {symbol} (chord {k + 1}) in {voices} voices: the floor {low} is at or above the ceiling {top}; '
-                             'relax lowers a floor that lies under its ceiling')
+        if relax and low >= top:  # a floor at or above the ceiling is refused, not relaxed
+            raise ValueError(
+                f'No voicing of {symbol} (chord {k + 1}) in {voices} voices: the floor {low} is at or above the ceiling {top}; '
+                'relax lowers a floor that lies under its ceiling'
+            )
         c, rules = search(floor)
         if not c and relax:
             while not c and floor > min(keys):
@@ -222,19 +266,30 @@ def voice_lead(symbols, voices=4, low=48, high=79, start=None, ceilings=None, av
                     else:
                         runs[-1][1] = x
                 where = ', '.join(f'{a}' if a == b else f'{a}-{b}' for a, b in runs)
-                raise ValueError(f'No voicing of {symbol} (chord {k + 1}) in {voices} voices between {floor} and {top} on the keys the part '
-                                 f'can sound ({where})' + ('' if relax else '; relax=True lowers the floor to the lowest of them'))
+                raise ValueError(
+                    f'No voicing of {symbol} (chord {k + 1}) in {voices} voices between {floor} and {top} on the keys the part '
+                    f'can sound ({where})' + ('' if relax else '; relax=True lowers the floor to the lowest of them')
+                )
             # (the chord's place and what to change: three checkpoint pieces of 0.12 met this line with no more than "widen")
-            hint = (f"its ceiling {top} is at or under the floor {low}: raise that chord's ceiling or lower `low`" if top <= low else
-                    "widen the range (a lower `low`, a higher `high` or that chord's ceiling), give fewer voices, or thin=True")
-            raise ValueError(f'No voicing of {symbol} (chord {k + 1}) in {voices} voices between {low} and {top}; {hint}')
+            hint = (
+                f"its ceiling {top} is at or under the floor {low}: raise that chord's ceiling or lower `low`"
+                if top <= low
+                else "widen the range (a lower `low`, a higher `high` or that chord's ceiling), give fewer voices, or thin=True"
+            )
+            raise ValueError(
+                f'No voicing of {symbol} (chord {k + 1}) in {voices} voices between {low} and {top}; {hint}'
+            )
         if rules.get('limits') is False:
             # Said, not silent: a session of the 0.7 baseline gave four voices fourteen semitones, got a cluster for
             # its ninth chord and dropped the function for voicings written by hand.
-            warnings.warn(f'voice_lead: {symbol} (chord {k + 1}) has no voicing in {voices} voices between {low} and {top} that '
-                          'keeps the spacing rules (no minor second or ninth between two voices, no close interval under '
-                          'its low limit), so one that breaks them was taken. Widen the range, lower `low`, or give it '
-                          'fewer voices.', GivenUp, stacklevel=2)
+            warnings.warn(
+                f'voice_lead: {symbol} (chord {k + 1}) has no voicing in {voices} voices between {low} and {top} that '
+                'keeps the spacing rules (no minor second or ninth between two voices, no close interval under '
+                'its low limit), so one that breaks them was taken. Widen the range, lower `low`, or give it '
+                'fewer voices.',
+                GivenUp,
+                stacklevel=2,
+            )
         cands.append(np.array(c, dtype=float))
     centre = (low + high) / 2 if start is None else float(np.mean(start))
     drift = lambda c: DRIFT_COST * np.abs(c.mean(axis=1) - centre)

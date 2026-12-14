@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] (0.16.0, in development)
+
+No new commands, options or project fields.
+
+### Changed
+
+- **The render cache reads the skill's code as Python parses it** (`scripts/musiclib/codekey.py`). Its keys held the bytes of the code files, so a comment or a line laid out another way in a module had every part synthesized again, a Surge XT part as another take. A comment, a docstring or a layout now reuses what the cache keeps. A changed statement in the code that makes a sound has it made again, as before.
+- **After the upgrade, once:** every part is synthesized again and every stem processed again. Parts on sound banks, with a `character` or not, and on the built-in synthesizers, drum machines and noises come out as they were, to the sample; so did an sfizz part where it was measured. A Surge XT part, an effect that varies and a VST3 plugin that does not repeat are new takes: the score, the settings and each part's target level stay, a take's own measured level moves a little and its gain with it. A `vst3 check` measurement is out of date until the check runs again, for each part by itself (`review` notes a part such a plugin plays as unchecked; of an effect's check it says nothing). What the cache kept for 0.15 stays beside the new until `studio.py clean` takes it.
+- **A render with an `sfizz` part checks `sfizz_render` every time**, as it does FluidSynth and a VST3 plugin. Where the program is missing, or is no longer the file the configuration records, the render stops and names the command, even if the part's take is in the cache or the part has no notes; before, such a render went on. `studio.py add-tool sfizz` records the program as it is now, and where that is another one, its parts are synthesized again.
+- **A plugin pack that declares it needs a skill before 0.16** is refused by this version, as its author declared: install and enable a version of the pack that takes 0.16 and pin the project to it, or keep 0.15 for that project.
+- **`studio.py profile --output` prints each section's figures too** (notes a bar, onsets a second, the melody's middle pitch, its phrases, the longest of them without a breath and the bars that restate an earlier one), which step 7 of SKILL.md reads section by section and which stood in the file alone. The file has each section's count of notes besides. Without `--output` the command prints the whole report, as before.
+- **`studio.py effects --describe` names the schema page by the fields a tool sets**, so a plugin pack's tool points to the page that has them, or to both. The skill's own tools point where they did.
+- **`fetch_soundbanks.py --delete-sources` names the files that by their names are downloads of a bank's other builds**, which it leaves as before (it does not look through a folder given with `--prebuilt-from`).
+- The script `studio.py start` writes points to `references/compose-helpers.md` for what a part and a note take, where it named a source file.
+- **Sentences of the guides that said more than the code does, or something else**, each corrected after running it:
+  - `performance.bow_change_s` cuts a note longer than twice its length (the guide had one and a half times); `offset_ms` moves the part's notes, not its controllers or bends; `performance.defaults` says which values it takes.
+  - `mix.facing: "back"` takes up to 4 dB off the top (the guide had 8 dB above 2 kHz); a synced delay's echo is exact at one tempo and near it across a tempo change; two overlapping `clock.rubato` spans follow the step begun last.
+  - In a game loop `bar_beats` is null where a bar is no whole number of beats; the layers are set back by what the limiter takes, which is nothing under `mix.rules` 2 (the guide had about 10 ms); the Ogg copies need FFmpeg's `libvorbis`, and a draft writes neither them nor the layers.
+  - `blocks.drums` with a `pattern` still adds kicks of its own in some bars unless `phrase_bars=1`; a block's chord list counts its beats from 0, where `song.changes()` counts from 1.
+  - A space gives no mix less clarity than its own: a solo piano in the `room` cannot be brought under about +10 dB, and takes the `hall` for less.
+  - `glide_ms` on the built-in synthesizer, the seed `expression.apply` takes and what `plugin check` does not weigh are now said. Eleven statements of sources are nearer their works.
+- The comments that told how a line came to be are gone from the last files that had them, whose bytes were part of a cache key until this version.
+- **For contributors:**
+  - CI fails where the code names something that is not defined, or imports or sets something that nothing uses (Ruff's pyflakes rules). What it found was read and cleared, and changed nothing the skill does. It also showed that the check of the built-in synthesizer's glide had tested only its own formula; it now measures the pitch of rendered lines, and the glide is right.
+  - All the Python code has one layout, Ruff's formatter's (120 columns, single quotes), which CI checks too. No statement changed for it, and since the render cache reads the code as Python parses it, no part is made again for it.
+  - `ruff.toml` has the settings of both, and `CONTRIBUTING.md` the commands.
+  - The repository's tests also pass in an unpacked archive where the `.venv` of `CONTRIBUTING.md` was made.
+
+### Fixed
+
+- **What the cache keeps is named by everything that makes it.** Seven of its keys left something out, so a change there would have left the old sound, or the old measurement, in use: the code that plays notes backwards and that chooses a part's engine; the FFmpeg that decodes a lite bank's takes where a part's recorded dynamics are measured; the code that reads and writes a character's small bank, and what the `toward_erhu` makeover reads of the erhu; the code that reads what a Surge XT Effects chain, a VST3 chain or a `vst3 check` gave back; the gain an amplifier gives a lite bank. None of that changed between 0.13.0 and 0.15.0, so no render has played an old sound for it.
+
 ## [0.15.0] - 2026-12-13
 
 No new commands, options or project fields: this version makes what is there faster to check, easier to read and easier to look up.

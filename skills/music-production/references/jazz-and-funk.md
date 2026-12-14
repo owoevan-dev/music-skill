@@ -20,7 +20,7 @@ Settle these from the request; what it leaves open is decided after the piece's 
   | Swing | swung eighths whose ratio falls toward even eighths as the tempo rises (Friberg and Sundström 2002), walking bass |
   | Bossa nova | straight eighths, a syncopated guitar, the bass in a two-feel on 1 and 3 (Wikipedia, Bossa nova; TalkingBass 2019) |
   | Blues | a shuffle over a steady bass line, the backbeat on 2 and 4 (Wikipedia, Blues); a slow blues in 12/8 |
-  | Funk | sixteenths, everything on the One (Vincent 1996; Danielsen 2006) |
+  | Funk | a sixteenth-note feel, all of it leaning on the One (Vincent 1996; Danielsen 2006) |
 
 - **Form.** A jazz performance usually plays the tune (the head), then solos over its chord changes, then the head again, with an intro and an ending or tag. Common tune forms are the 32-bar AABA and the 12-bar blues. A funk track is a groove of two or four bars with a contrasting bridge and breaks.
 - **Solos are written.** Nothing improvises here: write each solo as a line that sounds improvised (below).

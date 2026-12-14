@@ -8,6 +8,7 @@ Each of review's checks belongs to one axis, so the entry governing that axis su
 limit of its own for a check, and the family it belongs to none either, the check keeps the default, marked 'ours'
 where this project set the number itself rather than taking it from a source.
 """
+
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -25,6 +26,7 @@ def registry():
     """The style maps this command reads: the core's, with the families and entries of the enabled plugins under their
     qualified names where a plugin snapshot is held (plugins.py); the core's alone otherwise."""
     from . import plugins
+
     snap = plugins.current()
     return snap.styles() if snap is not None else core_registry()
 
@@ -41,8 +43,10 @@ def parse(style, reg=None):
     reg = reg or registry()
     if isinstance(style, str):
         style = {'primary': style}
-    form = ('style is a style map entry ("family/sub-style") or {"primary": entry, "borrow": {axis: entry}} '
-            '(references/style-maps.md)')
+    form = (
+        'style is a style map entry ("family/sub-style") or {"primary": entry, "borrow": {axis: entry}} '
+        '(references/style-maps.md)'
+    )
     if not isinstance(style, dict) or set(style) - {'primary', 'borrow'} or not isinstance(style.get('primary'), str):
         raise ValueError(form)
     borrow = style.get('borrow', {})
@@ -53,8 +57,10 @@ def parse(style, reg=None):
             raise ValueError(f'style.borrow: {axis!r} is not an axis; the axes are {", ".join(reg["axes"])}')
     for entry in [style['primary'], *borrow.values()]:
         if entry not in reg['styles']:
-            raise ValueError(f'style: {entry!r} is not an entry of the style maps (entries: {_entries(reg)}; '
-                             'references/style-maps.md)')
+            raise ValueError(
+                f'style: {entry!r} is not an entry of the style maps (entries: {_entries(reg)}; '
+                'references/style-maps.md)'
+            )
     return {'primary': style['primary'], 'borrow': dict(borrow)}
 
 
@@ -72,13 +78,21 @@ def limits(project, reg=None):
     style = parse(project.get('style'), reg)
     out = {}
     for check, spec in reg['checks'].items():
-        row = {'axis': spec.get('axis'), 'params': dict(spec.get('params', {})), 'ask': spec.get('ask', True),
-               'origin': spec['origin'], 'source': spec.get('source'), 'set_by': None}
+        row = {
+            'axis': spec.get('axis'),
+            'params': dict(spec.get('params', {})),
+            'ask': spec.get('ask', True),
+            'origin': spec['origin'],
+            'source': spec.get('source'),
+            'set_by': None,
+        }
         entry = governing(style, spec.get('axis'))
         if entry is not None:
             family = reg['styles'][entry].get('family') or entry.split('/')[0]
-            for owner, checks in ((entry, reg['styles'][entry].get('checks', {})),
-                                  (family, reg['families'].get(family, {}).get('checks', {}))):
+            for owner, checks in (
+                (entry, reg['styles'][entry].get('checks', {})),
+                (family, reg['families'].get(family, {}).get('checks', {})),
+            ):
                 over = checks.get(check)
                 if over:
                     row['params'].update(over.get('params', {}))

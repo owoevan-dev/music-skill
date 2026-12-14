@@ -44,8 +44,9 @@ is the note that its gate or the next stroke's timing carries past that stroke, 
 The decay times below are provisional: chosen here, not measured from a muted guitar.  Set beside a published
 measurement of palm-muted against open playing through distorted amplifiers (Herbst 2017a, Table 5), the damped
 notes through the amplifier's `high_gain` voice agree with it within about 3 dB from 250 Hz up; through the cleaner
-voices they lose more of the top than his average (research/guitar-0.9/herbst_compare.py).
+voices they lose more of the top than the average there (research/guitar-0.9/herbst_compare.py).
 """
+
 import contextlib
 import copy
 import math
@@ -57,18 +58,20 @@ from .played import TPQ, performed, tick_of
 
 RATE = audio.RATE
 FRETS = 24
-FADE_MS = 8.0             # a string stopped by its next stroke: provisional
+FADE_MS = 8.0  # a string stopped by its next stroke: provisional
 MUTES = ('palm', 'dead')
 # Seconds for a band to fall 60 dB, by frequency; straight lines between the points on a log-frequency axis.
-T60 = {'palm': [(60, .45), (200, .32), (800, .16), (3000, .07), (12000, .04)],
-       'dead': [(60, .05), (800, .03), (12000, .02)]}
+T60 = {
+    'palm': [(60, 0.45), (200, 0.32), (800, 0.16), (3000, 0.07), (12000, 0.04)],
+    'dead': [(60, 0.05), (800, 0.03), (12000, 0.02)],
+}
 BANDS, LOWEST = 24, 50.0
 DAMP_ROOM = 4096
-TAIL_MARGIN = .05         # seconds over the preset's release before a pass counts as silent
-TAIL_LIMIT = 3.0          # the longest tail kept apart: a longer release is taken as this (the receipt says `tail_assumed`)
-TAIL_UNKNOWN = 1.0        # the tail where a modulator moves the release, so that no figure can be read (`tail_assumed`)
-SOUNDING = 1e-4           # a note counts as ended by its string's next stroke where it is above this (-80 dBFS) there
-HELD = (64, 66, 69)       # the controllers that hold a note after its key: sustain, sostenuto, hold 2
+TAIL_MARGIN = 0.05  # seconds over the preset's release before a pass counts as silent
+TAIL_LIMIT = 3.0  # the longest tail kept apart: a longer release is taken as this (the receipt says `tail_assumed`)
+TAIL_UNKNOWN = 1.0  # the tail where a modulator moves the release, so that no figure can be read (`tail_assumed`)
+SOUNDING = 1e-4  # a note counts as ended by its string's next stroke where it is above this (-80 dBFS) there
+HELD = (64, 66, 69)  # the controllers that hold a note after its key: sustain, sostenuto, hold 2
 
 
 def wanted(track):
@@ -86,14 +89,21 @@ def validate(track):
     marked = [n for n in track['notes'] if 'string' in n or 'mute' in n]
     if strings is None:
         if marked:
-            raise ValueError(f'{tid}: note {marked[0]["id"]} has a string or a mute, but the part names no strings: give the part '
-                             '"strings", the open pitches of its strings from low to high (a guitar: [40, 45, 50, 55, 59, 64])')
+            raise ValueError(
+                f'{tid}: note {marked[0]["id"]} has a string or a mute, but the part names no strings: give the part '
+                '"strings", the open pitches of its strings from low to high (a guitar: [40, 45, 50, 55, 59, 64])'
+            )
         return
-    if (not isinstance(strings, list) or not 4 <= len(strings) <= 8
-            or any(isinstance(s, bool) or not isinstance(s, int) or not 0 <= s <= 127 for s in strings)
-            or any(b < a for a, b in zip(strings, strings[1:]))):
-        raise ValueError(f'{tid}: strings are the open pitches of four to eight strings as MIDI numbers, from low to high '
-                         '(a guitar: [40, 45, 50, 55, 59, 64]; a bass: [28, 33, 38, 43])')
+    if (
+        not isinstance(strings, list)
+        or not 4 <= len(strings) <= 8
+        or any(isinstance(s, bool) or not isinstance(s, int) or not 0 <= s <= 127 for s in strings)
+        or any(b < a for a, b in zip(strings, strings[1:]))
+    ):
+        raise ValueError(
+            f'{tid}: strings are the open pitches of four to eight strings as MIDI numbers, from low to high '
+            '(a guitar: [40, 45, 50, 55, 59, 64]; a bass: [28, 33, 38, 43])'
+        )
     if track.get('engine') != 'soundfont' or track.get('drums'):
         raise ValueError(f'{tid}: strings are for a pitched sampled part ("engine": "soundfont")')
     perf = track['performance']
@@ -104,24 +114,32 @@ def validate(track):
         raise ValueError(f'{tid}: a part played by string cannot also be reversed')
     held = sorted({c[1] for c in perf.get('cc', []) if isinstance(c, (list, tuple)) and len(c) == 3 and c[1] in HELD})
     if held:
-        raise ValueError(f'{tid}: a part played by string cannot hold its notes with a pedal (controller {held[0]}): a string '
-                         'rings for as long as its note is written; write the lengths and remove the controller')
+        raise ValueError(
+            f'{tid}: a part played by string cannot hold its notes with a pedal (controller {held[0]}): a string '
+            'rings for as long as its note is written; write the lengths and remove the controller'
+        )
     if track.get('key_map') is not None:
-        raise ValueError(f'{tid}: a part played by string cannot also have a key_map (two strings could be moved onto one key); '
-                         'write the pitches the strings play')
+        raise ValueError(
+            f'{tid}: a part played by string cannot also have a key_map (two strings could be moved onto one key); '
+            'write the pitches the strings play'
+        )
     count = len(strings)
     for n in track['notes']:
         s = n.get('string')
         if isinstance(s, bool) or not isinstance(s, int) or not 1 <= s <= count:
             fits = [k for k in range(1, count + 1) if 0 <= n['pitch'] - open_pitch(track, k) <= FRETS]
-            where = (f'it lies on string {" or ".join(map(str, fits))}' if fits else 'no string of this part reaches it')
-            raise ValueError(f'{tid}: note {n["id"]} (MIDI {n["pitch"]}) needs its string, 1 (the highest) to {count}: {where}')
+            where = f'it lies on string {" or ".join(map(str, fits))}' if fits else 'no string of this part reaches it'
+            raise ValueError(
+                f'{tid}: note {n["id"]} (MIDI {n["pitch"]}) needs its string, 1 (the highest) to {count}: {where}'
+            )
         fret = n['pitch'] - open_pitch(track, s)
         if not 0 <= fret <= FRETS:
             fits = [k for k in range(1, count + 1) if 0 <= n['pitch'] - open_pitch(track, k) <= FRETS]
-            raise ValueError(f'{tid}: note {n["id"]} (MIDI {n["pitch"]}) is not on string {s}, which runs from MIDI '
-                             f'{open_pitch(track, s)} to {open_pitch(track, s) + FRETS}'
-                             + (f'; it lies on string {" or ".join(map(str, fits))}' if fits else ''))
+            raise ValueError(
+                f'{tid}: note {n["id"]} (MIDI {n["pitch"]}) is not on string {s}, which runs from MIDI '
+                f'{open_pitch(track, s)} to {open_pitch(track, s) + FRETS}'
+                + (f'; it lies on string {" or ".join(map(str, fits))}' if fits else '')
+            )
         if n.get('mute') is not None and n['mute'] not in MUTES:
             raise ValueError(f'{tid}: note {n["id"]}: mute is "palm" or "dead"')
     # A note is written no longer than its string lets it sound: to its string's next note.  The score's own readers
@@ -134,10 +152,12 @@ def validate(track):
         for a, b in zip(own, own[1:]):
             if tick_of(b['on']) > tick_of(a['on']) and tick_of(a['on'] + a['duration']) > tick_of(b['on']):
                 # (the length to write in full: rounded to six figures it could end a tick late and be refused again)
-                raise ValueError(f'{tid}: note {a["id"]} on string {s} is written to last until beat {a["on"] + a["duration"]:g}, but that '
-                                 f'string\'s next note ({b["id"]}) begins at beat {b["on"]:g}: write it {max(b["on"] - a["on"], 1 / TPQ):.10g} beats long '
-                                 '(a string sounds one note at a time; the builder\'s fret() and shape() shorten a ringing note where '
-                                 'its string is struck again)')
+                raise ValueError(
+                    f'{tid}: note {a["id"]} on string {s} is written to last until beat {a["on"] + a["duration"]:g}, but that '
+                    f"string's next note ({b['id']}) begins at beat {b['on']:g}: write it {max(b['on'] - a['on'], 1 / TPQ):.10g} beats long "
+                    "(a string sounds one note at a time; the builder's fret() and shape() shorten a ringing note where "
+                    'its string is struck again)'
+                )
 
 
 def _t60(points, freqs):
@@ -175,6 +195,7 @@ def damp(seg, points):
 
 def audio_fast(n):
     from .measure import fast_length
+
     return fast_length(n)
 
 
@@ -184,8 +205,8 @@ def cut(seg, at):
         return seg
     at = max(0, at)
     n = min(len(seg) - at, max(1, int(FADE_MS / 1000 * RATE)))
-    seg[at:at + n] *= (.5 + .5 * np.cos(np.pi * np.arange(n) / n))[:, None]
-    seg[at + n:] = 0
+    seg[at : at + n] *= (0.5 + 0.5 * np.cos(np.pi * np.arange(n) / n))[:, None]
+    seg[at + n :] = 0
     return seg
 
 
@@ -203,7 +224,10 @@ def _sub(track, notes):
     sub = copy.copy(track)
     ids = {n['id'] for n in notes}
     sub['notes'] = notes
-    sub['performance'] = {**track['performance'], 'notes': {k: v for k, v in track['performance']['notes'].items() if k in ids}}
+    sub['performance'] = {
+        **track['performance'],
+        'notes': {k: v for k, v in track['performance']['notes'].items() if k in ids},
+    }
     return sub
 
 
@@ -266,10 +290,16 @@ def summary(track, clock):
         by[str(n['string'])] += 1
         if n.get('mute'):
             muted[n['mute']] += 1
-    facts = {'strings': list(track['strings']), 'notes_by_string': by, 'open_notes': sum(1 for f in fret.values() if f == 0),
-             'lowest_fret': min(fret.values(), default=None), 'highest_fret': max(fret.values(), default=None),
-             'muted': muted, 'widest_reach': None}
-    held = {}                                  # string -> the note sounding on it (as played)
+    facts = {
+        'strings': list(track['strings']),
+        'notes_by_string': by,
+        'open_notes': sum(1 for f in fret.values() if f == 0),
+        'lowest_fret': min(fret.values(), default=None),
+        'highest_fret': max(fret.values(), default=None),
+        'muted': muted,
+        'widest_reach': None,
+    }
+    held = {}  # string -> the note sounding on it (as played)
     per = {}
     for n in track['notes']:
         per.setdefault(n['string'], []).append(n)
@@ -283,10 +313,16 @@ def summary(track, clock):
             held[written[played[k]['id']]['string']] = played[k]
             k += 1
         stopped = [fret[a['id']] for a in held.values() if fret[a['id']] > 0 and written[a['id']].get('mute') != 'dead']
-        if len(stopped) > 1 and (facts['widest_reach'] is None or max(stopped) - min(stopped) > facts['widest_reach']['frets']):
-            facts['widest_reach'] = {'frets': max(stopped) - min(stopped), 'lowest_fret': min(stopped), 'highest_fret': max(stopped),
-                                     'at': f'bar {clock.split(tick / TPQ)[0] + 1} beat {math.floor((clock.split(tick / TPQ)[1] + 1) * 1000) / 1000:g}',   # cut, not rounded: a bar's last tick is not told as the next beat
-                                     'beat': round(tick / TPQ, 4)}
+        if len(stopped) > 1 and (
+            facts['widest_reach'] is None or max(stopped) - min(stopped) > facts['widest_reach']['frets']
+        ):
+            facts['widest_reach'] = {
+                'frets': max(stopped) - min(stopped),
+                'lowest_fret': min(stopped),
+                'highest_fret': max(stopped),
+                'at': f'bar {clock.split(tick / TPQ)[0] + 1} beat {math.floor((clock.split(tick / TPQ)[1] + 1) * 1000) / 1000:g}',  # cut, not rounded: a bar's last tick is not told as the next beat
+                'beat': round(tick / TPQ, 4),
+            }
     return facts
 
 
@@ -298,15 +334,24 @@ def empty():
 def render(p, t, clock, cfg, font, folder, out):
     """The part's dry synthesis played by string, written to `out`; returns what the receipt records."""
     patch = t.get('patch') or t
-    tail, assumed = tail_seconds(sf2.longest_release(sf2.read(font['path']), patch.get('bank', 0), patch.get('program', 0)))
+    tail, assumed = tail_seconds(
+        sf2.longest_release(sf2.read(font['path']), patch.get('bank', 0), patch.get('program', 0))
+    )
     wrap = None
     if 'loop' in p:
         first = round(clock.seconds(clock.bar_beat(p['loop'].get('start_bar', 0))) * RATE)
         wrap = (first, round(clock.seconds(clock.total_beats) * RATE) - first)
     arranged = passes(t, clock, tail, wrap)
     total = None
-    facts = {'passes': 0, 'strings': [a[0] for a in arranged], 'open': 0, 'palm': 0, 'dead': 0, 'ended_by_next_stroke': 0,
-             'tail_seconds': tail}
+    facts = {
+        'passes': 0,
+        'strings': [a[0] for a in arranged],
+        'open': 0,
+        'palm': 0,
+        'dead': 0,
+        'ended_by_next_stroke': 0,
+        'tail_seconds': tail,
+    }
     if assumed:
         facts['tail_assumed'] = True
     for string, notes, starts, stops, ends, groups in arranged:
@@ -316,7 +361,7 @@ def render(p, t, clock, cfg, font, folder, out):
             try:
                 midi.write(p, mid, [_sub(t, [notes[k] for k in group])], single_stem=True, render=True, ends=ends)
                 audio.fluidsynth(cfg, font['path'], mid, wav, folder, f'fluidsynth_{label}')
-                x = np.array(audio.read_wav(wav)[0], dtype=np.float64)        # a copy: the file can go
+                x = np.array(audio.read_wav(wav)[0], dtype=np.float64)  # a copy: the file can go
             finally:
                 for made in (mid, wav):
                     with contextlib.suppress(OSError):
@@ -332,18 +377,18 @@ def render(p, t, clock, cfg, font, folder, out):
                     upto = min(b, a + int(4 * max(q[1] for q in T60[kind]) * RATE))
                     x[a:upto] = damp(x[a:upto], T60[kind])
                     x[upto:b] = 0
-                seg = x[a:b]                                   # a view: changed in place
+                seg = x[a:b]  # a view: changed in place
                 if stops[k] is not None and stops[k] - a < len(seg):
                     at = max(0, stops[k] - a)
-                    if float(np.max(np.abs(seg[at:at + 480]), initial=0.0)) > SOUNDING:
+                    if float(np.max(np.abs(seg[at : at + 480]), initial=0.0)) > SOUNDING:
                         facts['ended_by_next_stroke'] += 1
                     cut(seg, at)
             if total is None:
                 total = x
             elif len(x) > len(total):
-                x[:len(total)] += total
+                x[: len(total)] += total
                 total = x
             else:
-                total[:len(x)] += x
+                total[: len(x)] += x
     audio.write_wav(out, (total if total is not None else np.zeros((1, 2))).astype(np.float32))
     return facts

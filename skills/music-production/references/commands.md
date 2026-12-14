@@ -58,7 +58,7 @@ Plugins (0.14, [plugins.md](plugins.md)): `plugin add`, `list`, `enable`, `disab
 
 ## What each is for
 
-`round` is the way to revise: one call per round, with one report. It validates the project, reviews the score with the configuration (so notes far from their samples are found), renders a draft (the same audio as a full render; `mix.chain` is `"bus"` for a finished mix), analyzes it (`--reference` where a genre reference fits, `--span` for a passage) and compares it with the previous round, printing each step's summary.
+`round` is the way to revise: one call per round, with one report. It validates the project, reviews the score with the configuration (so notes far from their samples are found), renders a draft (the same audio as a full render from the same cache; `mix.chain` is `"bus"` for a finished mix), analyzes it (`--reference` where a genre reference fits, `--span` for a passage) and compares it with the previous round, printing each step's summary.
 
 The other commands do what a round does not:
 
@@ -82,7 +82,7 @@ What each prints:
 ## Errors, new paths, long runs
 
 - Errors go to stderr as `ERROR: ...` with exit code 2.
-- Outputs never overwrite: use a new folder for every round, render and review, and a new file for every revision and report. The one exception is your composition script, which writes `song.json` again each time it runs; `vst3 check`'s profiles are a store each check adds its measurement to, and `vst3/` gains a state with each setup.
+- Outputs never overwrite: use a new folder for every round, render and review, and a new file for every revision and report. The one exception is your composition script, which writes `song.json` again each time it runs; `vst3 check` writes its profiles again too, and `vst3/` gains a state with each setup.
 - Installing banks and rendering can take several minutes, and the selfcheck with a configuration about 40 minutes ([setup.md](setup.md#check-the-setup)); run them with a long timeout or in the background.
 - `--resume` takes up the same project in an existing render folder that stopped, with an error or killed: its record and its journal prove every file the render had written or begun, the half-written go, and a file it cannot prove stops it, named (killed in the instant between making a new file and noting it, a render leaves that one file unproven).
 - Parts render in parallel, one per processor up to 8 (`--jobs` sets the most), as many at once as the free memory holds by each part's measured needs; the result is the same for any number. A part that would need more memory than the machine has (a built-in synth note held for minutes) is refused before rendering, with the reason.
@@ -136,6 +136,7 @@ A render never writes over a folder. For a new final after a change, render to a
 - The raw synthesis cache is keyed by notes, performance, instrument, the clock (bars, meter, the tempo as played and `tail_seconds`) and dependency hashes, so a mix edit reuses every part, and an edit to notes synthesizes their part again and reuses the others while their performance and the tempo as played stay the same. In a version-2 piece an edit to the notes the conductor reads (the lead's) can move its tempo line, and then every part is synthesized again, as with another `clock.tail_seconds`.
 - Each cache entry also keeps the part's processed stem, which the next render copies while nothing it depends on has changed (its mix but its sends and bus, the song's length, the part a duck follows), as a DAW plays a frozen track.
 - A part whose Surge XT Effects chain does not render the same to the sample each time (Tape, an effect set to vary: [processing.md](processing.md#effects-that-render-otherwise-each-time)) keeps that chain's output in its entry too, about 23 MB a minute of the piece, so its headphone version and later renders play one take.
+- The skill's own code is in these keys as Python parses it. An edit of a comment, a docstring or a layout reuses everything; an edit of the code that makes a part synthesizes it again, and an edit of any other module of `musiclib` processes the stems again. A new version of the skill can so make a piece's parts again, once: sampled parts and the built-in engines come out as they were, a Surge XT part and an effect that varies as new takes.
 - Every render mixes all the parts again, so the shared reverbs, their tails and the master follow the change.
 - Renders of one piece may run at once: a part holds its cache entry while it is made, and the other render waits for it.
 

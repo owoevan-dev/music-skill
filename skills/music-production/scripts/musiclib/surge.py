@@ -17,6 +17,7 @@ pedalboard gives a plugin no tempo, so Surge plays tempo-synced parameters at 12
 synced parameter it uses (the left and right times of a Delay effect, an LFO's rate) becomes the free-running value it
 has at the part's tempo (part_tempo): Surge stores both as log2 of seconds or of Hz at 120 BPM, so a time moves by
 log2(120/bpm) and a rate by log2(bpm/120).  A tempo change inside the part does not move them."""
+
 import json
 import math
 import os
@@ -26,16 +27,26 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from .codekey import code_digest
+
 PRESETS_FILE = Path(__file__).resolve().parents[2] / 'references' / 'surge-presets.json'
 CATALOG_FILE = Path(__file__).resolve().parents[2] / 'references' / 'surge-catalog.json'
 # The built-in preset a catalog patch falls back to where Surge or the patch is missing, by the patch's role.
-FALLBACK_BY_ROLE = {'lead': 'supersaw_lead', 'brass': 'brass_stab', 'pad': 'warm_pad', 'chords': 'future_bass_chord',
-                    'keys': 'fm_epiano', 'pluck': 'pluck', 'bass': 'synthwave_bass', 'sequence': 'pluck',
-                    'percussion': 'pluck'}
+FALLBACK_BY_ROLE = {
+    'lead': 'supersaw_lead',
+    'brass': 'brass_stab',
+    'pad': 'warm_pad',
+    'chords': 'future_bass_chord',
+    'keys': 'fm_epiano',
+    'pluck': 'pluck',
+    'bass': 'synthwave_bass',
+    'sequence': 'pluck',
+    'percussion': 'pluck',
+}
 SCRIPTS = Path(__file__).resolve().parents[1]
 TABLE = '.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+'
 VALUE = {c: i for i, c in enumerate(TABLE)}
-LEAD_S = .1
+LEAD_S = 0.1
 TAIL_S = 4.0
 RATE = 48000
 _presets = None
@@ -74,22 +85,41 @@ def entry(name):
     fallback = FALLBACK_BY_ROLE.get(found['role'], 'warm_pad')
     if found['role'] == 'bass' and measured.get('centroid_hz', 999) < 120:
         fallback = 'sub_bass'
-    return {'patch': found['path'], 'sha256': found['sha256'], 'transpose': found.get('transpose', 0),
-            'fallback': fallback, 'role': found['role'], 'folder': 'catalog'}
+    return {
+        'patch': found['path'],
+        'sha256': found['sha256'],
+        'transpose': found.get('transpose', 0),
+        'fallback': fallback,
+        'role': found['role'],
+        'folder': 'catalog',
+    }
 
 
 def validate(track):
     from .played import number
     from . import synth
+
     spec = track.get('surge')
-    if not isinstance(spec, dict) or set(spec) - {'preset', 'macros', 'fallback', 'glide_ms', 'velocity_to_cutoff', 'swell', 'tempo_bpm'}:
-        raise ValueError(f'{track["id"]}: a surge part needs a "surge" object: preset, and optionally macros, fallback, '
-                         'glide_ms, velocity_to_cutoff, swell and tempo_bpm')
+    if not isinstance(spec, dict) or set(spec) - {
+        'preset',
+        'macros',
+        'fallback',
+        'glide_ms',
+        'velocity_to_cutoff',
+        'swell',
+        'tempo_bpm',
+    }:
+        raise ValueError(
+            f'{track["id"]}: a surge part needs a "surge" object: preset, and optionally macros, fallback, '
+            'glide_ms, velocity_to_cutoff, swell and tempo_bpm'
+        )
     if 'tempo_bpm' in spec:
-        number(spec['tempo_bpm'], 30, 300, 'surge tempo_bpm')   # 0.12 (C0.1): the tempo its synced parameters follow
+        number(spec['tempo_bpm'], 30, 300, 'surge tempo_bpm')  # the tempo its synced parameters follow
     if entry(spec.get('preset')) is None:
-        raise ValueError(f'{track["id"]}: surge preset must be a curated patch (references/surge-presets.json) or a '
-                         'catalog id (references/surge-catalog.json; studio.py sounds searches it)')
+        raise ValueError(
+            f'{track["id"]}: surge preset must be a curated patch (references/surge-presets.json) or a '
+            'catalog id (references/surge-catalog.json; studio.py sounds searches it)'
+        )
     macros = spec.get('macros', {})
     if not isinstance(macros, dict) or not all(re.fullmatch(r'[1-8]', str(k)) for k in macros):
         raise ValueError(f'{track["id"]}: surge macros map "1"-"8" to 0-1')
@@ -114,18 +144,34 @@ def installed(cfg):
 # The role a built-in preset plays, where a curated Surge patch plays the same role.  The 808's pitch punch and glide, the
 # 303's resonant sweep, a reese, a wobble, the chip waves and the noise transitions have none: the built-in synth stays
 # the instrument for them.
-BUILTIN_ROLES = {'supersaw_lead': 'lead', 'trance_pad': 'pad', 'warm_pad': 'pad', 'pwm_strings': 'pad', 'pluck': 'pluck',
-                 'fm_bell': 'pluck', 'future_bass_chord': 'chords', 'brass_stab': 'brass', 'fm_epiano': 'keys',
-                 'lofi_keys': 'keys', 'sub_bass': 'bass', 'synthwave_bass': 'bass'}
+BUILTIN_ROLES = {
+    'supersaw_lead': 'lead',
+    'trance_pad': 'pad',
+    'warm_pad': 'pad',
+    'pwm_strings': 'pad',
+    'pluck': 'pluck',
+    'fm_bell': 'pluck',
+    'future_bass_chord': 'chords',
+    'brass_stab': 'brass',
+    'fm_epiano': 'keys',
+    'lofi_keys': 'keys',
+    'sub_bass': 'bass',
+    'synthwave_bass': 'bass',
+}
 
 
 # Built-in presets no curated patch covers, with the role and the words the catalog's designers put in the names of
 # patches for the same sound (matched at the start of a word).  A name is the designer's label, not a measurement: the
 # patches so named that the measurement leaves unflagged (sounds.search) are candidates to hear on the part.
-CATALOG_NAMES = {'bass_808': ('bass', ('808',)), 'acid_bass': ('bass', ('acid', '303')), 'reese_bass': ('bass', ('reese',)),
-                 'wobble_bass': ('bass', ('wobble', 'dubstep')), 'noise_riser': ('fx', ('uplift', 'riser')),
-                 'reverse_cymbal': ('percussion', ('reverse',)),
-                 **{name: ('lead', ('chip', 'gameboy')) for name in ('chip_square', 'chip_pulse12', 'chip_pulse25', 'chip_arp')}}
+CATALOG_NAMES = {
+    'bass_808': ('bass', ('808',)),
+    'acid_bass': ('bass', ('acid', '303')),
+    'reese_bass': ('bass', ('reese',)),
+    'wobble_bass': ('bass', ('wobble', 'dubstep')),
+    'noise_riser': ('fx', ('uplift', 'riser')),
+    'reverse_cymbal': ('percussion', ('reverse',)),
+    **{name: ('lead', ('chip', 'gameboy')) for name in ('chip_square', 'chip_pulse12', 'chip_pulse25', 'chip_arp')},
+}
 
 
 ROLES_FILE = Path(__file__).resolve().parents[2] / 'references' / 'surge-roles.json'
@@ -163,8 +209,13 @@ def catalog_counterparts(builtin):
     if not words:
         return []
     from . import sounds
+
     named = re.compile(r'\b(?:' + '|'.join(map(re.escape, words)) + ')', re.I)
-    return [row['id'] for row in sounds.search(role=role, limit=len(catalog()))['shown'] if named.search(catalog()[row['id']]['name'])]
+    return [
+        row['id']
+        for row in sounds.search(role=role, limit=len(catalog()))['shown']
+        if named.search(catalog()[row['id']]['name'])
+    ]
 
 
 def counterparts(builtin):
@@ -194,24 +245,33 @@ def as_played(track):
     its end, 0 or 127.  render writes this part's MIDI, and the mix counts the same part for the time it sounds
     (mixbus.held_spans): two written pitches that land on one key are one key's notes in both."""
     shift = entry(track['surge']['preset']).get('transpose', 0)
-    return {**track, 'notes': [{**n, 'pitch': max(0, min(127, n['pitch'] + shift))} for n in track['notes']]} if shift else track
+    return (
+        {**track, 'notes': [{**n, 'pitch': max(0, min(127, n['pitch'] + shift))} for n in track['notes']]}
+        if shift
+        else track
+    )
 
 
 def dependencies(cfg, track):
     """What a Surge part's sound depends on, for the render cache: the plugin, pedalboard, patch and host, the fallback,
     whether the patch plays here or why not, so that a fallback rendered before Surge XT or its full patch set was
     installed is not reused once it is, and the catalog's transpose, so that a take played at an octave the catalog has
-    since corrected is not reused either (0.13, D3)."""
+    since corrected is not reused either."""
     found = entry(track['surge']['preset'])
-    from .played import file_hash
     try:
         locate(cfg, track)
         plays = 'Surge XT'
     except Unavailable as why:
         plays = 'fallback: ' + str(why)
-    return {'plays': plays, 'surge': (cfg.get('surge') or {}).get('sha256'), 'pedalboard': (cfg.get('pedalboard') or {}).get('sha256'),
-            'patch': found['sha256'], 'fallback': fallback_track(track)['synth']['preset'], 'host': file_hash(SCRIPTS / 'surge_host.py'),
-            'transpose': found.get('transpose', 0)}
+    return {
+        'plays': plays,
+        'surge': (cfg.get('surge') or {}).get('sha256'),
+        'pedalboard': (cfg.get('pedalboard') or {}).get('sha256'),
+        'patch': found['sha256'],
+        'fallback': fallback_track(track)['synth']['preset'],
+        'host': code_digest(SCRIPTS / 'surge_host.py'),
+        'transpose': found.get('transpose', 0),
+    }
 
 
 def _decode(text):
@@ -251,13 +311,13 @@ def with_patch(state, fxp):
     if state[:4] != b'VC2!' or fxp[:4] != b'CcnK' or fxp[8:12] != b'FPCh':
         raise ValueError('unexpected Surge state or patch file')
     size = struct.unpack('<I', state[4:8])[0]
-    xml = state[8:8 + size].decode('utf-8')
+    xml = state[8 : 8 + size].decode('utf-8')
     m = re.search(r'<IComponent>(.*?)</IComponent>', xml, re.S)
     blob = _decode(m.group(1).strip())
-    chunk = fxp[60:60 + struct.unpack('>I', fxp[56:60])[0]]
+    chunk = fxp[60 : 60 + struct.unpack('>I', fxp[56:60])[0]]
     _patch_size(chunk)
-    new = (xml[:m.start(1)] + _encode(chunk + blob[_patch_size(blob):]) + xml[m.end(1):]).encode('utf-8')
-    return b'VC2!' + struct.pack('<I', len(new)) + new + state[8 + size:]
+    new = (xml[: m.start(1)] + _encode(chunk + blob[_patch_size(blob) :]) + xml[m.end(1) :]).encode('utf-8')
+    return b'VC2!' + struct.pack('<I', len(new)) + new + state[8 + size :]
 
 
 SYNCED_DELAY = re.compile(r'fx(\d+)_p[01]$')  # a Delay effect's (type 1) left and right times
@@ -268,11 +328,11 @@ def at_tempo(fxp, bpm):
     """The .fxp `fxp` with its tempo-synced Delay times and LFO rates turned into free-running values for `bpm`, and
     the names of the parameters changed."""
     size = struct.unpack('>I', fxp[56:60])[0]
-    chunk = fxp[60:60 + size]
+    chunk = fxp[60 : 60 + size]
     if fxp[:4] != b'CcnK' or chunk[:4] != b'sub3':
         raise ValueError('not a Surge patch')
     xml_size = struct.unpack('<I', chunk[4:8])[0]
-    xml = chunk[32:32 + xml_size].decode('latin-1')
+    xml = chunk[32 : 32 + xml_size].decode('latin-1')
     fx_types = {m.group(1): float(m.group(2)) for m in re.finditer(r'<fx(\d+)_type [^>]*?value="([-+\d.eE]+)"', xml)}
     changed = []
 
@@ -288,14 +348,16 @@ def at_tempo(fxp, bpm):
         else:
             return m.group(0)
         value = float(re.search(r'value="([-+\d.eE]+)"', attrs).group(1))
-        attrs = re.sub(r'value="[-+\d.eE]+"', f'value="{value + shift:.6f}"', attrs, count=1).replace('temposync="1"', 'temposync="0"')
+        attrs = re.sub(r'value="[-+\d.eE]+"', f'value="{value + shift:.6f}"', attrs, count=1).replace(
+            'temposync="1"', 'temposync="0"'
+        )
         changed.append(name)
         return f'<{name} {attrs}/>'
 
     new = re.sub(r'<(\w+) ([^>]*?)/>', free, xml).encode('latin-1')
-    chunk = chunk[:4] + struct.pack('<I', len(new)) + chunk[8:32] + new + chunk[32 + xml_size:]
+    chunk = chunk[:4] + struct.pack('<I', len(new)) + chunk[8:32] + new + chunk[32 + xml_size :]
     # Only the chunk size changes; Surge leaves the header's byteSize at 0, and so does this.
-    return fxp[:56] + struct.pack('>I', len(chunk)) + chunk + fxp[60 + size:], changed
+    return fxp[:56] + struct.pack('>I', len(chunk)) + chunk + fxp[60 + size :], changed
 
 
 # What the score controls on a Surge patch, from Surge XT 1.3.4's sources (SurgeStorage.h, ModulationSource.h,
@@ -326,11 +388,11 @@ def played_as(fxp, spec, swell_seconds=None):
     if glide is None and cutoff is None and not swell:
         return fxp, {}
     size = struct.unpack('>I', fxp[56:60])[0]
-    chunk = fxp[60:60 + size]
+    chunk = fxp[60 : 60 + size]
     if fxp[:4] != b'CcnK' or chunk[:4] != b'sub3':
         raise ValueError('not a Surge patch')
     xml_size = struct.unpack('<I', chunk[4:8])[0]
-    xml = chunk[32:32 + xml_size].decode('latin-1')
+    xml = chunk[32 : 32 + xml_size].decode('latin-1')
     done = {}
 
     def set_value(xml, name, value):
@@ -339,8 +401,10 @@ def played_as(fxp, spec, swell_seconds=None):
         m = _element(xml, name)
         if m is None:
             raise ValueError(f'the patch has no {name}')
-        attrs = re.sub(r'\bvalue="[^"]*"', f'value="{value}"', m.group(1), count=1).replace('temposync="1"', 'temposync="0"')
-        return xml[:m.start()] + f'<{name}{attrs}{m.group(2)}>' + xml[m.end():]
+        attrs = re.sub(r'\bvalue="[^"]*"', f'value="{value}"', m.group(1), count=1).replace(
+            'temposync="1"', 'temposync="0"'
+        )
+        return xml[: m.start()] + f'<{name}{attrs}{m.group(2)}>' + xml[m.end() :]
 
     if glide is not None:
         for scene in 'ab':
@@ -355,10 +419,10 @@ def played_as(fxp, spec, swell_seconds=None):
         for scene in 'ab':
             for env in (1, 2):
                 xml = set_value(xml, f'{scene}_env{env}_attack', attack)
-        # What the patch got: Surge's attack stops at 2^5 = 32 s, and a 40 s note's swell was recorded as 40 s (GPT's
-        # review of 0.5, SA03); what was asked is kept beside it where the range cut it.
-        done['swell_seconds'] = round(2 ** given, 6)
-        if abs(2 ** given - swell_seconds) > 1e-6:
+        # What the patch got: Surge's attack stops at 2^5 = 32 s, and a 40 s note's swell was recorded as 40 s; what was
+        # asked is kept beside it where the range cut it.
+        done['swell_seconds'] = round(2**given, 6)
+        if abs(2**given - swell_seconds) > 1e-6:
             done['swell_asked_seconds'] = round(swell_seconds, 6)
     if cutoff is not None:
         route = f'<modrouting source="{MS_VELOCITY}" depth="{cutoff:.6f}" muted="0" source_index="0" />'
@@ -368,15 +432,15 @@ def played_as(fxp, spec, swell_seconds=None):
             if m is None:
                 raise ValueError(f'the patch has no {name}')
             if m.group(2):
-                xml = xml[:m.start()] + f'<{name}{m.group(1).rstrip()}>{route}</{name}>' + xml[m.end():]
+                xml = xml[: m.start()] + f'<{name}{m.group(1).rstrip()}>{route}</{name}>' + xml[m.end() :]
             else:
                 end = xml.index(f'</{name}>', m.end())
-                inner = re.sub(r'<modrouting\b[^>]*\bsource="%d"[^>]*/>' % MS_VELOCITY, '', xml[m.end():end])
-                xml = xml[:m.end()] + inner + route + xml[end:]
+                inner = re.sub(r'<modrouting\b[^>]*\bsource="%d"[^>]*/>' % MS_VELOCITY, '', xml[m.end() : end])
+                xml = xml[: m.end()] + inner + route + xml[end:]
         done['velocity_to_cutoff'] = cutoff
     new = xml.encode('latin-1')
-    chunk = chunk[:4] + struct.pack('<I', len(new)) + chunk[8:32] + new + chunk[32 + xml_size:]
-    return fxp[:56] + struct.pack('>I', len(chunk)) + chunk + fxp[60 + size:], done
+    chunk = chunk[:4] + struct.pack('<I', len(new)) + chunk[8:32] + new + chunk[32 + xml_size :]
+    return fxp[:56] + struct.pack('>I', len(chunk)) + chunk + fxp[60 + size :], done
 
 
 VERIFIED_BOARD = {}  # pedalboard folder -> (size, mtime) of its RECORD when its files last matched it in this process
@@ -390,6 +454,7 @@ def board_intact(pylib, record_sha256=None):
     import base64
     import csv
     import hashlib
+
     pylib = Path(pylib)
     records = sorted(pylib.glob('pedalboard-*.dist-info/RECORD'))
     if len(records) != 1:
@@ -425,6 +490,7 @@ def locate(cfg, track):
     hashed binary must be the plugin that loads (the file itself, or inside its bundle), and pedalboard the files pip
     installed.  Reasons name files, not their full paths, as they go into receipts a user may share."""
     from .played import file_hash
+
     found = entry(track['surge']['preset'])
     surge, board = cfg.get('surge'), cfg.get('pedalboard')
     if not surge or not board:
@@ -432,17 +498,23 @@ def locate(cfg, track):
     plugin, binary, pylib = Path(surge['path']), Path(surge.get('binary', surge['path'])), Path(board['path'])
     same = lambda a, b: os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
     if not (same(binary, plugin) or any(same(plugin, up) for up in binary.parents)):
-        raise Unavailable(f'the Surge XT binary checked ({binary.name}) is not the plugin that would load ({plugin.name}); '
-                          'run bootstrap.py again')
+        raise Unavailable(
+            f'the Surge XT binary checked ({binary.name}) is not the plugin that would load ({plugin.name}); '
+            'run bootstrap.py again'
+        )
     if not binary.is_file() or file_hash(binary) != surge['sha256']:
         raise Unavailable(f'Surge XT plugin missing or changed: {binary.name}')
     if not (pylib / 'pedalboard').is_dir():
         raise Unavailable('pedalboard missing from the runtime folder (bootstrap.py installs it)')
     if not board_intact(pylib, board.get('record_sha256')):
-        raise Unavailable('pedalboard is not the package bootstrap.py installed (a file is changed, added or missing); '
-                          'run bootstrap.py again')
+        raise Unavailable(
+            'pedalboard is not the package bootstrap.py installed (a file is changed, added or missing); '
+            'run bootstrap.py again'
+        )
     if found['folder'] == 'catalog' and not surge.get('catalog'):
-        raise Unavailable('the full Surge XT patch set is not installed (bootstrap.py installs it unless --no-surge-catalog)')
+        raise Unavailable(
+            'the full Surge XT patch set is not installed (bootstrap.py installs it unless --no-surge-catalog)'
+        )
     patch = Path(surge['catalog'] if found['folder'] == 'catalog' else surge['patches']) / found['patch']
     if not patch.is_file() or file_hash(patch) != found['sha256']:
         raise Unavailable(f'Surge patch missing or changed: {found["patch"]}')
@@ -454,7 +526,7 @@ def part_tempo(project, track):
     its notes start under, the earliest of equals.  A pickup into a section, a phrase's ritardando or the final one
     does not set it."""
     if (track.get('surge') or {}).get('tempo_bpm'):
-        # 0.12 (C0.1): set by excerpt.py and audition in a passage to the whole part's tempo, or by its author
+        # set by excerpt.py and audition in a passage to the whole part's tempo, or by its author
         return float(track['surge']['tempo_bpm'])
     written = sorted((float(b), float(v)) for b, v in project['clock']['tempo'])
     at = lambda beat: next((v for b, v in reversed(written) if b <= beat + 1e-9), written[0][1])
@@ -467,13 +539,16 @@ def swell_length(project, track):
     """The one length in seconds a swell part's notes share, at the written tempo (a riser rises over its note); a part
     whose notes differ by more than 5 ms is refused, as one patch takes one attack: split it into parts."""
     from .played import Clock
+
     clock = Clock(project)
     lengths = [clock.seconds(n['on'] + n['duration']) - clock.seconds(n['on']) for n in track['notes']]
     if not lengths:
         return None
-    if max(lengths) - min(lengths) > .005:
-        raise ValueError(f'{track["id"]}: a surge swell part plays one length of note (it sets the attack of the patch to it); '
-                         f'these run from {min(lengths):.2f} to {max(lengths):.2f} s: put each length in a part of its own')
+    if max(lengths) - min(lengths) > 0.005:
+        raise ValueError(
+            f'{track["id"]}: a surge swell part plays one length of note (it sets the attack of the patch to it); '
+            f'these run from {min(lengths):.2f} to {max(lengths):.2f} s: put each length in a part of its own'
+        )
     return lengths[0]
 
 
@@ -481,10 +556,13 @@ def render(project, track, raw, folder, cfg):
     """Play a Surge part into `raw`: its MIDI is written by the renderer's writer, then a separate process loads the
     plugin, sets the patch and macros and renders.  Raises Unavailable when Surge cannot play here."""
     from . import files, midi
+
     plugin, pylib, patch = locate(cfg, track)
     bpm = part_tempo(project, track)
     fxp, synced = at_tempo(patch.read_bytes(), bpm)
-    fxp, controls = played_as(fxp, track['surge'], swell_length(project, track) if track['surge'].get('swell') else None)
+    fxp, controls = played_as(
+        fxp, track['surge'], swell_length(project, track) if track['surge'].get('swell') else None
+    )
     if synced or controls:
         patch = Path(folder) / 'patch_at_tempo.fxp'
         with files.staged(patch) as f:  # written whole, noted as the render's (musiclib.files)
@@ -493,28 +571,49 @@ def render(project, track, raw, folder, cfg):
     midi.write(project, part_midi, [as_played(track)], single_stem=True, render=True)
     # Notes, pitch bend, mod wheel and sustain go to the plugin, timed in seconds; the bend range goes as a setting.
     song = midi.read_own(part_midi)
-    events = [[bytes([s, *a]).hex(), _seconds(tick, song['tempos'], song['division']) + LEAD_S]
-              for t in song['tracks'] for tick, s, *a in t['events']
-              if (s >> 4) in (8, 9, 14) or ((s >> 4) == 11 and a[0] in (1, 64))]
+    events = [
+        [bytes([s, *a]).hex(), _seconds(tick, song['tempos'], song['division']) + LEAD_S]
+        for t in song['tracks']
+        for tick, s, *a in t['events']
+        if (s >> 4) in (8, 9, 14) or ((s >> 4) == 11 and a[0] in (1, 64))
+    ]
     # The patch rings on after its last event: four seconds at least, and as long as the project's tail asks
     # (tail_seconds, which the guides raise for a long release), up to the piece's end and its tail.  Four seconds
-    # alone cut a longer release to silence, and the quiet-tail check then passed (found by GPT Pro's seventh review).
+    # alone cut a longer release to silence, and the quiet-tail check then passed.
     from .played import Clock
+
     clock, last = Clock(project), max((t for _, t in events), default=LEAD_S)
     duration = max(last + TAIL_S, min(LEAD_S + clock.end + clock.tail, last + clock.tail))
     with files.staged(job, 'w', encoding='utf-8') as f:
-        f.write(json.dumps({'plugin': str(plugin), 'pylib': str(pylib), 'patch': str(patch), 'out': str(raw), 'rate': RATE,
-                            'events': events, 'duration': duration,
-                            'trim': int(round(LEAD_S * RATE)), 'macros': track['surge'].get('macros', {}),
-                            'bend_range': track['performance'].get('bend_range', 2)}))
+        f.write(
+            json.dumps(
+                {
+                    'plugin': str(plugin),
+                    'pylib': str(pylib),
+                    'patch': str(patch),
+                    'out': str(raw),
+                    'rate': RATE,
+                    'events': events,
+                    'duration': duration,
+                    'trim': int(round(LEAD_S * RATE)),
+                    'macros': track['surge'].get('macros', {}),
+                    'bend_range': track['performance'].get('bend_range', 2),
+                }
+            )
+        )
     # The host runs as every program of a render does (audio.run): it stops when the render is stopped (another part
-    # failed, Ctrl+C), which subprocess.run could not see (found by GPT Pro's fifth review of 0.4.0), and its output
-    # goes to surge.log in the cache entry.  A stop is not a failed host: it is raised, never answered with the fallback.
+    # failed, Ctrl+C), which subprocess.run could not see, and its output goes to surge.log in the cache entry.  A stop
+    # is not a failed host: it is raised, never answered with the fallback.
     from . import audio
+
     try:
-        audio.run([sys.executable, str(SCRIPTS / 'surge_host.py'), str(job)], folder, 'surge', timeout=1800, cwd=SCRIPTS)
+        audio.run(
+            [sys.executable, str(SCRIPTS / 'surge_host.py'), str(job)], folder, 'surge', timeout=1800, cwd=SCRIPTS
+        )
     except RuntimeError as e:
-        raise Unavailable(f'Surge XT failed to render ({str(e)[:160]}; see surge.log in the cache entry {Path(folder).name[:12]})') from None
+        raise Unavailable(
+            f'Surge XT failed to render ({str(e)[:160]}; see surge.log in the cache entry {Path(folder).name[:12]})'
+        ) from None
     if not Path(raw).is_file() or Path(raw).stat().st_size <= 44:
         raise Unavailable(f'Surge XT wrote no audio (see surge.log in the cache entry {Path(folder).name[:12]})')
     out = {'tempo_synced': {'bpm': round(bpm, 3), 'parameters': synced}} if synced else {}

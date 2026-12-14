@@ -478,7 +478,7 @@
    "kinds": [
     "delay"
    ],
-   "summary": "Echoes on the beat, each landing on the tempo map to the sample, ping-pong and filters.",
+   "summary": "Echoes on the beat, each landing on the tempo map, ping-pong and filters.",
    "character": [
     "echo",
     "in time"
@@ -1650,7 +1650,7 @@
     "short tail"
    ],
    "watch": "Filtering the repeats' highs darkens them and pushes them back. A Surge XT chain is brought back to the level the part entered it at.",
-   "prefer": "mix.delay lands each echo on the tempo map to the sample; this delay keeps time by its own clock (the host gives the plugin no tempo), for its filtered and modulated repeats.",
+   "prefer": "mix.delay lands each echo on the tempo map; this delay keeps time by its own clock (the host gives the plugin no tempo), for its filtered and modulated repeats.",
    "sources": [
     "surge-source",
     "kinds:S18"

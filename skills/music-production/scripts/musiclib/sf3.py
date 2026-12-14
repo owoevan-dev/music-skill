@@ -3,11 +3,12 @@
 The format is the one sf2.py reads (FluidSynth's "SoundFont3Format"): a sample's stream in `smpl`, its byte offsets as its
 start and end, its loop counted in frames from its own start, bit 4 of its type set.  Each take is encoded by the
 configuration's FFmpeg with libvorbis, mono (a stereo pair as its two mono samples, as SF2 stores them), at a quality
-(`-q:a`, 6 by default: the piano-lite trial's), with bit-exact output: FFmpeg's Ogg muxer otherwise writes a random stream
-serial, and the same bank gave other bytes each time, where a lite bank's SHA-256 must be locked
-like a full one's.  A stream's last granule must be its take's frame count, or the take is refused.
+(`-q:a`, 6 by default), with bit-exact output: FFmpeg's Ogg muxer otherwise writes a random stream serial, and the same
+bank gave other bytes each time, where a lite bank's SHA-256 must be locked like a full one's.  A stream's last granule
+must be its take's frame count, or the take is refused.
 
 Imported by soundbank.py and the converter, never by the synthesis closure (render.SYNTHESIS)."""
+
 import os
 import subprocess
 
@@ -21,8 +22,15 @@ QUALITY = 6
 def has_encoder(ffmpeg):
     """Whether an FFmpeg has the libvorbis encoder (Homebrew's standard FFmpeg has none: setup.md)."""
     try:
-        out = subprocess.run([str(ffmpeg), '-hide_banner', '-encoders'], capture_output=True, text=True, errors='replace',
-                             stdin=subprocess.DEVNULL, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0).stdout
+        out = subprocess.run(
+            [str(ffmpeg), '-hide_banner', '-encoders'],
+            capture_output=True,
+            text=True,
+            errors='replace',
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        ).stdout
     except (OSError, subprocess.SubprocessError):
         return False
     return any(line.split()[1:2] == ['libvorbis'] for line in out.splitlines() if line.strip())
@@ -34,13 +42,44 @@ def encode(take, rate, ffmpeg, quality=QUALITY):
     d = np.asarray(take)
     if d.dtype != np.int16:
         d = np.clip(np.round(np.asarray(d, dtype=np.float64) * 32767.0), -32768, 32767).astype('<i2')
-    argv = [str(ffmpeg), '-v', 'error', '-nostdin', '-f', 's16le', '-ar', str(int(rate)), '-ac', '1', '-i', 'pipe:0',
-            '-map_metadata', '-1', '-c:a', 'libvorbis', '-q:a', str(quality), '-flags', '+bitexact', '-fflags', '+bitexact',
-            '-f', 'ogg', 'pipe:1']
-    proc = subprocess.run(argv, input=d.astype('<i2').tobytes(), capture_output=True, timeout=600,
-                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    argv = [
+        str(ffmpeg),
+        '-v',
+        'error',
+        '-nostdin',
+        '-f',
+        's16le',
+        '-ar',
+        str(int(rate)),
+        '-ac',
+        '1',
+        '-i',
+        'pipe:0',
+        '-map_metadata',
+        '-1',
+        '-c:a',
+        'libvorbis',
+        '-q:a',
+        str(quality),
+        '-flags',
+        '+bitexact',
+        '-fflags',
+        '+bitexact',
+        '-f',
+        'ogg',
+        'pipe:1',
+    ]
+    proc = subprocess.run(
+        argv,
+        input=d.astype('<i2').tobytes(),
+        capture_output=True,
+        timeout=600,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+    )
     if proc.returncode:
-        raise ValueError(f'FFmpeg could not encode a take as Ogg Vorbis: {proc.stderr.decode("utf-8", "replace").strip()[-300:]}')
+        raise ValueError(
+            f'FFmpeg could not encode a take as Ogg Vorbis: {proc.stderr.decode("utf-8", "replace").strip()[-300:]}'
+        )
     stream = proc.stdout
     frames = sf2.granule_frames(stream)
     if frames != len(d):
@@ -48,7 +87,7 @@ def encode(take, rate, ffmpeg, quality=QUALITY):
     return stream
 
 
-ATTENUATION_MAX = 1440   # cB: the most a generator 48 holds (SoundFont 2.04, 8.1.3)
+ATTENUATION_MAX = 1440  # cB: the most a generator 48 holds (SoundFont 2.04, 8.1.3)
 
 
 def normalized(samples, instruments):
@@ -59,7 +98,10 @@ def normalized(samples, instruments):
     apart, and a stereo pair lost its balance.  FluidSynth applies generator 48 at 0.4 of its
     centibels (sf2.EMU_ATTENUATION), so the attenuation written is the gain over 0.4.  A take whose zones cannot hold its
     whole attenuation is raised only as far as they can.  Returns new (samples, instruments)."""
-    insts = [{**it, 'global': dict(it.get('global') or {}), 'zones': [{**z, 'gens': dict(z['gens'])} for z in it['zones']]} for it in instruments]
+    insts = [
+        {**it, 'global': dict(it.get('global') or {}), 'zones': [{**z, 'gens': dict(z['gens'])} for z in it['zones']]}
+        for it in instruments
+    ]
     zones_of = {}
     for it in insts:
         for z in it['zones']:
@@ -75,7 +117,7 @@ def normalized(samples, instruments):
         base = [z['gens'].get(48, it['global'].get(48, 0)) for it, z in zones_of.get(i, [])]
         room_db = min(((ATTENUATION_MAX - b) * sf2.EMU_ATTENUATION / 10 for b in base), default=200.0)
         gain_db = max(0.0, min(-20 * np.log10(peak / (32767 / 32768)), room_db))
-        steps = int(np.floor(gain_db * 10 / sf2.EMU_ATTENUATION))   # whole written centibels of generator 48
+        steps = int(np.floor(gain_db * 10 / sf2.EMU_ATTENUATION))  # whole written centibels of generator 48
         gain_db = steps * sf2.EMU_ATTENUATION / 10
         for (it, z), b in zip(zones_of.get(i, []), base):
             z['gens'][48] = b + steps
@@ -90,6 +132,7 @@ def write(path, name, samples, instruments, presets, ffmpeg, quality=QUALITY, jo
     samples, instruments = normalized(samples, instruments)
     if jobs and jobs > 1:
         from concurrent.futures import ThreadPoolExecutor
+
         with ThreadPoolExecutor(jobs) as pool:
             streams = list(pool.map(lambda s: encode(s['data'], s['rate'], ffmpeg, quality), samples))
     else:
@@ -106,6 +149,7 @@ def convert(source, output, ffmpeg, quality=QUALITY, jobs=None, new=True):
     bytes, the output's, the quality and the takes."""
     from . import characters
     from .model import file_hash
+
     source, output = os.fspath(source), os.fspath(output)
     bank = sf2.read(source)
     if any(sf2.compressed(s) for s in bank['samples']):
@@ -113,9 +157,30 @@ def convert(source, output, ffmpeg, quality=QUALITY, jobs=None, new=True):
     samples, insts, presets = characters.subset(bank, list(range(len(bank['presets']))), ffmpeg)
     sha = file_hash(source)
     info = bank['info']
-    comment = ((info.get('ICMT') or '').strip() + ' ').lstrip() + (f'Lite edition: each take encoded alone as Ogg Vorbis (quality {quality}) '
-                                                                  f'by music-production from the SF2 of SHA-256 {sha}.')
-    write(output, info.get('INAM') or 'bank', samples, insts, presets, ffmpeg, quality, jobs=jobs or min(8, os.cpu_count() or 1),
-          comment=comment, copyright_notice=info.get('ICOP') or '', new=new)
-    return {'source': source, 'source_sha256': sha, 'source_bytes': os.path.getsize(source), 'output': output,
-            'output_sha256': file_hash(output), 'output_bytes': os.path.getsize(output), 'quality': quality, 'takes': len(samples)}
+    comment = ((info.get('ICMT') or '').strip() + ' ').lstrip() + (
+        f'Lite edition: each take encoded alone as Ogg Vorbis (quality {quality}) '
+        f'by music-production from the SF2 of SHA-256 {sha}.'
+    )
+    write(
+        output,
+        info.get('INAM') or 'bank',
+        samples,
+        insts,
+        presets,
+        ffmpeg,
+        quality,
+        jobs=jobs or min(8, os.cpu_count() or 1),
+        comment=comment,
+        copyright_notice=info.get('ICOP') or '',
+        new=new,
+    )
+    return {
+        'source': source,
+        'source_sha256': sha,
+        'source_bytes': os.path.getsize(source),
+        'output': output,
+        'output_sha256': file_hash(output),
+        'output_bytes': os.path.getsize(output),
+        'quality': quality,
+        'takes': len(samples),
+    }

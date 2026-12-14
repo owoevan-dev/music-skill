@@ -42,6 +42,7 @@ values rather than replacing them, and densifies CC11 on parts whose profile ask
 deterministic for a given seed.  Profiles come from the track role; `overrides` maps track ids to changes
 (or None to leave a track alone).
 """
+
 import hashlib
 import math
 
@@ -51,22 +52,46 @@ from . import keep as _keep
 from .played import Clock as _Clock, bar_starts as _bar_starts
 
 ROLE_DEFAULTS = {
-    'melody': {'timing_sd': 6, 'short_sd': 2, 'vel_pct': 3, 'high_loud': .3, 'arch': 6, 'spread': 0, 'lead': 0,
-               'gate_sd': .02, 'contrast': .04},
-    'countermelody': {'timing_sd': 6, 'short_sd': 2, 'vel_pct': 3, 'high_loud': .2, 'arch': 4, 'spread': 8},
-    'harmony': {'timing_sd': 5, 'short_sd': 2, 'vel_pct': 3, 'arch': 4, 'spread': 10, 'lead': 10, 'contrast': .03},
-    'texture': {'timing_sd': 5, 'short_sd': 2, 'vel_pct': 4, 'arch': 3, 'spread': 6, 'lead': 6, 'gate_sd': .03},
-    'rhythm': {'timing_sd': 4, 'short_sd': 1.5, 'vel_pct': 3, 'arch': 3, 'gate_sd': .03, 'contrast': .03},
-    'bass': {'timing_sd': 3.5, 'short_sd': 1.5, 'feel': 4, 'vel_pct': 3, 'arch': 3, 'gate_sd': .02},
+    'melody': {
+        'timing_sd': 6,
+        'short_sd': 2,
+        'vel_pct': 3,
+        'high_loud': 0.3,
+        'arch': 6,
+        'spread': 0,
+        'lead': 0,
+        'gate_sd': 0.02,
+        'contrast': 0.04,
+    },
+    'countermelody': {'timing_sd': 6, 'short_sd': 2, 'vel_pct': 3, 'high_loud': 0.2, 'arch': 4, 'spread': 8},
+    'harmony': {'timing_sd': 5, 'short_sd': 2, 'vel_pct': 3, 'arch': 4, 'spread': 10, 'lead': 10, 'contrast': 0.03},
+    'texture': {'timing_sd': 5, 'short_sd': 2, 'vel_pct': 4, 'arch': 3, 'spread': 6, 'lead': 6, 'gate_sd': 0.03},
+    'rhythm': {'timing_sd': 4, 'short_sd': 1.5, 'vel_pct': 3, 'arch': 3, 'gate_sd': 0.03, 'contrast': 0.03},
+    'bass': {'timing_sd': 3.5, 'short_sd': 1.5, 'feel': 4, 'vel_pct': 3, 'arch': 3, 'gate_sd': 0.02},
     'drums': {'timing_sd': 2.5, 'short_sd': 1.5, 'vel_pct': 3, 'cymbal_cycle': 4},
     'accent': {'timing_sd': 4, 'short_sd': 1.5, 'vel_pct': 3, 'spread': 6},
     'effect': None,
 }
-BASE = {'timing_sd': 0, 'short_sd': 0, 'feel': 0, 'vel_pct': 0, 'high_loud': 0, 'arch': 0, 'spread': 0, 'lead': 0,
-        'gate_sd': 0, 'contrast': 0, 'cymbal_cycle': 0, 'swell': 0, 'strum': 0, 'strum_grid': .5, 'beta': .8,
-        'correction': .4}
+BASE = {
+    'timing_sd': 0,
+    'short_sd': 0,
+    'feel': 0,
+    'vel_pct': 0,
+    'high_loud': 0,
+    'arch': 0,
+    'spread': 0,
+    'lead': 0,
+    'gate_sd': 0,
+    'contrast': 0,
+    'cymbal_cycle': 0,
+    'swell': 0,
+    'strum': 0,
+    'strum_grid': 0.5,
+    'beta': 0.8,
+    'correction': 0.4,
+}
 PHASE_CORRECTION = BASE['correction']  # the share of its distance from the beat a player takes back by the next beat
-UPSTROKE_SPEED, UPSTROKE_VELOCITY = .8, .92
+UPSTROKE_SPEED, UPSTROKE_VELOCITY = 0.8, 0.92
 GRID = 4  # slots per quarter note: the sixteenth-note grid the slow components wander on
 
 
@@ -74,7 +99,7 @@ def strum_offsets(onset, group, prof, rng):
     """Per-note delays (ms) and velocity factors of one strummed chord: a downstroke on the even `strum_grid` steps and
     off the grid, an upstroke on the odd steps."""
     step = onset / prof['strum_grid']
-    up = round(step) % 2 == 1 and abs(step - round(step)) < .25
+    up = round(step) % 2 == 1 and abs(step - round(step)) < 0.25
     # By string where the notes have theirs (a downstroke starts on the lowest string, the highest number), else by
     # pitch, which is the same order on most shapes.
     if all('string' in n for n in group):
@@ -85,9 +110,11 @@ def strum_offsets(onset, group, prof, rng):
     out, t = {}, 0.0
     for k, n in enumerate(order):
         if k:
-            t += gap * (1 + .15 * rng.uniform(-1, 1))
+            t += gap * (1 + 0.15 * rng.uniform(-1, 1))
         out[n['id']] = (t, UPSTROKE_VELOCITY if up else 1.0)
     return out, up
+
+
 CYMBALS = {42, 44, 46, 51, 53, 59}
 
 
@@ -105,7 +132,9 @@ def kept_to_the_beat(n, rng, share=PHASE_CORRECTION, per_beat=1, gaps=None):
     successive values, in beats) the values are those of onsets that far apart: what is kept from one to the next
     is 1 - share to the power of the gap."""
     if not 0 < share <= 1:
-        raise ValueError(f'correction is the share of its distance from the beat a player takes back each beat, over 0 and at most 1, not {share!r}')
+        raise ValueError(
+            f'correction is the share of its distance from the beat a player takes back each beat, over 0 and at most 1, not {share!r}'
+        )
     if n < 1:
         return np.zeros(0)
     e = rng.standard_normal(n)
@@ -120,7 +149,7 @@ def kept_to_the_beat(n, rng, share=PHASE_CORRECTION, per_beat=1, gaps=None):
     return x / x.std() if x.std() > 0 else x
 
 
-def lrc(n, rng, beta=.8):
+def lrc(n, rng, beta=0.8):
     """n samples of 1/f^beta noise (long-range correlated), zero mean, unit standard deviation: the slow line of a
     part's loudness."""
     if n < 2:
@@ -136,7 +165,7 @@ def lrc(n, rng, beta=.8):
 
 def arch_shape(x):
     """KTH-style phrase arch: rises to a peak at 60% of the phrase and falls back, centred on zero."""
-    return math.sin(math.pi * min(1, max(0, x)) ** 1.357) - .5
+    return math.sin(math.pi * min(1, max(0, x)) ** 1.357) - 0.5
 
 
 def phrase_positions(track, sections, melodic, beats_per_bar=4.0, clock=None):
@@ -192,31 +221,43 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
     song's keeps its velocity, timing and gate, the neighbours on its key are checked as played, and the report says
     what was kept and released.  Without it the shaping is 0.11's, draws and all."""
     if drift not in ('notes', 'time'):
-        raise ValueError("drift is 'time' (the player's distance from the beat runs in time: an added note changes no "
-                         "other note's draws) or 'notes' (note by note)")
+        raise ValueError(
+            "drift is 'time' (the player's distance from the beat runs in time: an added note changes no "
+            "other note's draws) or 'notes' (note by note)"
+        )
     overrides = overrides or {}
-    # 0.14 (plan-0.14 P8): a key the shaping does not read is refused with the nearest it does; a misspelt one did nothing
+    # a key the shaping does not read is refused with the nearest it does: a misspelt one would do nothing
     import difflib
+
     for tid, given in overrides.items():
         if given is None:
             continue
         if not isinstance(given, dict):
-            raise ValueError(f'expression overrides for {tid!r}: a dict of shaping values, or None to leave the part as written')
+            raise ValueError(
+                f'expression overrides for {tid!r}: a dict of shaping values, or None to leave the part as written'
+            )
         for key in given:
             if key not in BASE:
                 near = difflib.get_close_matches(str(key), list(BASE), n=1)
-                raise ValueError(f'expression overrides for {tid!r}: {key!r} is not a shaping value'
-                                 + (f'; did you mean {near[0]!r}?' if near else '') + f' (the values: {", ".join(BASE)})')
+                raise ValueError(
+                    f'expression overrides for {tid!r}: {key!r} is not a shaping value'
+                    + (f'; did you mean {near[0]!r}?' if near else '')
+                    + f' (the values: {", ".join(BASE)})'
+                )
     report = {}
     version_2 = (project.get('performance') or {}).get('version') == 2
     previous = _keep.previous_song(keep)
-    earlier = {t['id']: t for t in previous['tracks']} if isinstance(previous, dict) and isinstance(previous.get('tracks'), list) else {}
+    earlier = (
+        {t['id']: t for t in previous['tracks']}
+        if isinstance(previous, dict) and isinstance(previous.get('tracks'), list)
+        else {}
+    )
     for t in project['tracks']:
         prof = profile_for(t, overrides)
         if prof is None or not t['notes']:
             continue
         perf = t['performance']['notes']
-        written = _keep.written_of(t) if version_2 else None   # as written, before any shaping (B3.7)
+        written = _keep.written_of(t) if version_2 else None  # as written, before any shaping
         before = {n['id']: perf[n['id']].get('timing_ms', 0) for n in t['notes']}
         notes = sorted(t['notes'], key=lambda n: (n['on'], n['pitch']))
         onsets = sorted({round(n['on'], 6) for n in notes})
@@ -229,9 +270,20 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
             # note in the last half of the score's last sixteenth rounds into the slot past it, which had grown the
             # grid by one and redrawn every note: the grid takes the slot a note starts in,
             # and the note the nearest slot inside the grid.
-            span = max(1, int(round((project['clock']['bars'] * meter[0] * 4 / meter[1] if not project['clock'].get('meters')
-                                     else _bar_starts(project)[-1]) * GRID)),
-                       int(math.floor(onsets[-1] * GRID + 1e-9)) + 1)
+            span = max(
+                1,
+                int(
+                    round(
+                        (
+                            project['clock']['bars'] * meter[0] * 4 / meter[1]
+                            if not project['clock'].get('meters')
+                            else _bar_starts(project)[-1]
+                        )
+                        * GRID
+                    )
+                ),
+                int(math.floor(onsets[-1] * GRID + 1e-9)) + 1,
+            )
             slow_t = kept_to_the_beat(span, rng, prof['correction'], GRID)
             slow_v = lrc(span, rng, prof['beta'])
             gates = kept_to_the_beat(span, rng, prof['correction'], GRID)
@@ -241,7 +293,10 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
             # grid, which onsets nearer than a sixteenth share): a note added or removed changes no other onset's.  The
             # key is the onset in whole millionths of a beat, so that one beat written 1 or 1.0, or reached by another
             # sum, is one key (1 and 1.0 drew apart).
-            fast_t = {o: float(rng_for(seed, f'{t["id"]}:short:{int(round(o * 1_000_000))}').standard_normal()) for o in onsets}
+            fast_t = {
+                o: float(rng_for(seed, f'{t["id"]}:short:{int(round(o * 1_000_000))}').standard_normal())
+                for o in onsets
+            }
         else:
             # One value per onset in order, drawn in this order, each as far from the last as the onsets are in beats.
             slot = {o: k for k, o in enumerate(onsets)}
@@ -253,15 +308,29 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
             gates = kept_to_the_beat(len(onsets), rng, prof['correction'], gaps=apart)
             cycle = rng.uniform(-1, 1, 16)
         melodic = t.get('role') in ('melody', 'countermelody')
-        pos = phrase_positions(t, project['sections'], melodic, meter[0] * 4 / meter[1],
-                               _Clock(project) if project['clock'].get('meters') else None) if prof['arch'] else {}
+        pos = (
+            phrase_positions(
+                t,
+                project['sections'],
+                melodic,
+                meter[0] * 4 / meter[1],
+                _Clock(project) if project['clock'].get('meters') else None,
+            )
+            if prof['arch']
+            else {}
+        )
         mean_pitch = sum(n['pitch'] for n in notes) / len(notes)
         by_onset = {}
         for n in notes:
             by_onset.setdefault(round(n['on'], 6), []).append(n)
         widest = max(len(g) for g in by_onset.values())
-        limit = (3 * (prof['timing_sd'] + prof['short_sd']) + abs(prof['feel']) + prof['lead'] + prof['spread']
-                 + 1.15 * prof['strum'] * (widest - 1))
+        limit = (
+            3 * (prof['timing_sd'] + prof['short_sd'])
+            + abs(prof['feel'])
+            + prof['lead']
+            + prof['spread']
+            + 1.15 * prof['strum'] * (widest - 1)
+        )
         moved, strokes = [], {'down': 0, 'up': 0}
         for o, group in by_onset.items():
             k = slot[o]
@@ -284,7 +353,11 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
                         dt += rng_for(seed, n['id']).uniform(-prof['spread'], prof['spread'])
                 dt = max(-limit, min(limit, dt)) if limit else 0
                 e['timing_ms'] = round(max(-100, min(100, e.get('timing_ms', 0) + dt)), 2)
-                v = e['velocity'] * (1 + prof['vel_pct'] / 100 * slow_v[k]) * (strummed[n['id']][1] if n['id'] in strummed else 1)
+                v = (
+                    e['velocity']
+                    * (1 + prof['vel_pct'] / 100 * slow_v[k])
+                    * (strummed[n['id']][1] if n['id'] in strummed else 1)
+                )
                 if prof['arch'] and n['id'] in pos:
                     v += prof['arch'] * arch_shape(pos[n['id']])
                 if prof['high_loud']:
@@ -294,10 +367,16 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
                 e['velocity'] = int(max(1, min(127, round(v))))
                 g = e.get('gate', 1)
                 if prof['contrast']:
-                    g *= (1 - prof['contrast']) if n['duration'] <= .5 else (1 + prof['contrast'] / 2) if n['duration'] >= 1.5 else 1
+                    g *= (
+                        (1 - prof['contrast'])
+                        if n['duration'] <= 0.5
+                        else (1 + prof['contrast'] / 2)
+                        if n['duration'] >= 1.5
+                        else 1
+                    )
                 if prof['gate_sd']:
                     g *= 1 + prof['gate_sd'] * gates[k]
-                e['gate'] = round(max(.05, min(1.6, g)), 4)
+                e['gate'] = round(max(0.05, min(1.6, g)), 4)
                 moved.append(dt)
         settled = _settle_strikes(project, t, before)
         if (project.get('performance') or {}).get('version') == 2:
@@ -312,8 +391,11 @@ def apply(project, overrides=None, seed=1, drift='notes', keep=None):
                 t['performance']['shaped'] = sorted(baked)
         if prof['swell']:
             swell(t, prof['swell'])
-        report[t['id']] = {'notes': len(notes), 'timing_sd_ms': round(float(np.std(moved)), 2),
-                           'profile': {k: v for k, v in prof.items() if v and k not in ('beta', 'strum_grid', 'correction')}}
+        report[t['id']] = {
+            'notes': len(notes),
+            'timing_sd_ms': round(float(np.std(moved)), 2),
+            'profile': {k: v for k, v in prof.items() if v and k not in ('beta', 'strum_grid', 'correction')},
+        }
         if prof['strum']:
             report[t['id']]['strokes'] = strokes
         if settled:
@@ -330,6 +412,7 @@ def _strike_clashes(t, clock):
     cannot end before the second), two of one string on one tick (played.performed's rules, read note by note so that
     nothing is raised)."""
     from .played import performed
+
     tick = {n['id']: performed(dict(t, notes=[n]), clock)[0]['tick'] for n in t['notes']}
     groups = {}
     for n in t['notes']:
@@ -351,6 +434,7 @@ def _settle_strikes(project, t, before):
     the piece's start and the note drawn early, left one seed in 300 a project that did not validate, with or without
     `keep`.  A valid result is left as it was."""
     from .played import Clock
+
     clock = Clock(project)
     perf = t['performance']['notes']
     back = []
@@ -381,11 +465,13 @@ def swell(track, depth):
     if track['performance'].get('cc_mode') != 'linear':
         raise ValueError(f'{track["id"]}: swells need cc_mode linear')
     base = sorted((b, v) for b, c, v in track['performance']['cc'] if c == 11)
-    spans = sorted({(round(n['on'], 6), round(n['on'] + n['duration'], 6)) for n in track['notes'] if n['duration'] >= 1.5})
+    spans = sorted(
+        {(round(n['on'], 6), round(n['on'] + n['duration'], 6)) for n in track['notes'] if n['duration'] >= 1.5}
+    )
     arcs = []
     for a, b in spans:
         d = b - a
-        arcs += [(a, -depth), (a + .4 * d, depth / 2), (a + .9 * d, -depth / 3)]
+        arcs += [(a, -depth), (a + 0.4 * d, depth / 2), (a + 0.9 * d, -depth / 3)]
     if not arcs:
         return
     offset = dict(arcs)
@@ -394,5 +480,6 @@ def swell(track, depth):
     for beat in beats:
         v = value_at(base, beat) + offset.get(beat, 0)
         curve.append([round(beat, 4), 11, int(max(0, min(127, round(v))))])
-    track['performance']['cc'] = sorted([x for x in track['performance']['cc'] if x[1] != 11] + curve,
-                                        key=lambda x: (x[0], x[1]))
+    track['performance']['cc'] = sorted(
+        [x for x in track['performance']['cc'] if x[1] != 11] + curve, key=lambda x: (x[0], x[1])
+    )

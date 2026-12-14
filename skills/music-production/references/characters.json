@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The character table (0.13, B3-B5): which sampled presets take a `character`, each family's analysis settings, the parameters with their ranges, and the words an agent can use. musiclib/characters.py reads it; references/instrument-characters.md explains it. A parameter's `measured` ranges are what was measured on real players for a family (`measured_from` gives the source; a family's `measured` names its group), the only ranges a seed draws; its `makeover` range is what the code accepts. A word's deltas are the skill's choice unless `documented` says what was read; each band's meaning is Dunnwald's (1991).",
+  "about": "The character table: which sampled presets take a `character`, each family's analysis settings, the parameters with their ranges, and the words an agent can use. musiclib/characters.py reads it; references/instrument-characters.md explains it. A parameter's `measured` ranges are what was measured on real players for a family (`measured_from` gives the source; a family's `measured` names its group), the only ranges a seed draws; its `makeover` range is what the code accepts. A word's deltas are the skill's choice unless `documented` says what was read; each band's meaning is Dunnwald's (1991).",
   "default_on": false,
   "default_on_note": "False (0.13): nothing measured shows that a rebuilt take sounds as good as the recording (the takes are checked for level, seam and pitch, not for how they sound), so new pieces keep the recordings and a part takes a character only where it asks for one. Were it true, `studio.py start` and Song(..., characters='auto') would write a seed character on new projects' sustained solo parts on a listed preset.",
   "families": {
@@ -439,7 +439,7 @@
       "deltas": {
         "bow_noise_db": 3.5
       },
-      "documented": "the skill's choice (the trial's third character)"
+      "documented": "the skill's choice"
     },
     "clean": {
       "deltas": {
@@ -616,5 +616,5 @@
       ]
     }
   },
-  "makeovers_note": "A makeover remakes the preset's takes far past a character's ranges, for a purpose the part states (`character.purpose`): `use` is what it is for, `not_for` what it is not. The section's tuning and entries are inside published measurements (Ternström 1993: unison scatter typically preferred at 0 or 5 cents, 14 chosen as most tolerable; Wing et al. 2014: professional string quartets 3 and 12 ms after their leader on average); its other sizes and the other makeovers' have no published measurement behind them and are the skill's choices (the 0.13 makeover trial); bigger and toward_erhu keep each note's recorded attack, the others are the model from the start. A makeover takes no words or parameters, and never comes by default."
+  "makeovers_note": "A makeover remakes the preset's takes far past a character's ranges, for a purpose the part states (`character.purpose`): `use` is what it is for, `not_for` what it is not. The section's tuning and entries are inside published measurements (Ternström 1993: unison scatter typically preferred at 0 or 5 cents, 14 chosen as most tolerable; Wing et al. 2014: professional string quartets 3 and 12 ms after their leader on average); its other sizes and the other makeovers' have no published measurement behind them and are the skill's choices; bigger and toward_erhu keep each note's recorded attack, the others are the model from the start. A makeover takes no words or parameters, and never comes by default."
 }

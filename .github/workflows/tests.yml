@@ -37,8 +37,8 @@ jobs:
           - os: windows-latest
             python-version: "3.13"
     steps:
-      # Each action by its commit, so a tag moved later cannot change what runs here (found by the security audit of
-      # 0.5, L09). The releases those commits are: checkout v7.0.1, setup-python v7.1.0.
+      # Each action by its commit, so a tag moved later cannot change what runs here. The releases those commits are:
+      # checkout v7.0.1, setup-python v7.1.0.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false   # the code under test runs after this step: no token stays in git's configuration
@@ -117,6 +117,35 @@ jobs:
           MUSIC_SKILL_REQUIRE_SURGE: ${{ runner.os == 'Windows' && steps.scope.outputs.docs_only != 'true' && '1' || '' }}
         run: python -m pytest -q tests
 
+  # A name that is not defined, which Python says only when the line runs, an import or a variable that nothing uses, which
+  # it never says, and the code's one layout, its formatter's. ruff.toml has the settings, and a finding, or a file laid
+  # out another way, fails this job. It reads the code and runs none of it:
+  # pip is kept from looking in the tree (-I), and the program it installs is called by its name, where `python -m ruff`
+  # would take a ruff.py of the tree in its place.
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+      - name: Install Ruff
+        # One version, named on the two pages that give its command too, and by the hash of PyPI's wheel for this runner, so
+        # that a later release or a replaced file cannot change what is checked here.
+        run: |
+          echo "ruff==0.17.7 --hash=sha256:2efb76d650e55ea77211887e8ebfad1ba419e289fe17ec2db543bdc07553489f" > "$RUNNER_TEMP/ruff.txt"
+          python -I -m pip install --require-hashes --only-binary ":all:" -r "$RUNNER_TEMP/ruff.txt"
+      - name: Check the code
+        run: ruff check --no-cache skills tests
+      - name: Check its layout
+        run: ruff format --check --no-cache skills tests
+
   # Figures to read, not a gate: this job cannot fail a build or hold up a pull request.
   report:
     runs-on: ubuntu-24.04
@@ -132,12 +161,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.13"
-      - name: Install the Python packages and the two report tools
+      - name: Install the Python packages and the report's tool
         run: |
           python -m pip install -r skills/music-production/requirements.txt
-          python -m pip install pyyaml pillow ruff==0.15.22 coverage==7.17.4
-      - name: Ruff, the pyflakes rules
-        run: python -m ruff check --isolated --select F --statistics skills tests || true
+          python -m pip install pyyaml pillow coverage==7.17.4
       - name: Coverage of the self-checks that need no renderer
         run: |
           python -m coverage run --source=skills/music-production/scripts skills/music-production/scripts/selfcheck.py --work "$RUNNER_TEMP/selfcheck" --keep-going || true

@@ -20,6 +20,7 @@ def arch(position, peak=8.0, apex=0.6):
 def ramp(points):
     """A function of the beat, linear between [beat, value] points and flat beyond them (a hairpin or a dynamic plan)."""
     pts = sorted(points)
+
     def at(beat):
         if beat <= pts[0][0]:
             return pts[0][1]
@@ -27,6 +28,7 @@ def ramp(points):
             if beat <= b1:
                 return v0 + (v1 - v0) * (beat - b0) / (b1 - b0) if b1 > b0 else v1
         return pts[-1][1]
+
     return at
 
 
@@ -59,7 +61,7 @@ def dynamics(track, swell=0.0, plan=None, long_beats=2.0):
         points[b] = v
         span = min(onsets[k + 1] if k + 1 < len(onsets) else ends[b], ends[b]) - b
         if span >= long_beats:
-            for x, bump in ((.45, swell), (.9, -swell / 2)):
+            for x, bump in ((0.45, swell), (0.9, -swell / 2)):
                 beat = round(b + x * span, 4)
                 drift = plan(beat) - plan(b) if plan else 0.0
                 points.setdefault(beat, v + drift + bump)

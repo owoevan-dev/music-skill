@@ -1,6 +1,6 @@
-"""Harmonic-plus-noise analysis and resynthesis of single sampled notes (0.13, B1): spectral modeling synthesis (Serra
-1989; Serra and Smith 1990), with partials on cubic-phase segments (McAulay and Quatieri 1986), written from the papers
-with NumPy alone.  The 0.13 trials (research/sms-0.13) built it and rebuilt the Iowa violin's 137 arco takes with it.
+"""Harmonic-plus-noise analysis and resynthesis of single sampled notes: spectral modeling synthesis (Serra 1989; Serra
+and Smith 1990), with partials on cubic-phase segments (McAulay and Quatieri 1986), written from the papers with NumPy
+alone.  The 0.13 trials (research/sms-0.13) built it and rebuilt the Iowa violin's 137 arco takes with it.
 
 A take is read as harmonic partials, each with a frequency, an amplitude and a phase every `hop` samples, and a residual
 (the recording minus the partials) kept as band powers every `nhop` samples.  `rebuild` plays it back with a character:
@@ -23,12 +23,13 @@ the recorded pitch (`read_take`'s track) and nothing moves it.
 
 Outside the synthesis closure: only characters.py imports it.  Nothing here knows an instrument: characters.json holds each
 family's analysis settings, and characters.py the parameters."""
+
 import numpy as np
 
 TWO_PI = 2.0 * np.pi
-FADE_S = .03
-SEAM_S = .05
-PEAK = .98
+FADE_S = 0.03
+SEAM_S = 0.05
+PEAK = 0.98
 # Dünnwald (1991)'s bands of a violin's response (190-650 Hz carrying power, 650-1300 nasality, 1300-4200 brilliance,
 # 4200-6400 clarity or harshness) and the air above them: the character's `body_db`, joined over a third of an octave.
 BANDS = ((190, 650), (650, 1300), (1300, 4200), (4200, 6400), (6400, 20000))
@@ -49,7 +50,7 @@ def hann(N):
 def held_pitch(x, rate, hint, cents=100.0):
     """Hz: the pitch held over the note's middle, as the harmonic comb with the most log energy in its average
     spectrum, searched in 1-cent steps within `cents` of `hint`."""
-    a, b = int(.25 * len(x)), int(.85 * len(x))
+    a, b = int(0.25 * len(x)), int(0.85 * len(x))
     seg = x[a:b]
     N, hop = 16384, 4096
     if len(seg) < N:
@@ -81,22 +82,22 @@ def pick(mX, pX, target, tol, binhz):
     a, b, c = mX[rows, k - 1], mX[rows, k], mX[rows, k + 1]
     ok = (b >= a) & (b >= c) & np.isfinite(np.take_along_axis(vals, j[..., None], axis=2)[..., 0])
     den = a - 2 * b + c
-    p = np.clip(np.where(np.abs(den) > 1e-12, .5 * (a - c) / np.where(np.abs(den) > 1e-12, den, 1.0), 0.0), -.5, .5)
+    p = np.clip(np.where(np.abs(den) > 1e-12, 0.5 * (a - c) / np.where(np.abs(den) > 1e-12, den, 1.0), 0.0), -0.5, 0.5)
     k0 = np.where(p >= 0, k, k - 1)
     frac = np.where(p >= 0, p, 1 + p)
     ph0, ph1 = pX[rows, k0], pX[rows, k0 + 1]
     phase = ph0 + frac * np.angle(np.exp(1j * (ph1 - ph0)))
-    return (k + p) * binhz, b - .25 * (a - c) * p, phase, ok
+    return (k + p) * binhz, b - 0.25 * (a - c) * p, phase, ok
 
 
 def fit_f0(f, m, ok, hs, prior):
     """Per frame, the fundamental that best fits the found partials (least squares of f = h f0, weighted by amplitude),
     using partials within 3% of `prior`; `prior` where none is found."""
     prior = np.broadcast_to(np.asarray(prior, dtype=np.float64), (f.shape[0],))
-    good = ok & (np.abs(np.where(ok, f, 0) / hs - prior[:, None]) < .03 * prior[:, None])
+    good = ok & (np.abs(np.where(ok, f, 0) / hs - prior[:, None]) < 0.03 * prior[:, None])
     wt = np.where(good, 10 ** (np.where(good, m, -300.0) / 20), 0.0)
     num = np.sum(wt * hs * np.where(good, f, 0.0), axis=1)
-    den = np.sum(wt * hs ** 2, axis=1)
+    den = np.sum(wt * hs**2, axis=1)
     return np.where(den > 0, num / np.maximum(den, 1e-300), prior)
 
 
@@ -109,13 +110,13 @@ def analyze(x, rate, hint, hop=128, periods=6.0, fmax=16000.0, floor_db=80.0):
     x = np.asarray(x, dtype=np.float64)
     L = len(x)
     f0 = held_pitch(x, rate, hint)
-    M = int(max(periods * rate / f0, .012 * rate)) | 1
+    M = int(max(periods * rate / f0, 0.012 * rate)) | 1
     N = 1 << int(np.ceil(np.log2(4 * M)))
     w = bh3(M)
     norm = 2.0 / w.sum()
     h1 = (M - 1) // 2
     K = L // hop + 2
-    H = max(1, int(min(fmax, .95 * rate / 2) // f0))
+    H = max(1, int(min(fmax, 0.95 * rate / 2) // f0))
     pad = np.concatenate([np.zeros(h1), x, np.zeros(M + K * hop - L)])
     binhz = rate / N
     hs = np.arange(1, H + 1, dtype=np.float64)
@@ -128,21 +129,21 @@ def analyze(x, rate, hint, hop=128, periods=6.0, fmax=16000.0, floor_db=80.0):
         C = b - a
         fr = pad[(np.arange(a, b) * hop)[:, None] + np.arange(M)[None, :]] * w
         buf = np.zeros((C, N))
-        buf[:, :M - h1] = fr[:, h1:]
-        buf[:, N - h1:] = fr[:, :h1]
+        buf[:, : M - h1] = fr[:, h1:]
+        buf[:, N - h1 :] = fr[:, :h1]
         X = np.fft.rfft(buf, axis=1)
         mX = 20 * np.log10(np.abs(X) + 1e-15)
         pX = np.angle(X)
         n1 = min(6, H)
         t1 = np.broadcast_to(f0 * hs[:n1], (C, n1))
-        f1, m1, _, ok1 = pick(mX, pX, t1, np.minimum(.4 * f0, .05 * t1 + 2 * binhz), binhz)
+        f1, m1, _, ok1 = pick(mX, pX, t1, np.minimum(0.4 * f0, 0.05 * t1 + 2 * binhz), binhz)
         fk = fit_f0(f1, m1, ok1, hs[:n1], f0)
         n2 = min(20, H)
         t2 = fk[:, None] * hs[:n2]
-        f2, m2, _, ok2 = pick(mX, pX, t2, np.minimum(.3 * fk[:, None], .02 * t2 + 2 * binhz), binhz)
+        f2, m2, _, ok2 = pick(mX, pX, t2, np.minimum(0.3 * fk[:, None], 0.02 * t2 + 2 * binhz), binhz)
         fk = fit_f0(f2, m2, ok2, hs[:n2], fk)
         t3 = fk[:, None] * hs
-        f3, m3, p3, ok3 = pick(mX, pX, t3, np.minimum(.3 * fk[:, None], .006 * t3 + 3 * binhz), binhz)
+        f3, m3, p3, ok3 = pick(mX, pX, t3, np.minimum(0.3 * fk[:, None], 0.006 * t3 + 3 * binhz), binhz)
         freq[a:b] = np.where(ok3, f3, np.nan)
         amp[a:b] = np.where(ok3, norm * 10 ** (m3 / 20), 0.0)
         phase[a:b] = p3
@@ -164,8 +165,18 @@ def analyze(x, rate, hint, hop=128, periods=6.0, fmax=16000.0, floor_db=80.0):
         if m.any():
             phase[k, m] = phase[k + 1, m] - TWO_PI * freq[k + 1, m] * hop / rate
     phase = np.angle(np.exp(1j * phase))
-    return {'pitch': f0, 'track': track, 'freq': freq, 'amp': amp, 'phase': phase, 'hop': hop, 'rate': rate,
-            'window': M, 'fft': N, 'length': L}
+    return {
+        'pitch': f0,
+        'track': track,
+        'freq': freq,
+        'amp': amp,
+        'phase': phase,
+        'hop': hop,
+        'rate': rate,
+        'window': M,
+        'fft': N,
+        'length': L,
+    }
 
 
 def _mq(freq, amp, phase, hop, rate, a, b):
@@ -173,14 +184,14 @@ def _mq(freq, amp, phase, hop, rate, a, b):
     T = float(hop)
     n = np.arange(hop, dtype=np.float64)
     w0 = TWO_PI * freq[a:b] / rate
-    w1 = TWO_PI * freq[a + 1:b + 1] / rate
-    p0, p1 = phase[a:b], phase[a + 1:b + 1]
+    w1 = TWO_PI * freq[a + 1 : b + 1] / rate
+    p0, p1 = phase[a:b], phase[a + 1 : b + 1]
     Mx = np.rint(((p0 + w0 * T - p1) + (w1 - w0) * T / 2) / TWO_PI)
     d = p1 - p0 - w0 * T + TWO_PI * Mx
-    al = 3 * d / T ** 2 - (w1 - w0) / T
-    be = -2 * d / T ** 3 + (w1 - w0) / T ** 2
-    th = p0[..., None] + w0[..., None] * n + al[..., None] * n ** 2 + be[..., None] * n ** 3
-    A = amp[a:b, :, None] + (amp[a + 1:b + 1] - amp[a:b])[..., None] * (n / T)
+    al = 3 * d / T**2 - (w1 - w0) / T
+    be = -2 * d / T**3 + (w1 - w0) / T**2
+    th = p0[..., None] + w0[..., None] * n + al[..., None] * n**2 + be[..., None] * n**3
+    A = amp[a:b, :, None] + (amp[a + 1 : b + 1] - amp[a:b])[..., None] * (n / T)
     return th, A
 
 
@@ -191,7 +202,7 @@ def synth_mq(freq, amp, phase, hop, rate, length, chunk=48):
     for a in range(0, K - 1, chunk):
         b = min(K - 1, a + chunk)
         th, A = _mq(freq, amp, phase, hop, rate, a, b)
-        out[a * hop:b * hop] = np.sum(A * np.cos(th), axis=1).reshape(-1)
+        out[a * hop : b * hop] = np.sum(A * np.cos(th), axis=1).reshape(-1)
     out = out[:length]
     return np.pad(out, (0, max(0, length - len(out))))
 
@@ -272,10 +283,10 @@ def noise_synth(level, rate, length, nwin=1024, nhop=256, seed=0):
     fr = np.fft.irfft(X, n=nwin, axis=1) * w
     out = np.zeros(J * nhop + nwin)
     for j in range(J):
-        out[j * nhop:j * nhop + nwin] += fr[j]
-    W2 = np.sum(w ** 2)
+        out[j * nhop : j * nhop + nwin] += fr[j]
+    W2 = np.sum(w**2)
     out *= np.sqrt(nwin * nhop / (W2 * W2))
-    out = out[nwin // 2:nwin // 2 + length]
+    out = out[nwin // 2 : nwin // 2 + length]
     return np.pad(out, (0, max(0, length - len(out))))
 
 
@@ -283,8 +294,8 @@ def join(recording, model, start, fade):
     """The recording up to sample `start`, crossfaded linearly into the model over `fade` samples, the model after."""
     y = np.array(model, dtype=np.float64)
     y[:start] = recording[:start]
-    t = (np.arange(fade) + .5) / fade
-    y[start:start + fade] = recording[start:start + fade] * (1 - t) + model[start:start + fade] * t
+    t = (np.arange(fade) + 0.5) / fade
+    y[start : start + fade] = recording[start : start + fade] * (1 - t) + model[start : start + fade] * t
     return y
 
 
@@ -301,7 +312,7 @@ def filt(x, h):
     n = len(x) + len(h) - 1
     nfft = 1 << int(np.ceil(np.log2(n)))
     y = np.fft.irfft(np.fft.rfft(x, nfft) * np.fft.rfft(h, nfft), nfft)[:n]
-    return y[len(h) // 2:len(h) // 2 + len(x)]
+    return y[len(h) // 2 : len(h) // 2 + len(x)]
 
 
 # ------------------------------------------------------------------------------------------------------- the takes
@@ -310,9 +321,15 @@ def read_take(x, rate, root, loop, family):
     the end see what follows them.  Returns the model, the residual's band levels and the cubic-phase partials over the
     take's own length.  `family` holds the analysis settings (periods, fmax, floor_db)."""
     L = len(x)
-    xa = np.concatenate([x[:loop[1]], x[loop[0]:loop[0] + 8192]]) if loop else x
-    m = analyze(xa, rate, 440 * 2 ** ((root - 69) / 12), periods=family.get('periods', 6.0), fmax=family.get('fmax', 16000.0),
-                floor_db=family.get('floor_db', 80.0))
+    xa = np.concatenate([x[: loop[1]], x[loop[0] : loop[0] + 8192]]) if loop else x
+    m = analyze(
+        xa,
+        rate,
+        440 * 2 ** ((root - 69) / 12),
+        periods=family.get('periods', 6.0),
+        fmax=family.get('fmax', 16000.0),
+        floor_db=family.get('floor_db', 80.0),
+    )
     det_a = synth_mq(m['freq'], m['amp'], m['phase'], m['hop'], rate, len(xa))
     levels = noise_analyze(xa - det_a, rate)
     return m, levels, det_a[:L]
@@ -322,23 +339,23 @@ def steady_span(x, rate, loop):
     """(a, b): the samples a take holds steady: its loop, or for an unlooped take its middle (25% to 85%)."""
     if loop:
         return loop
-    return int(.25 * len(x)), max(int(.25 * len(x)) + 1, int(.85 * len(x)))
+    return int(0.25 * len(x)), max(int(0.25 * len(x)) + 1, int(0.85 * len(x)))
 
 
 def attack_len(x, rate, span):
     """Samples of the recording kept for the onset: to the first 10 ms frame within 6 dB of the steady part's median
     level (the bow's catch and the note's rise), plus 50 ms, between 60 and 120 ms.  (Within 2 dB, the trial's first try,
     waited out a bow stroke's slow swell and kept 250 ms, leaving no room for a vibrato to begin gently.)"""
-    hop = int(.01 * rate)
+    hop = int(0.01 * rate)
     nfr = len(x) // hop
     if nfr < 2:
-        return min(len(x), int(.06 * rate))
-    lev = 20 * np.log10(np.sqrt(np.mean(x[:nfr * hop].reshape(nfr, hop) ** 2, axis=1)) + 1e-12)
+        return min(len(x), int(0.06 * rate))
+    lev = 20 * np.log10(np.sqrt(np.mean(x[: nfr * hop].reshape(nfr, hop) ** 2, axis=1)) + 1e-12)
     a, b = span[0] // hop, max(span[0] // hop + 1, span[1] // hop)
     steady = np.median(lev[a:b])
     reached = np.flatnonzero(lev >= steady - 6)
-    t = (reached[0] + 1) * hop / rate + .05 if len(reached) else .1
-    return int(min(.12, max(.06, t)) * rate)
+    t = (reached[0] + 1) * hop / rate + 0.05 if len(reached) else 0.1
+    return int(min(0.12, max(0.06, t)) * rate)
 
 
 def body_db(f, gains):
@@ -347,8 +364,9 @@ def body_db(f, gains):
     out = np.zeros_like(lf)
 
     def step(edge):
-        u = np.clip((lf - np.log2(edge)) / (1 / 3) + .5, 0, 1)
-        return .5 - .5 * np.cos(np.pi * u)
+        u = np.clip((lf - np.log2(edge)) / (1 / 3) + 0.5, 0, 1)
+        return 0.5 - 0.5 * np.cos(np.pi * u)
+
     for (lo, hi), g in zip(BANDS, gains):
         out += g * step(lo) * (1 - step(hi))
     return out
@@ -360,9 +378,9 @@ def fine_structure(seed, std_db):
     10 kHz, clipped to 12 dB.  A seed is a body."""
     rng = np.random.default_rng(seed)
     fa, fb, n = 250.0, 12000.0, 150
-    fm = (fa ** 1.5 + rng.random(n) * (fb ** 1.5 - fa ** 1.5)) ** (1 / 1.5)
+    fm = (fa**1.5 + rng.random(n) * (fb**1.5 - fa**1.5)) ** (1 / 1.5)
     q = rng.uniform(12, 40, n)
-    g = rng.lognormal(0, .5, n) * rng.choice([-1, 1], n)
+    g = rng.lognormal(0, 0.5, n) * rng.choice([-1, 1], n)
     grid = np.exp(np.linspace(np.log(100.0), np.log(20000.0), 6000))
     H = np.sum(g[None, :] / (1 + 1j * q[None, :] * (grid[:, None] / fm[None, :] - fm[None, :] / grid[:, None])), axis=1)
     d = 20 * np.log10(np.abs(H) + 1e-9)
@@ -380,11 +398,11 @@ def periodic(n, start, period, rng, kmax, rms):
     out = np.zeros(len(n))
     for k in range(1, kmax + 1):
         out += rng.standard_normal() / k * np.sin(TWO_PI * k * (n - start) / period + rng.uniform(0, TWO_PI))
-    s = np.sqrt(np.mean(out ** 2))
+    s = np.sqrt(np.mean(out**2))
     return out * (rms / s if s > 0 else 0)
 
 
-def vibrato(n, start, loop, rate, hz, cents, onset_s, ramp_s, rng, margin_s=.06, rate_waver=.04, extent_waver=.12):
+def vibrato(n, start, loop, rate, hz, cents, onset_s, ramp_s, rng, margin_s=0.06, rate_waver=0.04, extent_waver=0.12):
     """Cents (peak) of a vibrato over samples `n`.  In a looped take: whole cycles in the loop, its onset `onset_s` after
     `start` (moved earlier, then shortened, so it is full `margin_s` before the loop), its rate and extent wavering
     periodically over the loop (4% and 12%).  In an unlooped take: the rate as given, the wavers periodic over 2 s."""
@@ -394,8 +412,8 @@ def vibrato(n, start, loop, rate, hz, cents, onset_s, ramp_s, rng, margin_s=.06,
         t_on, ramp = start + int(onset_s * rate), int(ramp_s * rate)
         latest = loop[0] - int(margin_s * rate)
         if t_on + ramp > latest:
-            t_on = max(start + int(.03 * rate), latest - ramp)
-            ramp = max(int(.1 * rate), latest - t_on)
+            t_on = max(start + int(0.03 * rate), latest - ramp)
+            ramp = max(int(0.1 * rate), latest - t_on)
         anchor = loop[0]
     else:
         period, rate_v, t_on, ramp, anchor = 2 * rate, hz, start + int(onset_s * rate), int(ramp_s * rate), start
@@ -405,7 +423,7 @@ def vibrato(n, start, loop, rate, hz, cents, onset_s, ramp_s, rng, margin_s=.06,
     psi = np.zeros(len(n))
     psi[on] = TWO_PI * np.concatenate([[0.0], np.cumsum((rate_v * (1 + er))[on][:-1])]) / rate
     e = np.clip((n - t_on) / max(ramp, 1), 0, 1)
-    return cents * (.5 - .5 * np.cos(np.pi * e)) * (1 + ed) * np.sin(psi), rate_v
+    return cents * (0.5 - 0.5 * np.cos(np.pi * e)) * (1 + ed) * np.sin(psi), rate_v
 
 
 def partials(f0n, A, hop, n, rate, ph0, loop, stretch=None):
@@ -455,7 +473,11 @@ def rebuild(x, rate, root, loop, params, seed, family, recorded_vibrato=False):
     body's swing)."""
     x = np.asarray(x, dtype=np.float64)
     L = len(x)
-    loop = tuple(int(v) for v in loop) if loop and 0 <= loop[0] < loop[1] <= L and loop[1] - loop[0] >= int(.05 * rate) else None
+    loop = (
+        tuple(int(v) for v in loop)
+        if loop and 0 <= loop[0] < loop[1] <= L and loop[1] - loop[0] >= int(0.05 * rate)
+        else None
+    )
     m, levels, _ = read_take(x, rate, root, loop, family)
     hop = m['hop']
     H = m['freq'].shape[1]
@@ -467,8 +489,13 @@ def rebuild(x, rate, root, loop, params, seed, family, recorded_vibrato=False):
     gains = params.get('body_db', [0.0] * 5)
     colour = lambda f: body_db(f, gains)
     rng = np.random.default_rng(seed)
-    stats = {'attack_ms': round(1000 * Ta / rate), 'pitch_hz': round(m['pitch'], 2), 'partials': H, 'looped': bool(loop),
-             'colour_only': bool(recorded_vibrato)}
+    stats = {
+        'attack_ms': round(1000 * Ta / rate),
+        'pitch_hz': round(m['pitch'], 2),
+        'partials': H,
+        'looped': bool(loop),
+        'colour_only': bool(recorded_vibrato),
+    }
     # The model is played to the loop's end (and its 16 copied samples); what lies after a loop is the recording's, below.
     # (Read past the loop's end the model has no frames: extrapolated, its amplitudes grew without bound.)
     end = min(L, loop[1] + 16) if loop else L
@@ -478,7 +505,17 @@ def rebuild(x, rate, root, loop, params, seed, family, recorded_vibrato=False):
     vib_hz, vib_cents = params.get('vibrato_hz'), params.get('vibrato_cents')
     moving = (not recorded_vibrato) and bool(vib_hz) and bool(vib_cents)
     if moving:
-        cents, rate_v = vibrato(n, tx, loop, rate, vib_hz, vib_cents, params.get('vibrato_onset_s', .12), params.get('vibrato_ramp_s', .2), rng)
+        cents, rate_v = vibrato(
+            n,
+            tx,
+            loop,
+            rate,
+            vib_hz,
+            vib_cents,
+            params.get('vibrato_onset_s', 0.12),
+            params.get('vibrato_ramp_s', 0.2),
+            rng,
+        )
         f0n = track * 2 ** (cents / 1200)
         stats['vibrato_hz'] = round(rate_v, 3)
     else:
@@ -493,8 +530,8 @@ def rebuild(x, rate, root, loop, params, seed, family, recorded_vibrato=False):
     c = m['pitch']
     grid, fine = fine_structure(int(rng.integers(1 << 31)), params.get('fine_std_db', 5.0))
     Fi = lambda f: np.interp(f, grid, fine)
-    u = np.clip((fr_t - tx) / (.1 * rate), 0, 1)[:, None]
-    static = np.clip(.5 * Fi(hs * c), -3, 3)[None, :]
+    u = np.clip((fr_t - tx) / (0.1 * rate), 0, 1)[:, None]
+    static = np.clip(0.5 * Fi(hs * c), -3, 3)[None, :]
     swing = np.clip(Fi(fh) - Fi(hs * c)[None, :], -6, 6) if moving else 0.0
     a_db = np.where(m['amp'] > 0, fs_db + colour(hs * c)[None, :] + u * (static + swing), -300.0)
     A = np.where(fh < rate / 2 - 100, 10 ** (a_db / 20), 0.0)
@@ -505,38 +542,44 @@ def rebuild(x, rate, root, loop, params, seed, family, recorded_vibrato=False):
     stats['pitch_scaled_cents'] = round(1200 * np.log2(kappa), 3)
     centres = band_centres(noise_bands(rate))
     tilt = params.get('bow_noise_tilt_db_oct', 0.0) * np.maximum(0, np.log2(centres / 2000))
-    noise = noise_synth(levels * 10 ** ((colour(centres) + params.get('bow_noise_db', 0.0) + tilt) / 10)[None, :], rate, end,
-                        seed=int(rng.integers(1 << 31)))
+    noise = noise_synth(
+        levels * 10 ** ((colour(centres) + params.get('bow_noise_db', 0.0) + tilt) / 10)[None, :],
+        rate,
+        end,
+        seed=int(rng.integers(1 << 31)),
+    )
     xc = filt(x, zero_phase_fir(colour, rate))
     y = join(xc[:end], det[:end] + noise, Ta, fade)
     if loop:
         k = min(int(SEAM_S * rate), loop[0], (loop[1] - loop[0]) // 2)
         if k > 0:
-            t = (np.arange(k) + .5) / k
-            y[loop[1] - k:loop[1]] = y[loop[1] - k:loop[1]] * (1 - t) + y[loop[0] - k:loop[0]] * t
+            t = (np.arange(k) + 0.5) / k
+            y[loop[1] - k : loop[1]] = y[loop[1] - k : loop[1]] * (1 - t) + y[loop[0] - k : loop[0]] * t
     a, b = max(tx, span[0]), span[1]
     ref, got = np.mean(x[a:b] ** 2), np.mean(y[a:b] ** 2)
     gain = np.sqrt(ref / got) if ref > 0 and got > 0 else 1.0
     y *= gain
     if loop:
         copied = max(0, min(16, end - loop[1]))
-        y[loop[1]:loop[1] + copied] = y[loop[0]:loop[0] + copied]
+        y[loop[1] : loop[1] + copied] = y[loop[0] : loop[0] + copied]
         if L > end:
             # After the loop (a loop-until-release preset plays it once the key is let go): the loop's start goes on for
             # 20 ms, crossed into the recording through the colour, then the recording through the colour.
-            k = min(int(.02 * rate), L - end, loop[1] - loop[0] - 16)
-            go_on = y[loop[0] + copied:loop[0] + copied + k]
-            t = (np.arange(k) + .5) / k
-            y = np.concatenate([y, go_on * (1 - t) + xc[end:end + k] * t, xc[end + k:]])
+            k = min(int(0.02 * rate), L - end, loop[1] - loop[0] - 16)
+            go_on = y[loop[0] + copied : loop[0] + copied + k]
+            t = (np.arange(k) + 0.5) / k
+            y = np.concatenate([y, go_on * (1 - t) + xc[end : end + k] * t, xc[end + k :]])
     peak = float(np.max(np.abs(y))) if L else 0.0
     stats['cut_db'] = round(max(0.0, 20 * np.log10(peak / PEAK)), 2) if peak > PEAK else 0.0
     if peak > PEAK:
         y *= PEAK / peak
-    stats['level_db_vs_recording'] = round(float(10 * np.log10(np.mean(y[a:b] ** 2) / max(np.mean(x[a:b] ** 2), 1e-30))), 2) if b > a else 0.0
+    stats['level_db_vs_recording'] = (
+        round(float(10 * np.log10(np.mean(y[a:b] ** 2) / max(np.mean(x[a:b] ** 2), 1e-30))), 2) if b > a else 0.0
+    )
     words = to16(y, rng)
-    if loop:   # the 16 words after the loop's end are its first 16 as stored, dither and all (a player interpolates across them)
+    if loop:  # the 16 words after the loop's end are its first 16 as stored, dither and all (a player interpolates across them)
         copied = max(0, min(16, L - loop[1]))
-        words[loop[1]:loop[1] + copied] = words[loop[0]:loop[0] + copied]
+        words[loop[1] : loop[1] + copied] = words[loop[0] : loop[0] + copied]
     return words, stats
 
 

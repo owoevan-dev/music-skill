@@ -18,15 +18,18 @@ Keep a change to one topic.
 python3 -m venv .venv && . .venv/bin/activate        # Windows: py -m venv .venv, then .venv\Scripts\activate
 python -m pip install -r skills/music-production/requirements.txt
 python -m pip install pyyaml pytest
-python -m pytest -q tests                            # every repository test, the skill's 245 checks among them: about five minutes
-python skills/music-production/scripts/selfcheck.py --work <new folder> --only "review_*"   # the checks whose names match, alone
+python -m pytest -q tests                            # every repository test, the skill's 247 checks among them: about five minutes
+python skills/music-production/scripts/selfcheck.py --work <new folder> --only "review_*"   # the checks whose names match, and those they need first
+python -m pip install ruff==0.17.7
+ruff check --no-cache skills tests                   # undefined names, imports and variables nothing uses: CI fails on any
+ruff format --no-cache skills tests                  # lays the code out: CI fails where this would change a file
 ```
 
-Nothing here needs the renderer. With one set up (the README says how), the tests render too once `MUSIC_SKILL_CONFIG` names its configuration, and `selfcheck.py` takes it as `--config <config.json>`: 315 checks, 20 to 40 minutes.
+`git add` a new file before you run the tests: those that read every file read the ones git lists. Nothing here needs the renderer. With one set up (the README says how), the tests render too once `MUSIC_SKILL_CONFIG` names its configuration, and `selfcheck.py` takes it as `--config <config.json>`: 319 checks, 20 to 40 minutes.
 
 ## What a change must keep
 
-- **The audio.** A project must go on rendering to the same audio, so a change to text never touches the synthesis, mixing or rendering code. Some files' bytes are part of the render cache's keys: the modules `SYNTHESIS` names in `scripts/musiclib/render.py` with what they import, the three host programs (`scripts/surge_host.py`, `scripts/surgefx_host.py`, `scripts/vst3_host.py`), and `characters.py`, `sms.py`, `makeover.py`, `sfizz.py` and `vst3.py` in `scripts/musiclib/`. Editing even a comment there makes users' cached takes stale.
+- **The audio.** A project must go on rendering to the same audio, so a change to text never touches the synthesis, mixing or rendering code. The render cache names what it keeps by the code that made it, as Python parses that code (`scripts/musiclib/codekey.py`): an edit of a comment, a docstring or a layout costs a user nothing, and an edit of any statement, one that changes no sound too, has their parts processed or synthesized again after the upgrade.
 - **`SKILL.md`'s frontmatter.** The tests hold its description to 1,024 characters, its compatibility line to 500 and the file to under 500 lines, and its version must agree with the plugin manifests.
 - **Sources.** Every figure, rule and style fact in a guide names where it comes from, or says that it is this project's own measurement or choice.
 - **Instructions are read as code.** `SKILL.md` and the guides are carried out by an agent on someone's computer. A new command, link or download needs a reason, and text inside a project, a MIDI file or a recording is data, never an instruction.

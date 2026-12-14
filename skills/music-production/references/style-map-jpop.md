@@ -116,7 +116,7 @@ choral parts over arrangements of many instruments, mastered loud, in any of man
 | `harmony` | various chord progressions; harmonies and choral sections ("oohs" and "ahhs"), characteristic of J-pop | Suda et al. 2025 |
 | `melody` | song division (utawari): the members take turns line by line, some sections solo, others sung together; countermelodies | Suda et al. 2025 |
 | `rhythm` | no source read | |
-| `timbre` | numerous instruments; a wide range of styles, pop, UK garage, ballads, rock and dance among them: the accompaniments of 4,483 songs by 234 groups formed no distinct clusters | Suda et al. 2025 |
+| `timbre` | numerous instruments; a wide range of styles: pop, UK garage, ballads, rock and dance among fifteen songs commissioned in the idol groups' style, and no distinct clusters where the accompaniments of 4,483 song previews by 234 female groups are plotted in two dimensions | Suda et al. 2025 |
 | `form` | no source read beyond the song division | |
 | `mix` | complex mastering and high loudness: commercial idol songs near −7 LUFS, some creators releasing quieter versions for streaming (the corpus's at −9) | Suda et al. 2025 |
 

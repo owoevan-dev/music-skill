@@ -7,8 +7,7 @@ hit of a drum part instead takes one of the layer's takes by a draw of its own, 
 its tick together, at the nearest velocity inside that layer that holds it (with N takes at most N - 1 steps away,
 at a layer's edge), as a sampler's random mode does.  The velocity moves only in the MIDI given to the synthesizer;
 the project and the exported MIDI keep the written one.  No hit's take depends on another hit, so a hit has the take
-of the hit before it on the same key and layer with a chance of about one in N, where the layer has N takes.  (Until
-0.6 a drum stepped through its takes in order.)
+of the hit before it on the same key and layer with a chance of about one in N, where the layer has N takes.
 
 A sampler plays the same recording every time a key repeats, and a fast repeated figure then sounds mechanical (the
 "machine-gun" effect); libraries record several takes of each note (round robins) and alternate them.  A bank without
@@ -19,6 +18,7 @@ semitone or two further than it would be on its own key.  Only keys whose zones 
 so a bank sampled every few semitones varies only where its zones change, and a part with pitch bends of its own keeps
 its keys.
 """
+
 import hashlib
 import threading
 
@@ -116,11 +116,12 @@ def take_of(note, period, offset=0):
     """Which of `period` recorded takes a hit plays: a draw from the hit itself, its id (where it has one), the key it
     plays and its tick together, the same on every render and independent of every other hit.  A hit that keeps its
     id and is moved or played on another key draws again.  `offset` is a passage's first tick on its whole piece's grid
-    (performance.prepared.start_tick), so that a hit of a passage draws as it does in the piece (Astra's review b012c 7)."""
-    tick = note.get('draw_tick')   # a passage's note the cut moved: its tick in the piece (performance.prepared.ticks, b012g 6)
+    (performance.prepared.start_tick), so that a hit of a passage draws as it does in the piece."""
+    # a passage's note the cut moved: its tick in the piece (performance.prepared.ticks)
+    tick = note.get('draw_tick')
     if tick is None:
         tick = note.get('tick') + offset if note.get('tick') is not None else None
-    key = f"{note.get('id')}:{note['pitch']}:{tick}"
+    key = f'{note.get("id")}:{note["pitch"]}:{tick}'
     return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) % period
 
 
@@ -148,14 +149,13 @@ WINDOW_S = 1.2
 def round_robin_shifts(notes, keys, window=WINDOW_S, offset=0, history=None, again=()):
     """A key shift for each performed note (0 for most): a note that repeats the pitch of one started less than `window`
     seconds before plays the key a draw from the note itself gives (take_of: its id, key and tick), among its own key and
-    the keys up to two semitones away whose recordings differ from its own key's; the same on every render and independent
-    of every other note, as the drums' recorded takes have been drawn per hit since 0.6.  (0.12, C7, at the owner's word:
-    it was a count kept per pitch, each repeat leaving the key the one before it used, so a note's key depended on how
-    many came before it.)  `notes` are performed notes in time order.  For a passage, `offset` is take_of's and `history`
-    {pitch: seconds} the start, before the passage's first moment (so under 0), of each pitch's last attack in the piece
-    before it (performance.prepared.repeats), so that its first repeats are repeats as in the piece (b012c 7); `again`
-    names its notes re-attacked at the cut, which the notes after them do not count as their key's last attack, as in the
-    piece they were struck before it (b012d 6)."""
+    the keys up to two semitones away whose recordings differ from its own key's; the same on every render and
+    independent of every other note, as the drums' recorded takes are drawn per hit (a count kept per pitch would make a
+    note's key depend on how many came before it).  `notes` are performed notes in time order.  For a passage, `offset`
+    is take_of's and `history` {pitch: seconds} the start, before the passage's first moment (so under 0), of each
+    pitch's last attack in the piece before it (performance.prepared.repeats), so that its first repeats are repeats as
+    in the piece; `again` names its notes re-attacked at the cut, which the notes after them do not count as their key's
+    last attack, as in the piece they were struck before it."""
     last = {int(k): float(v) for k, v in (history or {}).items()}
     shifts = []
     for n in notes:

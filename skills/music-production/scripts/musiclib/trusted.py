@@ -7,6 +7,7 @@ checked, and the whole folder published as `<runtime>/<id>/` by one rename on th
 last, the new configuration.  No installer program runs and no administrator rights are needed.  A retry after an
 interruption adopts an identical, checked folder and finishes the receipt and the configuration; a different one in the
 way is refused.  An item's initial, redirect and final hosts come from its own entry only."""
+
 import hashlib
 import json
 import os
@@ -25,7 +26,17 @@ from . import files
 
 LIST = Path(__file__).resolve().parents[2] / 'references' / 'trusted-sources.json'
 KINDS = ('vst3', 'tool')
-SYSTEM_FIELDS = {'id', 'filename', 'url', 'sha256', 'bytes', 'checksum_evidence', 'extract', 'executable', 'executable_sha256'}
+SYSTEM_FIELDS = {
+    'id',
+    'filename',
+    'url',
+    'sha256',
+    'bytes',
+    'checksum_evidence',
+    'extract',
+    'executable',
+    'executable_sha256',
+}
 MAX_MEMBERS = 20_000
 MAX_EXTRACTED = 1_500_000_000
 
@@ -59,13 +70,21 @@ def check_list(data):
             bad.append(f'{ident}: no system')
         for s in systems:
             e = item[s]
-            if not isinstance(e, dict) or set(e) - SYSTEM_FIELDS or not SYSTEM_FIELDS - {'id', 'checksum_evidence'} <= set(e):
+            if (
+                not isinstance(e, dict)
+                or set(e) - SYSTEM_FIELDS
+                or not SYSTEM_FIELDS - {'id', 'checksum_evidence'} <= set(e)
+            ):
                 bad.append(f'{ident}.{s}: filename, url, sha256, bytes, extract, executable and executable_sha256')
                 continue
             parts = urllib.parse.urlsplit(e['url'])
             if parts.scheme != 'https' or parts.hostname not in hosts:
                 bad.append(f'{ident}.{s}: its url is https on one of its own hosts')
-            if not (isinstance(e['bytes'], int) and e['bytes'] > 0) or len(str(e['sha256'])) != 64 or len(str(e['executable_sha256'])) != 64:
+            if (
+                not (isinstance(e['bytes'], int) and e['bytes'] > 0)
+                or len(str(e['sha256'])) != 64
+                or len(str(e['executable_sha256'])) != 64
+            ):
                 bad.append(f'{ident}.{s}: bytes, sha256 and executable_sha256 as pinned')
             for k in ('extract', 'executable'):
                 p = PurePosixPath(str(e[k]))
@@ -89,11 +108,13 @@ def system():
 
 
 def describe(ident, item, entry, runtime):
-    return [f'{item["name"]} {item["version"]} ({ident}, a {"VST3 plugin" if item["kind"] == "vst3" else "program"}), licence {item["license"]}, {item["home"]}',
-            f'  file: {entry["filename"]}, {entry["bytes"]:,} bytes, SHA-256 {entry["sha256"]}',
-            f'  from: {entry["url"]}' + (f' ({entry["checksum_evidence"]})' if entry.get('checksum_evidence') else ''),
-            f'  takes: {entry["extract"]} (its binary {entry["executable"]}, SHA-256 {entry["executable_sha256"]})',
-            f'  into: {Path(runtime) / ident}']
+    return [
+        f'{item["name"]} {item["version"]} ({ident}, a {"VST3 plugin" if item["kind"] == "vst3" else "program"}), licence {item["license"]}, {item["home"]}',
+        f'  file: {entry["filename"]}, {entry["bytes"]:,} bytes, SHA-256 {entry["sha256"]}',
+        f'  from: {entry["url"]}' + (f' ({entry["checksum_evidence"]})' if entry.get('checksum_evidence') else ''),
+        f'  takes: {entry["extract"]} (its binary {entry["executable"]}, SHA-256 {entry["executable_sha256"]})',
+        f'  into: {Path(runtime) / ident}',
+    ]
 
 
 class _Allowed(urllib.request.HTTPRedirectHandler):
@@ -104,7 +125,7 @@ class _Allowed(urllib.request.HTTPRedirectHandler):
         parts = urllib.parse.urlsplit(newurl)
         if parts.scheme != 'https' or parts.hostname not in self.hosts:
             fp.close()
-            raise ValueError(f'a redirect to a host that is not this item\'s: {newurl}')
+            raise ValueError(f"a redirect to a host that is not this item's: {newurl}")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -124,7 +145,9 @@ def fetch(entry, hosts, archive, offline, tries=3):
     if files.occupied(archive):
         if _matches(archive, entry):
             return archive
-        raise ValueError(f'{archive} is not the pinned file (its size or SHA-256 differs); move it aside or choose another --archive-cache')
+        raise ValueError(
+            f'{archive} is not the pinned file (its size or SHA-256 differs); move it aside or choose another --archive-cache'
+        )
     if offline:
         raise ValueError(f'--offline: {archive} is not there')
     for attempt in range(tries):
@@ -132,7 +155,7 @@ def fetch(entry, hosts, archive, offline, tries=3):
             request = urllib.request.Request(entry['url'], headers={'User-Agent': 'MusicProductionSkill/1.0'})
             with urllib.request.build_opener(_Allowed(hosts)).open(request, timeout=60) as r:
                 if urllib.parse.urlsplit(r.url).hostname not in hosts:
-                    raise ValueError('the download ended at a host that is not this item\'s')
+                    raise ValueError("the download ended at a host that is not this item's")
                 digest, count = hashlib.sha256(), 0
                 with files.staged(archive, new=True) as out:
                     while True:
@@ -153,7 +176,7 @@ def fetch(entry, hosts, archive, offline, tries=3):
         except (OSError, TimeoutError) as e:
             if isinstance(e, FileExistsError) or attempt == tries - 1:
                 raise
-        time.sleep(3 * 2 ** attempt)
+        time.sleep(3 * 2**attempt)
 
 
 def _safe(name):
@@ -242,7 +265,7 @@ def _tree(folder):
         if p.is_file():
             out[p.relative_to(folder).as_posix()] = _sha(p)
         elif p.is_dir():
-            out[p.relative_to(folder).as_posix() + '/'] = None   # an added empty folder is a difference too
+            out[p.relative_to(folder).as_posix() + '/'] = None  # an added empty folder is a difference too
         else:
             return None
     return out
@@ -252,19 +275,26 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
     """Describe a trusted item, or with `yes` install it and write the new configuration."""
     from .audio import absolute_paths
     from .model import save_json
+
     items = items if items is not None else load()
     if ident not in items:
-        raise ValueError(f'{ident!r} is not on the trusted list ({", ".join(sorted(items)) or "it is empty"}); a plugin elsewhere is the '
-                         'user\'s to install and add (references/setup.md)')
+        raise ValueError(
+            f'{ident!r} is not on the trusted list ({", ".join(sorted(items)) or "it is empty"}); a plugin elsewhere is the '
+            "user's to install and add (references/setup.md)"
+        )
     item = items[ident]
     key = system_key or system()
     if key not in item:
-        raise ValueError(f'{ident} has no file pinned for this system ({key or "unknown"}); it has {", ".join(k for k in item if "-" in k)}')
+        raise ValueError(
+            f'{ident} has no file pinned for this system ({key or "unknown"}); it has {", ".join(k for k in item if "-" in k)}'
+        )
     entry = item[key]
     runtime = Path(runtime).absolute()
     lines = describe(ident, item, entry, runtime)
     if not yes:
-        return files.joined(lines + ['Nothing is fetched or installed: on the user\'s word, the same command with --yes installs it.'])
+        return files.joined(
+            lines + ["Nothing is fetched or installed: on the user's word, the same command with --yes installs it."]
+        )
     files.fresh(output, 'a new configuration is written to a new path (choose another --output)')
     cfg = files.read_json(os.path.abspath(config))
     if not isinstance(cfg, dict):
@@ -274,7 +304,11 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
     files.real_runtime(runtime)
     for sub in ('.staging', '.receipts', '.downloads'):
         (runtime / sub).mkdir(exist_ok=True)
-    archive = Path(archive_cache).absolute() / entry['filename'] if archive_cache else runtime / '.downloads' / entry['filename']
+    archive = (
+        Path(archive_cache).absolute() / entry['filename']
+        if archive_cache
+        else runtime / '.downloads' / entry['filename']
+    )
     fetch(entry, item['hosts'], archive, offline)
     target = runtime / ident
     staging = runtime / '.staging' / secrets.token_hex(8)
@@ -290,8 +324,10 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
             if _tree(target) != _tree(staging):
                 # (for a plugin the setup installed there too, its copy keeps a record in the folder: Surge XT's)
                 there = 'add-vst3' if item['kind'] == 'vst3' else f'add-tool {ident}'
-                raise ValueError(f'{target} holds something other than the pinned files of {ident}: give install a --runtime '
-                                 f'folder of its own, or register what is there with {there}')
+                raise ValueError(
+                    f'{target} holds something other than the pinned files of {ident}: give install a --runtime '
+                    f'folder of its own, or register what is there with {there}'
+                )
         else:
             # the extracted folder becomes the item's folder whole (the member's own top folder kept inside it)
             os.rename(staging, target)
@@ -299,8 +335,15 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
     receipt = runtime / '.receipts' / f'{ident}.json'
-    record = {'kind': 'music-skill trusted install', 'id': ident, 'version': item['version'], 'system': key, 'url': entry['url'],
-              'archive_sha256': entry['sha256'], 'executable_sha256': entry['executable_sha256']}
+    record = {
+        'kind': 'music-skill trusted install',
+        'id': ident,
+        'version': item['version'],
+        'system': key,
+        'url': entry['url'],
+        'archive_sha256': entry['sha256'],
+        'executable_sha256': entry['executable_sha256'],
+    }
     if files.regular_file(receipt):
         old = files.read_json(receipt)
         if not isinstance(old, dict) or {k: old.get(k) for k in record} != record:
@@ -310,11 +353,21 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
     bundle = entry['extract'].rstrip('/')
     inner = PurePosixPath(entry['executable']).relative_to(bundle).as_posix() if entry['executable'] != bundle else ''
     if item['kind'] == 'vst3':
-        cfg.setdefault('vst3', {})[ident] = {'path': str(target / Path(*bundle.split('/'))), 'executable': inner,
-                                             'executable_sha256': entry['executable_sha256'], 'version': item['version'],
-                                             'license': item['license'], 'source': item['home']}
+        cfg.setdefault('vst3', {})[ident] = {
+            'path': str(target / Path(*bundle.split('/'))),
+            'executable': inner,
+            'executable_sha256': entry['executable_sha256'],
+            'version': item['version'],
+            'license': item['license'],
+            'source': item['home'],
+        }
     else:
-        cfg[ident] = {'path': str(target / Path(*entry['executable'].split('/'))), 'sha256': entry['executable_sha256'],
-                      'version': item['version'], 'license': item['license'], 'source': item['home']}
+        cfg[ident] = {
+            'path': str(target / Path(*entry['executable'].split('/'))),
+            'sha256': entry['executable_sha256'],
+            'version': item['version'],
+            'license': item['license'],
+            'source': item['home'],
+        }
     save_json(output, cfg, new=True)
     return files.joined(lines + [f'{ident} installed: {target}', f'Wrote {output}.'])

@@ -31,6 +31,7 @@ sections in series give 24 dB per octave (Zavalishin 2018 discusses the analog m
 
 Everything is deterministic: noise and unison phases come from the note's id.
 """
+
 import hashlib
 import json
 import math
@@ -42,9 +43,18 @@ RATE = 48000
 OVER = 4
 PRESETS_FILE = Path(__file__).resolve().parents[2] / 'references' / 'synth-presets.json'
 
-DEFAULT = {'oscillators': [{'wave': 'saw', 'level': 1.0}], 'amp': {'attack': 0.005, 'decay': 0.1, 'sustain': 0.8, 'release': 0.2},
-           'filter': None, 'filter_env': {'attack': 0.002, 'decay': 0.3, 'sustain': 0.0, 'release': 0.3}, 'lfo': None,
-           'glide_ms': 0, 'mono': False, 'drive': 0.0, 'velocity_curve': 1.5, 'gain_db': 0.0}
+DEFAULT = {
+    'oscillators': [{'wave': 'saw', 'level': 1.0}],
+    'amp': {'attack': 0.005, 'decay': 0.1, 'sustain': 0.8, 'release': 0.2},
+    'filter': None,
+    'filter_env': {'attack': 0.002, 'decay': 0.3, 'sustain': 0.0, 'release': 0.3},
+    'lfo': None,
+    'glide_ms': 0,
+    'mono': False,
+    'drive': 0.0,
+    'velocity_curve': 1.5,
+    'gain_db': 0.0,
+}
 
 
 WAVES = ('saw', 'supersaw', 'square', 'pulse', 'triangle', 'sine', 'fm', 'noise')
@@ -54,6 +64,7 @@ MONO_LINE_S = 30.0
 def validate(track):
     """Bounds of a synth part's patch (after its preset is applied)."""
     from .played import number
+
     spec = track.get('synth')
     if not isinstance(spec, dict):
         raise ValueError(f'{track["id"]}: a synth part needs a "synth" object (a preset name and/or a patch)')
@@ -64,9 +75,19 @@ def validate(track):
     for o in oscs:
         if o.get('wave', 'saw') not in WAVES:
             raise ValueError(f'{track["id"]}: oscillator wave must be one of ' + ', '.join(WAVES))
-        for key, lo, hi in (('level', 0, 2), ('octave', -3, 3), ('semitones', -24, 24), ('cents', -100, 100), ('voices', 1, 16),
-                            ('detune_cents', 0, 100), ('spread', 0, 1), ('width', .05, .95), ('ratio', .25, 16), ('index', 0, 20),
-                            ('steps', 2, 64)):
+        for key, lo, hi in (
+            ('level', 0, 2),
+            ('octave', -3, 3),
+            ('semitones', -24, 24),
+            ('cents', -100, 100),
+            ('voices', 1, 16),
+            ('detune_cents', 0, 100),
+            ('spread', 0, 1),
+            ('width', 0.05, 0.95),
+            ('ratio', 0.25, 16),
+            ('index', 0, 20),
+            ('steps', 2, 64),
+        ):
             if key in o:
                 number(o[key], lo, hi, f'synth oscillator {key}', key in ('voices', 'steps'))
         if 'steps' in o and o.get('wave') != 'triangle' or 'clock' in o and o.get('wave') != 'noise':
@@ -75,24 +96,37 @@ def validate(track):
         # (its depth at most .45, past which the width, held to .05-.95, only clips), an FM oscillator's `index_env`
         # an envelope.
         if 'pwm' in o:
-            check_lfo(track, o['pwm'], 'pwm', {'depth': (0, .45)})
+            check_lfo(track, o['pwm'], 'pwm', {'depth': (0, 0.45)})
         if 'index_env' in o:
             check_envelope(track, o['index_env'], 'index_env')
     f = patch.get('filter')
     if f:
         if f.get('type', 'lowpass') not in ('lowpass', 'highpass', 'bandpass') or f.get('slope', 12) not in (12, 24):
             raise ValueError(f'{track["id"]}: filter type lowpass/highpass/bandpass, slope 12 or 24')
-        for key, lo, hi in (('cutoff_hz', 20, 20000), ('resonance', 0, 1), ('env_amount', -8, 8), ('key_track', -1, 2), ('velocity', -4, 4)):
+        for key, lo, hi in (
+            ('cutoff_hz', 20, 20000),
+            ('resonance', 0, 1),
+            ('env_amount', -8, 8),
+            ('key_track', -1, 2),
+            ('velocity', -4, 4),
+        ):
             number(f.get(key, 0 if key != 'cutoff_hz' else 2000), lo, hi, f'synth filter {key}')
     for name in ('amp', 'filter_env'):
         check_envelope(track, patch.get(name) or {}, name, closed=False)
     l = patch.get('lfo')
     if l:
-        check_lfo(track, l, 'lfo', {'to_pitch_cents': (0, 200), 'to_cutoff_octaves': (0, 6), 'to_amp': (0, 1)}, closed=False)
+        check_lfo(
+            track, l, 'lfo', {'to_pitch_cents': (0, 200), 'to_cutoff_octaves': (0, 6), 'to_amp': (0, 1)}, closed=False
+        )
     arp = patch.get('arpeggio')
     if arp:
-        if (not isinstance(arp, dict) or set(arp) - {'rate_hz', 'rate_beats', 'order'} or arp.get('order', 'up') not in ('up', 'down', 'updown')
-                or 'rate_hz' in arp and 'rate_beats' in arp):
+        if (
+            not isinstance(arp, dict)
+            or set(arp) - {'rate_hz', 'rate_beats', 'order'}
+            or arp.get('order', 'up') not in ('up', 'down', 'updown')
+            or 'rate_hz' in arp
+            and 'rate_beats' in arp
+        ):
             raise ValueError(f'{track["id"]}: arpeggio takes rate_hz or rate_beats, and order up/down/updown')
         if 'rate_beats' in arp:
             number(arp['rate_beats'], 1 / 64, 1, 'synth arpeggio rate beats')
@@ -102,10 +136,11 @@ def validate(track):
     if pe:
         if not isinstance(pe, dict) or set(pe) - {'semitones', 'decay'}:
             raise ValueError(f'{track["id"]}: pitch_env takes semitones and decay')
-        number(pe.get('semitones', 12), -48, 48, 'synth pitch_env semitones');number(pe.get('decay', .03), .001, 2, 'synth pitch_env decay')
+        number(pe.get('semitones', 12), -48, 48, 'synth pitch_env semitones')
+        number(pe.get('decay', 0.03), 0.001, 2, 'synth pitch_env decay')
     number(patch.get('glide_ms', 0), 0, 2000, 'synth glide ms')
     number(patch.get('drive', 0), 0, 1, 'synth drive')
-    number(patch.get('velocity_curve', 1.5), .5, 3, 'synth velocity curve')
+    number(patch.get('velocity_curve', 1.5), 0.5, 3, 'synth velocity curve')
     number(patch.get('gain_db', 0), -24, 12, 'synth gain dB')
 
 
@@ -116,19 +151,24 @@ def check_lfo(track, spec, name, extra, closed=True):
     """An LFO object (the patch's `lfo`, a pulse's `pwm`): a shape lfo() draws, a rate in Hz or beats, a delay and fade
     in seconds and `extra` fields within their bounds.  `closed`: no other fields (a misspelt one would be ignored)."""
     from .played import number
+
     if not isinstance(spec, dict):
         raise ValueError(f'{track["id"]}: synth {name} must be an object')
     known = {'shape', 'rate_hz', 'rate_beats', 'phase', 'delay', 'fade', *extra}
     if closed and set(spec) - known:
-        raise ValueError(f'{track["id"]}: synth {name} takes ' + ', '.join(sorted(known)) + f'; not {", ".join(sorted(set(spec) - known))}')
+        raise ValueError(
+            f'{track["id"]}: synth {name} takes '
+            + ', '.join(sorted(known))
+            + f'; not {", ".join(sorted(set(spec) - known))}'
+        )
     if spec.get('shape', 'sine') not in LFO_SHAPES:
         raise ValueError(f'{track["id"]}: synth {name} shape ' + '/'.join(LFO_SHAPES))
     if 'rate_beats' in spec and 'rate_hz' in spec:
         raise ValueError(f'{track["id"]}: synth {name} takes rate_hz or rate_beats, not both')
     if 'rate_beats' in spec:
-        number(spec['rate_beats'], .0625, 32, f'synth {name} rate beats')
+        number(spec['rate_beats'], 0.0625, 32, f'synth {name} rate beats')
     else:
-        number(spec.get('rate_hz', 5), .01, 30, f'synth {name} rate hz')
+        number(spec.get('rate_hz', 5), 0.01, 30, f'synth {name} rate hz')
     for key, (lo, hi) in {'phase': (0, 1), 'delay': (0, 10), 'fade': (0, 10), **extra}.items():
         number(spec.get(key, lo), lo, hi, f'synth {name} {key}')
 
@@ -137,14 +177,17 @@ def check_envelope(track, env, name, closed=True):
     """An envelope object (`amp`, `filter_env`, an FM oscillator's `index_env`): attack, decay and release 0-30 s,
     sustain 0-1.  `closed`: no other fields."""
     from .played import number
+
     if not isinstance(env, dict):
         raise ValueError(f'{track["id"]}: synth {name} must be an object')
     if closed and set(env) - {'attack', 'decay', 'sustain', 'release'}:
-        raise ValueError(f'{track["id"]}: synth {name} takes attack, decay, sustain and release; not '
-                         + ', '.join(sorted(set(env) - {'attack', 'decay', 'sustain', 'release'})))
+        raise ValueError(
+            f'{track["id"]}: synth {name} takes attack, decay, sustain and release; not '
+            + ', '.join(sorted(set(env) - {'attack', 'decay', 'sustain', 'release'}))
+        )
     for key in ('attack', 'decay', 'release'):
-        number(env.get(key, .01), 0, 30, f'synth {name} {key}')
-    number(env.get('sustain', .5), 0, 1, f'synth {name} sustain')
+        number(env.get(key, 0.01), 0, 30, f'synth {name} {key}')
+    number(env.get('sustain', 0.5), 0, 1, f'synth {name} sustain')
 
 
 def presets():
@@ -171,14 +214,17 @@ def voices(notes, patch):
     if patch.get('arpeggio'):
         # Notes that start within 30 ms of each other are one chord, played as one voice cycling through its pitches.
         for e in notes:
-            if groups and e['start_seconds'] - groups[-1][0]['start_seconds'] < .03:
+            if groups and e['start_seconds'] - groups[-1][0]['start_seconds'] < 0.03:
                 groups[-1].append(e)
             else:
                 groups.append([e])
     elif patch.get('mono'):
         for e in notes:
-            if (groups and e['start_seconds'] <= groups[-1][-1]['end_seconds'] + .001
-                    and e['start_seconds'] - groups[-1][0]['start_seconds'] < MONO_LINE_S):
+            if (
+                groups
+                and e['start_seconds'] <= groups[-1][-1]['end_seconds'] + 0.001
+                and e['start_seconds'] - groups[-1][0]['start_seconds'] < MONO_LINE_S
+            ):
                 groups[-1].append(e)
             else:
                 groups.append([e])
@@ -193,12 +239,13 @@ def voice_held(group, patch):
     mix reads the same for the time a part sounds (mixbus.held_spans)."""
     start = group[0]['start_seconds']
     end = max(e['end_seconds'] for e in group) if patch.get('arpeggio') else group[-1]['end_seconds']
-    return start, max(.005, end - start)
+    return start, max(0.005, end - start)
 
 
 def line_voices(track, clock):
     """The part's voices as render plays them: its performed notes by start and pitch, grouped by voices()."""
     from .played import performed
+
     patch = patch_of(track)
     return voices(sorted(performed(track, clock), key=lambda e: (e['start_seconds'], e['pitch'])), patch), patch
 
@@ -231,12 +278,12 @@ def pulse(phase, dt, width):
 def triangle(phase, freq, rate):
     out = np.zeros_like(phase)
     for k in range(1, 400, 2):
-        live = k * freq < .45 * RATE
+        live = k * freq < 0.45 * RATE
         if not live.any():
             break
         sign = 1 if (k // 2) % 2 == 0 else -1
         out += np.where(live, sign * np.sin(2 * np.pi * k * phase) / (k * k), 0.0)
-    return out * 8 / np.pi ** 2
+    return out * 8 / np.pi**2
 
 
 def stepped_triangle(phase, dt, steps):
@@ -266,8 +313,12 @@ def clocked_noise(phase, rng):
 def adsr(n, off, env, rate):
     """An envelope over n samples with the key released at sample `off`: a linear attack, an exponential decay to the
     sustain level (time constants a third of the times given), and an exponential release (a fifth)."""
-    a, d, s, r = (max(1e-4, env.get('attack', .005)), max(1e-4, env.get('decay', .1)), env.get('sustain', .8),
-                  max(1e-4, env.get('release', .2)))
+    a, d, s, r = (
+        max(1e-4, env.get('attack', 0.005)),
+        max(1e-4, env.get('decay', 0.1)),
+        env.get('sustain', 0.8),
+        max(1e-4, env.get('release', 0.2)),
+    )
     t = np.arange(n) / rate
     held = np.where(t < a, t / a, s + (1 - s) * np.exp(-(t - a) / (d / 3)))
     at_off = float(held[min(off, n - 1)]) if off < n else float(held[-1])
@@ -288,8 +339,12 @@ def lfo(n, spec, rate, beats=None):
         ph = (beats / spec['rate_beats'] + spec.get('phase', 0.0)) % 1.0
     else:
         ph = (spec.get('rate_hz', 5.0) * t + spec.get('phase', 0.0)) % 1.0
-    wave = {'sine': np.sin(2 * np.pi * ph), 'triangle': 1 - 4 * np.abs(ph - .5), 'square': np.where(ph < .5, 1.0, -1.0),
-            'saw': 2 * ph - 1}[shape]
+    wave = {
+        'sine': np.sin(2 * np.pi * ph),
+        'triangle': 1 - 4 * np.abs(ph - 0.5),
+        'square': np.where(ph < 0.5, 1.0, -1.0),
+        'saw': 2 * ph - 1,
+    }[shape]
     delay, fade = spec.get('delay', 0.0), spec.get('fade', 0.0)
     ramp = np.clip((t - delay) / fade, 0, 1) if fade > 0 else (t >= delay).astype(float)
     return wave * ramp
@@ -363,8 +418,8 @@ def biquad(x, kind, cutoff, q, rate):
     y, state = np.empty(n), np.zeros(2)
     for i in range(0, n, ALL_POLE_CHUNK):
         j = min(n, i + ALL_POLE_CHUNK)
-        w0 = 2 * np.pi * np.clip(cutoff[i:j], 15.0, .45 * rate) / rate
-        qs = np.maximum(q[i:j], .55)
+        w0 = 2 * np.pi * np.clip(cutoff[i:j], 15.0, 0.45 * rate) / rate
+        qs = np.maximum(q[i:j], 0.55)
         cw, alpha = np.cos(w0), np.sin(w0) / (2 * qs)
         a0 = 1 + alpha
         a1, a2 = -2 * cw / a0, (1 - alpha) / a0
@@ -376,7 +431,7 @@ def biquad(x, kind, cutoff, q, rate):
             b1, b2 = -2 * b0, b0
         else:
             b0, b1, b2 = alpha / a0, 0.0 * alpha, -alpha / a0
-        head = x[max(0, i - 2):i]
+        head = x[max(0, i - 2) : i]
         ext = np.concatenate([np.zeros(2 - len(head)), head, x[i:j]])
         y[i:j], state = _all_pole(b0 * ext[2:] + b1 * ext[1:-1] + b2 * ext[:-2], a1, a2, state)
     return y
@@ -386,8 +441,8 @@ def resample_down(x, factor):
     """From `factor` times the output rate down to it, through an FFT low-pass at the output's Nyquist frequency."""
     n = len(x)
     m = n // factor
-    spec = np.fft.rfft(x[:m * factor], axis=0)
-    return np.fft.irfft(spec[:m // 2 + 1], n=m, axis=0) * (m / (m * factor))
+    spec = np.fft.rfft(x[: m * factor], axis=0)
+    return np.fft.irfft(spec[: m // 2 + 1], n=m, axis=0) * (m / (m * factor))
 
 
 def voice(patch, pitch_curve, n_on, n, velocity, note_id, rate, beats):
@@ -404,18 +459,21 @@ def voice(patch, pitch_curve, n_on, n, velocity, note_id, rate, beats):
         f = freq * 2 ** (osc.get('octave', 0) + osc.get('semitones', 0) / 12 + osc.get('cents', 0) / 1200)
         wave, level = osc.get('wave', 'saw'), osc.get('level', 1.0)
         voices = int(osc.get('voices', 7 if wave == 'supersaw' else 1))
-        detune, spread = osc.get('detune_cents', 25 if wave == 'supersaw' else 0), osc.get('spread', .8 if wave == 'supersaw' else 0)
+        detune, spread = (
+            osc.get('detune_cents', 25 if wave == 'supersaw' else 0),
+            osc.get('spread', 0.8 if wave == 'supersaw' else 0),
+        )
         for v in range(voices):
-            pos = (v / (voices - 1) - .5) * 2 if voices > 1 else 0.0
+            pos = (v / (voices - 1) - 0.5) * 2 if voices > 1 else 0.0
             fv = f * 2 ** (pos * detune / 1200)
             dt = fv / rate
             phase = np.cumsum(dt) + (rng.random() if voices > 1 or osc.get('random_phase') else 0.0)
             if wave in ('saw', 'supersaw'):
                 sig = saw(phase, dt)
             elif wave in ('square', 'pulse'):
-                width = osc.get('width', .5)
+                width = osc.get('width', 0.5)
                 if osc.get('pwm'):
-                    width = np.clip(width + osc['pwm'].get('depth', .2) * lfo(n, osc['pwm'], rate, beats), .05, .95)
+                    width = np.clip(width + osc['pwm'].get('depth', 0.2) * lfo(n, osc['pwm'], rate, beats), 0.05, 0.95)
                 sig = pulse(phase, dt, width)
             elif wave == 'triangle':
                 sig = stepped_triangle(phase, dt, int(osc['steps'])) if osc.get('steps') else triangle(phase, fv, rate)
@@ -423,10 +481,12 @@ def voice(patch, pitch_curve, n_on, n, velocity, note_id, rate, beats):
                 sig = np.sin(2 * np.pi * phase)
             elif wave == 'fm':
                 ratio, index = osc.get('ratio', 2.0), osc.get('index', 2.0)
-                ienv = adsr(n, n_on, osc.get('index_env', {'attack': .001, 'decay': .5, 'sustain': .3, 'release': .3}), rate)
+                ienv = adsr(
+                    n, n_on, osc.get('index_env', {'attack': 0.001, 'decay': 0.5, 'sustain': 0.3, 'release': 0.3}), rate
+                )
                 sig = np.sin(2 * np.pi * phase + index * ienv * np.sin(2 * np.pi * phase * ratio))
             elif wave == 'noise':
-                sig = clocked_noise(phase * 16, rng) * .5 if osc.get('clock') else rng.standard_normal(n) * .5
+                sig = clocked_noise(phase * 16, rng) * 0.5 if osc.get('clock') else rng.standard_normal(n) * 0.5
             else:
                 raise ValueError(f'unknown oscillator wave {wave!r}')
             sig = sig * level / math.sqrt(voices)
@@ -436,17 +496,20 @@ def voice(patch, pitch_curve, n_on, n, velocity, note_id, rate, beats):
     filt = patch.get('filter')
     if filt:
         fenv = adsr(n, n_on, patch.get('filter_env') or {}, rate)
-        octaves = (filt.get('env_amount', 0.0) * fenv + filt.get('key_track', 0.0) * (pitch_curve - 60) / 12
-                   + filt.get('velocity', 0.0) * (velocity - .5) * 2)
+        octaves = (
+            filt.get('env_amount', 0.0) * fenv
+            + filt.get('key_track', 0.0) * (pitch_curve - 60) / 12
+            + filt.get('velocity', 0.0) * (velocity - 0.5) * 2
+        )
         if lfo_spec and lfo_spec.get('to_cutoff_octaves'):
             octaves = octaves + mod * lfo_spec['to_cutoff_octaves']
-        cutoff = filt.get('cutoff_hz', 2000.0) * 2 ** octaves
-        q = .707 + filt.get('resonance', 0.0) ** 2 * 24
+        cutoff = filt.get('cutoff_hz', 2000.0) * 2**octaves
+        q = 0.707 + filt.get('resonance', 0.0) ** 2 * 24
         kind = filt.get('type', 'lowpass')
         for ch in range(2):
             y = biquad(out[:, ch], kind, cutoff, q, rate)
             if filt.get('slope', 12) == 24:
-                y = biquad(y, kind, cutoff, np.full(n, .707), rate)
+                y = biquad(y, kind, cutoff, np.full(n, 0.707), rate)
             out[:, ch] = y
     amp = adsr(n, n_on, patch.get('amp') or {}, rate) * velocity ** patch.get('velocity_curve', 1.5)
     if lfo_spec and lfo_spec.get('to_amp'):
@@ -491,11 +554,12 @@ def render(project, track, path, clock=None):
     """Render a synth part to `path` (stereo float WAV at RATE)."""
     from .played import Clock
     from . import audio
+
     clock = clock or Clock(project)
     groups, patch = line_voices(track, clock)
     total = round((clock.end + clock.tail) * RATE)
     out = np.zeros((total, 2))
-    release = (patch.get('amp') or {}).get('release', .2)
+    release = (patch.get('amp') or {}).get('release', 0.2)
     rate = RATE * OVER
     glide = patch.get('glide_ms', 0) / 1000
     # A mono patch plays one line: a note that starts while the previous one still sounds, or as it ends, takes over
@@ -503,9 +567,9 @@ def render(project, track, path, clock=None):
     # times the rate, about 60 MB a second, so after MONO_LINE_S of unbroken legato the next note starts afresh.
     arp = patch.get('arpeggio')
     for group in groups:
-        first, last = group[0], group[-1]
+        first = group[0]
         start, held = voice_held(group, patch)
-        length = held + release * 1.2 + .02
+        length = held + release * 1.2 + 0.02
         n = int(round(length * rate))
         n_on = int(round(held * rate))
         t = np.arange(n) / rate + start
@@ -526,18 +590,19 @@ def render(project, track, path, clock=None):
                 pitch[i:] = cur['pitch']
         pe = patch.get('pitch_env')
         if pe:
-            pitch = pitch + pe.get('semitones', 12) * np.exp(-np.arange(n) / rate / pe.get('decay', .03))
+            pitch = pitch + pe.get('semitones', 12) * np.exp(-np.arange(n) / rate / pe.get('decay', 0.03))
         bends = track['performance'].get('bend')
         if bends:
             from .played import bend_curve, curve_at
+
             bends = bend_curve(bends)
-            pitch = pitch + np.array([curve_at(bends, clock.beat(x)) for x in t[::OVER * 48]]).repeat(OVER * 48)[:n]
+            pitch = pitch + np.array([curve_at(bends, clock.beat(x)) for x in t[:: OVER * 48]]).repeat(OVER * 48)[:n]
         y = voice(patch, pitch, n_on, n, first['velocity'] / 127, first['id'], rate, beats)
         y = resample_down(np.pad(y, ((0, (-len(y)) % OVER + OVER * 64), (0, 0))), OVER)
         i0 = int(round(start * RATE))
         m = min(len(y), total - i0)
         if m > 0:
-            out[i0:i0 + m] += y[:m]
-    out *= 10 ** (patch.get('gain_db', 0.0) / 20) * .25
+            out[i0 : i0 + m] += y[:m]
+    out *= 10 ** (patch.get('gain_db', 0.0) / 20) * 0.25
     audio.write_wav(path, out.astype(np.float32))
     return {'notes': sum(len(g) for g in groups), 'voices': len(groups), 'oversampling': OVER}

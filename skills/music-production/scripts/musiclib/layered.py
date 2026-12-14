@@ -39,9 +39,9 @@ fading out.  Where a chord starts during a crossfade, both renders are busy, so 
 with the chord instead.
 
 Bow changes.  A looped sample holds a note for ever on one bow; a string player changes bow every few seconds, a
-small break in the tone.  With `performance.bow_change_s`, a note longer than one and a half times that is cut into
-even stretches of about that length, each entering from the legato preset over `bow_ms` (60): the same recording,
-re-entered past its attack.
+small break in the tone.  With `performance.bow_change_s`, a note longer than twice that is cut into even
+stretches of about that length, each entering from the legato preset over `bow_ms` (60): the same recording, re-entered
+past its attack.
 
 Portamento.  With `legato.portamento_ms`, a legato note at least three semitones from the one before slides into its
 pitch: the wheel starts `portamento_from` (0.6) of the way back toward the previous note and eases in over that many
@@ -51,6 +51,7 @@ instead.
 Round robins.  With `performance.round_robin`, a note repeating a pitch within 1.2 s plays a neighbouring key's
 recording, the wheel bringing it back to pitch (musiclib/variation.py).
 """
+
 import bisect
 import math
 from pathlib import Path
@@ -60,11 +61,22 @@ import numpy as np
 
 from . import audio, files, sf2, variation
 from .midi import chunk, meta
-from .played import TPQ, bend_curve, bend_events, cc_events, curve_at, effective_tempo, legato_notes, performed, save_json, wheel_events
+from .played import (
+    TPQ,
+    bend_curve,
+    bend_events,
+    cc_events,
+    curve_at,
+    effective_tempo,
+    legato_notes,
+    performed,
+    save_json,
+    wheel_events,
+)
 
 LAYER_BANK, LEGATO_BANK = 16, 32
-FRAME = 480    # 10 ms: the step of the gain curves
-ZONE = (.25, .75)  # where between two recorded dynamics they cross over
+FRAME = 480  # 10 ms: the step of the gain curves
+ZONE = (0.25, 0.75)  # where between two recorded dynamics they cross over
 WINDOW = 19200  # samples (0.4 s) over which the two renders' powers and correlation are measured: long enough
 # that the phase drift between two takes' vibratos averages out, short enough to follow a crossfade
 
@@ -90,8 +102,25 @@ def preset_names(font_path):
 def wanted(track):
     perf = track['performance']
     if track.get('strings'):
-        return False     # played by string (musiclib/strung.py), which takes no dynamics curve and no legato
+        return False  # played by string (musiclib/strung.py), which takes no dynamics curve and no legato
     return 'dynamics' in perf or (perf.get('legato') or {}).get('mode') == 'crossfade'
+
+
+def by_takes(track):
+    """Whether a part's recorded dynamics play note by note, each on one take ("take", the default), or crossfade."""
+    return track['performance'].get('dynamics_mode', 'take') == 'take'
+
+
+def decodes(track, font_path):
+    """Whether making a part's take decodes samples of its bank.  Where its dynamics play by takes, the bank's layers are
+    measured against one another (layer_profile), and the takes of a compressed (lite) bank are Ogg Vorbis, which the
+    configuration's FFmpeg decodes: that FFmpeg then shapes the take, and the take's key holds it (render.take_programs).
+    A part that decodes nothing must not depend on it: an FFmpeg update would move its key, and the take of a varying
+    effect, which is kept under that key, would be made anew."""
+    if not track['notes'] or track.get('reverse') or not (wanted(track) and by_takes(track)):
+        return False
+    program, bank = (track.get('patch') or track).get('program', 0), sf2.read(font_path)
+    return any(sf2.compressed(bank['samples'][s]) for s in compared(bank, program, banks(font_path, program)[0])[1])
 
 
 def banks(font_path, program):
@@ -109,8 +138,7 @@ def unsupported(track, font_path):
     """Why the bank cannot play a part (None when it can), with what it can play instead: `review --config` reports it
     and a render stops on it before any part is synthesized.  First, that the bank holds the preset the part plays: a
     drum part on the drum channel plays bank 128 (the MIDI writer), and FluidSynth puts another preset in the place of
-    a missing one, which the render found only after synthesis (found by the stress test of 0.4.0); then the part's
-    dynamics or crossfade legato."""
+    a missing one, which the render found only after synthesis; then the part's dynamics or crossfade legato."""
     patch = track.get('patch') or {'bank': track.get('bank', 0), 'program': track.get('program', 0)}
     program = patch.get('program', 0)
     names = preset_names(font_path)
@@ -118,26 +146,39 @@ def unsupported(track, font_path):
     plays = (128 if drum else patch.get('bank', 0), program)
     if plays not in names:
         there = sorted(p for b, p in names if b == plays[0])
-        listed = ', '.join(f'{p} ({names[(plays[0], p)]})' for p in there[:24]) + (' and more' if len(there) > 24 else '')
+        listed = ', '.join(f'{p} ({names[(plays[0], p)]})' for p in there[:24]) + (
+            ' and more' if len(there) > 24 else ''
+        )
         zero = sorted(p for b, p in names if b == 0)
-        also = ('' if plays[0] in (0, 128) else '; at bank 0: ' + (', '.join(f'{p} ({names[(0, p)]})' for p in zero[:24]) or 'none')
-                + (' and more' if len(zero) > 24 else ''))
-        return (f'{track["id"]}: the bank has no preset at bank {plays[0]} program {plays[1]}, which this part plays'
-                f'{" (its drum kits are at bank 128)" if drum else ""}; FluidSynth would play another in its place. '
-                f'At bank {plays[0]} it has: {listed or "none"}{also}.')
+        also = (
+            ''
+            if plays[0] in (0, 128)
+            else '; at bank 0: '
+            + (', '.join(f'{p} ({names[(0, p)]})' for p in zero[:24]) or 'none')
+            + (' and more' if len(zero) > 24 else '')
+        )
+        return (
+            f'{track["id"]}: the bank has no preset at bank {plays[0]} program {plays[1]}, which this part plays'
+            f'{" (its drum kits are at bank 128)" if drum else ""}; FluidSynth would play another in its place. '
+            f'At bank {plays[0]} it has: {listed or "none"}{also}.'
+        )
     if not wanted(track):
         return None
     able = ', '.join(f'{p} ({names.get((0, p), "?")})' for p in sorted({p for b, p in names if b == LAYER_BANK}))
     what = 'performance.dynamics' if 'dynamics' in track['performance'] else 'crossfade legato'
     hint = f' In this bank, these programs have them, at bank 0: {able or "none"}.'
     if patch.get('bank', 0) != 0:
-        return (f'{track["id"]}: {what} plays a program\'s recorded dynamics, which belong to its sustained preset at bank 0; '
-                f'bank {patch["bank"]} program {program} ({names.get((patch["bank"], program), "?")}) has none.' + hint)
+        return (
+            f"{track['id']}: {what} plays a program's recorded dynamics, which belong to its sustained preset at bank 0; "
+            f'bank {patch["bank"]} program {program} ({names.get((patch["bank"], program), "?")}) has none.' + hint
+        )
     layers, legato = banks(font_path, program)
     if not layers:
-        return f'{track["id"]}: {what} needs the bank\'s dynamic layers for program {program}, and it has none.' + hint
+        return f"{track['id']}: {what} needs the bank's dynamic layers for program {program}, and it has none." + hint
     if (track['performance'].get('legato') or {}).get('mode') == 'crossfade' and len(legato) != len(layers):
-        return f'{track["id"]}: crossfade legato needs the bank\'s legato presets for program {program}, and it has none.'
+        return (
+            f"{track['id']}: crossfade legato needs the bank's legato presets for program {program}, and it has none."
+        )
     return None
 
 
@@ -156,11 +197,12 @@ def plan(track, clock):
             for i in range(pieces):
                 a = n['start_seconds'] + i * length / pieces
                 b = n['start_seconds'] + (i + 1) * length / pieces if i < pieces - 1 else n['end_seconds']
-                cut.append(dict(n, start_seconds=a, end_seconds=b, bow_change=i > 0,
-                                tick=max(0, round(clock.beat(a) * TPQ))))
+                cut.append(
+                    dict(n, start_seconds=a, end_seconds=b, bow_change=i > 0, tick=max(0, round(clock.beat(a) * TPQ)))
+                )
         notes = cut
     fade, gap, span = leg.get('crossfade_ms', 100) / 1000, leg.get('gap_ms', 40) / 1000, leg.get('max_interval', 12)
-    glide_s, glide_from = leg.get('portamento_ms', 0) / 1000, leg.get('portamento_from', .6)
+    glide_s, glide_from = leg.get('portamento_ms', 0) / 1000, leg.get('portamento_from', 0.6)
     if track['performance'].get('bend'):
         glide_s = 0  # the part's own bends own the wheel
     early = track['performance'].get('offset_ms', 0) / 1000
@@ -176,7 +218,7 @@ def plan(track, clock):
         if n.get('bow_change') and prev is not None:
             # A bow change: the same note re-entered from the legato preset, crossing over in `bow_ms`.
             start = n['start_seconds']
-            length = min(track['performance'].get('bow_ms', 60) / 1000, .8 * (start - prev['start_seconds']))
+            length = min(track['performance'].get('bow_ms', 60) / 1000, 0.8 * (start - prev['start_seconds']))
             prev.setdefault('own_end', prev['end_seconds'])
             prev['end_seconds'] = max(prev['end_seconds'], start + length)
             prev['fade_out'] = (start, length)
@@ -184,19 +226,31 @@ def plan(track, clock):
             slur.append(n)
             prev = n
             continue
-        if (prev is not None and onsets[n['tick']] == 1 and onsets[prev['tick']] == 1 and n['pitch'] != prev['pitch']
-                and abs(n['pitch'] - prev['pitch']) <= span and n['start_seconds'] - prev['end_seconds'] <= gap
-                and others <= n['start_seconds'] and not crowded(prev['start_seconds'], n['start_seconds'] - early + fade)):
+        if (
+            prev is not None
+            and onsets[n['tick']] == 1
+            and onsets[prev['tick']] == 1
+            and n['pitch'] != prev['pitch']
+            and abs(n['pitch'] - prev['pitch']) <= span
+            and n['start_seconds'] - prev['end_seconds'] <= gap
+            and others <= n['start_seconds']
+            and not crowded(prev['start_seconds'], n['start_seconds'] - early + fade)
+        ):
             shift = -early  # back to the written time: the legato preset has no attack to anticipate
-            start = max(prev['start_seconds'] + .02, n['start_seconds'] + shift)
-            length = min(fade, .8 * (start - prev['start_seconds']))
+            start = max(prev['start_seconds'] + 0.02, n['start_seconds'] + shift)
+            length = min(fade, 0.8 * (start - prev['start_seconds']))
             if glide_s and abs(n['pitch'] - prev['pitch']) >= 3:
                 n['glide'] = (glide_from * (prev['pitch'] - n['pitch']), glide_s)
             prev.setdefault('own_end', prev['end_seconds'])
             prev['end_seconds'] = max(prev['end_seconds'], start + length)
             prev['fade_out'] = (start, length)
-            n.update(start_seconds=start, end_seconds=max(start + .02, n['end_seconds'] + shift), legato=True,
-                     fade_in=(start, length), parity=1 - prev['parity'])
+            n.update(
+                start_seconds=start,
+                end_seconds=max(start + 0.02, n['end_seconds'] + shift),
+                legato=True,
+                fade_in=(start, length),
+                parity=1 - prev['parity'],
+            )
             slur.append(n)
         else:
             others = max([others] + [x['end_seconds'] for x in slur])
@@ -220,12 +274,14 @@ def plan(track, clock):
         k = bisect.bisect_right(times, start)
         c = order[k] if k < len(order) else None
         if c is not None and c['start_seconds'] < start + length:
-            length = .8 * (c['start_seconds'] - start)
+            length = 0.8 * (c['start_seconds'] - start)
             a['fade_out'] = b['fade_in'] = (start, length)
             a['end_seconds'] = max(a['own_end'], start + length)
     for n in notes:
         n['tick'] = max(0, round(clock.beat(n['start_seconds']) * TPQ))
-        n['end_tick'] = max(n['tick'] + 1, min(round(clock.total_beats * TPQ), round(clock.beat(n['end_seconds']) * TPQ)))
+        n['end_tick'] = max(
+            n['tick'] + 1, min(round(clock.total_beats * TPQ), round(clock.beat(n['end_seconds']) * TPQ))
+        )
     # A fast slur can bring two notes of one render onto one key: the earlier ends just before the later.
     keys = {}
     for n in notes:
@@ -253,35 +309,62 @@ def write_midi(path, project, track, notes, program, layer_bank, legato_bank, en
     """One render's MIDI: attacks on channel 0 (the dynamic layer), legato entries on channel 1 (its legato preset),
     each with the part's controllers and pitch bends; round-robin attacks on channels 2-5 with the wheel holding them
     at pitch; a portamento as wheel moves on channel 1 (range 12)."""
-    conductor = [(round(beat * TPQ), 0, meta(81, round(60_000_000 / bpm).to_bytes(3, 'big'))) for beat, bpm in effective_tempo(project)]
+    conductor = [
+        (round(beat * TPQ), 0, meta(81, round(60_000_000 / bpm).to_bytes(3, 'big')))
+        for beat, bpm in effective_tempo(project)
+    ]
     events = [(0, 0, meta(3, track['id'].encode()))]
     bends = bend_events(track) if bends is None else bends
     for channel, bank in ((0, layer_bank), (1, legato_bank)):
         if bank is None:
             continue
-        events += [(0, 1, bytes([176 + channel, 0, bank // 128])), (0, 1, bytes([176 + channel, 32, bank % 128])),
-                   (0, 2, bytes([192 + channel, program]))]
+        events += [
+            (0, 1, bytes([176 + channel, 0, bank // 128])),
+            (0, 1, bytes([176 + channel, 32, bank % 128])),
+            (0, 2, bytes([192 + channel, program])),
+        ]
         events += [(0, 3, bytes([176 + channel, cc, value])) for cc, value in ((7, 100), (10, 64), (11, 100), (64, 0))]
         events += [(round(beat * TPQ), 4, bytes([176 + channel, cc, value])) for beat, cc, value in cc_events(track)]
         if bends:
-            events += [(0, 3, bytes([176 + channel, cc, value])) for cc, value in
-                       ((101, 0), (100, 0), (6, track['performance'].get('bend_range', 2)), (38, 0), (101, 127), (100, 127))]
+            events += [
+                (0, 3, bytes([176 + channel, cc, value]))
+                for cc, value in (
+                    (101, 0),
+                    (100, 0),
+                    (6, track['performance'].get('bend_range', 2)),
+                    (38, 0),
+                    (101, 127),
+                    (100, 127),
+                )
+            ]
             events += [(round(beat * TPQ), 4, bytes([224 + channel, value & 127, value >> 7])) for beat, value in bends]
         events += [(end, 7, bytes([176 + channel, 64, 0])), (end, 8, bytes([176 + channel, 123, 0]))]
     shifted = sorted({n.get('rr_shift', 0) for n in notes if not n['legato']} - {0})
     for s in shifted:
         channel = variation.channel_for(s, 1)
-        events += [(0, 1, bytes([176 + channel, 0, layer_bank // 128])), (0, 1, bytes([176 + channel, 32, layer_bank % 128])),
-                   (0, 2, bytes([192 + channel, program]))]
+        events += [
+            (0, 1, bytes([176 + channel, 0, layer_bank // 128])),
+            (0, 1, bytes([176 + channel, 32, layer_bank % 128])),
+            (0, 2, bytes([192 + channel, program])),
+        ]
         events += [(0, 3, bytes([176 + channel, cc, value])) for cc, value in ((7, 100), (10, 64), (11, 100), (64, 0))]
         events += [(round(beat * TPQ), 4, bytes([176 + channel, cc, value])) for beat, cc, value in cc_events(track)]
-        events += [(0, 3, bytes([176 + channel, cc, value])) for cc, value in ((101, 0), (100, 0), (6, 2), (38, 0), (101, 127), (100, 127))]
+        events += [
+            (0, 3, bytes([176 + channel, cc, value]))
+            for cc, value in ((101, 0), (100, 0), (6, 2), (38, 0), (101, 127), (100, 127))
+        ]
         wheel = variation.wheel_value(s)
-        events += [(0, 4, bytes([224 + channel, wheel & 127, wheel >> 7])),
-                   (end, 7, bytes([176 + channel, 64, 0])), (end, 8, bytes([176 + channel, 123, 0]))]
+        events += [
+            (0, 4, bytes([224 + channel, wheel & 127, wheel >> 7])),
+            (end, 7, bytes([176 + channel, 64, 0])),
+            (end, 8, bytes([176 + channel, 123, 0])),
+        ]
     glides = [n for n in notes if n['legato'] and n.get('glide')] if legato_bank is not None and not bends else []
     if glides:
-        events += [(0, 3, bytes([177, cc, value])) for cc, value in ((101, 0), (100, 0), (6, 12), (38, 0), (101, 127), (100, 127))]
+        events += [
+            (0, 3, bytes([177, cc, value]))
+            for cc, value in ((101, 0), (100, 0), (6, 12), (38, 0), (101, 127), (100, 127))
+        ]
         for n in glides:
             semis, seconds = n['glide']
             t0 = n['tick'] / TPQ
@@ -293,10 +376,20 @@ def write_midi(path, project, track, notes, program, layer_bank, legato_bank, en
     for n in notes:
         channel = 1 if n['legato'] else (variation.channel_for(n['rr_shift'], 1) if n.get('rr_shift') else 0)
         key = n['pitch'] + (0 if n['legato'] else n.get('rr_shift', 0))
-        events += [(n['tick'], 6, bytes([144 + channel, key, n['velocity']])), (n['end_tick'], 5, bytes([128 + channel, key, 0]))]
+        events += [
+            (n['tick'], 6, bytes([144 + channel, key, n['velocity']])),
+            (n['end_tick'], 5, bytes([128 + channel, key, 0])),
+        ]
     body = chunk(conductor) + chunk(events)
     with files.staged(path) as f:  # whole or not at all (musiclib.files)
-        f.write(b'MThd' + (6).to_bytes(4, 'big') + (1).to_bytes(2, 'big') + (2).to_bytes(2, 'big') + TPQ.to_bytes(2, 'big') + body)
+        f.write(
+            b'MThd'
+            + (6).to_bytes(4, 'big')
+            + (1).to_bytes(2, 'big')
+            + (2).to_bytes(2, 'big')
+            + TPQ.to_bytes(2, 'big')
+            + body
+        )
 
 
 def curve(track, notes):
@@ -357,7 +450,7 @@ def matched(ys, w, pair):
         s[ok] = np.sqrt(base[ok] / full[ok])
         # One take into itself needs 0.71 at the midpoint, a steady half-antiphase pair 1.41; beyond that the estimate
         # is chasing something other than a steady correlation.
-        scale[sel] = np.clip(s, .6, 1.5)
+        scale[sel] = np.clip(s, 0.6, 1.5)
     return np.convolve(np.pad(scale, 2, mode='edge'), np.ones(5) / 5, mode='valid')
 
 
@@ -370,20 +463,20 @@ def legato_gains(notes, n):
         g, p = gains[note['parity']], note['parity']
         i0 = at(note['start_seconds'])
         if muted[p] is not None:
-            g[muted[p]:i0] = 0
+            g[muted[p] : i0] = 0
             if note['fade_in']:
                 start, length = note['fade_in']
                 i1 = max(i0 + 1, at(start + length))
                 g[i0:i1] = np.sin(np.pi / 2 * np.linspace(0, 1, i1 - i0, endpoint=False))
             else:
-                i1 = max(i0 + 1, at(note['start_seconds'] + .005))
+                i1 = max(i0 + 1, at(note['start_seconds'] + 0.005))
                 g[i0:i1] = np.linspace(0, 1, i1 - i0, endpoint=False)
             muted[p] = None
         elif note['fade_in']:
             # The render still carries an earlier phrase's release: it steps aside over 5 ms first.
             start, length = note['fade_in']
-            i1, h = max(i0 + 1, at(start + length)), min(i0, at(.005))
-            g[i0 - h:i0] *= np.linspace(1, 0, h, endpoint=False)
+            i1, h = max(i0 + 1, at(start + length)), min(i0, at(0.005))
+            g[i0 - h : i0] *= np.linspace(1, 0, h, endpoint=False)
             g[i0:i1] = np.sin(np.pi / 2 * np.linspace(0, 1, i1 - i0, endpoint=False))
         if note['fade_out']:
             start, length = note['fade_out']
@@ -392,16 +485,16 @@ def legato_gains(notes, n):
             muted[p] = j1
     for p in (0, 1):
         if muted[p] is not None:
-            gains[p][muted[p]:] = 0
+            gains[p][muted[p] :] = 0
     return gains
 
 
 def _envelope(x, rate):
     """1/3-octave spectral envelope (dB, at equal RMS) and RMS level (dB) of a take's steady excerpt."""
-    seg = np.asarray(x[int(EXCERPT[0] * rate):int(EXCERPT[1] * rate)], dtype=np.float64)
+    seg = np.asarray(x[int(EXCERPT[0] * rate) : int(EXCERPT[1] * rate)], dtype=np.float64)
     if len(seg) < rate // 10:
         return None, None
-    rms = float(np.sqrt(np.mean(seg ** 2)))
+    rms = float(np.sqrt(np.mean(seg**2)))
     if rms <= 1e-6:
         return None, None
     spec = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
@@ -412,18 +505,10 @@ def _envelope(x, rate):
     return 10 * np.log10(np.maximum(band / max(total, 1e-30), 1e-12)), 20 * np.log10(rms)
 
 
-def layer_profile(font_path, program, layers, ffmpeg=None, bank_sha256=None):
-    """What each recorded dynamic of `program` sounds like next to its neighbours, learned from the bank: for every root
-    key sampled on two neighbouring layers with different takes, the difference of their 1/3-octave envelopes (at equal
-    RMS), median over keys and smoothed across bands, clipped to +/-12 dB (`shape[k]`, from layer k to k + 1); and each
-    layer's median level against the loudest (`level_db`).  Cached per bank and program: by the bank's SHA-256 too
-    (0.13, C1), so a bank changed under the same path (a lite bank for a full one) is measured again.  The configuration's
-    FFmpeg (`ffmpeg`) decodes a compressed bank's takes."""
-    key = (str(font_path), bank_sha256, program, tuple(layers))
-    with _profile_lock:
-        if key in _profiles:
-            return _profiles[key]
-    bank = sf2.read(font_path)
+def compared(bank, program, layers):
+    """What layer_profile compares of a preset's recorded dynamics: for each layer {root key: (sample, attenuation)}, and
+    the samples it measures, those of two neighbouring layers, or of a layer and the loudest, that differ at a root.
+    Layers that share their takes are not measured."""
     takes = []
     for b in layers:
         preset = next(x for x in bank['presets'] if x['bank'] == b and x['program'] == program)
@@ -433,18 +518,39 @@ def layer_profile(font_path, program, layers, ffmpeg=None, bank_sha256=None):
                 continue
             for z in bank['instruments'][pz['target']]['zones']:
                 sid = z['target']
-                # a stereo pair is measured on its left channel (the type without SF3's compression bit, C1)
+                # a stereo pair is measured on its left channel (the type without SF3's compression bit)
                 if sid is None or sf2.stereo_type(bank['samples'][sid]) == 2:
                     continue
                 root = z['gens'].get(58, bank['samples'][sid]['root'])
-                roots.setdefault(root, (sid, z['gens'].get(48, 0) * sf2.EMU_ATTENUATION / 10))  # dB as FluidSynth plays it
+                # dB as FluidSynth plays it
+                roots.setdefault(root, (sid, z['gens'].get(48, 0) * sf2.EMU_ATTENUATION / 10))
         takes.append(roots)
+    against = [(one, other) for k, one in enumerate(takes) for other in (*takes[k + 1 : k + 2], takes[-1])]
+    apart = [(one[root][0], other[root][0]) for one, other in against for root in one.keys() & other.keys()]
+    return takes, {s for a, b in apart if a != b for s in (a, b)}
+
+
+def layer_profile(font_path, program, layers, ffmpeg=None, bank_sha256=None):
+    """What each recorded dynamic of `program` sounds like next to its neighbours, learned from the bank: for every root
+    key sampled on two neighbouring layers with different takes, the difference of their 1/3-octave envelopes (at equal
+    RMS), median over keys and smoothed across bands, clipped to +/-12 dB (`shape[k]`, from layer k to k + 1); and each
+    layer's median level against the loudest (`level_db`).  Cached per bank and program: by the bank's SHA-256 too, so a
+    bank changed under the same path (a lite bank for a full one) is measured again.  The configuration's FFmpeg
+    (`ffmpeg`) decodes a compressed bank's takes; two configurations in one process are kept apart by it."""
+    key = (str(font_path), bank_sha256, program, tuple(layers), str(ffmpeg))
+    with _profile_lock:
+        if key in _profiles:
+            return _profiles[key]
+    bank = sf2.read(font_path)
+    takes, _ = compared(bank, program, layers)
     measured = {}
+
     def measure(sid):
         if sid not in measured:
             s = bank['samples'][sid]
             measured[sid] = _envelope(sf2.load_sample(bank, sid, ffmpeg), s['rate'])
         return measured[sid]
+
     shape, counts = [], []
     for k in range(len(layers) - 1):
         diffs = []
@@ -495,16 +601,16 @@ def fir_filter(y, h):
     H = np.fft.rfft(h, size)
     out = np.zeros((n + taps - 1, y.shape[1]), dtype=np.float64)
     for start in range(0, n, block):
-        seg = y[start:start + block].astype(np.float64)
-        conv = np.fft.irfft(np.fft.rfft(seg, size, axis=0) * H[:, None], size, axis=0)[:len(seg) + taps - 1]
-        out[start:start + len(conv)] += conv
-    return out[taps // 2:taps // 2 + n].astype(np.float32)
+        seg = y[start : start + block].astype(np.float64)
+        conv = np.fft.irfft(np.fft.rfft(seg, size, axis=0) * H[:, None], size, axis=0)[: len(seg) + taps - 1]
+        out[start : start + len(conv)] += conv
+    return out[taps // 2 : taps // 2 + n].astype(np.float32)
 
 
 def take_of(notes, points, clock, count):
     """Each note's take: the recorded dynamic nearest the curve's mean over the note (dynamics evenly spaced 0-127)."""
     for n in notes:
-        a, b = clock.beat(n['start_seconds']), clock.beat(max(n['start_seconds'] + .01, n['end_seconds']))
+        a, b = clock.beat(n['start_seconds']), clock.beat(max(n['start_seconds'] + 0.01, n['end_seconds']))
         xs = [curve_at(points, a + (b - a) * i / 8) / 127 for i in range(9)]
         n['take'] = int(min(count - 1, max(0, round(float(np.mean(xs)) * (count - 1))))) if count > 1 else 0
     return notes
@@ -522,7 +628,18 @@ def render_takes(project, track, clock, cfg, font, folder, raw, layers, legato, 
             if not subset:
                 continue
             mid, wav = Path(folder) / f'take_{k}_{parity}.mid', Path(folder) / f'take_{k}_{parity}.wav'
-            write_midi(mid, project, track, subset, program, bank, legato[k] if crossfade else None, round(clock.total_beats * TPQ), bends, clock)
+            write_midi(
+                mid,
+                project,
+                track,
+                subset,
+                program,
+                bank,
+                legato[k] if crossfade else None,
+                round(clock.total_beats * TPQ),
+                bends,
+                clock,
+            )
             audio.fluidsynth(cfg, font['path'], mid, wav, folder, f'fluidsynth_take_{k}_{parity}')
             renders[(k, parity)] = audio.read_wav(wav)[0]
     n = max(len(x) for x in renders.values())
@@ -552,9 +669,12 @@ def render_takes(project, track, clock, cfg, font, folder, raw, layers, legato, 
             a = np.maximum(a, 0)
         morph_peak = max(morph_peak, float(np.abs(a).max()))
         mixed = y.copy()
-        for sign, shape in ((1, profile['shape'][k] if k < count - 1 else None), (-1, -profile['shape'][k - 1] if k > 0 else None)):
+        for sign, shape in (
+            (1, profile['shape'][k] if k < count - 1 else None),
+            (-1, -profile['shape'][k - 1] if k > 0 else None),
+        ):
             amount = np.clip(sign * a, 0, 1)
-            if shape is None or not amount.any() or not np.any(np.abs(shape) > .05):
+            if shape is None or not amount.any() or not np.any(np.abs(shape) > 0.05):
                 continue
             z = fir_filter(y, brightness_fir(shape))
             p_y, p_z = float(np.mean(y.astype(np.float64) ** 2)), float(np.mean(z.astype(np.float64) ** 2))
@@ -562,17 +682,27 @@ def render_takes(project, track, clock, cfg, font, folder, raw, layers, legato, 
             g = np.interp(t_samples, t_frames, amount).astype(np.float32)[:, None]
             mixed += (z - y) * g
         # Level: the velocity law, with the layers' own offsets interpolated so the level depends on the curve alone.
-        gain = x ** 2 * 10 ** ((level - profile['level_db'][k]) / 20)
+        gain = x**2 * 10 ** ((level - profile['level_db'][k]) / 20)
         out += mixed * np.interp(t_samples, t_frames, gain).astype(np.float32)[:, None]
     audio.write_wav(raw, out)
     used = sorted({n['take'] for n in notes})
-    summary = {'mode': 'take', 'dynamic_layers': layers, 'legato_presets': legato if crossfade else [], 'renders': len(renders),
-               'takes_used': used, 'notes_per_take': {str(k): sum(n['take'] == k for n in notes) for k in used},
-               'legato_entries': sum(n['legato'] for n in notes), 'notes': len(notes),
-               'bow_changes': sum(bool(n.get('bow_change')) for n in notes), 'portamenti': sum(bool(n.get('glide')) for n in notes),
-               'round_robin_shifts': sum(bool(n.get('rr_shift')) for n in notes),
-               'brightness_pairs': profile['pairs'], 'layer_level_db': [round(v, 2) for v in profile['level_db']],
-               'morph_peak': round(morph_peak, 3), 'correction_out_of_range_pct': 0.0}
+    summary = {
+        'mode': 'take',
+        'dynamic_layers': layers,
+        'legato_presets': legato if crossfade else [],
+        'renders': len(renders),
+        'takes_used': used,
+        'notes_per_take': {str(k): sum(n['take'] == k for n in notes) for k in used},
+        'legato_entries': sum(n['legato'] for n in notes),
+        'notes': len(notes),
+        'bow_changes': sum(bool(n.get('bow_change')) for n in notes),
+        'portamenti': sum(bool(n.get('glide')) for n in notes),
+        'round_robin_shifts': sum(bool(n.get('rr_shift')) for n in notes),
+        'brightness_pairs': profile['pairs'],
+        'layer_level_db': [round(v, 2) for v in profile['level_db']],
+        'morph_peak': round(morph_peak, 3),
+        'correction_out_of_range_pct': 0.0,
+    }
     save_json(Path(folder) / 'layered.json', summary)
     return summary
 
@@ -586,32 +716,60 @@ def render(project, track, clock, cfg, font, folder, raw):
     layers, legato = banks(font['path'], program)
     crossfade = (track['performance'].get('legato') or {}).get('mode') == 'crossfade'
     if not layers:
-        raise ValueError(f'{track["id"]}: the bank has no dynamic layers for program {program} '
-                         '(build it with dynamic_layers; see references/soundbank-building.md)')
+        raise ValueError(
+            f'{track["id"]}: the bank has no dynamic layers for program {program} '
+            '(build it with dynamic_layers; see references/soundbank-building.md)'
+        )
     if crossfade and len(legato) != len(layers):
-        raise ValueError(f'{track["id"]}: crossfade legato needs the bank\'s legato presets for program {program}')
+        raise ValueError(f"{track['id']}: crossfade legato needs the bank's legato presets for program {program}")
     notes, slurs = played(track, clock)
     bends = None
     if slurs is not None:
-        bends = wheel_events([bend_curve(track['performance'].get('bend', [])), slurs], track['performance'].get('bend_range', 2), clock.total_beats)
+        bends = wheel_events(
+            [bend_curve(track['performance'].get('bend', [])), slurs],
+            track['performance'].get('bend_range', 2),
+            clock.total_beats,
+        )
     if track['performance'].get('round_robin') and not bends and not bend_events(track):
         attacks = [n for n in notes if not n['legato']]
         from .midi import passage_draws
+
         offset, history, again, ticks = passage_draws(project, track['id'])
         for n in attacks:
             if n['id'] in ticks:
                 n['draw_tick'] = ticks[n['id']]
-        for n, s in zip(attacks, variation.round_robin_shifts(attacks, variation.key_samples(font['path'], layers[0], program),
-                                                             offset=offset, history=history, again=again)):
+        for n, s in zip(
+            attacks,
+            variation.round_robin_shifts(
+                attacks,
+                variation.key_samples(font['path'], layers[0], program),
+                offset=offset,
+                history=history,
+                again=again,
+            ),
+        ):
             n['rr_shift'] = s
-    if track['performance'].get('dynamics_mode', 'take') == 'take':
-        return render_takes(project, track, clock, cfg, font, folder, raw, layers, legato, crossfade, notes, bends, program)
+    if by_takes(track):
+        return render_takes(
+            project, track, clock, cfg, font, folder, raw, layers, legato, crossfade, notes, bends, program
+        )
     renders = {}
     for k, bank in enumerate(layers):
         for parity in sorted({n['parity'] for n in notes}):
             subset = [n for n in notes if n['parity'] == parity]
             mid, wav = Path(folder) / f'pass_{k}_{parity}.mid', Path(folder) / f'pass_{k}_{parity}.wav'
-            write_midi(mid, project, track, subset, program, bank, legato[k] if crossfade else None, round(clock.total_beats * TPQ), bends, clock)
+            write_midi(
+                mid,
+                project,
+                track,
+                subset,
+                program,
+                bank,
+                legato[k] if crossfade else None,
+                round(clock.total_beats * TPQ),
+                bends,
+                clock,
+            )
             audio.fluidsynth(cfg, font['path'], mid, wav, folder, f'fluidsynth_{k}_{parity}')
             renders[(k, parity)] = audio.read_wav(wav)[0]
     n = max(len(x) for x in renders.values())
@@ -628,7 +786,7 @@ def render(project, track, clock, cfg, font, folder, raw):
     points = curve(track, notes)
     w, pair, x = layer_weights(points, clock, frames, len(layers))
     factor = matched(ys, w, pair)
-    scale = factor * x ** 2  # the level follows the velocity curve
+    scale = factor * x**2  # the level follows the velocity curve
     t_frames, t_samples = np.arange(frames) * FRAME, np.arange(n)
     out = np.zeros((n, 2), dtype=np.float32)
     for k, y in enumerate(ys):
@@ -637,15 +795,25 @@ def render(project, track, clock, cfg, font, folder, raw):
     audio.write_wav(raw, out)
     # How much of the part's playing (frames within 20 dB of its loudest) the correction pushed past 1.25 or under 0.8:
     # two takes that disagree in phase there; a solo should stay near one recorded dynamic.
-    energy = np.array([float(np.mean(out[i * FRAME:(i + 1) * FRAME].astype(np.float64) ** 2)) if i * FRAME < n else 0.0
-                       for i in range(frames)])
+    energy = np.array(
+        [
+            float(np.mean(out[i * FRAME : (i + 1) * FRAME].astype(np.float64) ** 2)) if i * FRAME < n else 0.0
+            for i in range(frames)
+        ]
+    )
     playing = energy > max(float(energy.max()), 1e-30) * 1e-2
-    off = playing & ((factor > 1.25) | (factor < .8))
-    summary = {'correction_out_of_range_pct': round(float(off.sum()) / max(1, int(playing.sum())) * 100, 2),
-               'dynamic_layers': layers, 'legato_presets': legato if crossfade else [], 'renders': len(renders),
-               'legato_entries': sum(n['legato'] for n in notes), 'notes': len(notes),
-               'bow_changes': sum(bool(n.get('bow_change')) for n in notes), 'portamenti': sum(bool(n.get('glide')) for n in notes),
-               'round_robin_shifts': sum(bool(n.get('rr_shift')) for n in notes),
-               'correlation_factor': {'min': round(float(factor.min()), 3), 'max': round(float(factor.max()), 3)}}
+    off = playing & ((factor > 1.25) | (factor < 0.8))
+    summary = {
+        'correction_out_of_range_pct': round(float(off.sum()) / max(1, int(playing.sum())) * 100, 2),
+        'dynamic_layers': layers,
+        'legato_presets': legato if crossfade else [],
+        'renders': len(renders),
+        'legato_entries': sum(n['legato'] for n in notes),
+        'notes': len(notes),
+        'bow_changes': sum(bool(n.get('bow_change')) for n in notes),
+        'portamenti': sum(bool(n.get('glide')) for n in notes),
+        'round_robin_shifts': sum(bool(n.get('rr_shift')) for n in notes),
+        'correlation_factor': {'min': round(float(factor.min()), 3), 'max': round(float(factor.max()), 3)},
+    }
     save_json(Path(folder) / 'layered.json', summary)
     return summary

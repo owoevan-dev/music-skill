@@ -22,6 +22,7 @@ system has (never one bundled), and without one it is drawn as far as the built-
 Memory: each frame is drawn from the notes inside it, one frame after another, and handed to FFmpeg as it is made: no
 picture of the whole piece is held (the private tool's two strips took about 250 MB for five minutes).  A frame is a
 function of its time alone, so a video drawn in pieces would join without a seam."""
+
 import bisect
 import math
 import os
@@ -33,13 +34,15 @@ import numpy as np
 from . import files
 from .midi import remap
 from .mixbus import bus_of
-from .model import TPQ, Clock, sounded
+from .model import TPQ, sounded
 
 SURFACE, PANEL, GRID = (20, 20, 19), (30, 30, 28), (58, 58, 54)
 BLACK_ROW = (25, 25, 23)
 TEXT, TEXT2, TEXT3 = (240, 239, 236), (200, 199, 190), (160, 159, 150)
-SECTION_ON, SECTION = (66, 66, 62), (40, 40, 38)   # the section playing (its name in TEXT) and the others (theirs in TEXT3)
-INKS = {SURFACE: (TEXT, TEXT2, TEXT3), PANEL: (TEXT3,), BLACK_ROW: (TEXT3,), SECTION_ON: (TEXT,), SECTION: (TEXT3,)}   # what text lies on what
+# the section playing (its name in TEXT) and the others (theirs in TEXT3)
+SECTION_ON, SECTION = (66, 66, 62), (40, 40, 38)
+# what text lies on what
+INKS = {SURFACE: (TEXT, TEXT2, TEXT3), PANEL: (TEXT3,), BLACK_ROW: (TEXT3,), SECTION_ON: (TEXT,), SECTION: (TEXT3,)}
 # A bus's class, and a class's colour and name (the three hues validated as the module's docstring says; the grey a
 # neutral for the kit's lane, apart from them by lightness and by place)
 CLASS = {'lead': 'lead', 'ensemble': 'harmony', 'rhythm': 'harmony', 'bass': 'bass', 'drums': 'kit', 'fx': 'kit'}
@@ -47,17 +50,27 @@ COLOUR = {'lead': (217, 89, 38), 'harmony': (57, 135, 229), 'bass': (25, 158, 11
 LABEL = {'lead': 'Lead', 'harmony': 'Harmony and patterns', 'bass': 'Bass', 'kit': 'Drums and effects'}
 ORDER = ('lead', 'harmony', 'bass', 'kit')
 # Windows' own in its Fonts folder (%WINDIR%: Windows need not be on drive C, and the repository holds no drive's path)
-SYSTEM_FONTS = (*(os.path.join(os.environ['WINDIR'], 'Fonts', f) for f in ('msjh.ttc', 'msyh.ttc', 'YuGothR.ttc', 'malgun.ttf') if os.environ.get('WINDIR')),
-                '/System/Library/Fonts/PingFang.ttc', '/System/Library/Fonts/Hiragino Sans GB.ttc',
-                '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc')
-LANE_HIT_S = .09   # a hit in the lane is drawn this long, as a short mark
+SYSTEM_FONTS = (
+    *(
+        os.path.join(os.environ['WINDIR'], 'Fonts', f)
+        for f in ('msjh.ttc', 'msyh.ttc', 'YuGothR.ttc', 'malgun.ttf')
+        if os.environ.get('WINDIR')
+    ),
+    '/System/Library/Fonts/PingFang.ttc',
+    '/System/Library/Fonts/Hiragino Sans GB.ttc',
+    '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+    '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc',
+)
+LANE_HIT_S = 0.09  # a hit in the lane is drawn this long, as a short mark
 
 
 def pillow():
     try:
         from PIL import Image, ImageDraw, ImageFont
     except ImportError:
-        raise ValueError('still and video draw with Pillow, which is not installed: python -m pip install pillow') from None
+        raise ValueError(
+            'still and video draw with Pillow, which is not installed: python -m pip install pillow'
+        ) from None
     return Image, ImageDraw, ImageFont
 
 
@@ -73,7 +86,7 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-def brighter(rgb, k=.42):
+def brighter(rgb, k=0.42):
     return tuple(int(round(x + (255 - x) * k)) for x in rgb)
 
 
@@ -84,22 +97,29 @@ class Roll:
         render = unlinked(render)
         project = render / 'project.json'
         if not project.is_file():
-            raise ValueError(f'{render} is not a render folder (project.json is missing): still and video take the --output of studio.py render'
-                             + files.path_limit_hint(project))
+            raise ValueError(
+                f'{render} is not a render folder (project.json is missing): still and video take the --output of studio.py render'
+                + files.path_limit_hint(project)
+            )
         # its own files alone, as analyze and compare read a render folder: a link in it (its project, its master) led
         # the picture and the video's sound to files elsewhere; refused before Pillow is needed
         from .analysis import no_links_in
+
         no_links_in(render)
         Image, ImageDraw, ImageFont = pillow()
         self.Image, self.ImageDraw = Image, ImageDraw
         from .model import load_project
         from . import plugins
-        with plugins.reading('data'):   # a finished render's project, read as data
+
+        with plugins.reading('data'):  # a finished render's project, read as data
             p = plugins.resolve_for_reading(load_project(project), Path(project).parent)
         from .perform import played_clock
-        clock = played_clock(render, p)   # the render's own clock, a version-2 render's as it played (C1)
+
+        clock = played_clock(render, p)  # the render's own clock, a version-2 render's as it played
         if not (320 <= width <= 3840 and 240 <= height <= 2160 and width % 2 == 0 and height % 2 == 0):
-            raise ValueError(f'a picture of {width}x{height}: from 320x240 to 3840x2160, even numbers (video codecs halve the colour)')
+            raise ValueError(
+                f'a picture of {width}x{height}: from 320x240 to 3840x2160, even numbers (video codecs halve the colour)'
+            )
         self.W, self.H, self.fps = width, height, fps
         # one line each: a valid name or title holding a line break stopped Pillow's measure
         self.title = ' '.join(p['title'].split())
@@ -113,23 +133,40 @@ class Roll:
             lane = kit or t['engine'] == 'noise'
             notes = sorted((n['start_seconds'], n['end_seconds'], n['pitch']) for n in as_played(t, clock))
             # by onset, with the longest note's length: a frame looks only at the notes that can reach into it
-            self.parts.append({'name': ' '.join((t.get('name') or t['id']).split()), 'class': 'kit' if lane else CLASS[bus_of(t)], 'lane': lane, 'hits': hits,
-                               'notes': notes, 'starts': [n[0] for n in notes],
-                               'longest': max([LANE_HIT_S] + [e - s for s, e, _ in notes])})
-        self.length = clock.seconds(clock.total_beats)   # the score's end
-        self.total = clock.end + clock.tail              # the master's: the score and its tail, as render makes it
+            self.parts.append(
+                {
+                    'name': ' '.join((t.get('name') or t['id']).split()),
+                    'class': 'kit' if lane else CLASS[bus_of(t)],
+                    'lane': lane,
+                    'hits': hits,
+                    'notes': notes,
+                    'starts': [n[0] for n in notes],
+                    'longest': max([LANE_HIT_S] + [e - s for s, e, _ in notes]),
+                }
+            )
+        self.length = clock.seconds(clock.total_beats)  # the score's end
+        self.total = clock.end + clock.tail  # the master's: the score and its tail, as render makes it
         self.bars = [clock.seconds(clock.bar_beat(b)) for b in range(p['clock']['bars'] + 1)]
-        self.sections = [(s['id'].replace('_', ' '), clock.seconds(clock.bar_beat(s['start_bar'])),
-                          clock.seconds(clock.bar_beat(s['start_bar'] + s['bars']))) for s in p['sections']]
+        self.sections = [
+            (
+                s['id'].replace('_', ' '),
+                clock.seconds(clock.bar_beat(s['start_bar'])),
+                clock.seconds(clock.bar_beat(s['start_bar'] + s['bars'])),
+            )
+            for s in p['sections']
+        ]
         size = lambda k: max(10, int(round(height * k)))
         try:
-            self.font = {k: ImageFont.load_default(size(v)) for k, v in (('title', .042), ('body', .024), ('small', .02))}
-        except TypeError:   # Pillow before 10.1: its built-in font comes in one size only
+            self.font = {
+                k: ImageFont.load_default(size(v)) for k, v in (('title', 0.042), ('body', 0.024), ('small', 0.02))
+            }
+        except TypeError:  # Pillow before 10.1: its built-in font comes in one size only
             raise ValueError('still and video need Pillow 10.1 or later: python -m pip install -U pillow') from None
-        if any(ord(c) > 0x24F for c in self.title):   # beyond Latin: a system font that has the script, where there is one
+        # beyond Latin: a system font that has the script, where there is one
+        if any(ord(c) > 0x24F for c in self.title):
             for path in SYSTEM_FONTS:
                 if os.path.isfile(path):
-                    self.font['title'] = ImageFont.truetype(path, size(.042))
+                    self.font['title'] = ImageFont.truetype(path, size(0.042))
                     break
         self._layout()
         self._cache = {}
@@ -147,14 +184,14 @@ class Roll:
                 self.groups.append((cls, names))
         # the legend: a column a bus, its names wrapped inside it, at most 30 % of the picture's height; names past that
         # end the column as "+N more" (an orchestra of 57 parts at 720 lines)
-        self.margin = int(W * .03)
+        self.margin = int(W * 0.03)
         self.col = (W - 2 * self.margin) / max(1, len(self.groups))
-        self.line = int(self.H * .034)
-        most = max(1, int((H * .3) / self.line - 1.6))
-        room = self.col - self.line * .5
-        width = lambda text: measure(text, font=self.font['small']) + self.line * .5
+        self.line = int(self.H * 0.034)
+        most = max(1, int((H * 0.3) / self.line - 1.6))
+        room = self.col - self.line * 0.5
+        width = lambda text: measure(text, font=self.font['small']) + self.line * 0.5
 
-        def fit(name):   # a name wider than its column alone: its longest beginning that fits with an ellipsis
+        def fit(name):  # a name wider than its column alone: its longest beginning that fits with an ellipsis
             if width(name) <= room:
                 return name
             lo, hi = 0, len(name)
@@ -162,6 +199,7 @@ class Roll:
                 mid = (lo + hi + 1) // 2
                 lo, hi = (mid, hi) if width(name[:mid].rstrip() + '…') <= room else (lo, mid - 1)
             return name[:lo].rstrip() + '…'
+
         # each row holds (the text drawn, the part's name): two names cut to one text stay two parts (the text alone
         # lit both from the later one); "+N more" names none
         self.legend_rows = []
@@ -170,7 +208,7 @@ class Roll:
             rows, x = [[]], 0
             for k, (text, name) in enumerate(shown):
                 if x + width(text) > room and rows[-1]:
-                    if len(rows) == most:   # the last row: room for what is left as "+N more"
+                    if len(rows) == most:  # the last row: room for what is left as "+N more"
                         while rows[-1] and x + width(f'+{len(shown) - k} more') > room:
                             x -= width(rows[-1].pop()[0])
                             k -= 1
@@ -183,18 +221,18 @@ class Roll:
             self.legend_rows.append(rows)
         tallest = max((len(r) for r in self.legend_rows), default=1)
         self.legend_top = H - int(self.line * (1.6 + tallest))
-        self.top = int(H * .15)
-        self.bottom = self.legend_top - int(H * .02)
+        self.top = int(H * 0.15)
+        self.bottom = self.legend_top - int(H * 0.02)
         pitched = [n for q in self.parts if not q['lane'] for n in q['notes']]
         self.lo, self.hi = (min(n[2] for n in pitched) - 2, max(n[2] for n in pitched) + 2) if pitched else (58, 72)
         self.lane_keys = sorted({n[2] for q in self.parts if q['lane'] for n in q['notes']})
         self.lane_row = {k: n for n, k in enumerate(self.lane_keys)}
-        lane_h = min(int(H * .14), int(H * .016) * len(self.lane_keys) + 8) if self.lane_keys else 0
+        lane_h = min(int(H * 0.14), int(H * 0.016) * len(self.lane_keys) + 8) if self.lane_keys else 0
         self.pitch_bottom = self.bottom - (lane_h + 6 if lane_h else 0)
         self.semitone = (self.pitch_bottom - self.top) / (self.hi - self.lo + 1)
         self.lane_top, self.lane_h = self.pitch_bottom + 6, lane_h
-        self.playhead = int(W * .3)
-        self.pps = self.fps * max(1, round(W / 10 / self.fps))   # about ten seconds across, whole pixels a frame
+        self.playhead = int(W * 0.3)
+        self.pps = self.fps * max(1, round(W / 10 / self.fps))  # about ten seconds across, whole pixels a frame
         # the roll's still ground: its rows (a darker one a black key), a line and name at each C
         ground = self.Image.new('RGB', (W, self.bottom - self.top), PANEL)
         d = self.ImageDraw.Draw(ground)
@@ -230,10 +268,16 @@ class Roll:
                 d.text((x + 4, self.top + 2), str(k + 1), font=small, fill=TEXT3)
         for pitch in range(self.lo, self.hi + 1):
             if pitch % 12 == 0:
-                d.text((6, self.y_of(pitch) + self.semitone - 2), f'C{pitch // 12 - 1}', font=small, fill=TEXT3, anchor='ls')
+                d.text(
+                    (6, self.y_of(pitch) + self.semitone - 2),
+                    f'C{pitch // 12 - 1}',
+                    font=small,
+                    fill=TEXT3,
+                    anchor='ls',
+                )
         sounding = set()
         row_h = (self.lane_h - 8) / max(1, len(self.lane_keys))
-        left, right = t - self.playhead / self.pps, t + (W - self.playhead) / self.pps   # the seconds the picture spans
+        left, right = t - self.playhead / self.pps, t + (W - self.playhead) / self.pps  # the seconds the picture spans
         for q in self.parts:
             colour = COLOUR[q['class']]
             i, j = bisect.bisect_left(q['starts'], left - q['longest']), bisect.bisect_right(q['starts'], right)
@@ -253,11 +297,16 @@ class Roll:
                 # comes before its start: a full register at 320x240)
                 if q['lane']:
                     y0 = self.lane_top + 2 + self.lane_row[pitch] * row_h
-                    end = round(x0) + max(6, int(self.H * .012)) if q['hits'] else max(round(x0) + 2, round(x1) - 2)
+                    end = round(x0) + max(6, int(self.H * 0.012)) if q['hits'] else max(round(x0) + 2, round(x1) - 2)
                     box = [round(x0), round(y0), end, round(y0 + max(3, row_h - 2))]
                 else:
                     y0 = self.y_of(pitch)
-                    box = [round(x0), round(y0 + 1), max(round(x0) + 2, round(x1) - 2), max(round(y0 + 1), round(y0 + self.semitone - 1))]
+                    box = [
+                        round(x0),
+                        round(y0 + 1),
+                        max(round(x0) + 2, round(x1) - 2),
+                        max(round(y0 + 1), round(y0 + self.semitone - 1)),
+                    ]
                 d.rectangle(box, fill=fill, outline=TEXT if on else None)
         d.rectangle([self.playhead - 1, self.top, self.playhead + 1, self.bottom], fill=TEXT)
         img.paste(self._header(t), (0, 0))
@@ -275,16 +324,29 @@ class Roll:
                 self._cache.clear()
             img = self.Image.new('RGB', (self.W, self.top), SURFACE)
             d = self.ImageDraw.Draw(img)
-            d.text((self.margin, int(self.H * .02)), self.title, font=self.font['title'], fill=TEXT)
-            d.text((self.W - self.margin, int(self.H * .03)), f'{minutes(t)} / {minutes(self.total)}', font=self.font['body'], fill=TEXT2, anchor='ra')
-            y0, y1 = int(self.top * .62), int(self.top * .9)
-            span = self.W - 2 * self.margin   # the master's length across, the tail after the last section
+            d.text((self.margin, int(self.H * 0.02)), self.title, font=self.font['title'], fill=TEXT)
+            d.text(
+                (self.W - self.margin, int(self.H * 0.03)),
+                f'{minutes(t)} / {minutes(self.total)}',
+                font=self.font['body'],
+                fill=TEXT2,
+                anchor='ra',
+            )
+            y0, y1 = int(self.top * 0.62), int(self.top * 0.9)
+            span = self.W - 2 * self.margin  # the master's length across, the tail after the last section
             for k, (label, s0, s1) in enumerate(self.sections):
                 a = self.margin + span * s0 / max(self.total, 1e-9)
                 b = self.margin + span * s1 / max(self.total, 1e-9)
-                d.rectangle([a + 1, y0, max(a + 1, b - 1), y1], fill=SECTION_ON if k == section else SECTION)   # a section under 2 pixels wide too
+                # a section under 2 pixels wide too
+                d.rectangle([a + 1, y0, max(a + 1, b - 1), y1], fill=SECTION_ON if k == section else SECTION)
                 if d.textlength(label, font=self.font['small']) < b - a - 8:
-                    d.text(((a + b) / 2, (y0 + y1) / 2), label, font=self.font['small'], fill=TEXT if k == section else TEXT3, anchor='mm')
+                    d.text(
+                        ((a + b) / 2, (y0 + y1) / 2),
+                        label,
+                        font=self.font['small'],
+                        fill=TEXT if k == section else TEXT3,
+                        anchor='mm',
+                    )
             d.rectangle([round(x_now) - 1, y0 - 3, round(x_now) + 1, y1 + 3], fill=TEXT)
             self._cache[key] = img
         return self._cache[key]
@@ -296,16 +358,27 @@ class Roll:
                 self._cache.clear()
             img = self.Image.new('RGB', (self.W, self.H - self.legend_top), SURFACE)
             d = self.ImageDraw.Draw(img)
-            sw = int(self.line * .55)
+            sw = int(self.line * 0.55)
             for k, ((bus, _), rows) in enumerate(zip(self.groups, self.legend_rows)):
                 x = self.margin + k * self.col
-                d.rectangle([x, int(self.line * .25), x + sw, int(self.line * .25) + sw], fill=COLOUR[bus])
-                d.text((x + sw + 8, int(self.line * .25) + sw / 2), LABEL[bus], font=self.font['body'], fill=TEXT, anchor='lm')
+                d.rectangle([x, int(self.line * 0.25), x + sw, int(self.line * 0.25) + sw], fill=COLOUR[bus])
+                d.text(
+                    (x + sw + 8, int(self.line * 0.25) + sw / 2),
+                    LABEL[bus],
+                    font=self.font['body'],
+                    fill=TEXT,
+                    anchor='lm',
+                )
                 for r, row in enumerate(rows):
                     cx = x
                     for text, name in row:
-                        d.text((cx, int(self.line * (1.2 + r))), text, font=self.font['small'], fill=TEXT if (bus, name) in lit else TEXT3)
-                        cx += d.textlength(text, font=self.font['small']) + self.line * .5
+                        d.text(
+                            (cx, int(self.line * (1.2 + r))),
+                            text,
+                            font=self.font['small'],
+                            fill=TEXT if (bus, name) in lit else TEXT3,
+                        )
+                        cx += d.textlength(text, font=self.font['small']) + self.line * 0.5
             self._cache[key] = img
         return self._cache[key]
 
@@ -313,20 +386,36 @@ class Roll:
 def as_played(t, clock):
     """A part's notes as its renderer plays them, each with the pitch it is written at (the note heard), as
     mixbus.held_spans takes their times: a sampled part played backwards over each note's written span
-    (render.reversed_notes); one on its recorded dynamics or with crossfade legato as layered.plan has them (a note
+    (rawtake.reversed_notes); one on its recorded dynamics or with crossfade legato as layered.plan has them (a note
     entered legato later, the one before held into the crossfade); one with a key_map as midi.remap leaves them (notes
     the map puts on one key at once sound as one, a retrigger there cuts the note before); else as
     performed.  The roll drew every part from the performed notes, which the first two do not play."""
     from . import layered
+
     if t['engine'] == 'soundfont' and t.get('reverse'):
-        return [{'start_seconds': clock.seconds(n['on']), 'end_seconds': clock.seconds(n['on'] + n['duration']), 'pitch': n['pitch']} for n in t['notes']]
+        return [
+            {
+                'start_seconds': clock.seconds(n['on']),
+                'end_seconds': clock.seconds(n['on'] + n['duration']),
+                'pitch': n['pitch'],
+            }
+            for n in t['notes']
+        ]
     if t['engine'] == 'soundfont' and layered.wanted(t):
-        return [{'start_seconds': clock.seconds(n['tick'] / TPQ), 'end_seconds': clock.seconds(n['end_tick'] / TPQ), 'pitch': n['pitch']}
-                for n in layered.plan(t, clock)]
-    played = sounded(t, clock)   # (a part played by string: string by string, as it is rendered)
+        return [
+            {
+                'start_seconds': clock.seconds(n['tick'] / TPQ),
+                'end_seconds': clock.seconds(n['end_tick'] / TPQ),
+                'pitch': n['pitch'],
+            }
+            for n in layered.plan(t, clock)
+        ]
+    played = sounded(t, clock)  # (a part played by string: string by string, as it is rendered)
     if t.get('key_map'):
-        played = [{**n, 'pitch': n['written'], 'end_seconds': clock.seconds(n['end_tick'] / TPQ)}
-                  for n in remap([{**n, 'written': n['pitch']} for n in played], t['key_map'])]
+        played = [
+            {**n, 'pitch': n['written'], 'end_seconds': clock.seconds(n['end_tick'] / TPQ)}
+            for n in remap([{**n, 'written': n['pitch']} for n in played], t['key_map'])
+        ]
     return played
 
 
@@ -358,20 +447,35 @@ def still(render, at, output, width=1280, height=720):
             raise ValueError(f'--at {at:g}: the piece runs 0 to {roll.total:.1f} seconds')
         picture = roll.Image.fromarray(roll.frame(at))
     try:
-        with files.staged(Path(output), new=True) as f:   # never in the place of a file that took the name meanwhile
+        with files.staged(Path(output), new=True) as f:  # never in the place of a file that took the name meanwhile
             picture.save(f, format='PNG')
     except FileExistsError:
-        raise ValueError(f'{output} was made by something else while the picture was drawn; it is left as it is') from None
-    return files.joined([f'Wrote {output}: {roll.W}x{roll.H}, the roll at {at:.2f} s, {len(roll.parts)} parts in {len(roll.groups)} colours.'])
+        raise ValueError(
+            f'{output} was made by something else while the picture was drawn; it is left as it is'
+        ) from None
+    return files.joined(
+        [
+            f'Wrote {output}: {roll.W}x{roll.H}, the roll at {at:.2f} s, {len(roll.parts)} parts in {len(roll.groups)} colours.'
+        ]
+    )
 
 
 def encoders(ffmpeg):
     flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0
     try:
-        out = subprocess.run([ffmpeg, '-hide_banner', '-encoders'], capture_output=True, text=True, errors='replace',
-                             stdin=subprocess.DEVNULL, creationflags=flags, timeout=30)
-    except subprocess.TimeoutExpired:   # not a TimeoutError: it went past the command's handler as a traceback
-        raise ValueError(f'{ffmpeg} did not list its encoders within 30 seconds; check the FFmpeg the configuration names') from None
+        out = subprocess.run(
+            [ffmpeg, '-hide_banner', '-encoders'],
+            capture_output=True,
+            text=True,
+            errors='replace',
+            stdin=subprocess.DEVNULL,
+            creationflags=flags,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired:  # not a TimeoutError: it went past the command's handler as a traceback
+        raise ValueError(
+            f'{ffmpeg} did not list its encoders within 30 seconds; check the FFmpeg the configuration names'
+        ) from None
     return {line.split()[1] for line in out.stdout.splitlines() if len(line.split()) > 1 and line.startswith(' ')}
 
 
@@ -385,14 +489,16 @@ def fit_size(encode, vbr, limit, tries=3):
     for k in range(tries):
         size = encode(vbr, k > 0)
         made.append((vbr, size))
-        if size <= limit:   # the size asked is a ceiling: a file over it is not put out as if it were met
+        if size <= limit:  # the size asked is a ceiling: a file over it is not put out as if it were met
             return vbr, size, made
-        vbr = int(vbr * limit * .97 / size)
+        vbr = int(vbr * limit * 0.97 / size)
     words = {1: 'one encode', 2: 'two encodes', 3: 'three encodes'}.get(tries, f'{tries} encodes')
     sizes = [f'{size / 1e6:.2f}' for _, size in made]
-    raise ValueError(f'the video came out at {", ".join(sizes[:-1]) + " and " + sizes[-1] if len(sizes) > 1 else sizes[0]} MB in {words}, '
-                     f'each over the {limit / 1e6:g} MB asked (the last at {made[-1][0] // 1000} kbps of picture), and is not written; '
-                     'ask for a larger --size-mb')
+    raise ValueError(
+        f'the video came out at {", ".join(sizes[:-1]) + " and " + sizes[-1] if len(sizes) > 1 else sizes[0]} MB in {words}, '
+        f'each over the {limit / 1e6:g} MB asked (the last at {made[-1][0] // 1000} kbps of picture), and is not written; '
+        'ask for a larger --size-mb'
+    )
 
 
 def video(render, output, config, mp4=False, size_mb=10.0, fps=30, width=1280, height=720):
@@ -407,6 +513,7 @@ def video(render, output, config, mp4=False, size_mb=10.0, fps=30, width=1280, h
 
 def _video(render, output, config, mp4, size_mb, fps, width, height):
     from . import audio
+
     # absolute: FFmpeg runs in the staging folder, where a relative render's master named nothing
     render, output = Path(render).absolute(), Path(output).absolute()
     files.fresh(output)
@@ -418,20 +525,25 @@ def _video(render, output, config, mp4, size_mb, fps, width, height):
     have = encoders(ffmpeg)
     missing = [c for c in (vcodec, acodec) if c not in have]
     if missing:
-        raise ValueError(f'this FFmpeg has no {" or ".join(missing)} encoder; ' + ('try the WebM default' if mp4 else 'try --mp4, or an FFmpeg build with libvpx and libopus'))
+        raise ValueError(
+            f'this FFmpeg has no {" or ".join(missing)} encoder; '
+            + ('try the WebM default' if mp4 else 'try --mp4, or an FFmpeg build with libvpx and libopus')
+        )
     if not 1 <= fps <= 60 or not 0.5 <= size_mb <= 4000:
         raise ValueError(f'--fps {fps} (1-60) and --size-mb {size_mb:g} (0.5-4000)')
     roll = Roll(render, width, height, fps)
     master = master_of(render)
-    frames = int(math.ceil(roll.total * fps - 1e-9))   # as long as the master, its tail included
+    frames = int(math.ceil(roll.total * fps - 1e-9))  # as long as the master, its tail included
     seconds = frames / fps
     # the least this makes is 100 kbps of picture and the sound's rate, 4 % kept for the containers: a size under that
     # is refused before anything is drawn (a minute at 0.5 MB was made at three times the size and reported done)
-    need = (100_000 + abr) * seconds / 8 / .96 / 1e6
+    need = (100_000 + abr) * seconds / 8 / 0.96 / 1e6
     if size_mb < need:
-        raise ValueError(f'--size-mb {size_mb:g}: {seconds:.0f} seconds of video take {math.ceil(need * 10) / 10:g} MB at least '
-                         f'(100 kbps of picture and {abr // 1000} of sound); ask for that or more')
-    vbr = int(size_mb * 8e6 * .96 / seconds) - abr
+        raise ValueError(
+            f'--size-mb {size_mb:g}: {seconds:.0f} seconds of video take {math.ceil(need * 10) / 10:g} MB at least '
+            f'(100 kbps of picture and {abr // 1000} of sound); ask for that or more'
+        )
+    vbr = int(size_mb * 8e6 * 0.96 / seconds) - abr
     # The staging folder and the video in it have short names of their own, not the output's twice over: with those
     # they were the longest path outside the cache (87 characters below the piece for an output named after it, our
     # measurement), and the names matter to nothing: the finished file takes the output's name.
@@ -443,30 +555,70 @@ def _video(render, output, config, mp4, size_mb, fps, width, height):
         # Windows refuses at 259.  Beside an output in a deep folder the encoder could not be opened ("Could
         # not open encoder before EOF"), so there the statistics go to a folder of their own in the system's temporary
         # folder.  VP9's are written by FFmpeg, at any length (measured to 280): for a WebM only the folder counts.
-        too_deep = (lambda folder: files.past_path_limit(folder / 'passlog-0.log.mbtree.temp')) if mp4 else files.past_folder_limit
+        too_deep = (
+            (lambda folder: files.past_path_limit(folder / 'passlog-0.log.mbtree.temp'))
+            if mp4
+            else files.past_folder_limit
+        )
         if too_deep(staging):
             import tempfile
+
             stats = Path(tempfile.mkdtemp(prefix='roll-'))
             if too_deep(stats):
-                raise ValueError(f'{output} lies too deep for the statistics files of the encoder, and so does the temporary '
-                                 f'folder ({stats.parent}): give a shorter --output, or set TEMP and TMP to a folder with a shorter path')
+                raise ValueError(
+                    f'{output} lies too deep for the statistics files of the encoder, and so does the temporary '
+                    f'folder ({stats.parent}): give a shorter --output, or set TEMP and TMP to a folder with a shorter path'
+                )
         log = stats / 'passlog'
-        base = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{width}x{height}', '-r', str(fps), '-i', '-']
-        codec = (['-c:v', 'libx264', '-preset', 'medium', '-pix_fmt', 'yuv420p'] if mp4 else
-                 ['-c:v', 'libvpx-vp9', '-deadline', 'good', '-row-mt', '1', '-pix_fmt', 'yuv420p'])
+        base = [
+            ffmpeg,
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            '-y',
+            '-f',
+            'rawvideo',
+            '-pix_fmt',
+            'rgb24',
+            '-s',
+            f'{width}x{height}',
+            '-r',
+            str(fps),
+            '-i',
+            '-',
+        ]
+        codec = (
+            ['-c:v', 'libx264', '-preset', 'medium', '-pix_fmt', 'yuv420p']
+            if mp4
+            else ['-c:v', 'libvpx-vp9', '-deadline', 'good', '-row-mt', '1', '-pix_fmt', 'yuv420p']
+        )
         out = staging / ('roll' + output.suffix)
+
         # Every input before the options of the output (FFmpeg gives an option to the file that follows it: the codec's
         # options ahead of the master's -i were refused as options of that input).
         def one_pass(n, vbr, inputs, tail):
-            argv = base + inputs + codec + ['-b:v', str(vbr), '-pass', str(n), '-passlogfile', str(log)] + (['-cpu-used', '4' if n == 1 else '2'] if not mp4 else []) + tail
+            argv = (
+                base
+                + inputs
+                + codec
+                + ['-b:v', str(vbr), '-pass', str(n), '-passlogfile', str(log)]
+                + (['-cpu-used', '4' if n == 1 else '2'] if not mp4 else [])
+                + tail
+            )
             with open(staging / f'pass{n}.log', 'wb') as err:
-                proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stderr=err, cwd=files.program_folder(stats),
-                                        creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0)
+                proc = subprocess.Popen(
+                    argv,
+                    stdin=subprocess.PIPE,
+                    stderr=err,
+                    cwd=files.program_folder(stats),
+                    creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0,
+                )
                 try:
                     for k in range(frames):
                         proc.stdin.write(roll.frame(k / fps).tobytes())
                     proc.stdin.close()
-                except OSError:   # FFmpeg stopped reading the frames (an option refused; -shortest's end): its exit code and log tell
+                # FFmpeg stopped reading the frames (an option refused; -shortest's end): its exit code and log tell
+                except OSError:
                     try:
                         proc.stdin.close()
                     except OSError:
@@ -477,12 +629,16 @@ def _video(render, output, config, mp4, size_mb, fps, width, height):
                     raise
                 try:
                     code = proc.wait()
-                except BaseException:   # stopped while FFmpeg finishes the pass: it is stopped too, before its folders go
+                # stopped while FFmpeg finishes the pass: it is stopped too, before its folders go
+                except BaseException:
                     proc.kill()
                     proc.wait()
                     raise
                 if code:
-                    raise ValueError(f'FFmpeg stopped in pass {n}: ' + files.one_line((staging / f'pass{n}.log').read_text(errors='replace')[-600:]))
+                    raise ValueError(
+                        f'FFmpeg stopped in pass {n}: '
+                        + files.one_line((staging / f'pass{n}.log').read_text(errors='replace')[-600:])
+                    )
 
         def encode(vbr, again):
             # the first pass's statistics serve every try: they describe the picture, not the rate
@@ -490,19 +646,50 @@ def _video(render, output, config, mp4, size_mb, fps, width, height):
                 one_pass(1, vbr, [], ['-an', '-f', 'null', os.devnull])
             # the master read as WAV and from a file alone, as every other input of FFmpeg here: a render folder from
             # elsewhere may hold any file by that name
-            one_pass(2, vbr, ['-protocol_whitelist', 'file', '-f', 'wav', '-i', str(master)], ['-map', '0:v', '-map', '1:a', '-map_metadata', '-1', '-c:a', acodec, '-b:a', str(abr), '-shortest', str(out)])
+            one_pass(
+                2,
+                vbr,
+                ['-protocol_whitelist', 'file', '-f', 'wav', '-i', str(master)],
+                [
+                    '-map',
+                    '0:v',
+                    '-map',
+                    '1:a',
+                    '-map_metadata',
+                    '-1',
+                    '-c:a',
+                    acodec,
+                    '-b:a',
+                    str(abr),
+                    '-shortest',
+                    str(out),
+                ],
+            )
             return out.stat().st_size
+
         vbr, size, made = fit_size(encode, vbr, size_mb * 1e6)
         try:
-            files.publish_new(out, output)   # never in the place of a file that took the name while the video was made
+            files.publish_new(out, output)  # never in the place of a file that took the name while the video was made
         except FileExistsError:
-            raise ValueError(f'{output} was made by something else while the video was encoded; it is left as it is') from None
+            raise ValueError(
+                f'{output} was made by something else while the video was encoded; it is left as it is'
+            ) from None
     finally:
         import shutil
+
         shutil.rmtree(staging, ignore_errors=True)
         if stats != staging:
             shutil.rmtree(stats, ignore_errors=True)
-    again = '' if len(made) == 1 else f' It came out over at first ({made[0][1] / 1e6:.2f} MB) and was encoded {len(made)} times, each at a lower rate.'
-    return files.joined([f'Wrote {output}: {width}x{height} at {fps} frames a second, {seconds:.1f} s, {size / 1e6:.2f} MB '
-                         f'(under the {size_mb:g} MB asked; {vcodec} at {vbr // 1000} kbps, {acodec} at {abr // 1000} kbps).' + again,
-                         'The sound is the master as rendered; the picture shows the notes as they were played.'])
+    again = (
+        ''
+        if len(made) == 1
+        else f' It came out over at first ({made[0][1] / 1e6:.2f} MB) and was encoded {len(made)} times, each at a lower rate.'
+    )
+    return files.joined(
+        [
+            f'Wrote {output}: {width}x{height} at {fps} frames a second, {seconds:.1f} s, {size / 1e6:.2f} MB '
+            f'(under the {size_mb:g} MB asked; {vcodec} at {vbr // 1000} kbps, {acodec} at {abr // 1000} kbps).'
+            + again,
+            'The sound is the master as rendered; the picture shows the notes as they were played.',
+        ]
+    )

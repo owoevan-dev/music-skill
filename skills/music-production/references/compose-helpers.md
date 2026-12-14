@@ -184,8 +184,9 @@ part.note(bar, beat, pitch, beats, velocity=80, gate=None, timing_ms=None, id=No
 ```
 
 One note at `bar` and `beat` (from 1), `beats` long; its id is returned: `id` where given (a revision keeps
-a moved note's id so), else one made from the part, bar, beat and pitch.  Its performance entry is made with it;
-`fields` are the note's own (phrase, articulation, comment), not its place.
+a moved note's id so), else one made from the part, bar, beat and pitch.  A second hit on a drum key at one
+moment joins the first: the first's id is returned, with the louder hit's velocity, length and timing.  A note's
+performance entry is made with it; `fields` are the note's own (phrase, articulation, comment), not its place.
 
 ### `builder.Part.chord`
 

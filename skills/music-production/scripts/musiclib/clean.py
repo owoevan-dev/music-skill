@@ -36,6 +36,7 @@ It is the one command that deletes, so it errs toward keeping (musiclib.files):
   at again just before it goes, and one changed since stays.
 - A finished audition keeps its audition.mp3 and audition.json; its version renders and own cache go.
 - Links are never followed or removed; a folder or a --keep given as a link is refused."""
+
 import os
 import re
 from contextlib import suppress
@@ -52,17 +53,20 @@ ROUND, AUDITION = 'music-production round', 'music-production audition'  # the `
 # What names a folder's tool and its piece: they go last, with files.json, once nothing else in the folder stays, so a
 # folder a clean leaves in part (a file held open, a file of the user's) is still recognised by the next.
 TOP_RECORDS = ('render_input.json', 'project.json', 'round.json', 'audition.json', 'score_review.json')
-MARKERS = ('render_input.json', 'round.json', 'audition.json', 'score_review.json')  # of those, the ones that name the tool: removed last of all
+# of those, the ones that name the tool: removed last of all
+MARKERS = ('render_input.json', 'round.json', 'audition.json', 'score_review.json')
 AUDITION_KEEPS = ('audition.mp3', 'audition.json')  # what a finished audition is for: the A/B and its report
 # What renders write in a cache entry (render.make_stem, audio.fluidsynth, layered, surge), and temporary files a stopped
 # run may leave there: an entry holding anything else is left alone.
-ENTRY_FILES = re.compile(r'(raw\.wav|receipt\.json|stem\.wav|stem\.json|entry\.lock|synth\.mid|surge\.mid|surge_job\.json|'
-                         r'surge\.log|surge\.json|patch_at_tempo\.fxp|layered\.json|(take|pass)_\d+_\d+\.(mid|wav)|'
-                         r'[A-Za-z0-9_.-]+\.(log|process\.json)|\.[^/\\]+\.part|stem\.new\.wav|stem\.\d+\.\d+\.(wav|json)|'
-                         r'[A-Za-z0-9_.-]+\.json(\.\d+\.\d+)?\.tmp|'
-                         # a file a stopped render was writing under a name of its own (files.stage_name: mkstemp's
-                         # eight characters), kept stems' copies among them
-                         r'\.[A-Za-z0-9_.-]+\.[a-z0-9_]{8}\.(wav|mid|copy))')
+ENTRY_FILES = re.compile(
+    r'(raw\.wav|receipt\.json|stem\.wav|stem\.json|entry\.lock|synth\.mid|surge\.mid|surge_job\.json|'
+    r'surge\.log|surge\.json|patch_at_tempo\.fxp|layered\.json|(take|pass)_\d+_\d+\.(mid|wav)|'
+    r'[A-Za-z0-9_.-]+\.(log|process\.json)|\.[^/\\]+\.part|stem\.new\.wav|stem\.\d+\.\d+\.(wav|json)|'
+    r'[A-Za-z0-9_.-]+\.json(\.\d+\.\d+)?\.tmp|'
+    # a file a stopped render was writing under a name of its own (files.stage_name: mkstemp's
+    # eight characters), kept stems' copies among them
+    r'\.[A-Za-z0-9_.-]+\.[a-z0-9_]{8}\.(wav|mid|copy))'
+)
 
 
 def _record(path, limit=None):
@@ -70,7 +74,8 @@ def _record(path, limit=None):
     if not _file(path) or files.lstat(path).st_size > (limit or files.MAX_RECORD):
         return None
     try:
-        value = files.loads(Path(path).read_bytes())   # as bytes, as files.read_json reads a record (a mark or UTF-16 hid it)
+        # as bytes, as files.read_json reads a record (a mark or UTF-16 hid it)
+        value = files.loads(Path(path).read_bytes())
     except (OSError, ValueError):
         return None
     return value if isinstance(value, dict) else None
@@ -88,8 +93,12 @@ def round_record(folder):
     r = _record(Path(folder) / 'round.json')
     if not r:
         return None
-    same_keys = (r.get('review') == 'review/score_review.json' and r.get('render') == 'render/report.json'
-                 and isinstance(r.get('status'), str) and isinstance(r.get('seconds'), dict))
+    same_keys = (
+        r.get('review') == 'review/score_review.json'
+        and r.get('render') == 'render/report.json'
+        and isinstance(r.get('status'), str)
+        and isinstance(r.get('seconds'), dict)
+    )
     return r if r.get('kind') == ROUND or same_keys else None
 
 
@@ -98,7 +107,9 @@ def audition_record(folder):
     r = _record(Path(folder) / 'audition.json')
     if not r:
         return None
-    same_keys = isinstance(r.get('versions'), list) and isinstance(r.get('bars'), list) and 'track' in r and 'each_seconds' in r
+    same_keys = (
+        isinstance(r.get('versions'), list) and isinstance(r.get('bars'), list) and 'track' in r and 'each_seconds' in r
+    )
     return r if r.get('kind') == AUDITION or same_keys else None
 
 
@@ -109,7 +120,14 @@ def review_record(folder):
     if folder.name == 'review' and round_record(folder.parent):
         return None
     r = _record(folder / 'score_review.json')
-    return r if r and r.get('not_a_perceptual_quality_score') is True and isinstance(r.get('prompts'), list) and isinstance(r.get('title'), str) else None
+    return (
+        r
+        if r
+        and r.get('not_a_perceptual_quality_score') is True
+        and isinstance(r.get('prompts'), list)
+        and isinstance(r.get('title'), str)
+        else None
+    )
 
 
 def entry_record(folder):
@@ -150,7 +168,12 @@ def _entry_own(entry):
 
 def unit(folder):
     """(kind, record) of a folder a tool made: a round, a render, an audition or a review; None otherwise."""
-    for kind, read in (('round', round_record), ('render', render_record), ('audition', audition_record), ('review', review_record)):
+    for kind, read in (
+        ('round', round_record),
+        ('render', render_record),
+        ('audition', audition_record),
+        ('review', review_record),
+    ):
         r = read(folder)
         if r is not None:
             return kind, r
@@ -171,7 +194,8 @@ def piece(folder, kind, record):
         held = round_record(folder.parent) if folder.name == 'render' else None
         if held is not None:
             return piece(folder.parent, 'round', held)  # a round's render is of the round's piece
-        return _title(folder / 'project.json') or own, None  # render_input.json names it too, from the render's first file
+        # render_input.json names it too, from the render's first file
+        return _title(folder / 'project.json') or own, None
     if kind == 'round':
         project = record.get('project') if isinstance(record.get('project'), str) else None
         if project is not None:
@@ -215,18 +239,32 @@ def keys_played(render_dir):
     tracks = project.get('tracks') if project else None
     if not isinstance(tracks, list) or not _file(render_dir / 'stem_receipts.json'):
         return None
-    try:   # bounded, as every record from elsewhere
+    try:  # bounded, as every record from elsewhere
         rows = files.read_json(render_dir / 'stem_receipts.json')
     except (OSError, ValueError):
         return None
-    if not (isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get('track'), str) and isinstance(r.get('cache_key'), str)
-                                           and ENTRY_NAME.fullmatch(r['cache_key']) for r in rows)):
+    if not (
+        isinstance(rows, list)
+        and all(
+            isinstance(r, dict)
+            and isinstance(r.get('track'), str)
+            and isinstance(r.get('cache_key'), str)
+            and ENTRY_NAME.fullmatch(r['cache_key'])
+            for r in rows
+        )
+    ):
         return None
     banks = [r['character'].get('key') for r in rows if 'character' in r and isinstance(r['character'], dict)]
-    if any(not (isinstance(k, str) and ENTRY_NAME.fullmatch(k)) for k in banks) or any('character' in r and not isinstance(r['character'], dict) for r in rows):
+    if any(not (isinstance(k, str) and ENTRY_NAME.fullmatch(k)) for k in banks) or any(
+        'character' in r and not isinstance(r['character'], dict) for r in rows
+    ):
         return None
     named = {r['track'] for r in rows}
-    return {r['cache_key'] for r in rows} | set(banks) if all(isinstance(t, dict) and isinstance(t.get('id'), str) and t['id'] in named for t in tracks) else None
+    return (
+        {r['cache_key'] for r in rows} | set(banks)
+        if all(isinstance(t, dict) and isinstance(t.get('id'), str) and t['id'] in named for t in tracks)
+        else None
+    )
 
 
 def _plan(folder, kind, record, inner, entries=()):
@@ -247,7 +285,8 @@ def _plan(folder, kind, record, inner, entries=()):
         # named, or one changed since, stays.
         if files.is_record(p) or files.is_journal(p):
             if p.parent != folder:
-                holders.append(p.parent)  # a sub-folder's own record (a round's review/): it goes once nothing else is there
+                # a sub-folder's own record (a round's review/): it goes once nothing else is there
+                holders.append(p.parent)
             last.append((p, seen(p)))
             continue
         if p.parent == folder and p.name in TOP_RECORDS:
@@ -288,7 +327,16 @@ def _plan(folder, kind, record, inner, entries=()):
     # the cache is left out of the walk above.
     if kind == 'audition' and _folder(folder / 'cache'):
         stay += [c for c in sorted((folder / 'cache').iterdir()) if c not in entries]
-    return {'kind': kind, 'take': take, 'stay': stay, 'bytes': size, 'inner': inner, 'holders': holders, 'last': last, 'entries': list(entries)}
+    return {
+        'kind': kind,
+        'take': take,
+        'stay': stay,
+        'bytes': size,
+        'inner': inner,
+        'holders': holders,
+        'last': last,
+        'entries': list(entries),
+    }
 
 
 def _empty_folders(folder, skip, holders=(), stamps=None, only=None):
@@ -302,8 +350,14 @@ def _empty_folders(folder, skip, holders=(), stamps=None, only=None):
             continue
         with suppress(OSError):
             record = base / files.RECORD
-            if (base in holders and [p.name for p in base.iterdir()] == [files.RECORD] and files.is_record(record)
-                    and stamps is not None and record in stamps and files.unchanged(record, stamps[record])):
+            if (
+                base in holders
+                and [p.name for p in base.iterdir()] == [files.RECORD]
+                and files.is_record(record)
+                and stamps is not None
+                and record in stamps
+                and files.unchanged(record, stamps[record])
+            ):
                 record.unlink()
             os.rmdir(base)
 
@@ -316,8 +370,11 @@ def _record_left(folder, last):
     listed: nothing is looked for anew.  The record is made as a new file, so a files.json that is there (the folder's
     own, not yet removed, or one someone put there meanwhile) is never written over; where it cannot be written, the
     folder stays as it is."""
-    left = {p.name: was for p, was in last
-            if p.parent == folder and p.name in TOP_RECORDS and was is not None and files.unchanged(p, was)}
+    left = {
+        p.name: was
+        for p, was in last
+        if p.parent == folder and p.name in TOP_RECORDS and was is not None and files.unchanged(p, was)
+    }
     if left and not files.occupied(folder / files.RECORD):
         with suppress(OSError, ValueError):
             files.write_json(folder / files.RECORD, {'kind': files.KIND, 'files': left}, new=True)
@@ -331,6 +388,7 @@ def _remove_entry(entry, report, rel):
     holds open, once it is released, so a render that has opened it since keeps it.  Removing the name on POSIX after
     the release could take away a new lock a render had just made there."""
     from .render import entry_lock
+
     if linked(entry / 'entry.lock'):
         # Never opened, so never followed, and never removed: the entry stays whole
         # (the lock was opened through the link, and on POSIX the link then removed with the entry).
@@ -345,8 +403,12 @@ def _remove_entry(entry, report, rel):
         # is named; the clean goes on.  Each file is looked at again as it goes: one changed since stays, and the entry
         # with it.
         own = _entry_own(entry)
-        order = lambda p: ((p.name == 'raw.wav') + 2 * (p.name == 'receipt.json') + 3 * (p.name == files.JOURNAL)
-                           + 4 * (p.name == files.RECORD))
+        order = lambda p: (
+            (p.name == 'raw.wav')
+            + 2 * (p.name == 'receipt.json')
+            + 3 * (p.name == files.JOURNAL)
+            + 4 * (p.name == files.RECORD)
+        )
         try:
             for p in sorted(entry.iterdir(), key=order):
                 if p.name == 'entry.lock':
@@ -375,7 +437,9 @@ def clean(folder, keep, remove=False):
     if not _folder(root):
         raise ValueError(f'{folder} is not a folder')
     if not keep:
-        raise ValueError('Name what stays with --keep: the final render and the previous round (render or round folders)')
+        raise ValueError(
+            'Name what stays with --keep: the final render and the previous round (render or round folders)'
+        )
     kept = [_kept(k) for k in keep]
     for render_dir, round_dir, _, _ in kept:
         if root not in render_dir.parents:
@@ -384,10 +448,13 @@ def clean(folder, keep, remove=False):
     projects = {pr for _, _, _, pr in kept if pr}
     used = set()
     for render_dir, _, _, _ in kept:
-        keys = keys_played(render_dir)   # every part's key, or no removal: the only copy of a Surge take may be the one not named
+        # every part's key, or no removal: the only copy of a Surge take may be the one not named
+        keys = keys_played(render_dir)
         if keys is None:
-            raise ValueError(f'--keep {render_dir}: its stem_receipts.json does not name the cache key of every part of its project, '
-                             'so clean cannot tell which cache entries it uses; nothing was removed')
+            raise ValueError(
+                f'--keep {render_dir}: its stem_receipts.json does not name the cache key of every part of its project, '
+                'so clean cannot tell which cache entries it uses; nothing was removed'
+            )
         used |= keys
     protected = {k[0] for k in kept} | {k[1] for k in kept if k[1]}
     folders = _folders(root)
@@ -409,9 +476,15 @@ def clean(folder, keep, remove=False):
             why = 'its piece cannot be read' if title is None and project is None else 'another piece'
             left.append({'kind': kind, 'path': rel(f), 'title': title, 'why': why})
         elif not (files.has_record(f) or files.is_journal(f / files.JOURNAL)):
-            left.append({'kind': kind, 'path': rel(f), 'title': title,
-                         'why': 'no record of the files the tools wrote in it (made before 0.4.0, or by a run killed before it '
-                                'wrote one); remove it by hand if you want'})
+            left.append(
+                {
+                    'kind': kind,
+                    'path': rel(f),
+                    'title': title,
+                    'why': 'no record of the files the tools wrote in it (made before 0.4.0, or by a run killed before it '
+                    'wrote one); remove it by hand if you want',
+                }
+            )
         else:
             listed[f] = (kind, record)
     held, busy = _hold(units, listed, remove)
@@ -446,8 +519,10 @@ def _hold(units, listed, remove):
         elif state == 'busy':
             busy[f] = 'a render, round or audition is working in it; run clean again once it has finished'
         elif state == 'unlockable':
-            busy[f] = ('its work lock cannot be taken (the drive cannot lock files, or its work.lock is no lock file), '
-                       'so clean cannot tell whether a run is using it; remove it by hand when none is')
+            busy[f] = (
+                'its work lock cannot be taken (the drive cannot lock files, or its work.lock is no lock file), '
+                'so clean cannot tell whether a run is using it; remove it by hand when none is'
+            )
     return held, {f: why for f, why in busy.items() if f in listed}
 
 
@@ -457,8 +532,14 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
     # Every folder named by a cache key that holds anything, with the tool folder nearest above it.  None goes with that folder's
     # own files: an entry keeps its own record, so a walk of the folder would take it as recorded (`--cache older/cache`:
     # removing `older` took what another piece's render plays from it).  The rules below decide; one they cannot read stays.
-    named = {f: next((u for u in f.parents if u in units), None) for f in folders
-             if f not in units and ENTRY_NAME.fullmatch(f.name) and f.parent.name != files.UNLOCKED_CACHE and any(f.iterdir())}
+    named = {
+        f: next((u for u in f.parents if u in units), None)
+        for f in folders
+        if f not in units
+        and ENTRY_NAME.fullmatch(f.name)
+        and f.parent.name != files.UNLOCKED_CACHE
+        and any(f.iterdir())
+    }
     recognised = [e for e in named if entry_record(e)]
     # A cache is the kept piece's only where its renders put one: beside a kept render or round that plays from it, or inside
     # one of its folders that goes.  Two pieces can hold the same take, as a part's key leaves out the title, so one shared
@@ -468,23 +549,45 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
     # A render that stays may play from the same cache (`--cache` shared with another piece): what it plays stays, and where
     # one does not show what it plays, no entry goes.
     kept_renders = {k[0] for k in kept}
-    staying = [keys_played(f) for f, (kind, _) in units.items() if kind == 'render' and f not in listed and f not in kept_renders]
+    staying = [
+        keys_played(f)
+        for f, (kind, _) in units.items()
+        if kind == 'render' and f not in listed and f not in kept_renders
+    ]
     known = None not in staying
     played = used.union(*(k for k in staying if k is not None))
     for c in sorted(caches | own):
         if (c not in own or not known) and any(e.parent == c and e.name not in played for e in recognised):
-            left.append({'kind': 'cache', 'path': rel(c), 'title': None,
-                         'why': "neither beside a kept render or round nor inside a folder of this piece that goes, so it cannot be shown to be this piece's"
-                         if c not in own else 'a render that stays does not name the cache key of every part, so no entry goes'})
+            left.append(
+                {
+                    'kind': 'cache',
+                    'path': rel(c),
+                    'title': None,
+                    'why': "neither beside a kept render or round nor inside a folder of this piece that goes, so it cannot be shown to be this piece's"
+                    if c not in own
+                    else 'a render that stays does not name the cache key of every part, so no entry goes',
+                }
+            )
     handled = [e for e in recognised if e.parent in own]
     within = {}
     for e, holder in named.items():
         if holder in listed:
             within.setdefault(holder, []).append(e)
-    plans ={f: _plan(f, kind, record, [u for u in units if u != f and f in u.parents], within.get(f, ())) for f, (kind, record) in listed.items()}
+    plans = {
+        f: _plan(f, kind, record, [u for u in units if u != f and f in u.parents], within.get(f, ()))
+        for f, (kind, record) in listed.items()
+    }
     # a kept round is named by its own folder, which stays whole with its render (it printed the render inside it)
-    report = {'folder': str(root), 'kept': [str(k[1] or k[0]) for k in kept], 'cache_entries_kept': len(used), 'dry_run': not remove,
-              'listed': [], 'bytes': 0, 'left_alone': left, 'not_removed': []}
+    report = {
+        'folder': str(root),
+        'kept': [str(k[1] or k[0]) for k in kept],
+        'cache_entries_kept': len(used),
+        'dry_run': not remove,
+        'listed': [],
+        'bytes': 0,
+        'left_alone': left,
+        'not_removed': [],
+    }
     # Cache entries first: an audition's own cache must be empty before its folder can go.
     entries = [e for e in handled if e.name not in played] if known else []
     cleared = set()  # the cache entries that go (or would go, in a dry run)
@@ -492,8 +595,14 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
         contents = list(e.iterdir())
         own = _entry_own(e)
         if any(p not in own for p in contents):
-            report['left_alone'].append({'kind': 'cache entry', 'path': rel(e), 'title': None,
-                                         'why': 'it holds files renders did not write there, or that changed since'})
+            report['left_alone'].append(
+                {
+                    'kind': 'cache entry',
+                    'path': rel(e),
+                    'title': None,
+                    'why': 'it holds files renders did not write there, or that changed since',
+                }
+            )
             continue
         size = sum(files.lstat(p).st_size for p in contents)
         if remove and not _remove_entry(e, report, rel):
@@ -507,11 +616,20 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
             if fd is not None:
                 files.let_go(fd)
             if state in ('busy', 'unlockable'):
-                report['not_removed'].append({'kind': 'cache entry', 'path': rel(e), 'error': 'a render is using it' if state == 'busy'
-                                              else 'its lock cannot be taken, so clean cannot tell whether a render is using it'})
+                report['not_removed'].append(
+                    {
+                        'kind': 'cache entry',
+                        'path': rel(e),
+                        'error': 'a render is using it'
+                        if state == 'busy'
+                        else 'its lock cannot be taken, so clean cannot tell whether a render is using it',
+                    }
+                )
                 continue
         cleared.add(e)
-        report['listed'].append({'kind': 'cache entry', 'path': rel(e), 'bytes': size, 'whole': True, 'kept_inside': []})
+        report['listed'].append(
+            {'kind': 'cache entry', 'path': rel(e), 'bytes': size, 'whole': True, 'kept_inside': []}
+        )
         report['bytes'] += size
     failed = set()
 
@@ -526,17 +644,28 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
         each again took twice as long for every level of nesting."""
         known = {} if known is None else known
         if f not in known:
-            known[f] = (f in plans and f not in failed and not plans[f]['stay'] and all(e in cleared for e in plans[f]['entries'])
-                        and all(whole(u, known) for u in plans[f]['inner'])
-                        and (plans[f]['kind'] != 'audition' or own_cache_goes(f)))
+            known[f] = (
+                f in plans
+                and f not in failed
+                and not plans[f]['stay']
+                and all(e in cleared for e in plans[f]['entries'])
+                and all(whole(u, known) for u in plans[f]['inner'])
+                and (plans[f]['kind'] != 'audition' or own_cache_goes(f))
+            )
         return known[f]
+
     # Deepest first, so that a round's render is gone before the round is looked at.
     for f in sorted(plans, key=lambda f: -len(f.parts)):
         plan = plans[f]
         known = {}  # whole(), worked out once for this folder and those inside it
         skip = set(plan['inner']) | set(plan['entries']) | ({f / 'cache'} if plan['kind'] == 'audition' else set())
-        emptied = {h for p in [x for x, _ in plan['take']] + [e for e in plan['entries'] if e in cleared] for h in p.parents if f in h.parents}
-        gone = 0   # what the removal has taken so far, for a folder it cannot finish
+        emptied = {
+            h
+            for p in [x for x, _ in plan['take']] + [e for e in plan['entries'] if e in cleared]
+            for h in p.parents
+            if f in h.parents
+        }
+        gone = 0  # what the removal has taken so far, for a folder it cannot finish
         if remove:
             try:
                 for p, entry in plan['take']:
@@ -550,23 +679,33 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
                     with suppress(OSError):
                         (f / 'cache').rmdir()  # an audition's own cache, once its entries are gone
                 _empty_folders(f, skip, plan['holders'], dict(plan['last']), emptied)
-                goes_whole = whole(f, known) and not files.occupied(f / 'cache') if plan['kind'] == 'audition' else whole(f, known)
+                goes_whole = (
+                    whole(f, known) and not files.occupied(f / 'cache')
+                    if plan['kind'] == 'audition'
+                    else whole(f, known)
+                )
                 if goes_whole:
                     # The records the plan named, and nothing found anew: a file that appeared since keeps the folder,
                     # which is then named as not removed.  Each must still be as the plan found it (a command writing
                     # into the folder meanwhile records its file there): one changed keeps them all, and the folder.
                     for p, was in plan['last']:
                         if files.occupied(p) and not files.unchanged(p, was):
-                            raise OSError(f'{p.relative_to(f).as_posix()} changed while clean ran; the folder stays with its records')
+                            raise OSError(
+                                f'{p.relative_to(f).as_posix()} changed while clean ran; the folder stays with its records'
+                            )
                     # And nothing but them is left: a file put there since the plan (a note saved meanwhile) keeps the
                     # folder with the records that name it, for the next clean.  They went first and the folder's
                     # removal then failed on it, leaving a folder no clean recognises.
                     # One that appears after this look, a moment before the folder goes, stays with
                     # it, and nothing of the tools' is left beside it.
                     planned = {p for p, _ in plan['last']}
-                    late = [p for p in files.tree(f) if p not in planned and not (p.parent == f and files.is_lock_file(p))] + files.links_in(f)
+                    late = [
+                        p for p in files.tree(f) if p not in planned and not (p.parent == f and files.is_lock_file(p))
+                    ] + files.links_in(f)
                     if late:
-                        raise OSError(f'{late[0].relative_to(f).as_posix()} appeared while clean ran; the folder stays with its records')
+                        raise OSError(
+                            f'{late[0].relative_to(f).as_posix()} appeared while clean ran; the folder stays with its records'
+                        )
                     # The file that names the folder's tool goes last of all: one of the others that cannot be removed
                     # leaves it, so the folder is still known for what it is.  Should one of these fail to go once the
                     # record is gone (the marker itself, held open by another program), what is left of them is
@@ -585,7 +724,9 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
             except OSError as e:
                 # A file another program holds open: the rest stays, its records with it, and the folder is named with what did go.
                 failed.add(f)
-                report['not_removed'].append({'kind': plan['kind'], 'path': rel(f), 'error': str(e), 'bytes_removed': gone})
+                report['not_removed'].append(
+                    {'kind': plan['kind'], 'path': rel(f), 'error': str(e), 'bytes_removed': gone}
+                )
                 report['bytes'] += gone
                 continue
             finally:
@@ -594,22 +735,49 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
         else:
             goes_whole = whole(f, known)
         # What stays: its own files no tool recorded (or changed since), and the folders inside it that stay.
-        stays = ([p.relative_to(root).as_posix() + '/' * _folder(p) for p in plan['stay']] + [rel(u) + '/' for u in plan['inner'] if not whole(u, known)]
-                 + [rel(e) + '/' for e in plan['entries'] if e not in cleared])   # a take a kept render plays, or one held
-        stays_in = lambda h: (any(s == h or h in s.parents for s in plan['stay']) or any(h in e.parents for e in plan['entries'] if e not in cleared)
-                          or any(u == h or h in u.parents for u in plan['inner'] if not whole(u, known)))
+        stays = (
+            [p.relative_to(root).as_posix() + '/' * _folder(p) for p in plan['stay']]
+            + [rel(u) + '/' for u in plan['inner'] if not whole(u, known)]
+            # a take a kept render plays, or one held
+            + [rel(e) + '/' for e in plan['entries'] if e not in cleared]
+        )
+        stays_in = lambda h: (
+            any(s == h or h in s.parents for s in plan['stay'])
+            or any(h in e.parents for e in plan['entries'] if e not in cleared)
+            or any(u == h or h in u.parents for u in plan['inner'] if not whole(u, known))
+        )
         # The records go with what they list: all of them with a folder that goes, else those of a sub-folder nothing stays in.
-        records = [was[0] for p, was in plan['last'] if was and (goes_whole or (p.parent != f and p.parent in emptied and not stays_in(p.parent))) and not (remove and files.occupied(p))]
+        records = [
+            was[0]
+            for p, was in plan['last']
+            if was
+            and (goes_whole or (p.parent != f and p.parent in emptied and not stays_in(p.parent)))
+            and not (remove and files.occupied(p))
+        ]
         if not goes_whole and not plan['take'] and not records:
             # Nothing of it goes, so it is not a folder removed.  A finished audition down to what it keeps is its end state
             # (every later clean listed it as one to remove: a run of 0.9.1); any other says what stays in it.
-            if not (plan['kind'] == 'audition' and not plan['inner'] and own_cache_goes(f)
-                    and all(p.parent == f and p.name in AUDITION_KEEPS for p in plan['stay'])):
-                report['left_alone'].append({'kind': plan['kind'], 'path': rel(f), 'title': None, 'why': 'what stays in it: '
-                                             + ', '.join(stays[:5]) + (f' and {len(stays) - 5} more' if len(stays) > 5 else '')})
+            if not (
+                plan['kind'] == 'audition'
+                and not plan['inner']
+                and own_cache_goes(f)
+                and all(p.parent == f and p.name in AUDITION_KEEPS for p in plan['stay'])
+            ):
+                report['left_alone'].append(
+                    {
+                        'kind': plan['kind'],
+                        'path': rel(f),
+                        'title': None,
+                        'why': 'what stays in it: '
+                        + ', '.join(stays[:5])
+                        + (f' and {len(stays) - 5} more' if len(stays) > 5 else ''),
+                    }
+                )
             continue
         size = plan['bytes'] + sum(records)
-        report['listed'].append({'kind': plan['kind'], 'path': rel(f), 'bytes': size, 'whole': goes_whole, 'kept_inside': stays[:20]})
+        report['listed'].append(
+            {'kind': plan['kind'], 'path': rel(f), 'bytes': size, 'whole': goes_whole, 'kept_inside': stays[:20]}
+        )
         report['bytes'] += size
     return report
 
@@ -619,26 +787,51 @@ def describe(report):
     for r in report['listed']:
         n, b = kinds.get(r['kind'], (0, 0))
         kinds[r['kind']] = (n + 1, b + r['bytes'])
-    plural = {'render': 'renders', 'round': 'rounds', 'audition': 'auditions', 'review': 'reviews', 'cache entry': 'cache entries'}
+    plural = {
+        'render': 'renders',
+        'round': 'rounds',
+        'audition': 'auditions',
+        'review': 'reviews',
+        'cache entry': 'cache entries',
+    }
     what = ', '.join(f'{n} {k if n == 1 else plural[k]} ({b / 1e9:.2f} GB)' for k, (n, b) in kinds.items()) or 'nothing'
     verb = 'Would remove' if report['dry_run'] else 'Removed'
-    lines = [f'{verb} {what} from {report["folder"]}: {report["bytes"] / 1e9:.2f} GB in all.',
-             'Kept: ' + '; '.join(report['kept']) + f'; the {report["cache_entries_kept"]} cache entries they use.']
-    shown = sorted(report['listed'], key=lambda r: r['kind'] == 'cache entry')   # the folders first: an agent checks those by name
+    lines = [
+        f'{verb} {what} from {report["folder"]}: {report["bytes"] / 1e9:.2f} GB in all.',
+        'Kept: ' + '; '.join(report['kept']) + f'; the {report["cache_entries_kept"]} cache entries they use.',
+    ]
+    # the folders first: an agent checks those by name
+    shown = sorted(report['listed'], key=lambda r: r['kind'] == 'cache entry')
     for r in shown[:20]:
-        part = '' if r['whole'] else ' (in part: ' + ', '.join(r['kept_inside'][:5]) + (' and more' if len(r['kept_inside']) > 5 else '') + ' stay)'
+        part = (
+            ''
+            if r['whole']
+            else ' (in part: '
+            + ', '.join(r['kept_inside'][:5])
+            + (' and more' if len(r['kept_inside']) > 5 else '')
+            + ' stay)'
+        )
         lines.append(f'- {r["kind"]}: {r["path"]} ({r["bytes"] / 1e6:.0f} MB){part}')
     if len(report['listed']) > 20:
         lines.append(f'- and {len(report["listed"]) - 20} more (--json lists every one)')
     if report['left_alone']:
-        lines.append(f'Left alone ({len(report["left_alone"])}): ' + '; '.join(
-            f'{x["kind"]} {x["path"]} ({x["why"]}{": " + repr(x["title"]) if x.get("title") else ""})' for x in report['left_alone'][:10])
-            + (f'; and {len(report["left_alone"]) - 10} more' if len(report['left_alone']) > 10 else ''))
+        lines.append(
+            f'Left alone ({len(report["left_alone"])}): '
+            + '; '.join(
+                f'{x["kind"]} {x["path"]} ({x["why"]}{": " + repr(x["title"]) if x.get("title") else ""})'
+                for x in report['left_alone'][:10]
+            )
+            + (f'; and {len(report["left_alone"]) - 10} more' if len(report['left_alone']) > 10 else '')
+        )
     for r in report['not_removed']:
-        lines.append(f'Not removed, {r["kind"]} {r["path"]}: {r["error"]} (close what holds it open and run clean again)')
+        lines.append(
+            f'Not removed, {r["kind"]} {r["path"]}: {r["error"]} (close what holds it open and run clean again)'
+        )
     if any(not r['whole'] for r in report['listed']):
-        lines.append('A folder listed "in part" keeps what the tools did not write there, or that changed since, and the '
-                     'folders inside it that stay; its records stay with them.')
+        lines.append(
+            'A folder listed "in part" keeps what the tools did not write there, or that changed since, and the '
+            'folders inside it that stay; its records stay with them.'
+        )
     if report['dry_run'] and report['listed']:
         lines.append('Nothing was removed: check the list, then run the same command with --remove.')
     return files.joined(lines)

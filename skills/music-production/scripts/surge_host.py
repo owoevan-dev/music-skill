@@ -23,6 +23,7 @@ The licence text is in ../LICENSES/GPL-3.0-or-later.txt.
 
 Usage: python surge_host.py <job.json>
 """
+
 import json
 import struct
 import sys
@@ -33,8 +34,16 @@ def write_float_wav(path, x, rate):
     raw = x.astype('<f4').tobytes()
     fmt = struct.pack('<HHIIHH', 3, x.shape[1], rate, rate * x.shape[1] * 4, x.shape[1] * 4, 32)
     with Path(path).open('wb') as f:
-        f.write(b'RIFF' + struct.pack('<I', 36 + len(raw)) + b'WAVEfmt ' + struct.pack('<I', 16) + fmt
-                + b'data' + struct.pack('<I', len(raw)) + raw)
+        f.write(
+            b'RIFF'
+            + struct.pack('<I', 36 + len(raw))
+            + b'WAVEfmt '
+            + struct.pack('<I', 16)
+            + fmt
+            + b'data'
+            + struct.pack('<I', len(raw))
+            + raw
+        )
 
 
 def main(job_file):
@@ -44,11 +53,14 @@ def main(job_file):
     import numpy as np
     import pedalboard
     from musiclib.surge import with_patch
+
     try:  # no description of all parameters at load (no initial values are given here)
         from pedalboard import _pedalboard as pb
+
         describe = pb._PythonExternalPluginMixin.__set_initial_parameter_values__
-        pb._PythonExternalPluginMixin.__set_initial_parameter_values__ = (
-            lambda self, values: describe(self, values) if values else None)
+        pb._PythonExternalPluginMixin.__set_initial_parameter_values__ = lambda self, values: (
+            describe(self, values) if values else None
+        )
         name_of = pb.to_python_parameter_name
     except AttributeError:
         name_of = None
@@ -69,6 +81,7 @@ def main(job_file):
 
     def set_raw(name, value):
         (named[name] if named else synth.parameters[name]).raw_value = value
+
     for k, v in job['macros'].items():
         set_raw(f'm{k}', float(v))
     for scene in 'ab':
@@ -76,7 +89,7 @@ def main(job_file):
             set_raw(f'{scene}_pitch_bend_{way}_range', job['bend_range'] / 24)
     events = [(bytes.fromhex(data), seconds) for data, seconds in job['events']]
     out = synth(events, duration=job['duration'], sample_rate=rate, num_channels=2, buffer_size=512, reset=False)
-    x = np.asarray(out, dtype=np.float32).T[job['trim']:]
+    x = np.asarray(out, dtype=np.float32).T[job['trim'] :]
     if not np.isfinite(x).all():
         raise SystemExit('non-finite samples')
     write_float_wav(job['out'], x, rate)

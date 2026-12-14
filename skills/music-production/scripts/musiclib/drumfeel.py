@@ -8,12 +8,13 @@ off-beat closed hi-hats a step under the on-beat ones, by a table of styles.
 - Every other style, and every bar not in 4/4: nothing.
 
 The roles come from the key that plays (kits.roles: a drum machine, or a kit that follows the General MIDI drum map;
-any other kit is left as written).  The depth (C6) scales the milliseconds and the steps.  Each delay is then bounded on
-the played grid: it keeps the stroke's order with the strokes around it on its key and at least 15 ms from them, or their
-written gap where that was smaller (a flam stays two strokes), else it is shortened, to nothing where nothing fits, and
-it stays inside validation's 100 ms.  The hi-hats are lowered only where the part's `performance.shaped` does not name
-`cymbals` and a section's closed hi-hats all have one velocity (nothing shaped them: accents written by hand stay); every
-velocity changed is rounded and kept in 1-127.  Fixed offsets, nothing random."""
+any other kit is left as written).  The depth (perform.depth) scales the milliseconds and the steps.  Each delay is then
+bounded on the played grid: it keeps the stroke's order with the strokes around it on its key and at least 15 ms from
+them, or their written gap where that was smaller (a flam stays two strokes), else it is shortened, to nothing where
+nothing fits, and it stays inside validation's 100 ms.  The hi-hats are lowered only where the part's
+`performance.shaped` does not name `cymbals` and a section's closed hi-hats all have one velocity (nothing shaped them:
+accents written by hand stay); every velocity changed is rounded and kept in 1-127.  Fixed offsets, nothing random."""
+
 import bisect
 
 ROCK_POP = ('rock', 'pop', 'jpop')
@@ -21,13 +22,14 @@ BACKBEAT_MS = 4.0
 HALF_TIME_MS = 8.0
 FUNK_MS = 3.0
 HAT_STEPS = 10
-CLEAR_S = .015
+CLEAR_S = 0.015
 TIMING_LIMIT_MS = 99.0
 
 
 def feel_of(project):
     """('rock-pop' | 'funk' | None) for the style the project names."""
     from .conductor import style_entry
+
     entry = style_entry(project)
     if entry == 'jazz/funk':
         return 'funk'
@@ -51,8 +53,9 @@ def _bars(t, clock, roles):
 def _bounded(t, n, delay_ms, clock, key_of):
     """The largest delay up to `delay_ms` that keeps the stroke's order and distance with its neighbours on its key."""
     from .played import onset_seconds, swung
+
     perf, sw = t['performance']['notes'], t['performance'].get('swing')
-    at = lambda m: onset_seconds(t, m, clock)                               # as played: swing, timing, offset
+    at = lambda m: onset_seconds(t, m, clock)  # as played: swing, timing, offset
     written = lambda m: clock.seconds(swung(m['on'], sw, clock.beats_per_bar))
     same = sorted((m for m in t['notes'] if key_of(m) == key_of(n)), key=lambda m: (m['on'], m['id']))
     i = same.index(n)
@@ -66,9 +69,10 @@ def _bounded(t, n, delay_ms, clock, key_of):
 
 
 def apply(played, t, font, clock, record, note, switched_off):
-    """C5 on one part (perform's `note` and `switched_off`)."""
+    """The drums' defaults on one part (perform's `note` and `switched_off`)."""
     from . import kits
     from .review import unpitched
+
     if not t['notes'] or not unpitched(t):
         return
     kind = feel_of(played)
@@ -82,19 +86,22 @@ def apply(played, t, font, clock, record, note, switched_off):
     mapped = {int(k): v for k, v in (t.get('key_map') or {}).items()}
     key_of = lambda m: mapped.get(m['pitch'], m['pitch'])
     from .conductor import style_entry
+
     rock = style_entry(played).split('/')[0] == 'rock'
     perf, depth = t['performance']['notes'], record['depth']
     from .conductor import feel_factor
-    feel = feel_factor(played)                 # C6: 0 on the grid, 1.3 where the plan says "free"
+
+    feel = feel_factor(played)  # 0 on the grid, 1.3 where the plan says "free"
     delayed, lowered = 0, 0
     for bar, strokes in sorted(_bars(t, clock, roles).items()):
         snares = [(n, into) for n, role, into in strokes if role == 'snare']
 
-        def on(beat):   # the snares on a beat of the bar, counted from 0
+        def on(beat):  # the snares on a beat of the bar, counted from 0
             return [n for n, into in snares if abs(into - beat) < 1e-6]
+
         if kind == 'funk':
             targets, ms = on(1) + on(3), FUNK_MS
-        elif rock and on(2) and not (on(1) or on(3)):   # half time: the snare on beat 3 alone
+        elif rock and on(2) and not (on(1) or on(3)):  # half time: the snare on beat 3 alone
             targets, ms = on(2), HALF_TIME_MS
         else:
             targets, ms = on(1) + on(3), BACKBEAT_MS
@@ -111,7 +118,7 @@ def apply(played, t, font, clock, record, note, switched_off):
 
 def _hats(played, t, clock, roles, steps):
     """Lower the off-beat closed hi-hats of each section whose closed hi-hats all share one velocity, by steps(beat) at
-    each (C6: none in a section on the grid)."""
+    each (none in a section on the grid)."""
     perf = t['performance']['notes']
     bounds = [clock.bar_beat(s['start_bar']) for s in played['sections']]
     by_section = {}
@@ -128,7 +135,7 @@ def _hats(played, t, clock, roles, steps):
         if len({perf[n['id']]['velocity'] for n, _ in hats}) != 1:
             continue
         for n, into in hats:
-            if abs((into % 1) - .5) < 1e-6 and steps(n['on']) > 0:
+            if abs((into % 1) - 0.5) < 1e-6 and steps(n['on']) > 0:
                 perf[n['id']]['velocity'] = int(max(1, min(127, round(perf[n['id']]['velocity'] - steps(n['on'])))))
                 lowered += 1
     return lowered

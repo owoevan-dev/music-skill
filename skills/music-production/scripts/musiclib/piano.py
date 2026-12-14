@@ -10,27 +10,41 @@ bank's programs 0-5 among them; never a program number on another bank).  Withou
   up when the part's last key is released as played (its gate shortening it).
 In a part of role melody, and in a part where the plan's `leads` names it (over its section, or over its span where the
 lead is carried in turn: plan.lead_regions), the highest of the notes begun within 1/96 beat of each other gains 8
-velocity steps times the piece's depth (C6; none in a section on the grid, 1.3 times in one the plan calls "free"; to 127
-at most), unless the chord's velocities already differ by 8 or more.  60 ms and 8 steps are this
-skill's choice; no earlier attack is claimed for the melody."""
+velocity steps times the piece's depth (perform.depth; none in a section on the grid, 1.3 times in one the plan calls
+"free"; to 127 at most), unless the chord's velocities already differ by 8 or more.  60 ms and 8 steps are this skill's
+choice; no earlier attack is claimed for the melody."""
+
 import bisect
 
-TRUSTED = {'Grand Piano', 'Bright Grand Piano', 'Electric Grand', 'Honky-Tonk Piano', 'Tine Electric Piano',
-           'FM Electric Piano', 'Grand Steinway B', 'Osiris Piano', 'Osiris Piano Pedal', 'Upright Piano', 'FM Piano TX81Z',
-           'FM Piano 1 TX81Z'}
-CATCH_S = .060        # the pedal pressed again this long after a change, on the played clock
+TRUSTED = {
+    'Grand Piano',
+    'Bright Grand Piano',
+    'Electric Grand',
+    'Honky-Tonk Piano',
+    'Tine Electric Piano',
+    'FM Electric Piano',
+    'Grand Steinway B',
+    'Osiris Piano',
+    'Osiris Piano Pedal',
+    'Upright Piano',
+    'FM Piano TX81Z',
+    'FM Piano 1 TX81Z',
+}
+CATCH_S = 0.060  # the pedal pressed again this long after a change, on the played clock
 MELODY_STEPS = 8
 TOGETHER = 1 / 96
 
 
 def is_piano(t, name):
     from .review import unpitched
+
     return t.get('engine') == 'soundfont' and not unpitched(t) and bool(t['notes']) and name in TRUSTED
 
 
 def _changes(played, t, clock):
     """The beats the pedal is lifted at: each change of chord symbol where the song has harmony, else each new lowest note."""
     from . import harmony
+
     line = harmony.timeline(played, clock)
     if line:
         out, last = [], None
@@ -56,15 +70,21 @@ def _on_grid(played):
     """beat -> whether the section holding it stays on the grid (the conductor's reading of style and plan `feel`)."""
     from . import conductor
     from .played import Clock
+
     clock = Clock(played)
     grid = conductor.grid_style(played)
-    feel = {e.get('section'): e.get('feel') for e in ((played.get('plan') or {}).get('sections') or []) if isinstance(e, dict)}
+    feel = {
+        e.get('section'): e.get('feel')
+        for e in ((played.get('plan') or {}).get('sections') or [])
+        if isinstance(e, dict)
+    }
     secs = played['sections']
     bounds = [clock.bar_beat(s['start_bar']) for s in secs]
 
     def at(beat):
         sid = secs[max(0, bisect.bisect_right(bounds, beat + 1e-9) - 1)]['id']
         return feel.get(sid) == 'grid' or (grid and feel.get(sid) != 'free')
+
     return at, bounds
 
 
@@ -76,9 +96,10 @@ def pedal(played, t, clock):
     # swing, never past the piece's end): the pedal does not hold a short final chord to its written end (a
     # cadence at gate .5 was held half a second longer; a gate read in beats missed a 120 to 60 BPM change)
     from .played import TPQ, performed
+
     try:
         released = max(n['end_tick'] for n in performed(t, clock)) / TPQ
-    except ValueError:   # (a part validation refuses as played is refused later, with its own message)
+    except ValueError:  # (a part validation refuses as played is refused later, with its own message)
         released = min(clock.total_beats, end)
     # a passage cut from a piece in which this part goes on after it keeps the pedal going to its end, as the piece's pedal
     # does there: changes up to the end lift and catch it, and it lifts at the end (by the part, not the
@@ -86,8 +107,11 @@ def pedal(played, t, clock):
     prep = (played.get('performance') or {}).get('prepared')
     if isinstance(prep, dict):
         goes_on = prep.get('continues')
-        open_end = (t['id'] in goes_on) if isinstance(goes_on, list) else (
-            prep.get('first_bar', 1) - 1 + prep.get('bars', 0) < prep.get('piece_bars', 10 ** 9))
+        open_end = (
+            (t['id'] in goes_on)
+            if isinstance(goes_on, list)
+            else (prep.get('first_bar', 1) - 1 + prep.get('bars', 0) < prep.get('piece_bars', 10**9))
+        )
     else:
         open_end = False
     if open_end:
@@ -98,10 +122,14 @@ def pedal(played, t, clock):
     # (a gate of 1.25 held the pedal down 4.75 beats into a grid section the written notes ended at)
     grid_edges = [e for e in bounds if onsets[0] < e < max(end, released) - 1e-9 and grid_at(e)]
     events = []
-    for b in sorted(set(_changes(played, t, clock)) | {onsets[0]}):   # (caught at the part's first onset too)
+    for b in sorted(set(_changes(played, t, clock)) | {onsets[0]}):  # (caught at the part's first onset too)
         if b < onsets[0] - 1e-9 or b >= end - 1e-9 or grid_at(b):
             continue
-        nxt = onsets[bisect.bisect_right(onsets, b + 1e-9)] if bisect.bisect_right(onsets, b + 1e-9) < len(onsets) else end
+        nxt = (
+            onsets[bisect.bisect_right(onsets, b + 1e-9)]
+            if bisect.bisect_right(onsets, b + 1e-9) < len(onsets)
+            else end
+        )
         down = min(clock.beat(clock.seconds(b) + CATCH_S), nxt)
         events.append([round(b, 6), 64, 0])
         # no catch on or past the start of a section on the grid, where the pedal stays up (a pickup's catch
@@ -111,7 +139,7 @@ def pedal(played, t, clock):
             events.append([round(down, 6), 64, 127])
     if not any(e[2] == 127 for e in events):
         return []
-    for edge in grid_edges:                               # up where a section on the grid begins
+    for edge in grid_edges:  # up where a section on the grid begins
         events.append([round(edge, 6), 64, 0])
     # never past the piece's last beat, where validation keeps a controller: a gate over 1 releases a last key after its
     # written end (a gate of 1.02 put the lift at 48.0137 of 48 beats and the
@@ -123,10 +151,11 @@ def pedal(played, t, clock):
 
 def melody_voice(played, t, depth=1.0):
     """Raise the highest note of each chord the part plays where it leads (a part of role melody everywhere, another
-    where the plan names it) by MELODY_STEPS times the depth and the section's feel (C6: none on the grid, 1.3 times
-    where "free"); returns how many chords."""
+    where the plan names it) by MELODY_STEPS times the depth and the section's feel (none on the grid, 1.3 times where
+    "free"); returns how many chords."""
     from .conductor import feel_factor
     from .plan import lead_of, lead_regions
+
     feel = feel_factor(played)
     regions = lead_regions(played)
     if t.get('role') != 'melody' and not any(part == t['id'] for _, _, part in regions):
@@ -152,7 +181,7 @@ def melody_voice(played, t, depth=1.0):
 
 
 def apply(played, t, name, clock, record, note, switched_off):
-    """C3 on one part (perform's `note` and `switched_off`)."""
+    """The piano's defaults on one part (perform's `note` and `switched_off`)."""
     if not is_piano(t, name):
         return
     if switched_off(played, t, 'piano'):

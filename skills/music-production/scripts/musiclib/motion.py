@@ -68,34 +68,62 @@ the note caught it; a gate of about two times a second or slower whose silence h
 reads shallower than it is (the level is read over 30 ms); a pitch that swings more than a semitone either way counts as
 steps, and a figure whose other notes lie a fifth or an octave from the pitch it holds most can read none.  (These
 were found with tones of known course.)"""
+
 import math
 
 import numpy as np
 
-HOP = .01                 # frame step, seconds
-SETTLE = .15              # seconds after the half-peak before the swings are read
-QUIET_DB = 40.0           # frames this far under the held part's peak are left out of the swings
-ONSET = .08               # seconds read for a pitch blip, from the first frame within READABLE_DB of the peak
+HOP = 0.01  # frame step, seconds
+SETTLE = 0.15  # seconds after the half-peak before the swings are read
+QUIET_DB = 40.0  # frames this far under the held part's peak are left out of the swings
+ONSET = 0.08  # seconds read for a pitch blip, from the first frame within READABLE_DB of the peak
 READABLE_DB = 30.0
-STEPS_PCT = 20.0          # share of clear frames over a semitone from the median pitch that makes a patch step
-LINES = {'decays': -12.0, 'darkens': -1.0, 'brightens': 1.0, 'pitch blip': 100.0, 'level swings': 6.0, 'pitch swings': 20.0,
-         'brightness swings': 1.0, 'inharmonic': 30.0}
-WORDS = ('decays', 'darkens', 'brightens', 'pitch blip', 'pitch steps', 'level swings', 'pitch swings', 'brightness swings',
-         'inharmonic')
-FIGURES = {'decays': 'hold_end_db', 'darkens': 'centroid_drift_oct', 'brightens': 'centroid_drift_oct',
-           'pitch blip': 'onset_pitch_cents', 'pitch steps': 'pitch_steps_pct', 'level swings': 'level_swing_db',
-           'pitch swings': 'pitch_swing_cents', 'brightness swings': 'centroid_swing_oct', 'inharmonic': 'inharmonic_pct'}
+STEPS_PCT = 20.0  # share of clear frames over a semitone from the median pitch that makes a patch step
+LINES = {
+    'decays': -12.0,
+    'darkens': -1.0,
+    'brightens': 1.0,
+    'pitch blip': 100.0,
+    'level swings': 6.0,
+    'pitch swings': 20.0,
+    'brightness swings': 1.0,
+    'inharmonic': 30.0,
+}
+WORDS = (
+    'decays',
+    'darkens',
+    'brightens',
+    'pitch blip',
+    'pitch steps',
+    'level swings',
+    'pitch swings',
+    'brightness swings',
+    'inharmonic',
+)
+FIGURES = {
+    'decays': 'hold_end_db',
+    'darkens': 'centroid_drift_oct',
+    'brightens': 'centroid_drift_oct',
+    'pitch blip': 'onset_pitch_cents',
+    'pitch steps': 'pitch_steps_pct',
+    'level swings': 'level_swing_db',
+    'pitch swings': 'pitch_swing_cents',
+    'brightness swings': 'centroid_swing_oct',
+    'inharmonic': 'inharmonic_pct',
+}
 RATES = {'level swings': 'level_swing_hz', 'pitch swings': 'pitch_swing_hz', 'brightness swings': 'centroid_swing_hz'}
-FLOORS = {'level': 1.0, 'pitch': 5.0, 'centroid': .1}   # dB, cents, octaves: the least swing a rate is given for
-GAP = 4                   # frames a pitch may go unheard and the swing still be followed across (40 ms)
-AGREE = 50.0              # cents within which the pitch track's median and the measured pitch are taken to agree
-LOWEST = 50.0             # Hz: no inharmonic share where either reference lies under it
-NEAR = 40.0               # cents from a harmonic within which a peak counts as on it
-ASTRAY = 150.0            # cents from an octave or two off within which a track reading is the track's own error
-SEMITONE = 100.0          # cents off the median over which a track reading under a vibrato is another note
-BAND = (45.0, 8000.0)     # Hz: where a peak must be placed to count in the inharmonic share
-FRAME = 4096 / 48000      # seconds: the inharmonic share's frames, 85 ms at any rate
-NO_PITCH = dict(pitch_steps_pct=None, pitch_swing_cents=None, pitch_swing_hz=None, onset_pitch_cents=None, inharmonic_pct=None)
+FLOORS = {'level': 1.0, 'pitch': 5.0, 'centroid': 0.1}  # dB, cents, octaves: the least swing a rate is given for
+GAP = 4  # frames a pitch may go unheard and the swing still be followed across (40 ms)
+AGREE = 50.0  # cents within which the pitch track's median and the measured pitch are taken to agree
+LOWEST = 50.0  # Hz: no inharmonic share where either reference lies under it
+NEAR = 40.0  # cents from a harmonic within which a peak counts as on it
+ASTRAY = 150.0  # cents from an octave or two off within which a track reading is the track's own error
+SEMITONE = 100.0  # cents off the median over which a track reading under a vibrato is another note
+BAND = (45.0, 8000.0)  # Hz: where a peak must be placed to count in the inharmonic share
+FRAME = 4096 / 48000  # seconds: the inharmonic share's frames, 85 ms at any rate
+NO_PITCH = dict(
+    pitch_steps_pct=None, pitch_swing_cents=None, pitch_swing_hz=None, onset_pitch_cents=None, inharmonic_pct=None
+)
 
 
 def channels_of(y):
@@ -126,22 +154,22 @@ def swing(series, floor=0.0, lo=1.5, hi=20.0):
     if len(s) < 30:
         return None, None
     t = np.arange(len(s))
-    r = s - np.polyval(np.polyfit(t, s, 2), t)   # a curve taken out: a decay, a swell, the bend of a slow sweep
+    r = s - np.polyval(np.polyfit(t, s, 2), t)  # a curve taken out: a decay, a swell, the bend of a slow sweep
     spread = float(np.percentile(r, 95) - np.percentile(r, 5))
-    ac = np.correlate(r, r, 'full')[len(r) - 1:]
+    ac = np.correlate(r, r, 'full')[len(r) - 1 :]
     if ac[0] <= 0 or spread < floor:
         return spread, None
     ac = ac / ac[0]
     first, last = max(1, int(math.ceil(1 / hi / HOP))), min(len(ac) - 1, int(1 / lo / HOP))
-    peaks = [k for k in range(first, last) if ac[k] > .3 and ac[k] >= ac[k - 1] and ac[k] >= ac[k + 1]]
+    peaks = [k for k in range(first, last) if ac[k] > 0.3 and ac[k] >= ac[k - 1] and ac[k] >= ac[k + 1]]
     if not peaks:
         return spread, None
     best = max(ac[k] for k in peaks)
-    k = next(k for k in peaks if ac[k] >= .9 * best)   # the period, not a ripple before it nor a multiple of it
+    k = next(k for k in peaks if ac[k] >= 0.9 * best)  # the period, not a ripple before it nor a multiple of it
     return spread, round(1 / (k * HOP), 1)
 
 
-def pitch_track(mono, rate, f0, start, stop, window=.04, span=2.0):
+def pitch_track(mono, rate, f0, start, stop, window=0.04, span=2.0):
     """Cents against f0 for each 10 ms frame from `start` to `stop` (frame indices), None where no periodicity stands
     out: the normalized cross-correlation of a window (`window` seconds, at least one and a half periods) with the signal
     after it, over lags from 1/span to span times the period, its first peak nearly as strong as the best taken where it
@@ -152,7 +180,7 @@ def pitch_track(mono, rate, f0, start, stop, window=.04, span=2.0):
     size = 1 << int(math.ceil(math.log2(w + hi + 1)))
     out = []
     for i in range(start, stop):
-        seg = mono[i * hop:i * hop + w + hi + 1]
+        seg = mono[i * hop : i * hop + w + hi + 1]
         if len(seg) < w + hi + 1:
             out.append(None)
             continue
@@ -162,23 +190,23 @@ def pitch_track(mono, rate, f0, start, stop, window=.04, span=2.0):
         if ea <= 1e-12:
             out.append(None)
             continue
-        r = np.fft.irfft(np.conj(np.fft.rfft(a, size)) * np.fft.rfft(seg, size), size)[:hi + 1]
-        sq = np.concatenate(([0.0], np.cumsum(seg ** 2)))
+        r = np.fft.irfft(np.conj(np.fft.rfft(a, size)) * np.fft.rfft(seg, size), size)[: hi + 1]
+        sq = np.concatenate(([0.0], np.cumsum(seg**2)))
         eb = sq[np.arange(hi + 1) + w] - sq[np.arange(hi + 1)]
         nsdf = 2 * r / np.maximum(ea + eb, 1e-30)
-        part = nsdf[lo:hi + 1]
+        part = nsdf[lo : hi + 1]
         best = int(np.argmax(part))
-        if part[best] < .6:
+        if part[best] < 0.6:
             out.append(None)
             continue
         k = lo + best
         for j in range(1, best):
-            if part[j] >= .9 * part[best] and part[j] >= part[j - 1] and part[j] >= part[j + 1]:
+            if part[j] >= 0.9 * part[best] and part[j] >= part[j - 1] and part[j] >= part[j + 1]:
                 k = lo + j
                 break
         y0, y1, y2 = nsdf[k - 1], nsdf[k], nsdf[min(k + 1, hi)]
         d = (y0 - y2) / (2 * (y0 - 2 * y1 + y2)) if (y0 - 2 * y1 + y2) else 0.0
-        out.append(1200 * math.log2(rate / (k + max(-.5, min(.5, d))) / f0))
+        out.append(1200 * math.log2(rate / (k + max(-0.5, min(0.5, d))) / f0))
     return out
 
 
@@ -193,7 +221,7 @@ def centroid_track(y, rate, start, stop):
     band = (f >= 50) & (f <= 16000)
     cs = []
     for i in range(start, stop):
-        seg = ch[i * hop:i * hop + n]
+        seg = ch[i * hop : i * hop + n]
         if len(seg) < n:
             cs.append(None)
             continue
@@ -232,12 +260,16 @@ def inharmonic_share(y, rate, f0, a, b, course=None, first=0, moving=False, low=
     low = low or f0
     on = off = 0.0
     for at in range(a, b - n + 1, n // 2):
-        heard = None if course is None else [c for c in course[max(0, at // hop - first):max(0, (at + n) // hop - first)] if c is not None]
+        heard = (
+            None
+            if course is None
+            else [c for c in course[max(0, at // hop - first) : max(0, (at + n) // hop - first)] if c is not None]
+        )
         moved = frame_shift(heard, moving, narrow, low)
         if moved is None:
             continue
         ref = f0 * moved
-        p = (np.abs(np.fft.rfft(ch[at:at + n] * win[:, None], axis=0)) ** 2).sum(axis=1)
+        p = (np.abs(np.fft.rfft(ch[at : at + n] * win[:, None], axis=0)) ** 2).sum(axis=1)
         for freq, power in peaks(p, f, min(BAND[1], 16 * 2 ** (NEAR / 1200) * low * moved)):
             if abs(1200 * math.log2(freq / (max(1, round(freq / ref)) * ref))) > NEAR:
                 off += power
@@ -292,7 +324,7 @@ def peaks(p, f, top):
             continue
         lo_k = min(int(np.searchsorted(f, f[k] / 2 ** (1 / 6))), k - 6)
         hi_k = max(int(np.searchsorted(f, f[k] * 2 ** (1 / 6))), k + 7)
-        if db[k] >= np.median(db[max(0, lo_k):hi_k]) + 10:
+        if db[k] >= np.median(db[max(0, lo_k) : hi_k]) + 10:
             found.append(k)
     kept, claims = [], {}
     for k in found:
@@ -300,10 +332,10 @@ def peaks(p, f, top):
         if beside:
             away = -1 if min(beside, key=abs) > 0 else 1
             r = math.sqrt(float(p[k + away] / p[k])) if p[k] > 0 else 0.0
-            place = k + away * max(-.5, min(.5, (2 * r - 1) / (1 + r)))
+            place = k + away * max(-0.5, min(0.5, (2 * r - 1) / (1 + r)))
         else:
             y0, y1, y2 = db[k - 1], db[k], db[k + 1]
-            place = k + max(-.5, min(.5, (y0 - y2) / (2 * (y0 - 2 * y1 + y2)) if (y0 - 2 * y1 + y2) else 0.0))
+            place = k + max(-0.5, min(0.5, (y0 - y2) / (2 * (y0 - 2 * y1 + y2)) if (y0 - 2 * y1 + y2) else 0.0))
         freq = place * step
         if freq < BAND[0] or freq > top:
             continue
@@ -315,7 +347,9 @@ def peaks(p, f, top):
                 falls.append(j)
                 j += way
         for j in falls:
-            claims.setdefault(j, []).append((len(kept), float(p[k]) * max(lobe(j - place), 1e-9) / max(lobe(k - place), 1e-9)))
+            claims.setdefault(j, []).append(
+                (len(kept), float(p[k]) * max(lobe(j - place), 1e-9) / max(lobe(k - place), 1e-9))
+            )
         kept.append(freq)
     power = [0.0] * len(kept)
     for j, who in claims.items():
@@ -333,15 +367,16 @@ def lobe(d):
     if d < 1e-9:
         return 1.0
     if abs(d - 1) < 1e-9:
-        return .25
+        return 0.25
     return (math.sin(math.pi * d) / (math.pi * d * (1 - d * d))) ** 2
 
 
-def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
+def measure(y, rate, pitch, ratio=None, lead=0.05, hold=1.2):
     """The figures of one playing of a probe note: `pitch` the MIDI note played at `lead` seconds and released `hold`
     seconds later; `ratio` the catalog's measured pitch against it (None: no clear pitch, so no pitch figures)."""
     ch = channels_of(y)
-    env = envelope_db(ch, rate, max(.03, 2 / (440 * 2 ** ((pitch - 69) / 12))))   # two periods of the note played, 30 ms at least
+    # two periods of the note played, 30 ms at least
+    env = envelope_db(ch, rate, max(0.03, 2 / (440 * 2 ** ((pitch - 69) / 12))))
     on, off = int(round(lead / HOP)), min(len(env), int(round((lead + hold) / HOP)))
     held = env[on:off]
     if len(held) == 0 or held.max() <= -100:
@@ -367,9 +402,13 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
     # that swings at a rate; and a silence at the end longer than every one the level came back from (by 50 ms) is the sound
     # stopped, read over the last 300 ms.  A shot, one echo and then 410 ms of silence had read as holding its level
     back = sorted(g for g in gaps if g > 3)
-    gated = len(back) >= 2 and back[-2] >= .7 * back[-1]
-    tail = 30 if run > max(gaps) + 5 else max(30, back[-1] + 10 if gated else 0, int(math.ceil(1 / lhz / HOP)) if lhz else 0)
-    first, last = env[half:min(off, half + 15)], env[max(half, off - tail):off]
+    gated = len(back) >= 2 and back[-2] >= 0.7 * back[-1]
+    tail = (
+        30
+        if run > max(gaps) + 5
+        else max(30, back[-1] + 10 if gated else 0, int(math.ceil(1 / lhz / HOP)) if lhz else 0)
+    )
+    first, last = env[half : min(off, half + 15)], env[max(half, off - tail) : off]
     out = {'hold_end_db': round(float(np.percentile(last, 90) - np.percentile(first, 90)), 1)}
     out['level_swing_db'], out['level_swing_hz'] = (None if ld is None else round(ld, 1)), lhz
     cent = centroid_track(ch, rate, start, off)
@@ -384,7 +423,8 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
     out.update(NO_PITCH)
     if not ratio:
         return out
-    mono = ch[:, int(np.argmax((ch[int(lead * rate):int((lead + hold) * rate)] ** 2).sum(axis=0)))]   # the louder channel
+    # the louder channel
+    mono = ch[:, int(np.argmax((ch[int(lead * rate) : int((lead + hold) * rate)] ** 2).sum(axis=0)))]
     f0 = 440 * 2 ** ((pitch - 69) / 12) * ratio
     track = pitch_track(mono, rate, f0, start, off)
     heard = [(i, c) for i, c in zip(range(start, off), track) if c is not None and env[i] >= peak - QUIET_DB]
@@ -413,7 +453,11 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
         out['pitch_swing_cents'], out['pitch_swing_hz'] = (None if pc is None else round(pc, 1)), phz
     centre = f0 * 2 ** (mid / 1200)
     readable = next((i for i in range(on, off) if env[i] >= peak - READABLE_DB), half)
-    early = [c for c in pitch_track(mono, rate, centre, readable, readable + int(round(ONSET / HOP)), window=.01, span=1.5) if c is not None]
+    early = [
+        c
+        for c in pitch_track(mono, rate, centre, readable, readable + int(round(ONSET / HOP)), window=0.01, span=1.5)
+        if c is not None
+    ]
     out['onset_pitch_cents'] = round(max(abs(c) for c in early), 1) if early else None
     # two references, the measured pitch and the track's median (the module's docstring), read on the same peaks (up to
     # the lower one's 16th harmonic): each moved frame by frame with a vibrato heard where the track agrees, else held
@@ -422,7 +466,7 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
     if min(f0, centre) < LOWEST:
         return out
     a_s, b_s = int(start * HOP * rate), int(off * HOP * rate)
-    reach = max(.04, 1.5 / f0) + 1 / centre   # seconds a track value is read over: its window and a period
+    reach = max(0.04, 1.5 / f0) + 1 / centre  # seconds a track value is read over: its window and a period
     vibrato = (out['pitch_swing_cents'] or 0) >= LINES['pitch swings'] and out['pitch_swing_hz'] is not None
     # reading over `reach` narrows a swing of rate R by sinc(R x reach): R the swing's own or the one its crossings of its
     # middle give (each a move from a quarter of its half-swing, five cents at least, under its middle to as far over it,
@@ -451,11 +495,31 @@ def measure(y, rate, pitch, ratio=None, lead=.05, hold=1.2):
     # frames out.  Moving references test them all: to a reference that follows the track, a reading an octave off is
     # another note (a frame holding the end of an accented note 1,100 cents up had kept one reading and read 52%)
     moving = vibrato and abs(mid) <= AGREE
-    kept = voiced if moving else [(i, c) for i, c in voiced
-                                  if abs(c - mid) <= 600 or min(abs(abs(c - mid) - 1200), abs(abs(c - mid) - 2400)) > ASTRAY]
+    kept = (
+        voiced
+        if moving
+        else [
+            (i, c)
+            for i, c in voiced
+            if abs(c - mid) <= 600 or min(abs(abs(c - mid) - 1200), abs(abs(c - mid) - 2400)) > ASTRAY
+        ]
+    )
     course = dict((i, c - mid) for i, c in kept)
-    both = [inharmonic_share(ch, rate, ref, a_s, b_s, [course.get(i) for i in range(start, off)], start + int(round(reach / 2 / HOP)),
-                             moving, min(f0, centre), narrow) for ref in (f0, centre)]
+    both = [
+        inharmonic_share(
+            ch,
+            rate,
+            ref,
+            a_s,
+            b_s,
+            [course.get(i) for i in range(start, off)],
+            start + int(round(reach / 2 / HOP)),
+            moving,
+            min(f0, centre),
+            narrow,
+        )
+        for ref in (f0, centre)
+    ]
     if None not in both and (both[0] >= LINES['inharmonic']) == (both[1] >= LINES['inharmonic']):
         out['inharmonic_pct'] = min(both)
     return out
@@ -474,8 +538,10 @@ def words(m):
         'pitch blip': (m.get('onset_pitch_cents') or 0) >= LINES['pitch blip'],
         'pitch steps': (m.get('pitch_steps_pct') or 0) >= STEPS_PCT,
         'level swings': (m.get('level_swing_db') or 0) >= LINES['level swings'] and m.get('level_swing_hz') is not None,
-        'pitch swings': (m.get('pitch_swing_cents') or 0) >= LINES['pitch swings'] and m.get('pitch_swing_hz') is not None,
-        'brightness swings': (m.get('centroid_swing_oct') or 0) >= LINES['brightness swings'] and m.get('centroid_swing_hz') is not None,
+        'pitch swings': (m.get('pitch_swing_cents') or 0) >= LINES['pitch swings']
+        and m.get('pitch_swing_hz') is not None,
+        'brightness swings': (m.get('centroid_swing_oct') or 0) >= LINES['brightness swings']
+        and m.get('centroid_swing_hz') is not None,
         'inharmonic': (m.get('inharmonic_pct') or 0) >= LINES['inharmonic'],
     }
     return [w for w in WORDS if have[w]]

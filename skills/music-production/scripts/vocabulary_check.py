@@ -3,6 +3,7 @@ id, kind, function, styles and wording, a documented entry's source with its pag
 Prints what is wrong and exits 2, or says how many entries and gaps each family has.
 
     python vocabulary_check.py [path]"""
+
 import sys
 from pathlib import Path
 
@@ -12,9 +13,9 @@ from musiclib import files  # noqa: E402
 
 
 def main(argv):
-    files.escape_unprintable()   # a path or a word its console cannot encode is printed as an escape
+    files.escape_unprintable()  # a path or a word its console cannot encode is printed as an escape
     path = Path(argv[0]) if argv else vocabulary.FILE
-    if not path.is_file():   # (an absent file read as an empty vocabulary and was called valid)
+    if not path.is_file():  # (an absent file read as an empty vocabulary and was called valid)
         print(f'ERROR: {path.name}: no such file', file=sys.stderr)
         return 2
     data = vocabulary.load(path)
@@ -23,8 +24,16 @@ def main(argv):
         print('\n'.join(f'ERROR: {m}' for m in bad), file=sys.stderr)
         return 2
     fams = data['families']
-    print(f'{path.name}: valid; ' + ('; '.join(f'{f} {len(b.get("entries", []))} entries, {len(b.get("gaps", []))} gaps'
-                                              for f, b in fams.items()) or 'no family has entries yet') + '.')
+    print(
+        f'{path.name}: valid; '
+        + (
+            '; '.join(
+                f'{f} {len(b.get("entries", []))} entries, {len(b.get("gaps", []))} gaps' for f, b in fams.items()
+            )
+            or 'no family has entries yet'
+        )
+        + '.'
+    )
     return 0
 
 

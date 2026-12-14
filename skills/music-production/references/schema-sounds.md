@@ -72,7 +72,7 @@ For `synth` (musiclib/synth.py), `synth` names a preset from [synth-presets.json
   - `amp` and `filter_env` (`attack`, `decay`, `sustain`, `release`),
   - `lfo` (`{"rate_hz"` or `"rate_beats", "shape", "to_pitch_cents", "to_cutoff_octaves", "to_amp", "delay", "fade"}`),
   - `pitch_env` (`{"semitones": 12, "decay": 0.03}`, the defaults; semitones −48 to 48, decay 0.001 to 2 s: each attack starts that many semitones away and falls back exponentially, `decay` its time constant: an 808's punch, a tom, a zap; `bass_808` uses it),
-  - `mono`, `glide_ms`, `drive` (0–1, at 4× oversampling), `velocity_curve`, `gain_db`.
+  - `mono`, `glide_ms` (0–2000, with `mono` and no `arpeggio`: a note that overlaps or touches the one before slides from the pitch that one has reached and has come 95% of the way in that time; 0, the default, no slide), `drive` (0–1, at 4× oversampling), `velocity_curve`, `gain_db`.
 - For chip music: a triangle's `steps` (16 gives the NES's 4-bit stepped triangle), a noise oscillator's `clock: true` (noise held for a sixteenth of the note's period, so the note sets its colour: dull around C3, nearly white from C7), and `arpeggio` (`{"rate_hz": 4–120}` or `{"rate_beats"}`, `"order"` up, down or updown): notes starting within 30 ms of each other become one voice stepping through the pitches still held, once per step, the envelope starting once per chord.
 - Oscillators are band-limited (PolyBLEP at four times the sample rate: a sawtooth at C7 keeps its aliases more than 70 dB down), and the filter follows its envelope every sample; a render repeats exactly.
 - Performance `bend` bends the pitch.

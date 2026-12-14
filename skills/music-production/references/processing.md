@@ -160,7 +160,7 @@ Which tool for which effect:
 |---|---|---|
 | a shared room, plate, hall or church | the part's `reverb_db` send (bus chain) | every part in one space; the mix's clarity (`c80_db`) moves them together |
 | a part's own reverb as part of its sound (a spring on a clean guitar, a long wash on one pad) | `surge_fx` `spring_reverb`, `reverb_1` or `reverb_2`, its `output_mix` low on a part that should stay in front | an insert on one part |
-| echoes on the beat | the production `delay` (`{"beats", ...}`) | it lands each echo on the tempo map, to the sample; Surge's delay times are absolute |
+| echoes on the beat | the production `delay` (`{"beats", ...}`) | it lands each echo on the tempo map; Surge's delay times are absolute |
 | an echo with modulated, filtered repeats | `surge_fx` `delay`, its times in ms (60000 ÷ BPM × beats: a dotted eighth at 120 BPM is 375 ms) | its feedback filters and modulation |
 | chorus, phaser, flanger, tremolo | `effects` (the chorus the skill's own, run between FFmpeg's passes; the phaser, tremolo and flanger FFmpeg's) or `surge_fx` (`chorus`, `ensemble`, `phaser`, `flanger`, `rotary_speaker`) | the `effects` are simple and light; Surge's have more voices, stages and filters. Where Surge XT Effects is installed, take its phaser (FFmpeg's leaves artefacts about 51 dB under the signal: our measurement), its flanger (up to four voices, feedback and a pitch for its combs) and, for a chorus with a delay of its own, its chorus (the skill's sweeps its two voices over at most 2 and 2.5 ms, at depth 1) |
 | drive or colour after the amplifier, on any part | `surge_fx` `distortion`, `waveshaper`, `bonsai`, `exciter`; `saturate` (production) | Surge's types for a chosen model, curve or band, hard clipping and folding among them; `saturate` without Surge XT, at four times the rate, its level kept: a number is tanh, `{"drive", "curve"}` one of four rounded curves, from the softest knee (`atan`: at full drive the third harmonic 13.0 dB under a 1 kHz fundamental) through `alg` and `tanh` to the firmest (`erf`, 10.3 dB) |
@@ -263,8 +263,8 @@ marks each (`repeat` and `varies_when` in [surge-fx.json](surge-fx.json)):
   effect after it, the chain counts as varying (`tape (before another effect)`): what follows can enlarge that difference (with
   DustBunny after it, two renders came out 15 dB under the signal apart).
 - **One take of the part.** A chain that is not exact runs once for the part's audio into it: its output is kept in the part's
-  cache entry, and the headphone version and later renders take it again until that audio or the chain changes (a pan or a
-  level after the chain changes neither). So a varying part sounds the same in the master and the headphone version, and from
+  cache entry, and the headphone version and later renders take it again until the part is synthesized again, that audio
+  changes or the chain does (a pan or a level after the chain changes none of them). So a varying part sounds the same in the master and the headphone version, and from
   render to render, until it is changed, as a frozen track in a DAW keeps its file. A part's stem in the cache is used again only
   beside the take it was made from; a take is kept only once its part is made, so a chain that failed keeps nothing.
 

@@ -232,7 +232,7 @@ The other compressors' thresholds, ratios, times and make-ups, the knee, the sat
 
 - The clarity is worked out from the project file (each part's written level, the time its notes sound and its send) and from the spaces' impulse responses, so it is the same before a note is rendered and whatever the parts' sounds do; it changes when the written levels, sends or note lengths do.
 
-**The limiter** holds true peaks, so the master reaches its ceiling in one pass where version 1 needed up to four, and it adds no delay (version 1's master trails its mix by about 10 ms, which a loop's layers are shifted to match). It keeps one steady gain over a low note instead of following the waveform: pushed 6 dB into limiting, a 50 Hz tone came out with its harmonics 115 dB down against 37 dB down from version 1's limiter, and the SMPTE intermodulation test (60 Hz with 7 kHz) read −93 dB against −39 dB. Its release is 60 ms, as version 1's limiter has.
+**The limiter** holds true peaks, so the master reaches its ceiling in one pass where version 1 needed up to four, and it adds no delay (version 1's master trails its mix by 5 to 10 ms, as measured, which a loop's layers are shifted to match). It keeps one steady gain over a low note instead of following the waveform: pushed 6 dB into limiting, a 50 Hz tone came out with its harmonics 115 dB down against 37 dB down from version 1's limiter, and the SMPTE intermodulation test (60 Hz with 7 kHz) read −93 dB against −39 dB. Its release is 60 ms, as version 1's limiter has.
 
 - `mastering.limiter` reports the release, the share of the piece in which it worked and its deepest reduction.
 

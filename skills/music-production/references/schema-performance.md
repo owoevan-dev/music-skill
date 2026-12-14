@@ -5,7 +5,7 @@ One page of the project schema; [schema.md](schema.md) holds what every project 
 | Field | What it does |
 |---|---|
 | [`cc_mode`](#performancecc_mode) | how controller points join: held or ramped |
-| [`offset_ms`](#performanceoffset_ms) | moves the whole part in time |
+| [`offset_ms`](#performanceoffset_ms) | moves all the part's notes in time |
 | [`swing`](#performanceswing) | swings pairs of notes |
 | [`bend`, `bend_range`](#performancebend-and-bend_range) | pitch bends |
 | [`legato`](#performancelegato) | slurs on a sampled line: a glide on one sample, or the bank's legato presets crossfaded |
@@ -24,7 +24,7 @@ One page of the project schema; [schema.md](schema.md) holds what every project 
 
 ## `performance.offset_ms`
 
-`performance.offset_ms`: −300…300, moves the whole performed part (MIDI and audio), e.g. −90 for sampled section strings whose recorded attack takes a few hundred milliseconds.
+`performance.offset_ms`: −300…300, moves every note of the part as performed, in the MIDI and in the audio; only the audio of a part played backwards (`reverse`) and of a legato note that enters by a crossfade (`legato`) leaves it out; controllers, bends and `dynamics` stay on the beats they are written on. For example −90 for sampled section strings whose recorded attack takes a few hundred milliseconds.
 
 - Per-note `timing_ms` still applies on top.
 
@@ -63,14 +63,14 @@ Two forms: a glide on one sample (the default), and the bank's legato presets cr
 
 `performance.legato` with `"mode": "crossfade"` (and `crossfade_ms` 20–400, default 100; `gap_ms`, default 40; `max_interval` 1–24, default 12, at most 12 with `portamento_ms`): a single line on a bank with legato presets.
 
-- A note that follows its neighbour within `gap_ms` and `max_interval`, with no other note sounding, starts from the bank's legato preset (bank 32 + k), past the recording's attack, and the two notes cross over with equal-power curves in `crossfade_ms`; the entering note leaves out `offset_ms`.
+- A note that follows its neighbour within `gap_ms` and `max_interval`, with no other note sounding, starts from the bank's legato preset (bank 32 + k), past the recording's attack, and the two notes cross over with equal-power curves in up to `crossfade_ms` (fast notes leave less); the entering note leaves out `offset_ms`, as far as the note before it has begun.
 - Chords and repeated notes attack as written.
 - Needs the part's dynamic layers too (below).
 - `performance.legato` crossfade options: `portamento_ms` (0–300, default 0) slides a legato note at least three semitones from the one before into its pitch, the wheel starting `portamento_from` (0.2–1, default 0.6) of the way back toward the previous note and easing in over that many milliseconds; a part with its own `bend` keeps those instead.
 
 ## `performance.bow_change_s`
 
-`performance.bow_change_s` (2–12, crossfade legato only): a note longer than one and a half times this is cut into even stretches of about that length, each re-entered from the legato preset over `bow_ms` (20–200, default 60), as a string player changes bow on a long note.
+`performance.bow_change_s` (2–12, crossfade legato only): a note that sounds longer than twice this is cut into even stretches of this length or up to half as much again, each re-entered from the legato preset over `bow_ms` (20–200, default 60), as a string player changes bow on a long note.
 
 ## `performance.round_robin`
 
@@ -109,5 +109,5 @@ A drum part:
 
 ## `performance.defaults` and `shaped`
 
-- `performance.defaults` (a version-2 project): `false` turns the performance by default off for the part, or an object turns single defaults off, each set to false (`{"strum": false}`; `swells`, `piano`, `strum`, `drums`). A default the project turns off (`performance.off`) stays off.
+- `performance.defaults` (a version-2 project): `false` turns the performance by default off for the part, or an object turns single defaults off, each set to false (`{"strum": false}`; `swells`, `piano`, `strum`, `drums`). Left out, or null, they are on; `true` alone is refused, and a `true` in the object changes nothing: a default the project turns off (`performance.off`) stays off.
 - `performance.shaped` is written by `musiclib.expression.apply`: what it has already shaped in the part's notes (`"strum"`, `"cymbals"`), so that the defaults do not shape it again.

@@ -50,54 +50,102 @@ and the amplified guitar banks, which are known, read alike on that measure).
 Every number of a voice below is marked: the source it comes from, or "provisional": chosen here, with no published
 figure beside it.
 """
+
 import math
 
 import numpy as np
 
 RATE = 48000
 OVERSAMPLE = 8
-BLOCK, PRE, POST, PAD = 32768, 16384, 2048, 4096   # samples at RATE: the kept part, its rolls, room for filter tails
+BLOCK, PRE, POST, PAD = 32768, 16384, 2048, 4096  # samples at RATE: the kept part, its rolls, room for filter tails
 TAPER = 256
-DRIVE_SPAN_DB = 24.0      # provisional: `drive` from 0 to 1 moves the first stage's gain over this range
-OUTPUT_DB = -12.0         # the chain's output near its input's level; the part is levelled after it
-GUARD_HZ = 18000.0        # the band's upper edge slopes from here to RATE / 2 (the loudspeaker filter is far below)
-FOLD_FLOOR_DB = -120.0    # what `fold_loss_db` says of a part whose two channels cancel entirely
+DRIVE_SPAN_DB = 24.0  # provisional: `drive` from 0 to 1 moves the first stage's gain over this range
+OUTPUT_DB = -12.0  # the chain's output near its input's level; the part is levelled after it
+GUARD_HZ = 18000.0  # the band's upper edge slopes from here to RATE / 2 (the loudspeaker filter is far below)
+FOLD_FLOOR_DB = -120.0  # what `fold_loss_db` says of a part whose two channels cancel entirely
 
 # Voices, named by character.  [YAS]: the overdrive pedal's RC corner, 720 Hz (Yeh, Abel and Smith 2007).  [CEL]: a
 # maker's nominal range for a 12-inch guitar loudspeaker, 75 Hz to 5 kHz (Celestion's specifications).  [PY]: the
 # structure (Pakarinen and Yeh 2009).  [CELB]: the same maker's ranges for two bass guitar loudspeakers, 45 Hz and
 # 40 Hz to 3.5 kHz (Celestion's specifications).  Everything not marked is provisional.
-_CAB = {'highpass': (80.0, 1.1), 'peaks': [(2700.0, 3.5, 1.3), (420.0, -2.0, 0.9)], 'lowpass': [(5000.0, 0.54), (5000.0, 1.31)]}   # edges [CEL]
+# edges [CEL]
+_CAB = {
+    'highpass': (80.0, 1.1),
+    'peaks': [(2700.0, 3.5, 1.3), (420.0, -2.0, 0.9)],
+    'lowpass': [(5000.0, 0.54), (5000.0, 1.31)],
+}
 VOICES = {
-    'clean': {'input_highpass_hz': 60.0, 'drive_shelf': (720.0, -3.0),
-              'stages': [{'gain_db': 6.0, 'bias': 0.10, 'lowpass_hz': 12000.0, 'highpass_hz': 80.0}],
-              'tone': [('peak', 550.0, -5.0, 0.7), ('high_shelf', 2500.0, 3.0)], 'power_db': 0.0,
-              'cabinet': {'highpass': (90.0, 0.9), 'peaks': [(3000.0, 3.0, 1.2)], 'lowpass': [(5000.0, 0.54), (5000.0, 1.31)]}},
-    'edge': {'input_highpass_hz': 60.0, 'drive_shelf': (720.0, -6.0),
-             'stages': [{'gain_db': 16.0, 'bias': 0.25, 'lowpass_hz': 10000.0, 'highpass_hz': 100.0}],
-             'tone': [('peak', 600.0, -4.0, 0.7), ('high_shelf', 2400.0, 2.0)], 'power_db': 4.0, 'cabinet': _CAB},
-    'crunch': {'input_highpass_hz': 60.0, 'drive_shelf': (720.0, -9.0),
-               'stages': [{'gain_db': 26.0, 'bias': 0.30, 'lowpass_hz': 9000.0, 'highpass_hz': 110.0},
-                          {'gain_db': 12.0, 'bias': 0.15, 'lowpass_hz': 7000.0, 'highpass_hz': 90.0}],
-               'tone': [('peak', 650.0, -4.0, 0.7), ('high_shelf', 2400.0, 2.0)], 'power_db': 4.0, 'cabinet': _CAB},
-    'lead': {'input_highpass_hz': 60.0, 'drive_shelf': (720.0, -10.0),
-             'stages': [{'gain_db': 28.0, 'bias': 0.30, 'lowpass_hz': 8000.0, 'highpass_hz': 120.0},
-                        {'gain_db': 16.0, 'bias': 0.15, 'lowpass_hz': 6500.0, 'highpass_hz': 100.0}],
-             'tone': [('peak', 800.0, 2.0, 0.8), ('high_shelf', 2400.0, 1.0)], 'power_db': 6.0, 'cabinet': _CAB},
-    'high_gain': {'input_highpass_hz': 70.0, 'drive_shelf': (720.0, -14.0),
-                  'stages': [{'gain_db': 30.0, 'bias': 0.20, 'lowpass_hz': 9000.0, 'highpass_hz': 140.0},
-                             {'gain_db': 16.0, 'bias': 0.15, 'lowpass_hz': 7000.0, 'highpass_hz': 120.0},
-                             {'gain_db': 10.0, 'bias': 0.10, 'lowpass_hz': 6000.0, 'highpass_hz': 100.0}],
-                  'tone': [('peak', 600.0, -6.0, 0.7), ('high_shelf', 2400.0, 3.0)], 'power_db': 3.0,
-                  'cabinet': {'highpass': (95.0, 1.3), 'peaks': [(2600.0, 4.0, 1.3), (450.0, -3.0, 1.0)], 'lowpass': [(5000.0, 0.54), (5000.0, 1.31)]}},
+    'clean': {
+        'input_highpass_hz': 60.0,
+        'drive_shelf': (720.0, -3.0),
+        'stages': [{'gain_db': 6.0, 'bias': 0.10, 'lowpass_hz': 12000.0, 'highpass_hz': 80.0}],
+        'tone': [('peak', 550.0, -5.0, 0.7), ('high_shelf', 2500.0, 3.0)],
+        'power_db': 0.0,
+        'cabinet': {
+            'highpass': (90.0, 0.9),
+            'peaks': [(3000.0, 3.0, 1.2)],
+            'lowpass': [(5000.0, 0.54), (5000.0, 1.31)],
+        },
+    },
+    'edge': {
+        'input_highpass_hz': 60.0,
+        'drive_shelf': (720.0, -6.0),
+        'stages': [{'gain_db': 16.0, 'bias': 0.25, 'lowpass_hz': 10000.0, 'highpass_hz': 100.0}],
+        'tone': [('peak', 600.0, -4.0, 0.7), ('high_shelf', 2400.0, 2.0)],
+        'power_db': 4.0,
+        'cabinet': _CAB,
+    },
+    'crunch': {
+        'input_highpass_hz': 60.0,
+        'drive_shelf': (720.0, -9.0),
+        'stages': [
+            {'gain_db': 26.0, 'bias': 0.30, 'lowpass_hz': 9000.0, 'highpass_hz': 110.0},
+            {'gain_db': 12.0, 'bias': 0.15, 'lowpass_hz': 7000.0, 'highpass_hz': 90.0},
+        ],
+        'tone': [('peak', 650.0, -4.0, 0.7), ('high_shelf', 2400.0, 2.0)],
+        'power_db': 4.0,
+        'cabinet': _CAB,
+    },
+    'lead': {
+        'input_highpass_hz': 60.0,
+        'drive_shelf': (720.0, -10.0),
+        'stages': [
+            {'gain_db': 28.0, 'bias': 0.30, 'lowpass_hz': 8000.0, 'highpass_hz': 120.0},
+            {'gain_db': 16.0, 'bias': 0.15, 'lowpass_hz': 6500.0, 'highpass_hz': 100.0},
+        ],
+        'tone': [('peak', 800.0, 2.0, 0.8), ('high_shelf', 2400.0, 1.0)],
+        'power_db': 6.0,
+        'cabinet': _CAB,
+    },
+    'high_gain': {
+        'input_highpass_hz': 70.0,
+        'drive_shelf': (720.0, -14.0),
+        'stages': [
+            {'gain_db': 30.0, 'bias': 0.20, 'lowpass_hz': 9000.0, 'highpass_hz': 140.0},
+            {'gain_db': 16.0, 'bias': 0.15, 'lowpass_hz': 7000.0, 'highpass_hz': 120.0},
+            {'gain_db': 10.0, 'bias': 0.10, 'lowpass_hz': 6000.0, 'highpass_hz': 100.0},
+        ],
+        'tone': [('peak', 600.0, -6.0, 0.7), ('high_shelf', 2400.0, 3.0)],
+        'power_db': 3.0,
+        'cabinet': {
+            'highpass': (95.0, 1.3),
+            'peaks': [(2600.0, 4.0, 1.3), (450.0, -3.0, 1.0)],
+            'lowpass': [(5000.0, 0.54), (5000.0, 1.31)],
+        },
+    },
     # A bass guitar's: the low strings pass (E1 is 41 Hz, a five-string's B0 31 Hz).  What lies under 250 Hz is lowered
     # by 6 dB ahead of the stage's curve (`drive_shelf`) and raised again after it by that shelf's reciprocal (the
     # tone's `unshelf`), ahead of the power stage: the stage's curve works on the harmonics more than on the
     # fundamental, and for a signal too soft to be bent the two cancel at every frequency.
-    'bass': {'input_highpass_hz': 15.0, 'drive_shelf': (250.0, -6.0),
-             'stages': [{'gain_db': 8.0, 'bias': 0.15, 'lowpass_hz': 6000.0, 'highpass_hz': 15.0}],
-             'tone': [('unshelf', 250.0, -6.0)], 'power_db': 2.0,
-             'cabinet': {'highpass': (42.0, 0.8), 'peaks': [], 'lowpass': [(3500.0, 0.54), (3500.0, 1.31)]}},   # edges [CELB]
+    'bass': {
+        'input_highpass_hz': 15.0,
+        'drive_shelf': (250.0, -6.0),
+        'stages': [{'gain_db': 8.0, 'bias': 0.15, 'lowpass_hz': 6000.0, 'highpass_hz': 15.0}],
+        'tone': [('unshelf', 250.0, -6.0)],
+        'power_db': 2.0,
+        # edges [CELB]
+        'cabinet': {'highpass': (42.0, 0.8), 'peaks': [], 'lowpass': [(3500.0, 0.54), (3500.0, 1.31)]},
+    },
 }
 
 # Banks whose level was measured: (soundfont, "bank:program") -> the gain in dB that brings the skill's dry synthesis of
@@ -107,13 +155,20 @@ VOICES = {
 # two FreePats basses (every note of them does) and at -18.07 dBFS on the fingered five-string (its A1; its other
 # notes lie up to 11 dB under that, and its staccato preset was not measured; at velocity 64 its loudest note peaks
 # at -42.83 dBFS, 24.8 dB lower).
-BANKS = {('fsbs_direct', '0:0'): 6.27, ('bass_pick', '0:0'): 15.0, ('bass_finger', '0:0'): 15.0, ('bass_darkblack', '0:33'): 18.07}
+BANKS = {
+    ('fsbs_direct', '0:0'): 6.27,
+    ('bass_pick', '0:0'): 15.0,
+    ('bass_finger', '0:0'): 15.0,
+    ('bass_darkblack', '0:33'): 18.07,
+}
 # The banks' files: name in the lock -> the SoundFont's SHA-256 (references/soundbank-lock.json: an archive's
 # member_sha256, a built bank's output_sha256).
-BANK_FILES = {'fsbs_direct': 'cd0b9d1e239148c3ad29acc43090b463c6d887f7d3cecb05b4b292be84a86fd8',
-              'bass_pick': 'b16f6666486f42c6c4bde19a62462f0cda8b0f1d0ce72ad8ec51a557118d03ae',
-              'bass_finger': 'bd1332696f61c0cb254ce7f202fb6b945ff46ccb1dcdd62e345a50bde3afb165',
-              'bass_darkblack': 'b01cf1f928e000168d49fbda507692e5431057b5c35450fe8e20e39cae62eb63'}
+BANK_FILES = {
+    'fsbs_direct': 'cd0b9d1e239148c3ad29acc43090b463c6d887f7d3cecb05b4b292be84a86fd8',
+    'bass_pick': 'b16f6666486f42c6c4bde19a62462f0cda8b0f1d0ce72ad8ec51a557118d03ae',
+    'bass_finger': 'bd1332696f61c0cb254ce7f202fb6b945ff46ccb1dcdd62e345a50bde3afb165',
+    'bass_darkblack': 'b01cf1f928e000168d49fbda507692e5431057b5c35450fe8e20e39cae62eb63',
+}
 
 
 def fast_length(n):
@@ -188,7 +243,13 @@ def _tone(f, voice):
     h = np.ones(len(f), dtype=complex)
     for kind, fc, gain, *rest in voice['tone']:
         # ('unshelf', fc, gain): the reciprocal of a `drive_shelf` of the same corner and gain, to the last decimal
-        h *= peak(f, fc, gain, rest[0]) if kind == 'peak' else 1 / low_shelf1(f, fc, gain) if kind == 'unshelf' else high_shelf1(f, fc, gain)
+        h *= (
+            peak(f, fc, gain, rest[0])
+            if kind == 'peak'
+            else 1 / low_shelf1(f, fc, gain)
+            if kind == 'unshelf'
+            else high_shelf1(f, fc, gain)
+        )
     return h
 
 
@@ -206,44 +267,44 @@ def _block(seg, voice, input_gain, drive, oversample):
     n = len(seg)
     m = fast_length(n + PAD)
     f = np.fft.rfftfreq(m, 1 / RATE)
-    edge = guard(f)                      # nothing is left at the base rate's Nyquist frequency, up or down
+    edge = guard(f)  # nothing is left at the base rate's Nyquist frequency, up or down
     spec = np.fft.rfft(seg, n=m) * _pre(f, voice) * input_gain * edge
     big = m * oversample
     fb = np.fft.rfftfreq(big, 1 / (RATE * oversample))
     up = np.zeros(big // 2 + 1, dtype=complex)
-    up[:len(spec)] = spec
+    up[: len(spec)] = spec
     y = np.fft.irfft(up, n=big) * oversample
     stages = voice['stages']
     for k, st in enumerate(stages):
-        gain = 10 ** ((st['gain_db'] + (DRIVE_SPAN_DB * (drive - .5) if k == 0 else 0)) / 20)
+        gain = 10 ** ((st['gain_db'] + (DRIVE_SPAN_DB * (drive - 0.5) if k == 0 else 0)) / 20)
         y = -curve(y, gain, st['bias'])  # the sign inversion of a tube stage
         h = lp1(fb, st['lowpass_hz']) * hp1(fb, st['highpass_hz'])
         if k == len(stages) - 1:
             h = h * _tone(fb, voice)
         y = np.fft.irfft(np.fft.rfft(y) * h, n=big)
     y = np.tanh(10 ** (voice['power_db'] / 20) * y)
-    down = np.fft.rfft(y)[:m // 2 + 1] * cabinet_response(f, voice) * edge
+    down = np.fft.rfft(y)[: m // 2 + 1] * cabinet_response(f, voice) * edge
     return np.fft.irfft(down, n=m)[:n] / oversample * 10 ** (OUTPUT_DB / 20)
 
 
-def process(x, voice, input_gain=1.0, drive=.5, oversample=OVERSAMPLE, block=BLOCK):
+def process(x, voice, input_gain=1.0, drive=0.5, oversample=OVERSAMPLE, block=BLOCK):
     """The chain on one channel `x` (float, RATE), as float64."""
     x = np.asarray(x)
     if x.ndim != 1:
         raise ValueError('one channel: fold a stereo signal first')
     out = np.zeros(len(x))
-    ramp = .5 - .5 * np.cos(np.pi * np.arange(TAPER) / TAPER)
+    ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(TAPER) / TAPER)
     for a in range(0, len(x), block):
         b = min(len(x), a + block)
         lo, hi = a - PRE, b + POST
         seg = np.zeros(hi - lo)
         s0, s1 = max(lo, 0), min(hi, len(x))
-        seg[s0 - lo:s1 - lo] = x[s0:s1]
+        seg[s0 - lo : s1 - lo] = x[s0:s1]
         if not seg.any():
-            continue                     # silence in, silence out
-        seg[:TAPER] *= ramp              # the rolls' outer edges fade, so the block's transform sees no step
+            continue  # silence in, silence out
+        seg[:TAPER] *= ramp  # the rolls' outer edges fade, so the block's transform sees no step
         seg[-TAPER:] *= ramp[::-1]
-        out[a:b] = _block(seg, voice, input_gain, drive, oversample)[PRE:PRE + (b - a)]
+        out[a:b] = _block(seg, voice, input_gain, drive, oversample)[PRE : PRE + (b - a)]
     return out
 
 
@@ -256,14 +317,15 @@ def bank_gain_db(track, font=None):
         return None
     preset = preset_of(track)
     if font is not None:
-        from .editions import full_of   # a lite edition plays at its full bank's levels
+        from .editions import full_of  # a lite edition plays at its full bank's levels
+
         name = next((n for n, digest in BANK_FILES.items() if digest == full_of(font.get('sha256'))), None)
         return BANKS.get((name, preset))
     return BANKS.get((track.get('soundfont', 'default'), preset))
 
 
 def preset_of(track):
-    """"bank:program" of the preset a sampled part's synthesis plays (the MIDI writer's rule)."""
+    """ "bank:program" of the preset a sampled part's synthesis plays (the MIDI writer's rule)."""
     source = track.get('patch') or track
     # (a drum part without a patch, or with one on bank 128, plays the drum bank)
     drum = bool(track.get('drums')) and (track.get('patch') is None or source.get('bank', 0) == 128)
@@ -278,23 +340,29 @@ def described(track, font=None):
         return track['engine']
     name, preset = track.get('soundfont', 'default'), preset_of(track)
     from .editions import full_of
+
     other = font is not None and (name, preset) in BANKS and BANK_FILES.get(name) != full_of(font.get('sha256'))
-    return f'{name} {preset}' + (', which the configuration gives another file than the bank measured under this name' if other else '')
+    return f'{name} {preset}' + (
+        ', which the configuration gives another file than the bank measured under this name' if other else ''
+    )
 
 
 def validate(track):
     """`mix.amp` of one part, or ValueError saying what to write instead."""
     from .model import number
+
     spec, tid = track['mix'].get('amp'), track['id']
     if spec is None:
         return
     names = ', '.join(VOICES)
     if not isinstance(spec, dict) or set(spec) - {'voice', 'drive', 'input_db'}:
-        raise ValueError(f'{tid}: mix.amp is {{"voice": one of {names}, "drive": 0 to 1}}, with input_db where the part\'s bank '
-                         'has no measured level')
+        raise ValueError(
+            f'{tid}: mix.amp is {{"voice": one of {names}, "drive": 0 to 1}}, with input_db where the part\'s bank '
+            'has no measured level'
+        )
     if not isinstance(spec.get('voice'), str) or spec['voice'] not in VOICES:
         raise ValueError(f'{tid}: mix.amp voice {spec.get("voice")!r} is not one of {names}')
-    number(spec.get('drive', .5), 0, 1, f'{tid} mix.amp drive')
+    number(spec.get('drive', 0.5), 0, 1, f'{tid} mix.amp drive')
     number(spec.get('input_db', 0), -40, 40, f'{tid} mix.amp input_db')
 
 
@@ -304,13 +372,20 @@ def apply(x, track, font=None):
     spec = track['mix']['amp']
     x = np.asarray(x)
     mono = np.asarray(x, dtype=np.float64).mean(axis=1)
-    e_in, e_fold = float(np.sum(np.asarray(x, dtype=np.float64) ** 2)), 2 * float(np.sum(mono ** 2))
+    e_in, e_fold = float(np.sum(np.asarray(x, dtype=np.float64) ** 2)), 2 * float(np.sum(mono**2))
     bank = bank_gain_db(track, font)
     gain_db = (bank or 0.0) + spec.get('input_db', 0)
     gain = 10 ** (gain_db / 20)
-    drive = spec.get('drive', .5)
+    drive = spec.get('drive', 0.5)
     y = process(mono, VOICES[spec['voice']], gain, drive).astype(np.float32)
-    facts = {'voice': spec['voice'], 'drive': drive, 'input_gain_db': round(gain_db, 2), 'bank_measured': bank is not None,
-             'input_peak': round(float(np.max(np.abs(mono))) * gain, 3) if len(mono) else 0.0,
-             'fold_loss_db': max(FOLD_FLOOR_DB, round(10 * math.log10(max(e_fold, 1e-30) / max(e_in, 1e-30)), 2)) if e_in > 0 else 0.0}
+    facts = {
+        'voice': spec['voice'],
+        'drive': drive,
+        'input_gain_db': round(gain_db, 2),
+        'bank_measured': bank is not None,
+        'input_peak': round(float(np.max(np.abs(mono))) * gain, 3) if len(mono) else 0.0,
+        'fold_loss_db': max(FOLD_FLOOR_DB, round(10 * math.log10(max(e_fold, 1e-30) / max(e_in, 1e-30)), 2))
+        if e_in > 0
+        else 0.0,
+    }
     return np.stack([y, y], axis=1), facts

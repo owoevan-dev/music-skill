@@ -35,6 +35,7 @@ verdict on how the music sounds.
 - In a bus-chain render, what the project and the spaces' impulse responses say of the reverb (`reverb`): the early
   decay time of the spaces as the project's sends weight them, and the mix's clarity.
 """
+
 import json
 import math
 from pathlib import Path
@@ -58,8 +59,14 @@ def db(x):
 
 
 def section_spans(p, clock):
-    return [(s['id'], round(clock.seconds(clock.bar_beat(s['start_bar'])) * RATE),
-             round(clock.seconds(clock.bar_beat(s['start_bar'] + s['bars'])) * RATE)) for s in p['sections']]
+    return [
+        (
+            s['id'],
+            round(clock.seconds(clock.bar_beat(s['start_bar'])) * RATE),
+            round(clock.seconds(clock.bar_beat(s['start_bar'] + s['bars'])) * RATE),
+        )
+        for s in p['sections']
+    ]
 
 
 def band_powers(x, edges):
@@ -92,14 +99,22 @@ def master_sections(master, spans):
         total = max(float(spec[(f >= 20) & (f < 16000)].sum()), 1e-30)
         left, right = x[:, 0], x[:, 1]
         corr = float(np.corrcoef(left, right)[0, 1]) if left.std() > 0 and right.std() > 0 else 1.0
-        mono_change = 10 * math.log10(max(float(np.mean(mono ** 2)), 1e-30) / max(float(np.mean(x ** 2)), 1e-30))
+        mono_change = 10 * math.log10(max(float(np.mean(mono**2)), 1e-30) / max(float(np.mean(x**2)), 1e-30))
         peak = 20 * math.log10(max(float(np.abs(x).max()), 1e-15))
-        rows.append({'section': sid, 'seconds': [round(a / RATE, 1), round(b / RATE, 1)],
-                     'level_lufs_ungated': round(level(km[a:b]), 2), 'peak_dbfs': round(peak, 2),
-                     'crest_db': round(peak - 10 * math.log10(max(float(np.mean(x ** 2)), 1e-30)), 1),
-                     'band_share_pct': {f'{lo}-{hi}': round(float(spec[(f >= lo) & (f < hi)].sum()) / total * 100, 1)
-                                        for lo, hi in BANDS},
-                     'lr_correlation': round(corr, 3), 'mono_sum_change_db': round(mono_change, 2)})
+        rows.append(
+            {
+                'section': sid,
+                'seconds': [round(a / RATE, 1), round(b / RATE, 1)],
+                'level_lufs_ungated': round(level(km[a:b]), 2),
+                'peak_dbfs': round(peak, 2),
+                'crest_db': round(peak - 10 * math.log10(max(float(np.mean(x**2)), 1e-30)), 1),
+                'band_share_pct': {
+                    f'{lo}-{hi}': round(float(spec[(f >= lo) & (f < hi)].sum()) / total * 100, 1) for lo, hi in BANDS
+                },
+                'lr_correlation': round(corr, 3),
+                'mono_sum_change_db': round(mono_change, 2),
+            }
+        )
     return rows
 
 
@@ -126,15 +141,19 @@ def tonal_balance(master):
     line = slope * octaves + offset
     low = centres < 80
     top = (centres >= 6300) & (centres <= 12500)
-    return {'slope_db_per_octave_100hz_4khz': round(float(slope), 2),
-            'slope_log_log_100hz_10khz': log_log_slope(mono),
-            'low_end_vs_line_db': round(float(np.mean(spectrum[low] - line[low])), 1),
-            'top_end_vs_line_db': round(float(np.mean(spectrum[top] - line[top])), 1),
-            'third_octaves_db': {f'{c:.0f}': round(float(v - line[np.argmin(np.abs(centres - 1000))]), 1) for c, v in zip(centres, spectrum)},
-            'reference': 'popular recordings fall about 4.5-5 dB per octave over 100 Hz-4 kHz (Pestana et al. 2013; Elowsson and Friberg 2017)'}
+    return {
+        'slope_db_per_octave_100hz_4khz': round(float(slope), 2),
+        'slope_log_log_100hz_10khz': log_log_slope(mono),
+        'low_end_vs_line_db': round(float(np.mean(spectrum[low] - line[low])), 1),
+        'top_end_vs_line_db': round(float(np.mean(spectrum[top] - line[top])), 1),
+        'third_octaves_db': {
+            f'{c:.0f}': round(float(v - line[np.argmin(np.abs(centres - 1000))]), 1) for c, v in zip(centres, spectrum)
+        },
+        'reference': 'popular recordings fall about 4.5-5 dB per octave over 100 Hz-4 kHz (Pestana et al. 2013; Elowsson and Friberg 2017)',
+    }
 
 
-TOP_BAND = (6000, 16000)   # the last of BANDS: where the master's top is read from
+TOP_BAND = (6000, 16000)  # the last of BANDS: where the master's top is read from
 
 
 def top_power(stem):
@@ -155,18 +174,29 @@ def top_end(p, power):
     More percussion gives more top (Elowsson and Friberg 2017): `drums_share_pct` is the drum parts' share.  A
     description; nothing here is a target."""
     from .review import kit
+
     total = sum(power.values())
     rows = []
-    for t in sorted(p['tracks'], key=lambda t: -power.get(t['id'], 0)):   # by the powers themselves (the sort keeps ties in the project's order)
+    # by the powers themselves (the sort keeps ties in the project's order)
+    for t in sorted(p['tracks'], key=lambda t: -power.get(t['id'], 0)):
         if t['id'] not in power or total <= 0:
             continue
         low, amp = t['mix'].get('lowpass'), t['mix'].get('amp')
-        rows.append({'part': t['id'], 'share_pct': round(100 * power[t['id']] / total, 6),
-                     'drums': kit(t),
-                     **({'lowpass_hz': low} if isinstance(low, (int, float)) and low < TOP_BAND[1] else {}),
-                     **({'amp': amp.get('voice')} if isinstance(amp, dict) else {})})
+        rows.append(
+            {
+                'part': t['id'],
+                'share_pct': round(100 * power[t['id']] / total, 6),
+                'drums': kit(t),
+                **({'lowpass_hz': low} if isinstance(low, (int, float)) and low < TOP_BAND[1] else {}),
+                **({'amp': amp.get('voice')} if isinstance(amp, dict) else {}),
+            }
+        )
     drums = sum(power[x['part']] for x in rows if x['drums'])
-    return {'band_hz': list(TOP_BAND), 'by_part': rows, 'drums_share_pct': round(100 * drums / total, 1) if rows else None}
+    return {
+        'band_hz': list(TOP_BAND),
+        'by_part': rows,
+        'drums_share_pct': round(100 * drums / total, 1) if rows else None,
+    }
 
 
 def log_log_slope(mono, rate=RATE, block=256):
@@ -182,7 +212,9 @@ def log_log_slope(mono, rate=RATE, block=256):
     total = np.zeros(n // 2 + 1)
     for a in range(0, frames, block):
         b = min(frames, a + block)
-        total += np.abs(np.fft.rfft(np.asarray(mono[a * n:b * n], dtype=np.float64).reshape(b - a, n), axis=1)).sum(axis=0)
+        total += np.abs(np.fft.rfft(np.asarray(mono[a * n : b * n], dtype=np.float64).reshape(b - a, n), axis=1)).sum(
+            axis=0
+        )
     f = np.fft.rfftfreq(n, 1 / rate)
     sel = (f >= 100) & (f <= 10000)
     return round(float(np.polyfit(np.log10(f[sel]), np.log10(total[sel] / frames + 1e-20), 1)[0]), 3)
@@ -198,6 +230,7 @@ def published_genre(p):
     governing entry's own, else its family's.  None without a style, or where the entry or family has none (an entry
     may set {"slope": null, "why_none": ...})."""
     from . import plugins, styles
+
     reg = styles.registry()
     try:
         entry = styles.governing(styles.parse(p.get('style'), reg), 'mix')
@@ -223,10 +256,18 @@ def published_genre(p):
     if not ref or ref.get('slope') is None:
         return None
     q = plugins.split(owner)
-    if q:   # a plugin's reference only from the version the render was made with
-        snap, pin = plugins.current(), (p.get('plugins') or {}).get(q[0]) if isinstance(p.get('plugins'), dict) else None
+    if q:  # a plugin's reference only from the version the render was made with
+        snap, pin = (
+            plugins.current(),
+            (p.get('plugins') or {}).get(q[0]) if isinstance(p.get('plugins'), dict) else None,
+        )
         held = snap.plugins.get(q[0]) if snap is not None else None
-        if held is None or held.problems or not isinstance(pin, dict) or pin.get('manifest_sha256') != held.manifest_sha256:
+        if (
+            held is None
+            or held.problems
+            or not isinstance(pin, dict)
+            or pin.get('manifest_sha256') != held.manifest_sha256
+        ):
             return None
     return {**ref, 'set_by': owner}
 
@@ -238,8 +279,10 @@ def stereo_width(master):
     edges = [20, 120, 2000, 16000]
     mid, _ = band_powers((x[:, 0] + x[:, 1]) / 2, edges)
     side, _ = band_powers((x[:, 0] - x[:, 1]) / 2, edges)
-    return {f'{lo}-{hi}': round(max(-60.0, float(db(s.sum()) - db(m.sum()))), 1)
-            for lo, hi, m, s in zip(edges[:-1], edges[1:], mid, side)}
+    return {
+        f'{lo}-{hi}': round(max(-60.0, float(db(s.sum()) - db(m.sum()))), 1)
+        for lo, hi, m, s in zip(edges[:-1], edges[1:], mid, side)
+    }
 
 
 def long_term(master, meter):
@@ -255,8 +298,10 @@ def no_links_in(folder):
     """Refuse a render folder holding links: it holds its own files only, so nothing is read through a link."""
     odd = files.links_in(folder)
     if odd:
-        raise ValueError(f'{folder} holds links ({", ".join(str(Path(p).relative_to(folder)) for p in odd[:5])}); a render '
-                         'folder holds its own files only, so the tools read none through a link')
+        raise ValueError(
+            f'{folder} holds links ({", ".join(str(Path(p).relative_to(folder)) for p in odd[:5])}); a render '
+            'folder holds its own files only, so the tools read none through a link'
+        )
 
 
 def load_reference(spec, config=None):
@@ -276,8 +321,11 @@ def load_reference(spec, config=None):
             if not isinstance(report, dict):
                 raise ValueError(f'--reference {spec}: its report.json is no render report')
             if isinstance(report.get('failed'), dict):
-                raise ValueError(f'--reference {spec}: that render stopped before it finished ({report["failed"].get("error")})')
-            from . import contract   # its report's map of what it wrote is honoured
+                raise ValueError(
+                    f'--reference {spec}: that render stopped before it finished ({report["failed"].get("error")})'
+                )
+            from . import contract  # its report's map of what it wrote is honoured
+
             contract.require(path, ['master.wav'], '--reference')
             master, _ = audio.read_wav(path / 'master.wav')
         return f'{path.resolve().parent.name}/{path.name}', long_term(master, report.get('master', {}))
@@ -290,8 +338,24 @@ def load_reference(spec, config=None):
             wav = Path(tmp) / 'reference.wav'
             # At most a second past the longest WAV read (audio.MAX_WAV_SECONDS), so a longer reference is refused
             # when it is read rather than converted whole first.
-            audio.ffmpeg(config, ['-i', str(path), '-t', str(audio.MAX_WAV_SECONDS + 1), '-ac', '2', '-ar', str(RATE), '-c:a',
-                                  'pcm_f32le', str(wav)], tmp, 'reference')
+            audio.ffmpeg(
+                config,
+                [
+                    '-i',
+                    str(path),
+                    '-t',
+                    str(audio.MAX_WAV_SECONDS + 1),
+                    '-ac',
+                    '2',
+                    '-ar',
+                    str(RATE),
+                    '-c:a',
+                    'pcm_f32le',
+                    str(wav),
+                ],
+                tmp,
+                'reference',
+            )
             meter = audio.measure(config, wav, tmp, 'reference_loudness')
             master, _ = audio.read_wav(wav)
             measures = long_term(np.array(master), meter)
@@ -318,32 +382,50 @@ def compare(here, ref, name):
 
     def diff(x, y):
         return None if x is None or y is None else round(x - y, 2)
-    out = {'reference': name,
-           'slope_difference_db_per_octave': diff(a['slope_db_per_octave_100hz_4khz'], b['slope_db_per_octave_100hz_4khz']),
-           'low_end_difference_db': diff(a['low_end_vs_line_db'], b['low_end_vs_line_db']),
-           'top_end_difference_db': diff(a['top_end_vs_line_db'], b['top_end_vs_line_db']),
-           'octaves_minus_reference_db': {k: round(oa[k] - ob[k], 1) for k in oa if k in ob},
-           'side_minus_mid_difference_db': {k: diff(v, ref['side_minus_mid_db'].get(k)) for k, v in here['side_minus_mid_db'].items()},
-           **{f'{k}_difference': diff(la.get(k), lb.get(k)) for k in ('integrated_lufs', 'plr_db', 'lra_lu')}}
+
+    out = {
+        'reference': name,
+        'slope_difference_db_per_octave': diff(
+            a['slope_db_per_octave_100hz_4khz'], b['slope_db_per_octave_100hz_4khz']
+        ),
+        'low_end_difference_db': diff(a['low_end_vs_line_db'], b['low_end_vs_line_db']),
+        'top_end_difference_db': diff(a['top_end_vs_line_db'], b['top_end_vs_line_db']),
+        'octaves_minus_reference_db': {k: round(oa[k] - ob[k], 1) for k in oa if k in ob},
+        'side_minus_mid_difference_db': {
+            k: diff(v, ref['side_minus_mid_db'].get(k)) for k, v in here['side_minus_mid_db'].items()
+        },
+        **{f'{k}_difference': diff(la.get(k), lb.get(k)) for k in ('integrated_lufs', 'plr_db', 'lra_lu')},
+    }
     warnings = []
     tilt = out['slope_difference_db_per_octave']
     if abs(tilt) > 1.5:
-        warnings.append(f'the master tilts {abs(tilt):g} dB per octave {"brighter" if tilt > 0 else "darker"} than {name} over '
-                        f'100 Hz-4 kHz ({a["slope_db_per_octave_100hz_4khz"]:g} against {b["slope_db_per_octave_100hz_4khz"]:g}): '
-                        'octaves_minus_reference_db shows where.')
-    for key, region in (('low_end_difference_db', 'low end (below 80 Hz)'), ('top_end_difference_db', 'top (6.3-12.5 kHz)')):
+        warnings.append(
+            f'the master tilts {abs(tilt):g} dB per octave {"brighter" if tilt > 0 else "darker"} than {name} over '
+            f'100 Hz-4 kHz ({a["slope_db_per_octave_100hz_4khz"]:g} against {b["slope_db_per_octave_100hz_4khz"]:g}): '
+            'octaves_minus_reference_db shows where.'
+        )
+    for key, region in (
+        ('low_end_difference_db', 'low end (below 80 Hz)'),
+        ('top_end_difference_db', 'top (6.3-12.5 kHz)'),
+    ):
         if abs(out[key]) > 6:
-            warnings.append(f'the {region} sits {abs(out[key]):g} dB {"above" if out[key] > 0 else "below"} that of {name}, '
-                            'each measured against its own slope.')
+            warnings.append(
+                f'the {region} sits {abs(out[key]):g} dB {"above" if out[key] > 0 else "below"} that of {name}, '
+                'each measured against its own slope.'
+            )
     plr = out['plr_db_difference']
     if plr is not None and abs(plr) > 4:
-        warnings.append(f'the master\'s peak-to-loudness ratio is {la["plr_db"]:g} dB against {lb["plr_db"]:g} for {name}: '
-                        f'{"more compressed" if plr < 0 else "more dynamic"} than the reference.')
+        warnings.append(
+            f"the master's peak-to-loudness ratio is {la['plr_db']:g} dB against {lb['plr_db']:g} for {name}: "
+            f'{"more compressed" if plr < 0 else "more dynamic"} than the reference.'
+        )
     low_here, low_ref = here['side_minus_mid_db']['20-120'], ref['side_minus_mid_db'].get('20-120')
     if low_ref is not None and low_here > -20 and low_here - low_ref > 10:
-        warnings.append(f'below 120 Hz the side is {-low_here:g} dB under the mid, against {-low_ref:g} for {name}: a bass wider '
-                        'than the reference loses level in mono; check the panning of the bass parts and their reverb, or '
-                        'set mix.mono_below_hz.')
+        warnings.append(
+            f'below 120 Hz the side is {-low_here:g} dB under the mid, against {-low_ref:g} for {name}: a bass wider '
+            'than the reference loses level in mono; check the panning of the bass parts and their reverb, or '
+            'set mix.mono_below_hz.'
+        )
     return out, warnings
 
 
@@ -367,10 +449,12 @@ def lead_presence(lead, accompaniment, spans):
         if sel.sum() >= 5:
             ratio = db(lead_total[sel]) - db(acc_total[sel])
             masked = (ba[:, sel] > 2 * bl[:, sel]) * bl[:, sel]
-            row.update(lead_minus_accompaniment_level_db=round(level_diff[sid], 1),
-                       lead_minus_accompaniment_db_median=round(float(np.median(ratio)), 1),
-                       lead_minus_accompaniment_db_p10=round(float(np.percentile(ratio, 10)), 1),
-                       masked_share_pct=round(float(masked.sum() / bl[:, sel].sum() * 100), 1))
+            row.update(
+                lead_minus_accompaniment_level_db=round(level_diff[sid], 1),
+                lead_minus_accompaniment_db_median=round(float(np.median(ratio)), 1),
+                lead_minus_accompaniment_db_p10=round(float(np.percentile(ratio, 10)), 1),
+                masked_share_pct=round(float(masked.sum() / bl[:, sel].sum() * 100), 1),
+            )
         rows.append(row)
     return rows
 
@@ -390,7 +474,7 @@ def early_decay_time(responses):
         total = curve if total is None else total + curve
     if total is None:
         return None
-    below = np.flatnonzero(total <= total[0] * .1)
+    below = np.flatnonzero(total <= total[0] * 0.1)
     return round(6 * float(below[0]) / RATE, 3) if len(below) else None
 
 
@@ -406,9 +490,12 @@ def mix_measures(render_dir, report, p=None):
     from .mixbus import clarity_rooms, written_energies
     from .mixbus import SPACES
     from .model import BUSES
+
     returns = render_dir / 'returns'
     mix = report.get('buses') or {}
-    spaces = [n[:-len('_return.wav')] for n in mix.get('returns') or [] if isinstance(n, str) and n.endswith('_return.wav')]
+    spaces = [
+        n[: -len('_return.wav')] for n in mix.get('returns') or [] if isinstance(n, str) and n.endswith('_return.wav')
+    ]
     spaces = [s for s in spaces if s in SPACES]
     buses = sorted({b for b in (mix.get('assignment') or {}).values() if b in BUSES})
     if report.get('chain') != 'bus' or not buses or any(not (returns / f'bus_{b}.wav').is_file() for b in buses):
@@ -416,41 +503,64 @@ def mix_measures(render_dir, report, p=None):
 
     def read(path):
         return np.asarray(audio.read_wav(path)[0], dtype=np.float64)
+
     out = {'reverb': None}
     if p is None and (render_dir / 'project.json').is_file():
         try:
             from . import plugins
-            with plugins.reading('data'):   # a finished render's project, read as data
+
+            with plugins.reading('data'):  # a finished render's project, read as data
                 p = plugins.resolve_for_reading(load_project(render_dir / 'project.json'), render_dir, strip=False)
         except (OSError, ValueError):
             p = None
     from . import plugins
+
     missing = plugins.unresolved(p) if p is not None else []
-    why = (f'the patch of {", ".join(missing)} (a plugin preset) is not kept with this render and the plugin is not enabled at its '
-           'pin') if missing else None
+    why = (
+        (
+            f'the patch of {", ".join(missing)} (a plugin preset) is not kept with this render and the plugin is not enabled at its '
+            'pin'
+        )
+        if missing
+        else None
+    )
     if why:
         out['reverb_unavailable'] = why
     if p is not None and spaces and all((returns / f'{s}_ir.wav').is_file() for s in spaces):
         from .perform import played_clock
+
         clock = played_clock(render_dir, p)
         responses = {s: read(returns / f'{s}_ir.wav') for s in spaces}
         if missing:
             # what depends on how a plugin preset's part played is not made from defaults, and what
             # does not is kept: the spaces, and the early decay of a single space, whose weight it does not read
-            out['reverb'] = {'early_decay_time_s': early_decay_time([(responses[spaces[0]], 1.0)]) if len(spaces) == 1 else None,
-                             'clarity_c80_db': None, 'hall_c80_db': list(HALL_C80_DB), 'spaces': spaces,
-                             'not_measured': ['clarity_c80_db'] + ([] if len(spaces) == 1 else ['early_decay_time_s']), 'why_not': why}
+            out['reverb'] = {
+                'early_decay_time_s': early_decay_time([(responses[spaces[0]], 1.0)]) if len(spaces) == 1 else None,
+                'clarity_c80_db': None,
+                'hall_c80_db': list(HALL_C80_DB),
+                'spaces': spaces,
+                'not_measured': ['clarity_c80_db'] + ([] if len(spaces) == 1 else ['early_decay_time_s']),
+                'why_not': why,
+            }
             return out
         sent = written_energies(p, clock)[1]
         dry, rooms = clarity_rooms(p, clock, responses)
         # The returns stand where the mix's rules of version 2 set them; their responses are as written.
-        c80 = clarity_c80(dry, rooms, float(((mix.get('rules') or {}).get('reverb') or {}).get('gain_db') or 0.0)) if rooms else None
-        out['reverb'] = {'early_decay_time_s': early_decay_time([(responses[s], sent.get(s, 0.0)) for s in spaces]),
-                         'clarity_c80_db': None if c80 is None else round(c80, 1), 'hall_c80_db': list(HALL_C80_DB), 'spaces': spaces}
+        c80 = (
+            clarity_c80(dry, rooms, float(((mix.get('rules') or {}).get('reverb') or {}).get('gain_db') or 0.0))
+            if rooms
+            else None
+        )
+        out['reverb'] = {
+            'early_decay_time_s': early_decay_time([(responses[s], sent.get(s, 0.0)) for s in spaces]),
+            'clarity_c80_db': None if c80 is None else round(c80, 1),
+            'hall_c80_db': list(HALL_C80_DB),
+            'spaces': spaces,
+        }
     return out
 
 
-def doublings(p, lo, hi, share=.6, leads=(), clock=None):
+def doublings(p, lo, hi, share=0.6, leads=(), clock=None):
     """The melody parts sounding in beats [lo, hi) and the parts that double them: at least `share` of a part's onsets
     there fall on a melody onset of the same pitch class.  `leads`: the parts the plan says lead here, in place of the
     parts of role melody where one plays there (a verse tune on two horns read 8.6 dB under a trumpet that only answers it).
@@ -463,7 +573,9 @@ def doublings(p, lo, hi, share=.6, leads=(), clock=None):
     else:
         start, stop = clock.seconds(lo), clock.seconds(hi)
         sounds = lambda t: any(n['start_seconds'] < stop and n['end_seconds'] > start for n in sounded(t, clock))
-    melody = [t for t in p['tracks'] if t['id'] in leads and sounds(t)] or [t for t in p['tracks'] if t.get('role') == 'melody' and plays(t)]
+    melody = [t for t in p['tracks'] if t['id'] in leads and sounds(t)] or [
+        t for t in p['tracks'] if t.get('role') == 'melody' and plays(t)
+    ]
     keys = {(round(n['on'], 3), n['pitch'] % 12) for t in melody for n in t['notes'] if lo <= n['on'] < hi}
     group = {t['id'] for t in melody}
     for t in p['tracks']:
@@ -495,10 +607,16 @@ def leads_over(p, lo, hi):
     [lo, hi) inside a section has none named: a span is read by its sections, across a change of lead too (a span of one
     section's bar, read by the span's own name, chose the flute and advised cutting the guitar the plan leads with)."""
     from .plan import lead_regions
+
     clock = Clock(p)
     regions = lead_regions(p, clock)
-    over = [(max(lo, a), min(hi, b)) for a, b in ((clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars']))
-                                                    for s in p['sections']) if a < hi - 1e-9 and b > lo + 1e-9]
+    over = [
+        (max(lo, a), min(hi, b))
+        for a, b in (
+            (clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])) for s in p['sections']
+        )
+        if a < hi - 1e-9 and b > lo + 1e-9
+    ]
     named = {part for a, b, part in regions if a < hi - 1e-9 and b > lo + 1e-9}
     melody = {t['id'] for t in p['tracks'] if t.get('role') == 'melody'}
     return named | (melody if not over or any(not _covered(regions, a, b) for a, b in over) else set())
@@ -520,8 +638,14 @@ def balance(p, levels, group):
             continue
         want = lead - MARGIN_DB.get(roles.get(tid), 6)
         if x > want:
-            out.append({'track': tid, 'role': roles.get(tid), 'level_minus_melody_db': round(x - lead, 1),
-                        'suggested_cut_db': round(x - want, 1)})
+            out.append(
+                {
+                    'track': tid,
+                    'role': roles.get(tid),
+                    'level_minus_melody_db': round(x - lead, 1),
+                    'suggested_cut_db': round(x - want, 1),
+                }
+            )
     return out
 
 
@@ -532,8 +656,10 @@ def region_names(sections, bar_spans):
     seen = set()
     for name in [*sections, *(f'span:{n}' for n, _, _ in bar_spans)]:
         if name in seen:
-            raise ValueError(f'{name} names two regions (a section and a --span, or one --span label given twice); '
-                             'give each --span a label of its own')
+            raise ValueError(
+                f'{name} names two regions (a section and a --span, or one --span label given twice); '
+                'give each --span a label of its own'
+            )
         seen.add(name)
 
 
@@ -543,43 +669,65 @@ def analyze(render_dir, bar_spans=(), reference=None):
     render_dir = Path(render_dir)
     # a folder that is no render is named as such, as compare names it (it stopped on a missing file)
     if not render_dir.is_dir():  # (a round folder is taken to its render/ by the command, studio.render_folder)
-        raise ValueError(f'{render_dir} is not a folder: analyze takes a render folder, the --output of studio.py render')
+        raise ValueError(
+            f'{render_dir} is not a folder: analyze takes a render folder, the --output of studio.py render'
+        )
     for name in ('project.json', 'master.wav'):
         if not (render_dir / name).is_file():
-            raise ValueError(f'{render_dir} is not a finished render ({name} is missing): analyze takes the --output of studio.py render')
+            raise ValueError(
+                f'{render_dir} is not a finished render ({name} is missing): analyze takes the --output of studio.py render'
+            )
     # The project as the render wrote it, read as any project is (size bounded, validated): a render folder from
     # elsewhere cannot name stems outside it or ask for an unbounded length, nor reach one through a link.
     no_links_in(render_dir)
     from . import plugins
-    with plugins.reading('data'):   # a finished render's project is read as data
+
+    with plugins.reading('data'):  # a finished render's project is read as data
         p = plugins.resolve_for_reading(load_project(render_dir / 'project.json'), render_dir, strip=False)
     from .perform import played_clock
-    clock = played_clock(render_dir, p)   # the render's own clock, a version-2 render's as it played (C1)
+
+    clock = played_clock(render_dir, p)  # the render's own clock, a version-2 render's as it played
     spans = section_spans(p, clock)
     for name, first, last in bar_spans:
         if last > p['clock']['bars']:
             raise ValueError(f'--span {name}:{first}-{last}: the piece has {p["clock"]["bars"]} bars')
-    extra = [(f'span:{name}', round(clock.seconds(clock.bar_beat(first - 1)) * RATE), round(clock.seconds(clock.bar_beat(last)) * RATE))
-             for name, first, last in bar_spans]
+    extra = [
+        (
+            f'span:{name}',
+            round(clock.seconds(clock.bar_beat(first - 1)) * RATE),
+            round(clock.seconds(clock.bar_beat(last)) * RATE),
+        )
+        for name, first, last in bar_spans
+    ]
     regions = spans + extra
     region_names([s['id'] for s in p['sections']], bar_spans)
-    beats = {sid: (clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])) for sid, s in zip([x[0] for x in spans], p['sections'])}
+    beats = {
+        sid: (clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars']))
+        for sid, s in zip([x[0] for x in spans], p['sections'])
+    }
     beats.update({f'span:{name}': (clock.bar_beat(first - 1), clock.bar_beat(last)) for name, first, last in bar_spans})
     groups = {sid: doublings(p, *beats[sid], leads=leads_over(p, *beats[sid]), clock=clock) for sid, _, _ in regions}
     sums = {sid: [np.zeros((b - a, 2)), np.zeros((b - a, 2))] for sid, a, b in regions}
     # the parts the plan says carry the lead in turn, each span read as its carrier's stem against the sum
     # of every other stem there; the sections and --span regions keep their own rows as before.
     from .plan import spans_of
+
     lead_spans = [x for rows_ in spans_of(p, clock).values() for x in rows_]
     parts = {t['id'] for t in p['tracks']}
-    cuts = {x['id']: (round(clock.seconds(x['beats'][0]) * RATE), round(clock.seconds(x['beats'][1]) * RATE))
-            for x in lead_spans if x['beats'] and x['part'] in parts}
-    carried = {k: [np.zeros((b - a, 2)), np.zeros((b - a, 2))] for k, (a, b) in cuts.items()}   # the carrier, the rest
+    cuts = {
+        x['id']: (round(clock.seconds(x['beats'][0]) * RATE), round(clock.seconds(x['beats'][1]) * RATE))
+        for x in lead_spans
+        if x['beats'] and x['part'] in parts
+    }
+    carried = {k: [np.zeros((b - a, 2)), np.zeros((b - a, 2))] for k, (a, b) in cuts.items()}  # the carrier, the rest
     carrier = {x['id']: x['part'] for x in lead_spans}
     master, _ = audio.read_wav(render_dir / 'master.wav')
     measured_regions = master_sections(master, regions)
     named_spans = {sid for sid, _, _ in extra}
-    rows, span_rows = [x for x in measured_regions if x['section'] not in named_spans], [x for x in measured_regions if x['section'] in named_spans]
+    rows, span_rows = (
+        [x for x in measured_regions if x['section'] not in named_spans],
+        [x for x in measured_regions if x['section'] in named_spans],
+    )
     report_file = render_dir / 'report.json'
     report = files.read_json(report_file) if report_file.is_file() else {}
     buses = (report.get('buses') or {}).get('assignment') if report.get('chain') == 'bus' else None
@@ -588,17 +736,24 @@ def analyze(render_dir, bar_spans=(), reference=None):
         # becomes a file's name below (returns/bus_<name>.wav), and a name holding a path was read from wherever it
         # led.  A render assigns each of its parts to one of the mix's buses.
         from .model import BUSES
+
         parts = {t['id'] for t in p['tracks']}
-        if not isinstance(buses, dict) or any(k not in parts or not isinstance(b, str) or b not in BUSES for k, b in buses.items()):
-            raise ValueError(f'{report_file}: its buses assign a part the project does not have, or to a bus that is none of '
-                             f'{", ".join(BUSES)}; this is not a report the render wrote')
+        if not isinstance(buses, dict) or any(
+            k not in parts or not isinstance(b, str) or b not in BUSES for k, b in buses.items()
+        ):
+            raise ValueError(
+                f'{report_file}: its buses assign a part the project does not have, or to a bus that is none of '
+                f'{", ".join(BUSES)}; this is not a report the render wrote'
+            )
     stems, lead, accompaniment, tops = {}, None, None, {}
     # With nothing on the lead bus (a melody routed to the ensemble bus) the melody stems stand in, as on the room chain:
     # the bus measure then had no lead at all, and said "no lead" for four runs of 0.9.1.
     lead_bus = buses is not None and any(b == 'lead' for b in buses.values())
-    for b in sorted(set((buses or {}).values())):   # a render's own bus files, also where the stems are read instead
+    for b in sorted(set((buses or {}).values())):  # a render's own bus files, also where the stems are read instead
         if not (render_dir / 'returns' / f'bus_{b}.wav').is_file():
-            raise ValueError(f'{render_dir}: the report assigns parts to the bus {b}, and returns/bus_{b}.wav is missing')
+            raise ValueError(
+                f'{render_dir}: the report assigns parts to the bus {b}, and returns/bus_{b}.wav is missing'
+            )
     for t in p['tracks']:
         y, _ = audio.read_wav(render_dir / 'stems' / f'{t["id"]}.wav')
         tops[t['id']] = top_power(y)
@@ -607,10 +762,10 @@ def analyze(render_dir, bar_spans=(), reference=None):
         del ky
         for sid, a, b in regions:
             seg = np.asarray(y[a:b], dtype=np.float64)
-            sums[sid][0 if t['id'] in groups[sid] else 1][:len(seg)] += seg
+            sums[sid][0 if t['id'] in groups[sid] else 1][: len(seg)] += seg
         for k, (a, b) in cuts.items():
             seg = np.asarray(y[a:b], dtype=np.float64)
-            carried[k][0 if t['id'] == carrier[k] else 1][:len(seg)] += seg
+            carried[k][0 if t['id'] == carrier[k] else 1][: len(seg)] += seg
         if not lead_bus:
             y = np.asarray(y, dtype=np.float64)
             if t.get('role') == 'melody':
@@ -654,23 +809,27 @@ def analyze(render_dir, bar_spans=(), reference=None):
     here = long_term(master, report.get('master', {}))
     slope = here['tonal_balance']['slope_db_per_octave_100hz_4khz']
     if not -8 <= slope <= -1.5:
-        warnings.append(f'the master falls {-slope:g} dB per octave over 100 Hz-4 kHz, far {"darker" if slope < -8 else "brighter"} '
-                        'than commercial recordings, which average about 4.5-5 (Pestana et al. 2013; Elowsson and Friberg '
-                        '2017): check the bass and pads against the cymbals and leads, and compare with a reference of the '
-                        'genre (--reference).')
+        warnings.append(
+            f'the master falls {-slope:g} dB per octave over 100 Hz-4 kHz, far {"darker" if slope < -8 else "brighter"} '
+            'than commercial recordings, which average about 4.5-5 (Pestana et al. 2013; Elowsson and Friberg '
+            '2017): check the bass and pads against the cymbals and leads, and compare with a reference of the '
+            'genre (--reference).'
+        )
     genre = published_genre(p)
     if genre is not None and here['tonal_balance']['slope_log_log_100hz_10khz'] is not None:
         mine = here['tonal_balance']['slope_log_log_100hz_10khz']
         genre = {**genre, 'master_slope': mine, 'difference': round(mine - genre['slope'], 3)}
         if genre['difference'] < -STEEPER_THAN_GENRE:
             lent = f' (borrowed: {genre["borrowed"]})' if genre.get('borrowed') else ''
-            warnings.append(f'the master slopes {mine:g} over 100 Hz-10 kHz on Pestana et al. (2013)\'s log-log measure, '
-                            f'{-genre["difference"]:g} steeper than the {genre["slope"]:g} of the US and UK number ones they '
-                            f'tag {genre["genre"]}{lent}: less top. Their songs carry vocals and drums; a piece with fewer '
-                            'cymbals sits steeper (more percussion, more top: Elowsson and Friberg 2017), and so does one '
-                            'whose parts are low-passed or played on dark patches or soft dynamics. If the style should '
-                            'sound bright, look there first (performance-and-mix.md, Brightness and air). The '
-                            f'{STEEPER_THAN_GENRE:g} is this skill\'s choice: a prompt to look, not a target.')
+            warnings.append(
+                f"the master slopes {mine:g} over 100 Hz-10 kHz on Pestana et al. (2013)'s log-log measure, "
+                f'{-genre["difference"]:g} steeper than the {genre["slope"]:g} of the US and UK number ones they '
+                f'tag {genre["genre"]}{lent}: less top. Their songs carry vocals and drums; a piece with fewer '
+                'cymbals sits steeper (more percussion, more top: Elowsson and Friberg 2017), and so does one '
+                'whose parts are low-passed or played on dark patches or soft dynamics. If the style should '
+                'sound bright, look there first (performance-and-mix.md, Brightness and air). The '
+                f"{STEEPER_THAN_GENRE:g} is this skill's choice: a prompt to look, not a target."
+            )
     comparison = None
     if reference is not None:
         comparison, differ = compare(here, reference[1], reference[0])
@@ -678,11 +837,13 @@ def analyze(render_dir, bar_spans=(), reference=None):
     squeezed = {k: v for k, v in ((report.get('mastering') or {}).get('limiting_db') or {}).items() if v > 3}
     if squeezed:
         worst = max(squeezed, key=squeezed.get)
-        warnings.append(f'the delivery limiter took {squeezed[worst]:g} dB of level from {worst} '
-                        f'({", ".join(f"{k} {v:g}" for k, v in squeezed.items())}): Sound On Sound\'s guidance is 3-6 dB of '
-                        'gain reduction on loud peaks and rarely more than 6 (White 2003), and heavier limiting can flatten '
-                        'transients; have it heard, lower target_lufs, or lower that section\'s peaks '
-                        '(mix.saturate on its loudest parts, ducking, less level on what it adds).')
+        warnings.append(
+            f'the delivery limiter took {squeezed[worst]:g} dB of level from {worst} '
+            f"({', '.join(f'{k} {v:g}' for k, v in squeezed.items())}): Sound On Sound's guidance is 3-6 dB of "
+            'gain reduction on loud peaks and rarely more than 6 (White 2003), and heavier limiting can flatten '
+            "transients; have it heard, lower target_lufs, or lower that section's peaks "
+            '(mix.saturate on its loudest parts, ducking, less level on what it adds).'
+        )
     mixed = mix_measures(render_dir, report, p)
     if mixed['reverb'] is not None:
         r = mixed['reverb']
@@ -694,21 +855,38 @@ def analyze(render_dir, bar_spans=(), reference=None):
     for r in files.read_json(receipts_file) if receipts_file.is_file() else []:
         played = r.get('surge') or {}
         if played.get('rendered_with') == 'built-in synth':
-            warnings.append(f'{r["track"]}: Surge XT preset {played.get("preset")} played on the built-in synth\'s '
-                            f'{played.get("fallback")} instead ({played.get("reason")}).')
+            warnings.append(
+                f"{r['track']}: Surge XT preset {played.get('preset')} played on the built-in synth's "
+                f'{played.get("fallback")} instead ({played.get("reason")}).'
+            )
         share = (r.get('expressive') or {}).get('correction_out_of_range_pct')
         if share is not None and share > 2:
-            warnings.append(f'{r["track"]}: for {share:g}% of its playing the dynamics sat between two recorded takes that '
-                            'disagree in phase (the correction ran past 1.25 or under 0.8); play it in dynamics_mode "take" (the default), or keep a solo near one recorded dynamic.')
-    measured = {'render': render_dir.name, 'sections': rows, **({'spans': span_rows} if extra else {}), 'tonal_balance': here['tonal_balance'],
-                'side_minus_mid_db': here['side_minus_mid_db'], 'published_genre': genre, 'reference_comparison': comparison, 'stem_levels_lufs_ungated': stems,
-                'top_end': top_end(p, tops),
-                'lead_tracks': lead_tracks, 'lead_source': 'buses' if lead_bus else 'stems',
-                'lead_presence': lead_presence(lead, accompaniment, regions) if lead is not None and accompaniment is not None else [],
-                **({'lead_spans': carried_rows} if carried_rows else {}),
-                'melody_groups': melody, 'reverb': mixed['reverb'], **({'reverb_unavailable': mixed['reverb_unavailable']} if mixed.get('reverb_unavailable') else {}),
-                'warnings': warnings,
-                'master': here['loudness'],
-                'note': 'Measurements only; they do not establish how the music sounds.'}
+            warnings.append(
+                f'{r["track"]}: for {share:g}% of its playing the dynamics sat between two recorded takes that '
+                'disagree in phase (the correction ran past 1.25 or under 0.8); play it in dynamics_mode "take" (the default), or keep a solo near one recorded dynamic.'
+            )
+    measured = {
+        'render': render_dir.name,
+        'sections': rows,
+        **({'spans': span_rows} if extra else {}),
+        'tonal_balance': here['tonal_balance'],
+        'side_minus_mid_db': here['side_minus_mid_db'],
+        'published_genre': genre,
+        'reference_comparison': comparison,
+        'stem_levels_lufs_ungated': stems,
+        'top_end': top_end(p, tops),
+        'lead_tracks': lead_tracks,
+        'lead_source': 'buses' if lead_bus else 'stems',
+        'lead_presence': lead_presence(lead, accompaniment, regions)
+        if lead is not None and accompaniment is not None
+        else [],
+        **({'lead_spans': carried_rows} if carried_rows else {}),
+        'melody_groups': melody,
+        'reverb': mixed['reverb'],
+        **({'reverb_unavailable': mixed['reverb_unavailable']} if mixed.get('reverb_unavailable') else {}),
+        'warnings': warnings,
+        'master': here['loudness'],
+        'note': 'Measurements only; they do not establish how the music sounds.',
+    }
     release()
     return measured

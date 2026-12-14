@@ -22,15 +22,18 @@ or its files do not match their hashes, the part plays without its chain, and th
 printed summary say so; this is apart from a Surge instrument part's own fallback preset.  Nothing here runs GPL code: the
 host is a separate program that exchanges files.
 """
+
 import json
 import os
 import sys
 from pathlib import Path
 
+from .codekey import code_digest
+
 TABLE_FILE = Path(__file__).resolve().parents[2] / 'references' / 'surge-fx.json'
 HOST = Path(__file__).resolve().parents[1] / 'surgefx_host.py'
 MAX_CHAIN = 4
-TAKE = 'surge_fx_take'   # a chain's kept output in the part's cache entry: TAKE.f32 (the host's samples) and TAKE.json
+TAKE = 'surge_fx_take'  # a chain's kept output in the part's cache entry: TAKE.f32 (the host's samples) and TAKE.json
 _table = None
 
 
@@ -53,12 +56,17 @@ def table():
 def validate(track, warnings=None):
     """`mix.surge_fx` of one part, or ValueError saying what to write instead."""
     from .model import number, unknown_fields
+
     tid, chain = track['id'], track['mix'].get('surge_fx')
     types = table()['types']
     if not isinstance(chain, list) or not chain:
-        raise ValueError(f'{tid}: mix.surge_fx is a list of one to {MAX_CHAIN} effects, each {{"type": ..., "params": {{...}}}}')
+        raise ValueError(
+            f'{tid}: mix.surge_fx is a list of one to {MAX_CHAIN} effects, each {{"type": ..., "params": {{...}}}}'
+        )
     if len(chain) > MAX_CHAIN:
-        raise ValueError(f'{tid}: {len(chain)} effects in mix.surge_fx; a part takes at most {MAX_CHAIN}, applied in the order listed')
+        raise ValueError(
+            f'{tid}: {len(chain)} effects in mix.surge_fx; a part takes at most {MAX_CHAIN}, applied in the order listed'
+        )
     for k, fx in enumerate(chain):
         where = f'{tid}.mix.surge_fx[{k}]'
         if not isinstance(fx, dict) or fx.get('type') not in types:
@@ -69,8 +77,10 @@ def validate(track, warnings=None):
         if fx['type'] == 'airwindows':
             algorithms = spec['algorithms']
             if fx.get('algorithm') not in algorithms:
-                raise ValueError(f'{where}: algorithm is the Airwindows name of one of the {len(algorithms)} algorithms in '
-                                 'references/surge-fx.json (studio.py effects --describe airwindows lists them)')
+                raise ValueError(
+                    f'{where}: algorithm is the Airwindows name of one of the {len(algorithms)} algorithms in '
+                    'references/surge-fx.json (studio.py effects --describe airwindows lists them)'
+                )
             spec = algorithms[fx['algorithm']]
         elif 'algorithm' in fx:
             raise ValueError(f'{where}: only the airwindows type takes an algorithm')
@@ -78,7 +88,9 @@ def validate(track, warnings=None):
             raise ValueError(f'{where}: params is an object of a parameter name and its value')
         for name, value in params.items():
             if name not in spec['params']:
-                raise ValueError(f'{where}: {fx.get("algorithm") or fx["type"]} has no parameter {name!r}; it has {", ".join(spec["params"])}')
+                raise ValueError(
+                    f'{where}: {fx.get("algorithm") or fx["type"]} has no parameter {name!r}; it has {", ".join(spec["params"])}'
+                )
             p = spec['params'][name]
             if 'values' in p:
                 if value not in p['values']:
@@ -97,11 +109,26 @@ def host_chain(track):
         if fx['type'] == 'airwindows':
             # every knob by its position and the plugin's own label, which the host checks before it sets it
             alg = spec['algorithms'][fx['algorithm']]
-            knobs = [{'index': p['index'], 'plugin': p['plugin'],
-                      'want': given.get(name, p['default']) if 'values' in p else {'unit': p['unit'], 'value': float(given.get(name, p['default']))}}
-                     for name, p in alg['params'].items()]
-            out.append({'type': spec['surge'], 'type_raw': spec['raw'], 'algorithm': alg['surge_name'], 'algorithm_raw': alg['raw'],
-                        'knobs': knobs, 'preroll_s': spec.get('preroll_s', 0)})
+            knobs = [
+                {
+                    'index': p['index'],
+                    'plugin': p['plugin'],
+                    'want': given.get(name, p['default'])
+                    if 'values' in p
+                    else {'unit': p['unit'], 'value': float(given.get(name, p['default']))},
+                }
+                for name, p in alg['params'].items()
+            ]
+            out.append(
+                {
+                    'type': spec['surge'],
+                    'type_raw': spec['raw'],
+                    'algorithm': alg['surge_name'],
+                    'algorithm_raw': alg['raw'],
+                    'knobs': knobs,
+                    'preroll_s': spec.get('preroll_s', 0),
+                }
+            )
             continue
         params = {}
         for name, p in spec['params'].items():
@@ -109,13 +136,21 @@ def host_chain(track):
             params[p['plugin']] = value if 'values' in p else {'unit': p['unit'], 'value': float(value)}
         for plugin_name, fixed in spec.get('fixed', {}).items():
             params[plugin_name] = fixed
-        out.append({'type': spec['surge'], 'type_raw': spec['raw'], 'params': params, **({'preroll_s': spec['preroll_s']} if spec.get('preroll_s') else {})})
+        out.append(
+            {
+                'type': spec['surge'],
+                'type_raw': spec['raw'],
+                'params': params,
+                **({'preroll_s': spec['preroll_s']} if spec.get('preroll_s') else {}),
+            }
+        )
     return out
 
 
 def _shown_value(text, unit):
     """The number a text the plugin shows holds, in `unit`, or None (a name, or another unit)."""
     import re
+
     text = str(text).strip()
     m = re.match(r'^1\s*:\s*(-?\d+(?:\.\d+)?)$', text) or re.match(r'^(-?\d+(?:\.\d+)?)\s*:\s*1$', text)
     if m:
@@ -140,9 +175,16 @@ def check_report(track, report):
         spec = table()['types'][fx['type']]
         want_type = spec['surge']
         params = spec['params'] if fx['type'] != 'airwindows' else spec['algorithms'][fx['algorithm']]['params']
-        if not isinstance(got, dict) or got.get('type') != want_type or (
-                fx['type'] == 'airwindows' and got.get('algorithm') != spec['algorithms'][fx['algorithm']]['surge_name']):
-            raise Failed(f'Surge XT Effects ran another effect than {fx.get("algorithm") or fx["type"]} at place {k + 1} of the chain')
+        if (
+            not isinstance(got, dict)
+            or got.get('type') != want_type
+            or (
+                fx['type'] == 'airwindows' and got.get('algorithm') != spec['algorithms'][fx['algorithm']]['surge_name']
+            )
+        ):
+            raise Failed(
+                f'Surge XT Effects ran another effect than {fx.get("algorithm") or fx["type"]} at place {k + 1} of the chain'
+            )
         shown = got.get('shown') or {}
         for name, p in params.items():
             key = str(p['index']) if fx['type'] == 'airwindows' else p['plugin']
@@ -151,28 +193,39 @@ def check_report(track, report):
             asked = fx.get('params', {}).get(name, p['default'])
             if 'values' in p:
                 if str(shown[key]) != str(asked):
-                    raise Failed(f'Surge XT Effects shows {name} of {fx.get("algorithm") or fx["type"]} as {shown[key]!r}, not {asked!r}')
+                    raise Failed(
+                        f'Surge XT Effects shows {name} of {fx.get("algorithm") or fx["type"]} as {shown[key]!r}, not {asked!r}'
+                    )
                 continue
             value = _shown_value(shown[key], p['unit'])
             span = p['max'] - p['min']
-            step = span / max(p.get('steps', 1001) - 1, 1) + .006   # one step of the control, and the display's rounding
+            # one step of the control, and the display's rounding
+            step = span / max(p.get('steps', 1001) - 1, 1) + 0.006
             target = float(asked)
             if isinstance(p.get('shown_by_mode'), dict):
                 # a control the plugin shows centred in some modes and not in others, the setting the same (Nimbus's density
                 # and texture): what the chain's mode shows for the setting asked; the table gives the control as the type's
                 # default mode shows it, and for each mode whether it is shown centred
-                mode = next((str(shown.get(q['plugin'])) for q in params.values()
-                             if 'values' in q and str(shown.get(q['plugin'])) in p['shown_by_mode']), None)
+                mode = next(
+                    (
+                        str(shown.get(q['plugin']))
+                        for q in params.values()
+                        if 'values' in q and str(shown.get(q['plugin'])) in p['shown_by_mode']
+                    ),
+                    None,
+                )
                 if mode is not None and p['shown_by_mode'][mode] != (p['min'] < 0):
                     target = (target + 100) / 2 if p['min'] < 0 else 2 * target - 100
             if value is None:
                 ok = False
             elif p['min'] > 0 and target > 0 and p['unit'] in ('Hz', 'kHz', 'ms', 's', 'ips', 'μm', 'x', 'samples'):
-                ok = abs(value / target - 1) <= .03 or abs(value - target) <= step   # a scale of ratios: within 3 %
+                ok = abs(value / target - 1) <= 0.03 or abs(value - target) <= step  # a scale of ratios: within 3 %
             else:
-                ok = abs(value - target) <= max(.02 * span, step)
+                ok = abs(value - target) <= max(0.02 * span, step)
             if not ok:
-                raise Failed(f'Surge XT Effects shows {name} of {fx.get("algorithm") or fx["type"]} as {shown[key]!r}, not {asked} {p["unit"]}')
+                raise Failed(
+                    f'Surge XT Effects shows {name} of {fx.get("algorithm") or fx["type"]} as {shown[key]!r}, not {asked} {p["unit"]}'
+                )
 
 
 def varies(track):
@@ -185,19 +238,27 @@ def varies(track):
     for place, fx in enumerate(chain):
         spec = table()['types'][fx['type']]
         if fx['type'] == 'airwindows':
-            spec, label = spec['algorithms'][fx['algorithm']], f"airwindows {fx['algorithm']}"
+            spec, label = spec['algorithms'][fx['algorithm']], f'airwindows {fx["algorithm"]}'
         else:
             label = fx['type']
         given, hits = fx.get('params', {}), []
         for rule in spec.get('varies_when', ()):
             value = given.get(rule['param'], spec['params'][rule['param']]['default'])
-            if (('above' in rule and isinstance(value, (int, float)) and not isinstance(value, bool) and value > rule['above'])
-                    or ('is' in rule and value == rule['is']) or ('in' in rule and value in rule['in'])):
+            if (
+                (
+                    'above' in rule
+                    and isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    and value > rule['above']
+                )
+                or ('is' in rule and value == rule['is'])
+                or ('in' in rule and value in rule['in'])
+            ):
                 hits.append(rule['param'])
         if not hits and spec.get('repeat') == 'rounding' and place < len(chain) - 1:
             hits.append('before another effect')
         if hits:
-            out.append(f"{label} ({', '.join(hits)})")
+            out.append(f'{label} ({", ".join(hits)})')
     return out
 
 
@@ -207,6 +268,7 @@ def locate(cfg):
     Surge XT's own parts load (surge.locate)."""
     from .played import file_hash
     from .surge import board_intact
+
     fx, board = (cfg or {}).get('surge_fx'), (cfg or {}).get('pedalboard')
     if not fx:
         raise Unavailable('Surge XT Effects is not installed; bootstrap.py installs it with Surge XT')
@@ -215,7 +277,9 @@ def locate(cfg):
     plugin, binary, pylib = Path(fx['path']), Path(fx.get('binary', fx['path'])), Path(board['path'])
     same = lambda a, b: os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
     if not (same(binary, plugin) or any(same(plugin, up) for up in binary.parents)):
-        raise Unavailable(f'the Surge XT Effects binary checked ({binary.name}) is not the plugin that would load ({plugin.name}); run bootstrap.py again')
+        raise Unavailable(
+            f'the Surge XT Effects binary checked ({binary.name}) is not the plugin that would load ({plugin.name}); run bootstrap.py again'
+        )
     if not binary.is_file() or file_hash(binary) != fx['sha256']:
         raise Unavailable(f'Surge XT Effects missing or changed: {binary.name}')
     if not (pylib / 'pedalboard').is_dir() or not board_intact(pylib, board.get('record_sha256')):
@@ -227,6 +291,7 @@ def identity(track, cfg):
     """What a part's processed stem owes its chain (render.stem_identity): whether it is applied, or why not, and what it
     is applied with: the plugin's and pedalboard's identities, the host's and the table's hashes, the chain itself."""
     from .played import file_hash
+
     if not track['mix'].get('surge_fx'):
         return None
     try:
@@ -235,9 +300,15 @@ def identity(track, cfg):
     except Unavailable as e:
         state, reason = 'bypassed', str(e)
     board = (cfg or {}).get('pedalboard') or {}
-    return {'state': state, 'reason': reason, 'plugin': ((cfg or {}).get('surge_fx') or {}).get('sha256'),
-            'pedalboard': board.get('record_sha256') or board.get('sha256'), 'host': file_hash(HOST),
-            'table': file_hash(TABLE_FILE), 'chain': host_chain(track)}
+    return {
+        'state': state,
+        'reason': reason,
+        'plugin': ((cfg or {}).get('surge_fx') or {}).get('sha256'),
+        'pedalboard': board.get('record_sha256') or board.get('sha256'),
+        'host': code_digest(HOST),
+        'table': file_hash(TABLE_FILE),
+        'chain': host_chain(track),
+    }
 
 
 def repeat(track):
@@ -251,14 +322,21 @@ def repeat(track):
 
 
 def _take_key(x, track, cfg):
-    """What a chain's output depends on: the part's audio into it, the chain as the host is given it, and the plugin's,
-    pedalboard's, the host's and the table's identities."""
+    """What a chain's output depends on: the part's audio into it, the chain as the host is given it, the plugin's,
+    pedalboard's, the host's and the table's identities, and this module's code, which reads what the host wrote."""
     import hashlib
     import numpy as np
     from .played import file_hash
+
     board = (cfg or {}).get('pedalboard') or {}
-    ident = {'chain': host_chain(track), 'plugin': ((cfg or {}).get('surge_fx') or {}).get('sha256'),
-             'pedalboard': board.get('record_sha256') or board.get('sha256'), 'host': file_hash(HOST), 'table': file_hash(TABLE_FILE)}
+    ident = {
+        'chain': host_chain(track),
+        'plugin': ((cfg or {}).get('surge_fx') or {}).get('sha256'),
+        'pedalboard': board.get('record_sha256') or board.get('sha256'),
+        'host': code_digest(HOST),
+        'module': code_digest(Path(__file__)),
+        'table': file_hash(TABLE_FILE),
+    }
     h = hashlib.sha256(json.dumps(ident, sort_keys=True, ensure_ascii=False).encode('utf-8'))
     h.update(np.ascontiguousarray(x, dtype='<f4').tobytes())
     return h.hexdigest()
@@ -270,11 +348,12 @@ def _kept_take(folder, key, frames, track):
     import hashlib
     import numpy as np
     from . import files
+
     sound, receipt = Path(folder) / f'{TAKE}.f32', Path(folder) / f'{TAKE}.json'
     if not (files.regular_file(sound) and files.regular_file(receipt)) or files.lstat(sound).st_size != frames * 8:
         return None
     try:
-        got = files.read_json(receipt)   # bounded, never through a link
+        got = files.read_json(receipt)  # bounded, never through a link
         if not isinstance(got, dict) or got.get('key') != key:
             return None
         data = sound.read_bytes()
@@ -298,11 +377,15 @@ def _keep_take(folder, key, y, shown, tid):
     import hashlib
     import numpy as np
     from . import files
+
     data = np.asarray(y, dtype='<f4').tobytes()
     try:
         with files.staged(Path(folder) / f'{TAKE}.f32') as f:
             f.write(data)
-        files.write_json(Path(folder) / f'{TAKE}.json', {'key': key, 'sha256': hashlib.sha256(data).hexdigest(), 'track': tid, 'report': shown})
+        files.write_json(
+            Path(folder) / f'{TAKE}.json',
+            {'key': key, 'sha256': hashlib.sha256(data).hexdigest(), 'track': tid, 'report': shown},
+        )
     except OSError:
         pass
 
@@ -319,6 +402,7 @@ def apply(src, dst, track, cfg, stems, logs, keep=None):
     chain leaves the part silent."""
     import numpy as np
     from . import audio, files
+
     plugin, pylib = locate(cfg)
     stems, tid = Path(stems), track['id']
     # A copy, so that nothing holds `src` open when the result takes its place (Windows refuses to replace a file still
@@ -336,14 +420,27 @@ def apply(src, dst, track, cfg, stems, logs, keep=None):
         with files.staged(raw_in) as f:
             f.write(np.asarray(x, dtype='<f4').tobytes())
         with files.staged(job, 'w', encoding='utf-8') as f:
-            f.write(json.dumps({'plugin': str(plugin), 'pylib': str(pylib), 'input': str(raw_in), 'output': str(raw_out),
-                                'report': str(report), 'rate': audio.RATE, 'chain': host_chain(track)}))
+            f.write(
+                json.dumps(
+                    {
+                        'plugin': str(plugin),
+                        'pylib': str(pylib),
+                        'input': str(raw_in),
+                        'output': str(raw_out),
+                        'report': str(report),
+                        'rate': audio.RATE,
+                        'chain': host_chain(track),
+                    }
+                )
+            )
         try:
             audio.run([sys.executable, str(HOST), str(job)], logs, 'surge_fx_' + tid, timeout=1800, cwd=HOST.parent)
             y = np.fromfile(raw_out, dtype='<f4').reshape(-1, 2)
             shown = json.loads(Path(report).read_text(encoding='utf-8'))
         except (RuntimeError, OSError, ValueError) as e:
-            raise Failed(f'Surge XT Effects failed ({files.one_line(str(e))[:160]}; see logs/surge_fx_{tid}.log)') from None
+            raise Failed(
+                f'Surge XT Effects failed ({files.one_line(str(e))[:160]}; see logs/surge_fx_{tid}.log)'
+            ) from None
         if len(y) != len(x) or not np.isfinite(y).all() or len(shown) != len(track['mix']['surge_fx']):
             raise Failed('Surge XT Effects returned audio of another length, non-finite samples or another chain')
         check_report(track, shown)
@@ -367,18 +464,21 @@ def _finish(x, y, shown, track, dst, how, reused):
     returns what the receipt keeps (apply)."""
     import numpy as np
     from . import audio
+
     tid = track['id']
     mode, change = track['mix'].get('level_mode', 'active_rms'), None
     try:
         before = audio.level_of(x, mode)
     except ValueError:
-        before = None   # what enters the chain is silent (a part let through quiet): there is no level to keep
+        before = None  # what enters the chain is silent (a part let through quiet): there is no level to keep
     if before is not None:
         try:
             change = audio.level_of(y, mode) - before
         except ValueError:
-            raise ValueError(f'{tid}: its mix.surge_fx chain leaves it silent: check the chain\'s settings (an output_mix of 0 %, '
-                             'an output gain at its lowest, a pre-delay or delay longer than the piece)') from None
+            raise ValueError(
+                f"{tid}: its mix.surge_fx chain leaves it silent: check the chain's settings (an output_mix of 0 %, "
+                'an output gain at its lowest, a pre-delay or delay longer than the piece)'
+            ) from None
         y = y * np.float32(10 ** (-change / 20))
     audio.write_wav(dst, y)
     chain = []
@@ -387,11 +487,16 @@ def _finish(x, y, shown, track, dst, how, reused):
         if fx['type'] == 'airwindows':
             alg = spec['algorithms'][fx['algorithm']]
             by_index = {str(p['index']): name for name, p in alg['params'].items()}
-            chain.append({'type': 'airwindows', 'algorithm': fx['algorithm'],
-                          'shown': {by_index[k]: v for k, v in got['shown'].items() if k in by_index}})
+            chain.append(
+                {
+                    'type': 'airwindows',
+                    'algorithm': fx['algorithm'],
+                    'shown': {by_index[k]: v for k, v in got['shown'].items() if k in by_index},
+                }
+            )
             continue
         named = {p['plugin']: name for name, p in spec['params'].items()}
-        named.update({k: k for k in spec.get('fixed', {})})   # the controls held at one value, shown too
+        named.update({k: k for k in spec.get('fixed', {})})  # the controls held at one value, shown too
         chain.append({'type': fx['type'], 'shown': {named[k]: v for k, v in got['shown'].items() if k in named}})
     result = {'chain': chain, 'level_change_db': None if change is None else round(change, 2), 'repeat': how}
     if how == 'varies':

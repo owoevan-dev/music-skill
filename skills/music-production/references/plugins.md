@@ -50,7 +50,7 @@ Another commit of a plugin is another version string; installing it beside the f
 | `plugin remove <name>@<version>` | the configuration, the plugin's files | a new configuration; deletes the plugin's own listed files whose hashes match, its manifest and its receipt | nothing | nothing |
 | `plugin pin <project> <name>` | the project, the configuration | a new project file | nothing | nothing |
 | `plugin check <folder>` | the folder | nothing (with `--write-files`: the hashes in its manifest) | nothing | nothing |
-| `install <id>` (programs and plugins of the trusted list) | the trusted list, the configuration | without `--yes`: nothing; with it: `<runtime>/<id>/`, its receipt, a new configuration | the item's pinned file (none where `--archive-cache` holds it) | nothing of it |
+| `install <id>` (programs and plugins of the trusted list) | the trusted list, the configuration | without `--yes`: nothing; with it: `<runtime>/<id>/`, its receipt, a new configuration | without `--yes`: nothing; with it: the item's pinned file (none where `--archive-cache` holds it) | nothing of it |
 | `run <plugin> <command>` | the configuration, the plugin, a render or project it names | a new folder (`--output`, or `run-<plugin>-<command>-<date>-<time>` in the working folder): `job.json`, `log.txt` and what the plugin writes there (with `--help` after the command, nothing: it prints the command's options) | nothing | the plugin's entry, with this Python, only where it was enabled with `--code` |
 
 `plugin remove` leaves any file it did not install (changed, added or linked) and names it. A configuration that still
@@ -175,7 +175,8 @@ role.
 **Check before publishing**: `studio.py plugin check <folder>` reads the manifest, every listed file's hash and every entry
 by its kind's validator, as an install would hold them; it names each problem, and the files it would leave out, by
 folder (it walks the folder below the manifest, passing over dot-named entries such as `.git` and `__pycache__`; it reads
-no `.gitignore`).
+no `.gitignore`). It does not weigh `needs`: a pack whose range leaves this version of the skill out passes, and `plugin add`
+then says what it would refuse.
 `--write-files` first writes each listed file's SHA-256 into the manifest as the file is now (list a file you add with
 `""`), every other field kept (the manifest is written again as JSON indented by two spaces). Then publish the repository and give users its URL and a full
 commit id; each change you publish is a new version string. So that people can find it, give the repository the GitHub

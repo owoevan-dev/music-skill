@@ -18,19 +18,21 @@ An effect's probe (--slot): an impulse, a 1 kHz burst at -18 dBFS, pink noise at
 the plugin's reported latency (taken out, as in a render) and the first output after it, the level change on the burst and the noise, the tail
 to -60 dB after the impulse (censored), noise out of silence, finite samples, repeatability; the host refuses a plugin
 that does not return two channels."""
+
 import hashlib
 import json
 import os
 from pathlib import Path
 
 from . import files
+from .codekey import code_digest
 
-PROBE_VERSION = 8   # 8: pitch at the part's own keys, the bend range up and down at a key it bends; 2: the release on 10 ms peaks, the whole identity; 3: adapter, pedalboard; 4: probe lengths; 5: the part's own performance; 6: confirmed without the note, at the render's length, kept per performance; 7: pitch at three keys and the bend range
+PROBE_VERSION = 8  # 8: pitch at the part's own keys, the bend range up and down at a key it bends; 2: the release on 10 ms peaks, the whole identity; 3: adapter, pedalboard; 4: probe lengths; 5: the part's own performance; 6: confirmed without the note, at the render's length, kept per performance; 7: pitch at three keys and the bend range
 VELOCITIES = (40, 80, 120)
 STEP = 3
 MAX_PAIRS = 512
 SILENT_DB = -100.0
-FLAT_DB = 1.0   # a level by velocity that moves no more than this from the softest probe to the loudest is said to be flat: about
+FLAT_DB = 1.0  # a level by velocity that moves no more than this from the softest probe to the loudest is said to be flat: about
 #                the smallest change of level a listener notices (Moore, An Introduction to the Psychology of Hearing, on intensity
 #                discrimination); said, never asked (-23.8 dB at every velocity was read as numbers only)
 
@@ -48,6 +50,7 @@ def profile_name(binary_sha, state_sha, component):
 
 def _db(x):
     import numpy as np
+
     return float(20 * np.log10(max(float(x), 1e-12)))
 
 
@@ -116,7 +119,8 @@ def instrument_probe(track, use=None):
         notes.append((t, 0.5, key, vel, 'part'))
         t += 1.0
     first = notes[0]
-    notes.append((t, first[1], first[2], first[3], 'again'))   # the first note played again: does the plugin change after a note?
+    # the first note played again: does the plugin change after a note?
+    notes.append((t, first[1], first[2], first[3], 'again'))
     t += 2.0
     # the pitch at the part's own lowest, middle and highest keys (probes an octave round the part, read across a
     # keyboard split, had been asked of keys the part plays on the other side of it)
@@ -134,10 +138,11 @@ def instrument_probe(track, use=None):
     return notes, t + 1.0, pairs[MAX_PAIRS:]
 
 
-BEND_AT, BEND_NOTE = 0.8, 2.0   # seconds into the bend probe's note where the wheel goes fully up, and the note's length
+BEND_AT, BEND_NOTE = 0.8, 2.0  # seconds into the bend probe's note where the wheel goes fully up, and the note's length
 
 
-BEND_KEYS = (53, 80)   # the bend probe's keys: two octaves either way read right on Surge XT from 53 up and from 80 down (40 Hz to 4 kHz)
+# the bend probe's keys: two octaves either way read right on Surge XT from 53 up and from 80 down (40 Hz to 4 kHz)
+BEND_KEYS = (53, 80)
 
 
 def bend_key(use, own):
@@ -158,23 +163,26 @@ def events_of(notes):
         out.append([bytes([0x90, key, vel]).hex(), start])
         out.append([bytes([0x80, key, 0]).hex(), start + length])
         if kind in ('bend_up', 'bend_down'):
-            out.append([bytes([0xE0, 0x7F, 0x7F] if kind == 'bend_up' else [0xE0, 0x00, 0x00]).hex(), start + BEND_AT])   # fully up, or down
-            out.append([bytes([0xE0, 0x00, 0x40]).hex(), start + length + 1.0])   # the centre again, the note released
+            # fully up, or down
+            out.append([bytes([0xE0, 0x7F, 0x7F] if kind == 'bend_up' else [0xE0, 0x00, 0x00]).hex(), start + BEND_AT])
+            out.append([bytes([0xE0, 0x00, 0x40]).hex(), start + length + 1.0])  # the centre again, the note released
     return sorted(out, key=lambda e: e[1])
 
 
 # --- pitch: two readings, as the study of Surge XT's octave read it ---------------------------
 
-OCTAVE_ODD = 0.05   # under 5% of the harmonic power on the odd harmonics of the key's frequency: an octave over
-OCTAVE_CENTS = 0.5   # semitones the subharmonic summation may read from an octave (or from the key) and still count as it
+OCTAVE_ODD = 0.05  # under 5% of the harmonic power on the odd harmonics of the key's frequency: an octave over
+# semitones the subharmonic summation may read from an octave (or from the key) and still count as it
+OCTAVE_CENTS = 0.5
 SPECTRUM = 1 << 16
 
 
 def _a_weight(f):
     """IEC 61672-1's A-weighting as an amplitude factor (0 dB at 1 kHz)."""
     import numpy as np
+
     f2 = np.maximum(f, 1e-6) ** 2
-    ra = 12194.0 ** 2 * f2 ** 2 / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2))
+    ra = 12194.0**2 * f2**2 / ((f2 + 20.6**2) * np.sqrt((f2 + 107.7**2) * (f2 + 737.9**2)) * (f2 + 12194.0**2))
     return ra * 10 ** (2.0 / 20)
 
 
@@ -182,6 +190,7 @@ def spectrum(y, rate, weighted=True):
     """(frequencies, the magnitude, A-weighted unless asked not to) of a mono segment, Hann-windowed and zero-padded to
     SPECTRUM points."""
     import numpy as np
+
     seg = np.asarray(y, dtype=np.float64)[:SPECTRUM]
     mag = np.abs(np.fft.rfft(seg * np.hanning(len(seg)), SPECTRUM))
     freqs = np.fft.rfftfreq(SPECTRUM, 1 / rate)
@@ -191,13 +200,14 @@ def spectrum(y, rate, weighted=True):
 def odd_share(freqs, amp, f0):
     """The share of the A-weighted harmonic power of `f0` that lies on its odd harmonics (None where there is none)."""
     import numpy as np
-    p = amp ** 2
+
+    p = amp**2
     odd = even = 0.0
     for k in range(1, 33):
         fk = f0 * k
         if fk > 15000:
             break
-        v = float(p[np.abs(freqs - fk) < max(5.0, fk * .012)].sum())
+        v = float(p[np.abs(freqs - fk) < max(5.0, fk * 0.012)].sum())
         if k % 2:
             odd += v
         else:
@@ -209,6 +219,7 @@ def shs(freqs, amp, f0, lo=-24.0, hi=24.0, step=0.25):
     """Subharmonic summation (Hermes 1988): the candidate, in semitones from `f0`, whose first 15 harmonics (each weighted
     0.84 times the one before) hold the most A-weighted amplitude; candidates between 40 Hz and 4 kHz."""
     import numpy as np
+
     df = freqs[1] - freqs[0]
     best, where = -1.0, None
     for st in np.arange(lo, hi + step / 2, step):
@@ -221,7 +232,7 @@ def shs(freqs, amp, f0, lo=-24.0, hi=24.0, step=0.25):
             if fk > 12000:
                 break
             j = int(round(fk / df))
-            s += 0.84 ** (k - 1) * float(amp[max(0, j - 3):j + 4].max())
+            s += 0.84 ** (k - 1) * float(amp[max(0, j - 3) : j + 4].max())
         if s > best:
             best, where = s, float(st)
     return where
@@ -231,13 +242,19 @@ def pitch_reading(mono, rate, start, stop, key):
     """The readings of one played key: the subharmonic summation in semitones from the key, and the odd-harmonic shares
     of the key's frequency and of the octave under it; None where the segment is silent."""
     import numpy as np
-    seg = np.asarray(mono[int(start * rate):int(stop * rate)], dtype=np.float64)
+
+    seg = np.asarray(mono[int(start * rate) : int(stop * rate)], dtype=np.float64)
     if not len(seg) or _db(float(np.abs(seg).max())) < SILENT_DB:
         return None
     freqs, amp = spectrum(seg, rate)
     f0 = 440.0 * 2 ** ((key - 69) / 12)
     odd, half = odd_share(freqs, amp, f0), odd_share(freqs, amp, f0 / 2)
-    return {'key': key, 'shs': shs(freqs, amp, f0), 'odd': None if odd is None else round(odd, 4), 'odd_under': None if half is None else round(half, 4)}
+    return {
+        'key': key,
+        'shs': shs(freqs, amp, f0),
+        'odd': None if odd is None else round(odd, 4),
+        'odd_under': None if half is None else round(half, 4),
+    }
 
 
 def octave_of(readings, expected):
@@ -259,10 +276,12 @@ def octave_of(readings, expected):
 
 # --- the bend range: a held note bent fully up, read two ways ------------------------------------------------------
 
+
 def spectral_shift(freqs, before, after, lo=-1.0, hi=50.0, step=0.125):
     """The shift in semitones that best lays the spectrum before the bend on the one after it: both on a log-frequency axis
     of `step` semitones from 40 Hz to 8 kHz, compared by normalized correlation."""
     import numpy as np
+
     grid = 40.0 * 2 ** (np.arange(0, 12 * np.log2(8000 / 40), step) / 12)
     b, a = np.interp(grid, freqs, before), np.interp(grid, freqs, after)
     b, a = b / (np.linalg.norm(b) or 1.0), a / (np.linalg.norm(a) or 1.0)
@@ -271,7 +290,7 @@ def spectral_shift(freqs, before, after, lo=-1.0, hi=50.0, step=0.125):
         k = int(round(s / step))
         if abs(k) >= len(b):
             continue
-        v = float(np.dot(b[:len(b) - k], a[k:])) if k >= 0 else float(np.dot(b[-k:], a[:len(a) + k]))
+        v = float(np.dot(b[: len(b) - k], a[k:])) if k >= 0 else float(np.dot(b[-k:], a[: len(a) + k]))
         if v > best:
             best, where = v, float(s)
     return where
@@ -282,7 +301,10 @@ def bend_reading(mono, rate, control, start, key, down=False):
     `control`), each read from BEND_AT + 0.4 s to its end: the spectrum's shift, and the subharmonic summation's difference;
     None where either is silent."""
     import numpy as np
-    pick = lambda at: np.asarray(mono[int((at + BEND_AT + 0.4) * rate):int((at + BEND_NOTE - 0.05) * rate)], dtype=np.float64)
+
+    pick = lambda at: np.asarray(
+        mono[int((at + BEND_AT + 0.4) * rate) : int((at + BEND_NOTE - 0.05) * rate)], dtype=np.float64
+    )
     before, after = pick(control), pick(start)
     if not len(before) or not len(after) or min(_db(float(np.abs(x).max())) for x in (before, after)) < SILENT_DB:
         return None
@@ -315,11 +337,12 @@ def release_of(tail, peak, rate):
     peaks (the first sample under it was often a zero crossing of a wave still sounding); 0 where it
     is under at once; None where it is still over at the window's end (censored)."""
     import numpy as np
+
     hop = max(1, rate // 100)
     n = len(tail) // hop
     if not n:
         return None
-    env = np.asarray(tail[:n * hop]).reshape(n, hop).max(axis=1)
+    env = np.asarray(tail[: n * hop]).reshape(n, hop).max(axis=1)
     over = np.flatnonzero(env >= peak * 1e-3)
     if not len(over):
         return 0.0
@@ -332,6 +355,7 @@ def measure_notes(x, notes, rate):
     """Per probe note: peak dBFS, silent, onset after the note-on (s), release to -60 dB under the peak after the note-off
     (release_of: s, or None where it stays over that to the window's end), finite."""
     import numpy as np
+
     mono = np.abs(np.asarray(x, dtype=np.float64)).max(axis=1)
     rows = []
     for i, (start, length, key, vel, kind) in enumerate(notes):
@@ -339,15 +363,22 @@ def measure_notes(x, notes, rate):
         b = int((notes[i + 1][0] if i + 1 < len(notes) else start + length + 1.0) * rate)
         w = mono[a:b]
         peak = float(w.max()) if len(w) else 0.0
-        row = {'key': key, 'velocity': vel, 'kind': kind, 'length_s': length, 'peak_dbfs': round(_db(peak), 1), 'silent': _db(peak) < SILENT_DB,
-               'finite': bool(np.isfinite(w).all())}
+        row = {
+            'key': key,
+            'velocity': vel,
+            'kind': kind,
+            'length_s': length,
+            'peak_dbfs': round(_db(peak), 1),
+            'silent': _db(peak) < SILENT_DB,
+            'finite': bool(np.isfinite(w).all()),
+        }
         if not row['silent']:
             on = np.flatnonzero(w >= peak * 0.5)
             row['onset_s'] = round(float(on[0]) / rate, 4) if len(on) else None
             off = int(length * rate)
             row['release_s'] = release_of(w[off:], peak, rate)
-            seg = np.asarray(x, dtype=np.float64)[a:a + off]
-            row['rms_db'] = round(_db(np.sqrt(np.mean(seg ** 2))) if len(seg) else -240.0, 1)
+            seg = np.asarray(x, dtype=np.float64)[a : a + off]
+            row['rms_db'] = round(_db(np.sqrt(np.mean(seg**2))) if len(seg) else -240.0, 1)
         rows.append(row)
     return rows
 
@@ -357,9 +388,13 @@ def performed(project, track_id, cfg, folder):
     caller; version 2's defaults applied; a prepared passage's own copy), or None where that copy cannot be made or the
     part is no vst3 part: what `vst3 check` measures and review compares."""
     from . import audio, perform, vst3
+
     try:
-        heard = perform.effective(project, {x['id']: audio.soundfont_for(cfg, x)[1] for x in project['tracks'] if x['engine'] == 'soundfont'},
-                                  cfg)[0]
+        heard = perform.effective(
+            project,
+            {x['id']: audio.soundfont_for(cfg, x)[1] for x in project['tracks'] if x['engine'] == 'soundfont'},
+            cfg,
+        )[0]
     except (ValueError, KeyError, OSError):
         return None
     t = next((x for x in heard['tracks'] if x['id'] == track_id), None)
@@ -367,7 +402,8 @@ def performed(project, track_id, cfg, folder):
         return None
     evts = vst3.events(heard, t, folder)
     from .model import Clock
-    clock = Clock(heard)   # the render's length, as render.py counts it: the played copy's end and its tail
+
+    clock = Clock(heard)  # the render's length, as render.py counts it: the played copy's end and its tail
     return t, evts, vst3.digest(evts), round((clock.end + clock.tail) * vst3.RATE)
 
 
@@ -389,9 +425,10 @@ def note_windows(evts, tail=0.5):
     return sorted(out)
 
 
-PRIMING_SECONDS = 2.0   # the first probe note (a second long) and its release, played again with no priming block
+PRIMING_SECONDS = 2.0  # the first probe note (a second long) and its release, played again with no priming block
 
-MAX_CONFIRMED = 8   # the notes of a part a check confirms, each by two runs without it (the skill's choice: a check's time)
+# the notes of a part a check confirms, each by two runs without it (the skill's choice: a check's time)
+MAX_CONFIRMED = 8
 
 
 def without_note(evts, at, key, vel):
@@ -404,8 +441,15 @@ def without_note(evts, at, key, vel):
         if not gone and kind == 9 and len(b) > 2 and b[2] == vel and b[1] == key and abs(when - at) <= 1e-4:
             gone, chan = True, b[0] & 15
             continue
-        if gone and chan is not None and b[0] & 15 == chan and len(b) > 1 and b[1] == key and (kind == 8 or (kind == 9 and len(b) > 2 and b[2] == 0)):
-            chan = None   # its note-off, taken once
+        if (
+            gone
+            and chan is not None
+            and b[0] & 15 == chan
+            and len(b) > 1
+            and b[1] == key
+            and (kind == 8 or (kind == 9 and len(b) > 2 and b[2] == 0))
+        ):
+            chan = None  # its note-off, taken once
             continue
         out.append([hexed, when])
     return out if gone else None
@@ -416,6 +460,7 @@ def performance_silences(runs, evts, rate):
     half-second past note-off: the candidates.  A note is called silent only once the part played without it gives the
     same takes (check_instrument): sound that comes later, from an echo or a held pedal, can be the note's."""
     import numpy as np
+
     level = [np.abs(np.asarray(x, dtype=np.float64)).max(axis=1) for x in runs]
     out = []
     for on, key, vel, a, b in note_windows(evts):
@@ -432,16 +477,20 @@ def confirm_silences(full, evts, candidates, take):
     none is confirmed where the part's own two takes differ, since a varying plugin's takes cannot tell a note's
     sound from its variation.  At most MAX_CONFIRMED are tried."""
     import numpy as np
+
     if len(full) != 2 or not np.array_equal(full[0], full[1]):
         return []
     out = []
     for i, (at, key, vel) in enumerate(candidates[:MAX_CONFIRMED]):
         rest = without_note(evts, at, key, vel)
         if rest is None:
-            continue   # not found: its take would be the part's own
+            continue  # not found: its take would be the part's own
         alone = take(rest, f'without_{i}')
-        if len(alone) == len(full) and all(a.shape == f.shape and (a.size == 0 or float(np.max(np.abs(np.asarray(a, dtype=np.float64) - f))) < 10 ** (SILENT_DB / 20))
-                                           for a, f in zip(alone, full)):
+        if len(alone) == len(full) and all(
+            a.shape == f.shape
+            and (a.size == 0 or float(np.max(np.abs(np.asarray(a, dtype=np.float64) - f))) < 10 ** (SILENT_DB / 20))
+            for a, f in zip(alone, full)
+        ):
             out.append([at, key, vel])
     return out
 
@@ -459,6 +508,7 @@ def kept_performances(kept, performance):
 def check_instrument(cfg, name, project_file, track, work, profiles=None, project=None):
     import numpy as np
     from . import audio, vst3
+
     folder = Path(project_file).resolve().parent
     plugin, binary, component, pylib = vst3.locate(cfg, name)
     state = vst3.check_state(folder, track['vst3'].get('state'), f'{track["id"]}.vst3.state')
@@ -473,10 +523,29 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
         for f in (out, said):
             if files.occupied(f):
                 os.remove(f)
-        vst3._run({'mode': 'instrument', 'plugin': str(plugin), 'component': component, 'pylib': str(pylib), 'state': str(state),
-                   'rate': vst3.RATE, 'buffer': vst3.BUFFER, 'prime_seconds': vst3.PRIME_SECONDS, 'events': evts, 'duration': seconds,
-                   'out': str(out), 'report': str(said)}, work, f'check_{k}')
-        latency = json.loads(said.read_text(encoding='utf-8')).get('reported_latency_samples') if files.regular_file(said) else None
+        vst3._run(
+            {
+                'mode': 'instrument',
+                'plugin': str(plugin),
+                'component': component,
+                'pylib': str(pylib),
+                'state': str(state),
+                'rate': vst3.RATE,
+                'buffer': vst3.BUFFER,
+                'prime_seconds': vst3.PRIME_SECONDS,
+                'events': evts,
+                'duration': seconds,
+                'out': str(out),
+                'report': str(said),
+            },
+            work,
+            f'check_{k}',
+        )
+        latency = (
+            json.loads(said.read_text(encoding='utf-8')).get('reported_latency_samples')
+            if files.regular_file(said)
+            else None
+        )
         if files.occupied(said):
             os.remove(said)
         mapped, _ = audio.read_wav(out)
@@ -496,30 +565,64 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
                 out = work / f'{tag}_{k}.wav'
                 if files.occupied(out):
                     os.remove(out)
-                vst3._run({'mode': 'instrument', 'plugin': str(plugin), 'component': component, 'pylib': str(pylib), 'state': str(state),
-                           'rate': vst3.RATE, 'buffer': vst3.BUFFER, 'prime_seconds': vst3.PRIME_SECONDS, 'events': evts,
-                           'duration': part_frames / vst3.RATE, 'out': str(out)}, work, f'{tag}_{k}')
+                vst3._run(
+                    {
+                        'mode': 'instrument',
+                        'plugin': str(plugin),
+                        'component': component,
+                        'pylib': str(pylib),
+                        'state': str(state),
+                        'rate': vst3.RATE,
+                        'buffer': vst3.BUFFER,
+                        'prime_seconds': vst3.PRIME_SECONDS,
+                        'events': evts,
+                        'duration': part_frames / vst3.RATE,
+                        'out': str(out),
+                    },
+                    work,
+                    f'{tag}_{k}',
+                )
                 mapped, _ = audio.read_wav(out)
                 got.append(np.array(mapped, dtype=np.float32))
                 del mapped
                 os.remove(out)
             return got
+
         full = take(part_evts, 'part')
         exact = bool(np.array_equal(full[0], full[1]))
         candidates = performance_silences(full, part_evts, vst3.RATE)
         confirmed = confirm_silences(full, part_evts, candidates, take)
-        performance = {'events_sha256': part_digest, 'frames': part_frames, 'notes': len(note_windows(part_evts)),
-                       'repeat': 'exact' if exact else 'varying', 'silent': confirmed,
-                       'unconfirmed': len(candidates) - len(confirmed)}
+        performance = {
+            'events_sha256': part_digest,
+            'frames': part_frames,
+            'notes': len(note_windows(part_evts)),
+            'repeat': 'exact' if exact else 'varying',
+            'silent': confirmed,
+            'unconfirmed': len(candidates) - len(confirmed),
+        }
     repeat = bool(np.array_equal(runs[0], runs[1]))
     # does the state need its priming block ?  The first probe note played once more with none, against the
     # primed run's same seconds; a plugin whose two runs differ cannot tell priming from its own variation
     out = work / 'unprimed.wav'
     if files.occupied(out):
         os.remove(out)
-    vst3._run({'mode': 'instrument', 'plugin': str(plugin), 'component': component, 'pylib': str(pylib), 'state': str(state),
-               'rate': vst3.RATE, 'buffer': vst3.BUFFER, 'prime_seconds': 0, 'events': events_of(notes[:1]), 'duration': PRIMING_SECONDS,
-               'out': str(out)}, work, 'unprimed')
+    vst3._run(
+        {
+            'mode': 'instrument',
+            'plugin': str(plugin),
+            'component': component,
+            'pylib': str(pylib),
+            'state': str(state),
+            'rate': vst3.RATE,
+            'buffer': vst3.BUFFER,
+            'prime_seconds': 0,
+            'events': events_of(notes[:1]),
+            'duration': PRIMING_SECONDS,
+            'out': str(out),
+        },
+        work,
+        'unprimed',
+    )
     mapped, _ = audio.read_wav(out)
     bare = np.array(mapped, dtype=np.float64)
     del mapped
@@ -529,8 +632,14 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
     upto = int(round((notes[1][0] if len(notes) > 1 else PRIMING_SECONDS) * vst3.RATE))
     span = min(len(bare), len(runs[0]), upto)
     gap = float(np.max(np.abs(bare[:span] - runs[0][:span]))) if span else 0.0
-    priming = ({'state': 'insufficient evidence', 'why': 'the two primed runs differ'} if not repeat else
-               {'state': 'same' if gap < 10 ** (SILENT_DB / 20) else 'differs', 'largest_difference_dbfs': round(_db(gap), 1)})
+    priming = (
+        {'state': 'insufficient evidence', 'why': 'the two primed runs differ'}
+        if not repeat
+        else {
+            'state': 'same' if gap < 10 ** (SILENT_DB / 20) else 'differs',
+            'largest_difference_dbfs': round(_db(gap), 1),
+        }
+    )
     for a, b in zip(a_rows, b_rows):
         a['repeatable_silence'] = a['silent'] and b['silent']
     by_vel = {}
@@ -548,37 +657,64 @@ def check_instrument(cfg, name, project_file, track, work, profiles=None, projec
             if kind == 'pitch':
                 readings.append(pitch_reading(mono, vst3.RATE, start + 0.3, start + length, key))
             elif kind in ('bend_up', 'bend_down') and control is not None:
-                (ups if kind == 'bend_up' else downs).append(bend_reading(mono, vst3.RATE, control, start, key, down=kind == 'bend_down'))
-    pitch = {'keys': keys, 'octave': octave_of(readings, 2 * len(keys)) if keys else 'insufficient evidence', 'readings': readings}
-    bend = {'key': next((k for _, _, k, _, kind in notes if kind == 'bend_control'), None), 'up': bend_range_of(ups),
-            'down': bend_range_of(downs, down=True)}
+                (ups if kind == 'bend_up' else downs).append(
+                    bend_reading(mono, vst3.RATE, control, start, key, down=kind == 'bend_down')
+                )
+    pitch = {
+        'keys': keys,
+        'octave': octave_of(readings, 2 * len(keys)) if keys else 'insufficient evidence',
+        'readings': readings,
+    }
+    bend = {
+        'key': next((k for _, _, k, _, kind in notes if kind == 'bend_control'), None),
+        'up': bend_range_of(ups),
+        'down': bend_range_of(downs, down=True),
+    }
     if performance is not None:
         # each performance keeps the pitch and bend readings taken at its own keys, and review reads a part's from its own
         # (a wider part checked on the same sound replaced the readings review then asked of the first part)
         performance.update(pitch=pitch, bend_range=bend)
-    e = vst3.entry(cfg, name)
-    report = {'probe': PROBE_VERSION, 'mode': 'instrument', 'plugin': name, 'binary_sha256': e['executable_sha256'], 'component': component,
-              'state_sha256': track['vst3']['state'], 'host_sha256': vst3._sha(vst3.HOST), 'rate': vst3.RATE, 'buffer': vst3.BUFFER, 'prime_seconds': vst3.PRIME_SECONDS,
-              'adapter_sha256': adapter_sha(), 'pedalboard': board_identity(cfg),
-              'host_tempo': 'not provided', 'repeat': 'exact' if repeat else 'varying', 'reported_latency_samples': latency,
-              'finite': all(r['finite'] for r in a_rows + b_rows),
-              'silent_notes': silences(a_rows, b_rows), 'performance': performance,
-              'sounding_notes': sum(1 for r in a_rows if not r['silent']), 'probed_notes': len(a_rows),
-              'level_by_velocity_db': {str(v): round(sum(x) / len(x), 1) for v, x in sorted(by_vel.items())} or 'insufficient evidence',
-              'onset_s': sorted({r['onset_s'] for r in a_rows if r.get('onset_s') is not None})[:1] + sorted({r['onset_s'] for r in a_rows if r.get('onset_s') is not None})[-1:] or 'insufficient evidence',
-              'release_s_longest': max((r['release_s'] for r in a_rows if r.get('release_s') is not None), default=None),
-              'release_censored': any(not r['silent'] and r.get('release_s') is None for r in a_rows),
-              'first_against_again_db': (round(again['peak_dbfs'] - first['peak_dbfs'], 1) if not (first['silent'] or again['silent']) else 'insufficient evidence'),
-              'unknown_pairs': [list(p) for p in unknown], 'pitch': pitch, 'bend_range': bend,
-              'primed_against_unprimed': priming,
-              'not_measured': ['pedal', 'chords', 'long notes', 'loudness (BS.1770)'], 'notes': a_rows}
+    made_with = identity(cfg, name, track['vst3']['state'], component)
+    report = {
+        'plugin': name,
+        **made_with,
+        'host_tempo': 'not provided',
+        'repeat': 'exact' if repeat else 'varying',
+        'reported_latency_samples': latency,
+        'finite': all(r['finite'] for r in a_rows + b_rows),
+        'silent_notes': silences(a_rows, b_rows),
+        'performance': performance,
+        'sounding_notes': sum(1 for r in a_rows if not r['silent']),
+        'probed_notes': len(a_rows),
+        'level_by_velocity_db': {str(v): round(sum(x) / len(x), 1) for v, x in sorted(by_vel.items())}
+        or 'insufficient evidence',
+        'onset_s': sorted({r['onset_s'] for r in a_rows if r.get('onset_s') is not None})[:1]
+        + sorted({r['onset_s'] for r in a_rows if r.get('onset_s') is not None})[-1:]
+        or 'insufficient evidence',
+        'release_s_longest': max((r['release_s'] for r in a_rows if r.get('release_s') is not None), default=None),
+        'release_censored': any(not r['silent'] and r.get('release_s') is None for r in a_rows),
+        'first_against_again_db': (
+            round(again['peak_dbfs'] - first['peak_dbfs'], 1)
+            if not (first['silent'] or again['silent'])
+            else 'insufficient evidence'
+        ),
+        'unknown_pairs': [list(p) for p in unknown],
+        'pitch': pitch,
+        'bend_range': bend,
+        'primed_against_unprimed': priming,
+        'not_measured': ['pedal', 'chords', 'long notes', 'loudness (BS.1770)'],
+        'notes': a_rows,
+    }
     out = profiles_folder(profiles, cfg)
     out.mkdir(parents=True, exist_ok=True)
-    path = out / profile_name(e['executable_sha256'], track['vst3']['state'], component)
+    path = out / profile_name(made_with['binary_sha256'], track['vst3']['state'], component)
     from .model import save_json
+
     # one file per state: its probes as this run measured them, and each performance measured on it, by its messages and
     # length, so a second part on the same sound keeps the first one's
-    report['performances'] = kept_performances(profile_of(cfg, name, track['vst3']['state'], component, profiles), performance)
+    report['performances'] = kept_performances(
+        profile_of(cfg, name, track['vst3']['state'], component, profiles), performance
+    )
     save_json(path, report)
     return report, path
 
@@ -589,17 +725,18 @@ def performance_key(digest, frames):
 
 def effect_signals(rate):
     import numpy as np
+
     rng = np.random.default_rng(1)
     n = rate * 2
     impulse = np.zeros((n, 2), dtype=np.float32)
     impulse[0] = 0.5
     t = np.arange(rate // 2) / rate
     burst = np.zeros((n, 2), dtype=np.float32)
-    burst[:len(t)] = (10 ** (-18 / 20) * np.sqrt(2) * np.sin(2 * np.pi * 1000 * t))[:, None]
+    burst[: len(t)] = (10 ** (-18 / 20) * np.sqrt(2) * np.sin(2 * np.pi * 1000 * t))[:, None]
     white = rng.standard_normal(n)
     spectrum = np.fft.rfft(white) / np.sqrt(np.maximum(np.arange(n // 2 + 1), 1))
     pink = np.fft.irfft(spectrum, n)
-    pink = (pink / np.sqrt(np.mean(pink ** 2)) * 10 ** (-18 / 20)).astype(np.float32)
+    pink = (pink / np.sqrt(np.mean(pink**2)) * 10 ** (-18 / 20)).astype(np.float32)
     noise = np.repeat(pink[:, None], 2, axis=1)
     silence = np.zeros((n, 2), dtype=np.float32)
     return {'impulse': impulse, 'burst': burst, 'pink_noise': noise, 'silence': silence}
@@ -608,6 +745,7 @@ def effect_signals(rate):
 def check_effect(cfg, name, project_file, track, slot, work, profiles=None):
     import numpy as np
     from . import audio, vst3
+
     folder = Path(project_file).resolve().parent
     spec = track['mix']['vst3_fx'][slot - 1]
     plugin, binary, component, pylib = vst3.locate(cfg, name)
@@ -624,10 +762,24 @@ def check_effect(cfg, name, project_file, track, slot, work, profiles=None):
             for f in (out, rep):
                 if files.occupied(f):
                     os.remove(f)
-            vst3._run({'mode': 'effect', 'pylib': str(pylib), 'plugin': str(plugin), 'component': component, 'state': str(state),
-                       'rate': vst3.RATE, 'buffer': vst3.BUFFER, 'finish': False, 'input': str(src), 'out': str(out), 'report': str(rep),
-                       'duration': len(x) / vst3.RATE},
-                      work, f'{sig}.{k}')
+            vst3._run(
+                {
+                    'mode': 'effect',
+                    'pylib': str(pylib),
+                    'plugin': str(plugin),
+                    'component': component,
+                    'state': str(state),
+                    'rate': vst3.RATE,
+                    'buffer': vst3.BUFFER,
+                    'finish': False,
+                    'input': str(src),
+                    'out': str(out),
+                    'report': str(rep),
+                    'duration': len(x) / vst3.RATE,
+                },
+                work,
+                f'{sig}.{k}',
+            )
             mapped, _ = audio.read_wav(out)
             outs.append(np.array(mapped, dtype=np.float64))
             del mapped
@@ -636,43 +788,75 @@ def check_effect(cfg, name, project_file, track, slot, work, profiles=None):
             os.remove(rep)
         os.remove(src)
         y = outs[0]
-        row = {'repeat': 'exact' if np.array_equal(outs[0], outs[1]) else 'varying', 'finite': bool(np.isfinite(y).all()),
-               'peak_dbfs': round(_db(np.abs(y).max()), 1), 'reported_latency_samples': reports[0]['reported_latency_samples'],
-               'first_output_frame': reports[0]['first_output_frame']}
+        row = {
+            'repeat': 'exact' if np.array_equal(outs[0], outs[1]) else 'varying',
+            'finite': bool(np.isfinite(y).all()),
+            'peak_dbfs': round(_db(np.abs(y).max()), 1),
+            'reported_latency_samples': reports[0]['reported_latency_samples'],
+            'first_output_frame': reports[0]['first_output_frame'],
+        }
         if sig in ('burst', 'pink_noise'):
             xin = np.asarray(x, dtype=np.float64)
-            row['level_change_db'] = round(_db(np.sqrt(np.mean(y ** 2))) - _db(np.sqrt(np.mean(xin ** 2))), 1)
+            row['level_change_db'] = round(_db(np.sqrt(np.mean(y**2))) - _db(np.sqrt(np.mean(xin**2))), 1)
         if sig == 'impulse':
             env = np.abs(y).max(axis=1)
             peak = env.max()
             above = np.flatnonzero(env >= peak * 1e-3)
-            row['tail_to_minus_60_db_s'] = round(float(above[-1]) / vst3.RATE, 3) if len(above) and above[-1] < len(env) - 1 else None
+            row['tail_to_minus_60_db_s'] = (
+                round(float(above[-1]) / vst3.RATE, 3) if len(above) and above[-1] < len(env) - 1 else None
+            )
             row['tail_censored'] = bool(len(above) and above[-1] >= len(env) - 1)
         if sig == 'silence':
             row['noise_out_of_silence_dbfs'] = row['peak_dbfs']
         rows[sig] = row
-    e = vst3.entry(cfg, name)
-    report = {'probe': PROBE_VERSION, 'mode': 'effect', 'plugin': name, 'binary_sha256': e['executable_sha256'], 'component': component,
-              'state_sha256': spec['state'], 'host_sha256': vst3._sha(vst3.HOST), 'rate': vst3.RATE, 'buffer': vst3.BUFFER,
-              'adapter_sha256': adapter_sha(), 'pedalboard': board_identity(cfg),   # the identity an instrument's profile holds
-              'channels': 'stereo in, stereo out', 'signals': rows,
-              'not_measured': ['a mono or side-chain input', 'loudness (BS.1770)', 'frequency response', 'parameter automation']}
+    made_with = identity(cfg, name, spec['state'], component, mode='effect')
+    report = {
+        'plugin': name,
+        **made_with,
+        'channels': 'stereo in, stereo out',
+        'signals': rows,
+        'not_measured': [
+            'a mono or side-chain input',
+            'loudness (BS.1770)',
+            'frequency response',
+            'parameter automation',
+        ],
+    }
     out = profiles_folder(profiles, cfg)
     out.mkdir(parents=True, exist_ok=True)
-    path = out / ('fx-' + profile_name(e['executable_sha256'], spec['state'], component))
+    path = out / ('fx-' + profile_name(made_with['binary_sha256'], spec['state'], component))
     from .model import save_json
+
     save_json(path, report)
     return report, path
 
 
 def adapter_sha():
-    """The skill's side of a measurement: the module that forwards the messages and this check's own."""
+    """The skill's side of a measurement, as Python parses it: the module that forwards the messages, the one that reads
+    what the host wrote, and this check's own."""
     from . import vst3
-    return hashlib.sha256((vst3.module_hash() + _sha_file(Path(__file__))).encode()).hexdigest()
+
+    return hashlib.sha256((vst3.module_hash() + vst3.reader_hash() + code_digest(Path(__file__))).encode()).hexdigest()
 
 
-def _sha_file(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def identity(cfg, name, state_sha, component, mode='instrument'):
+    """What a measurement is made with, as its profile names it: one made with anything else is no measurement of this
+    state (profile_of).  `mode`: 'instrument', or 'effect', which is given no priming."""
+    from . import vst3
+
+    return {
+        'probe': PROBE_VERSION,
+        'mode': mode,
+        'binary_sha256': vst3.entry(cfg, name)['executable_sha256'],
+        'component': component,
+        'state_sha256': state_sha,
+        'host_sha256': code_digest(vst3.HOST),
+        'rate': vst3.RATE,
+        'buffer': vst3.BUFFER,
+        **({'prime_seconds': vst3.PRIME_SECONDS} if mode == 'instrument' else {}),
+        'adapter_sha256': adapter_sha(),
+        'pedalboard': board_identity(cfg),
+    }
 
 
 def board_identity(cfg):
@@ -685,72 +869,111 @@ def profile_of(cfg, name, state_sha, component, profiles=None):
     """A state's instrument profile, or None where no profile is there, or where the one there was measured under another
     identity: another binary, component, state, host, rate, buffer, priming, adapter or pedalboard, or another probe
     (the reader had taken an obsolete record by its file name)."""
-    from . import vst3
     try:
-        e = vst3.entry(cfg, name)
+        now = identity(cfg, name, state_sha, component)
     except ValueError:
         return None
-    path = profiles_folder(profiles, cfg) / profile_name(e['executable_sha256'], state_sha, component)
+    path = profiles_folder(profiles, cfg) / profile_name(now['binary_sha256'], state_sha, component)
     try:
         data = files.read_json(path) if files.regular_file(path) else None
     except (OSError, ValueError):
         return None
-    now = {'probe': PROBE_VERSION, 'mode': 'instrument', 'binary_sha256': e['executable_sha256'], 'component': component,
-           'state_sha256': state_sha, 'host_sha256': vst3._sha(vst3.HOST), 'rate': vst3.RATE, 'buffer': vst3.BUFFER,
-           'prime_seconds': vst3.PRIME_SECONDS, 'adapter_sha256': adapter_sha(), 'pedalboard': board_identity(cfg)}
     if not isinstance(data, dict) or any(data.get(k) != v for k, v in now.items()):
         return None
     return data
 
 
-
 def summary(report, path):
     if report['mode'] == 'effect':
-        lines = [f'vst3 check of the effect {report["plugin"]} (state {report["state_sha256"][:12]}), measured, not judged:']
+        lines = [
+            f'vst3 check of the effect {report["plugin"]} (state {report["state_sha256"][:12]}), measured, not judged:'
+        ]
         for sig, r in report['signals'].items():
-            bits = [f'repeat {r["repeat"]}', f'peak {r["peak_dbfs"]} dBFS', f'reported latency {r["reported_latency_samples"]} samples',
-                    f'first output at frame {r["first_output_frame"]}']
+            bits = [
+                f'repeat {r["repeat"]}',
+                f'peak {r["peak_dbfs"]} dBFS',
+                f'reported latency {r["reported_latency_samples"]} samples',
+                f'first output at frame {r["first_output_frame"]}',
+            ]
             if 'level_change_db' in r:
                 bits.append(f'level change {r["level_change_db"]:+} dB')
             if 'tail_to_minus_60_db_s' in r:
-                bits.append('tail to -60 dB ' + (f'{r["tail_to_minus_60_db_s"]} s' if r['tail_to_minus_60_db_s'] is not None else 'past the window (censored)'))
+                bits.append(
+                    'tail to -60 dB '
+                    + (
+                        f'{r["tail_to_minus_60_db_s"]} s'
+                        if r['tail_to_minus_60_db_s'] is not None
+                        else 'past the window (censored)'
+                    )
+                )
             if not r['finite']:
                 bits.append('NON-FINITE samples')
             lines.append(f'  {sig}: ' + ', '.join(bits))
-        if report.get('not_measured'):   # as the instrument's summary says it
+        if report.get('not_measured'):  # as the instrument's summary says it
             lines.append(f'  not measured in this build: {", ".join(report["not_measured"])}')
-        lines.append(f'Channels: {report["channels"]}. The latency a plugin reports is taken out, as in a render; its own pre-delay and first output are reported, not moved. Profile: {path}')
+        lines.append(
+            f'Channels: {report["channels"]}. The latency a plugin reports is taken out, as in a render; its own pre-delay and first output are reported, not moved. Profile: {path}'
+        )
         return files.joined(lines)
-    lines = [f'vst3 check of {report["plugin"]} (state {report["state_sha256"][:12]}), measured, not judged:',
-             f'  {report["probed_notes"]} probe notes, {report["sounding_notes"]} sounding; repeat {report["repeat"]}; finite samples: {report["finite"]}',
-             f'  repeatably silent at {len(report["silent_notes"])} (key, velocity, longest note probed) triples' + (f': {report["silent_notes"][:12]}' if report['silent_notes'] else ''),
-             (f'  the part as the render plays it, run twice ({report["performance"]["repeat"]}): {report["performance"]["notes"]} notes; '
-              'made no sound (the two takes the same with each left out): '
-              + (', '.join(f'{k}/{v} at {at:g} s' for at, k, v in report['performance']['silent'][:12]) or 'none')
-              + (f'; {report["performance"]["unconfirmed"]} quiet in their own window, not confirmed' if report['performance'].get('unconfirmed') else '')
-              + ' (review asks only of the confirmed, while the part is as measured)' if report.get('performance') else
-              '  the part as the render plays it: not measured (its played copy could not be made)'),
-             f'  level by velocity (dB RMS): {report["level_by_velocity_db"]}; onset after the note-on (s, the attack, with the {report.get("reported_latency_samples")} samples of latency the plugin reports taken out): {report["onset_s"]}',
-             f'  longest release to -60 dB: {report["release_s_longest"]} s' + (' (some notes ring past the window: censored)' if report['release_censored'] else ''),
-             f'  the first note against the same note played again: {report["first_against_again_db"]} dB',
-             f'  pitch at keys {report["pitch"]["keys"]}, two readings in both runs: {report["pitch"]["octave"]}',
-             f'  the plugin\'s own bend range at key {report["bend_range"]["key"]} (a held note bent fully up and down against the same note alone, two readings in both runs): '
-             + ', '.join(f'{way} ' + (f'{r["semitones"]} semitones' + (' (it does not follow the wheel)' if r['semitones'] == 0 else '')
-                                      if r['state'] == 'measured' else r['state']) for way, r in (('up', report['bend_range']['up']), ('down', report['bend_range']['down']))),
-             f'  the first probe note played with no priming block against the primed run: {report["primed_against_unprimed"]["state"]}'
-             + (f' (largest difference {report["primed_against_unprimed"]["largest_difference_dbfs"]} dBFS)' if 'largest_difference_dbfs' in report['primed_against_unprimed'] else '')
-             + (f' ({report["primed_against_unprimed"]["why"]})' if report['primed_against_unprimed'].get('why') else ''),
-             f'  host tempo: {report["host_tempo"]}; not measured in this build: {", ".join(report["not_measured"])}']
+    lines = [
+        f'vst3 check of {report["plugin"]} (state {report["state_sha256"][:12]}), measured, not judged:',
+        f'  {report["probed_notes"]} probe notes, {report["sounding_notes"]} sounding; repeat {report["repeat"]}; finite samples: {report["finite"]}',
+        f'  repeatably silent at {len(report["silent_notes"])} (key, velocity, longest note probed) triples'
+        + (f': {report["silent_notes"][:12]}' if report['silent_notes'] else ''),
+        (
+            f'  the part as the render plays it, run twice ({report["performance"]["repeat"]}): {report["performance"]["notes"]} notes; '
+            'made no sound (the two takes the same with each left out): '
+            + (', '.join(f'{k}/{v} at {at:g} s' for at, k, v in report['performance']['silent'][:12]) or 'none')
+            + (
+                f'; {report["performance"]["unconfirmed"]} quiet in their own window, not confirmed'
+                if report['performance'].get('unconfirmed')
+                else ''
+            )
+            + ' (review asks only of the confirmed, while the part is as measured)'
+            if report.get('performance')
+            else '  the part as the render plays it: not measured (its played copy could not be made)'
+        ),
+        f'  level by velocity (dB RMS): {report["level_by_velocity_db"]}; onset after the note-on (s, the attack, with the {report.get("reported_latency_samples")} samples of latency the plugin reports taken out): {report["onset_s"]}',
+        f'  longest release to -60 dB: {report["release_s_longest"]} s'
+        + (' (some notes ring past the window: censored)' if report['release_censored'] else ''),
+        f'  the first note against the same note played again: {report["first_against_again_db"]} dB',
+        f'  pitch at keys {report["pitch"]["keys"]}, two readings in both runs: {report["pitch"]["octave"]}',
+        f"  the plugin's own bend range at key {report['bend_range']['key']} (a held note bent fully up and down against the same note alone, two readings in both runs): "
+        + ', '.join(
+            f'{way} '
+            + (
+                f'{r["semitones"]} semitones' + (' (it does not follow the wheel)' if r['semitones'] == 0 else '')
+                if r['state'] == 'measured'
+                else r['state']
+            )
+            for way, r in (('up', report['bend_range']['up']), ('down', report['bend_range']['down']))
+        ),
+        f'  the first probe note played with no priming block against the primed run: {report["primed_against_unprimed"]["state"]}'
+        + (
+            f' (largest difference {report["primed_against_unprimed"]["largest_difference_dbfs"]} dBFS)'
+            if 'largest_difference_dbfs' in report['primed_against_unprimed']
+            else ''
+        )
+        + (f' ({report["primed_against_unprimed"]["why"]})' if report['primed_against_unprimed'].get('why') else ''),
+        f'  host tempo: {report["host_tempo"]}; not measured in this build: {", ".join(report["not_measured"])}',
+    ]
     level = report['level_by_velocity_db']
     if isinstance(level, dict) and len(level) >= 2 and max(level.values()) - min(level.values()) <= FLAT_DB:
         soft, loud = min(level, key=int), max(level, key=int)
         at = next(k for k, x in enumerate(lines) if x.startswith('  level by velocity'))
-        lines.insert(at + 1, f'  the level by velocity is flat (within {FLAT_DB:g} dB from velocity {soft} to {loud}): the part\'s written velocities '
-                             'change its level little or not at all on this sound; its dynamics come from its level_dbfs and automation, '
-                             'or from a sound whose level follows velocity')
+        lines.insert(
+            at + 1,
+            f"  the level by velocity is flat (within {FLAT_DB:g} dB from velocity {soft} to {loud}): the part's written velocities "
+            'change its level little or not at all on this sound; its dynamics come from its level_dbfs and automation, '
+            'or from a sound whose level follows velocity',
+        )
     if report['unknown_pairs']:
-        lines.append(f'  {len(report["unknown_pairs"])} of the part\'s (key, velocity) pairs past the probe\'s 512: unknown')
-    lines.append(f'Profile: {path}. review asks of a part at the notes its own performance confirmed silent, of a sound read an octave off at every '
-                 'key tried while the part\'s notes stay within them, and of a part that bends one way where the plugin\'s range that way, measured '
-                 'at a key it bends that way, is not its bend_range, each only while the part plays as measured; the rest is reported only.')
+        lines.append(
+            f"  {len(report['unknown_pairs'])} of the part's (key, velocity) pairs past the probe's 512: unknown"
+        )
+    lines.append(
+        f'Profile: {path}. review asks of a part at the notes its own performance confirmed silent, of a sound read an octave off at every '
+        "key tried while the part's notes stay within them, and of a part that bends one way where the plugin's range that way, measured "
+        'at a key it bends that way, is not its bend_range, each only while the part plays as measured; the rest is reported only.'
+    )
     return files.joined(lines)

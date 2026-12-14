@@ -1,4 +1,4 @@
-"""Makeovers (0.13, B6): far-reaching remakes of a listed preset's takes, which an agent chooses by purpose (a part's
+"""Makeovers: far-reaching remakes of a listed preset's takes, which an agent chooses by purpose (a part's
 `character.makeover`, with its `purpose`; references/instrument-characters.md).  Each is built on sms.py's model:
 
   bigger       the body's response, estimated from the preset's own takes, moved 20% lower, with a moderate vibrato
@@ -18,24 +18,31 @@ are the model from the start.  Every take keeps the recording's level over its l
 and whole vibrato cycles in the loop, the seam crossed over 50 ms), its peak under 0.98 and the 16 words after its loop
 a copy of the loop's first 16.  The section's tunings (a 6-cent standard deviation) and entries (11.5 ms after the
 first on average) lie inside published measurements (Ternstrom 1993; Wing et al. 2014: references/instrument-
-characters.md); the other sizes have none behind them and are the skill's choices, from the 0.13 makeover trial.  A makeover plays
-looped takes: the presets that take one (characters.json) loop every take.
+characters.md); the other sizes have none behind them and are the skill's choices.  A makeover plays looped takes: the
+presets that take one (characters.json) loop every take.
 
 Outside the synthesis closure: only characters.py imports it."""
+
 import warnings
 
 import numpy as np
 
 from . import sms
 
-GRID = 2 ** np.arange(np.log2(150.0), np.log2(16000.0) + 1e-9, 1 / 24)   # body and spectrum curves, 1/24 octave
-BIG_SCALE = .8
-ERHU_SHARE = .7
-GLASS_B = .0015
+GRID = 2 ** np.arange(np.log2(150.0), np.log2(16000.0) + 1e-9, 1 / 24)  # body and spectrum curves, 1/24 octave
+BIG_SCALE = 0.8
+ERHU_SHARE = 0.7
+GLASS_B = 0.0015
 # the section's six players: (cents off, entry ms, vibrato Hz, vibrato cents, voice)
-SECTION = ((-9, 0, 5.3, 12, 11), (-5, 14, 6.1, 16, 12), (-2, 6, 5.7, 10, 13), (2, 22, 6.5, 18, 14), (5, 9, 5.5, 14, 15),
-           (9, 18, 5.9, 11, 16))
-NEEDS_SURVEY = ('bigger', 'toward_erhu')   # what reads the preset's takes (and the erhu's) before any take is made
+SECTION = (
+    (-9, 0, 5.3, 12, 11),
+    (-5, 14, 6.1, 16, 12),
+    (-2, 6, 5.7, 10, 13),
+    (2, 22, 6.5, 18, 14),
+    (5, 9, 5.5, 14, 15),
+    (9, 18, 5.9, 11, 16),
+)
+NEEDS_SURVEY = ('bigger', 'toward_erhu')  # what reads the preset's takes (and the erhu's) before any take is made
 
 
 # ---------------------------------------------------------------------------------------------- reading the takes
@@ -45,12 +52,12 @@ def steady(x, rate, root, loop, family):
     m, levels, _ = sms.read_take(x, rate, root, loop, family)
     hop = m['hop']
     ls, le = sms.steady_span(x, rate, loop)
-    a = m['amp'][ls // hop:max(ls // hop + 1, le // hop)]
+    a = m['amp'][ls // hop : max(ls // hop + 1, le // hop)]
     db = np.where(a > 0, 20 * np.log10(np.maximum(a, 1e-300)), np.nan)
     with warnings.catch_warnings():
-        warnings.simplefilter('ignore', RuntimeWarning)   # a partial found on no frame: NaN, left out below
+        warnings.simplefilter('ignore', RuntimeWarning)  # a partial found on no frame: NaN, left out below
         part = np.nanmedian(db, axis=0)
-    nz = levels[ls // 256:max(ls // 256 + 1, le // 256)]
+    nz = levels[ls // 256 : max(ls // 256 + 1, le // 256)]
     return {'pitch': m['pitch'], 'partials_db': part, 'noise_db': 10 * np.log10(np.median(nz, axis=0) + 1e-300)}
 
 
@@ -99,18 +106,18 @@ def estimate_body(specs, lam=1.0):
     n_data = len(rows)
     for j in range(1, G - 1):
         r = np.zeros(2 * T + G)
-        r[2 * T + j - 1:2 * T + j + 2] = (lam, -2 * lam, lam)
+        r[2 * T + j - 1 : 2 * T + j + 2] = (lam, -2 * lam, lam)
         rows.append(r)
         rhs.append(0.0)
     for weights in (np.ones(G), np.arange(G) - (G - 1) / 2):
         r = np.zeros(2 * T + G)
-        r[2 * T:] = 100 * weights / G
+        r[2 * T :] = 100 * weights / G
         rows.append(r)
         rhs.append(0.0)
     A, y = np.array(rows), np.array(rhs)
     sol = np.linalg.lstsq(A, y, rcond=None)[0]
     fit = A[:n_data] @ sol - y[:n_data]
-    return sol[2 * T:], float(np.sqrt(np.mean(fit ** 2))) if n_data else 0.0
+    return sol[2 * T :], float(np.sqrt(np.mean(fit**2))) if n_data else 0.0
 
 
 def _smooth(curve, k=2):
@@ -160,13 +167,15 @@ def tone_as_noise(m, rate, frames, nwin=1024, nhop=256):
     Hann frame), so noise at those levels carries the partials' power."""
     edges = sms.noise_bands(rate)
     f = np.arange(nwin // 2 + 1) * rate / nwin
-    count = np.bincount(np.clip(np.searchsorted(edges, f, side='right') - 1, 0, len(edges) - 2), minlength=len(edges) - 1)
+    count = np.bincount(
+        np.clip(np.searchsorted(edges, f, side='right') - 1, 0, len(edges) - 2), minlength=len(edges) - 1
+    )
     W2 = np.sum(sms.hann(nwin) ** 2)
     out = np.zeros((frames, len(edges) - 1))
     k = np.minimum((np.arange(frames) * nhop) // m['hop'], m['amp'].shape[0] - 1)
     A, F = m['amp'][k], m['freq'][k]
     band = np.clip(np.searchsorted(edges, F, side='right') - 1, 0, len(edges) - 2)
-    p = nwin * W2 * A ** 2 / 4
+    p = nwin * W2 * A**2 / 4
     for b in range(len(edges) - 1):
         if count[b]:
             out[:, b] = np.sum(np.where(band == b, p, 0.0), axis=1) / count[b]
@@ -189,7 +198,7 @@ def _recorded_attack(x, m, levels, rate, loop, Ta, tx, end, curve, sweep, noise_
     fr_t = np.arange(len(m['track'])) * hop
     f0_fr = np.interp(fr_t, n, f0n, left=f0n[0], right=f0n[-1])
     fh = f0_fr[:, None] * hs[None, :]
-    u = np.clip((fr_t - tx) / (.1 * rate), 0, 1)[:, None]
+    u = np.clip((fr_t - tx) / (0.1 * rate), 0, 1)[:, None]
     swing = np.clip(sweep(fh) - sweep(hs * c)[None, :], -6, 6)
     a_db = np.where(m['amp'] > 0, fs_db + curve(hs * c)[None, :] + u * swing, -300.0)
     A = np.where(fh < rate / 2 - 100, 10 ** (a_db / 20), 0.0)
@@ -206,7 +215,7 @@ def rebuild(x, rate, root, loop, name, seed, family, ctx):
     `seed` the take's own (characters.take_seed); `family` the analysis settings; `ctx` what `for_take` gives it."""
     x = np.asarray(x, dtype=np.float64)
     L = len(x)
-    if not (loop and 0 <= loop[0] < loop[1] <= L and loop[1] - loop[0] >= int(.05 * rate)):
+    if not (loop and 0 <= loop[0] < loop[1] <= L and loop[1] - loop[0] >= int(0.05 * rate)):
         raise ValueError(f'the makeover {name!r} plays looped takes, and this take has no loop')
     ls, le = int(loop[0]), int(loop[1])
     m, levels, _ = sms.read_take(x, rate, root, (ls, le), family)
@@ -229,43 +238,68 @@ def rebuild(x, rate, root, loop, name, seed, family, ctx):
         moved = lambda f: np.interp(at(f) - np.log2(BIG_SCALE), lg, body, left=0.0, right=0.0)
         here = lambda f: np.interp(at(f), lg, body, left=0.0, right=0.0)
         curve = lambda f: np.clip(moved(f) - here(f), -12, 12)
-        y = _recorded_attack(x, m, levels, rate, (ls, le), Ta, tx, end, curve, moved, curve(centres), (5.6, 14.0, .12, .2), rng)
+        y = _recorded_attack(
+            x, m, levels, rate, (ls, le), Ta, tx, end, curve, moved, curve(centres), (5.6, 14.0, 0.12, 0.2), rng
+        )
     elif name == 'toward_erhu':
         # the erhu's own fine structure is not known (its takes give its spectrum at its harmonics alone), so the
         # partials sweep a seeded one
         curve = lambda f: ERHU_SHARE * np.interp(at(f), lg, ctx['curve'])
         g, fine = sms.fine_structure(int(rng.integers(1 << 31)), 5.0)
         sweep = lambda f: np.interp(f, g, fine)
-        y = _recorded_attack(x, m, levels, rate, (ls, le), Ta, tx, end, curve, sweep, ERHU_SHARE * _fit(ctx['noise'], len(centres)),
-                             (5.0, 28.0, .1, .22), rng)
+        y = _recorded_attack(
+            x,
+            m,
+            levels,
+            rate,
+            (ls, le),
+            Ta,
+            tx,
+            end,
+            curve,
+            sweep,
+            ERHU_SHARE * _fit(ctx['noise'], len(centres)),
+            (5.0, 28.0, 0.1, 0.22),
+            rng,
+        )
         stats['erhu_root'] = int(ctx['erhu_root'])
     elif name == 'breath':
         breath = levels * 10 ** (3 / 10) + tone_as_noise(m, rate, levels.shape[0])
-        y = (sms.synth_mq(m['freq'], m['amp'] * 10 ** (-18 / 20), m['phase'], hop, rate, end)
-             + sms.noise_synth(breath, rate, end, seed=int(rng.integers(1 << 31))))
+        y = sms.synth_mq(m['freq'], m['amp'] * 10 ** (-18 / 20), m['phase'], hop, rate, end) + sms.noise_synth(
+            breath, rate, end, seed=int(rng.integers(1 << 31))
+        )
     elif name == 'section':
         y = np.zeros(end)
         n = np.arange(end)
         for cents_off, entry_ms, vhz, vcents, voice in SECTION:
             vr = np.random.default_rng([int(seed), voice])
-            cents, _ = sms.vibrato(n, 0, (ls, le), rate, vhz, vcents, .12 + .02 * (voice % 4), .18, vr, margin_s=.09)
+            cents, _ = sms.vibrato(
+                n, 0, (ls, le), rate, vhz, vcents, 0.12 + 0.02 * (voice % 4), 0.18, vr, margin_s=0.09
+            )
             f0n = track * 2 ** ((cents_off + cents) / 1200)
             gf, fine = sms.fine_structure(int(vr.integers(1 << 31)), 5.0)
             Fi = lambda f, gf=gf, fine=fine: np.interp(f, gf, fine)
             fh = f0n[np.minimum(fr_t, end - 1)][:, None] * hs[None, :]
             c = m['pitch'] * 2 ** (cents_off / 1200)
-            swell = sms.periodic(fr_t.astype(np.float64), ls, le - ls, vr, 6, 1.2)[:, None]   # dB: a player's own bow
-            a_db = fs_db + np.clip(.5 * Fi(hs * c), -3, 3)[None, :] + np.clip(Fi(fh) - Fi(hs * c)[None, :], -6, 6) + swell
+            swell = sms.periodic(fr_t.astype(np.float64), ls, le - ls, vr, 6, 1.2)[:, None]  # dB: a player's own bow
+            a_db = (
+                fs_db + np.clip(0.5 * Fi(hs * c), -3, 3)[None, :] + np.clip(Fi(fh) - Fi(hs * c)[None, :], -6, 6) + swell
+            )
             A = np.where((m['amp'] > 0) & (fh < rate / 2 - 100), 10 ** (a_db / 20), 0.0)
             v, _ = sms.partials(f0n, A, hop, n, rate, vr.uniform(0, sms.TWO_PI, H), (ls, le))
-            v += sms.noise_synth(levels * 10 ** (np.clip(.5 * Fi(centres), -3, 3) / 10)[None, :], rate, end, seed=int(vr.integers(1 << 31)))
+            v += sms.noise_synth(
+                levels * 10 ** (np.clip(0.5 * Fi(centres), -3, 3) / 10)[None, :],
+                rate,
+                end,
+                seed=int(vr.integers(1 << 31)),
+            )
             d = int(entry_ms * rate / 1000)
-            y[d:] += v[:end - d]
+            y[d:] += v[: end - d]
     elif name == 'glass':
         n = np.arange(end)
-        cents, _ = sms.vibrato(n, 0, (ls, le), rate, 4.6, 6.0, .2, .2, rng)
+        cents, _ = sms.vibrato(n, 0, (ls, le), rate, 4.6, 6.0, 0.2, 0.2, rng)
         f0n = track * 2 ** (cents / 1200)
-        stretch = np.sqrt((1 + GLASS_B * hs ** 2) / (1 + GLASS_B))
+        stretch = np.sqrt((1 + GLASS_B * hs**2) / (1 + GLASS_B))
         fh = f0n[np.minimum(fr_t, end - 1)][:, None] * (hs * stretch)[None, :]
         a_db = fs_db - np.where(hs % 2 == 0, 12.0, 0.0)[None, :]
         A = np.where((m['amp'] > 0) & (fh < rate / 2 - 100), 10 ** (a_db / 20), 0.0)
@@ -283,24 +317,26 @@ def _finish(y, x, rate, loop, tx, L, rng, stats):
     y = np.array(y, dtype=np.float64)
     k = min(int(sms.SEAM_S * rate), ls, (le - ls) // 2)
     if k > 0:
-        t = (np.arange(k) + .5) / k
-        y[le - k:le] = y[le - k:le] * (1 - t) + y[ls - k:ls] * t
+        t = (np.arange(k) + 0.5) / k
+        y[le - k : le] = y[le - k : le] * (1 - t) + y[ls - k : ls] * t
     a = max(tx, ls)
     ref, got = np.mean(x[a:le] ** 2), np.mean(y[a:le] ** 2)
     y *= np.sqrt(ref / got) if ref > 0 and got > 0 else 1.0
     copied = max(0, min(16, len(y) - le))
-    y[le:le + copied] = y[ls:ls + copied]
+    y[le : le + copied] = y[ls : ls + copied]
     if L > len(y):
         y = np.concatenate([y, y[ls + (np.arange(len(y), L) - ls) % (le - ls)]])
     peak = float(np.max(np.abs(y))) if L else 0.0
     stats['cut_db'] = round(max(0.0, 20 * np.log10(peak / sms.PEAK)), 2) if peak > sms.PEAK else 0.0
     if peak > sms.PEAK:
         y *= sms.PEAK / peak
-    stats['level_db_vs_recording'] = round(float(10 * np.log10(np.mean(y[a:le] ** 2) / max(np.mean(x[a:le] ** 2), 1e-30))), 2)
+    stats['level_db_vs_recording'] = round(
+        float(10 * np.log10(np.mean(y[a:le] ** 2) / max(np.mean(x[a:le] ** 2), 1e-30))), 2
+    )
     stats['looped'] = True
     words = sms.to16(y, rng)
     tail = max(0, min(16, L - le))
-    words[le:le + tail] = words[ls:ls + tail]
+    words[le : le + tail] = words[ls : ls + tail]
     return words, stats
 
 

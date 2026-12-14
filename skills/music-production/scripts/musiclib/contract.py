@@ -13,13 +13,22 @@ are those of the passing case.  A report without `outputs_contract` (every rende
 regular files present.  Paths are relative to the render folder, with '/' (a 0.13 receipt on Windows held a backslash;
 readers take both).  A resumed render's report names only the files that run wrote: one left as an earlier run of it
 left it is false (a resume that stops early leaves the earlier master and stems in the folder)."""
+
 import re
 from pathlib import Path
 
 from . import files
 
 CONTRACT = 1
-FILES = ('report.json', 'master.wav', 'preview.mp3', 'stem_receipts.json', 'project.json', 'master.flac', 'effective.json')
+FILES = (
+    'report.json',
+    'master.wav',
+    'preview.mp3',
+    'stem_receipts.json',
+    'project.json',
+    'master.flac',
+    'effective.json',
+)
 
 
 def outputs(folder, stems=(), earlier=None):
@@ -34,6 +43,7 @@ def outputs(folder, stems=(), earlier=None):
     def written(name):
         path = folder / Path(*name.split('/'))
         return files.regular_file(path) and not files.unchanged(path, earlier.get(name, (-1, -1)))
+
     out = {name: written(name) for name in FILES}
     out['report.json'] = True
     names = [str(s).replace('\\', '/') for s in stems]
@@ -61,23 +71,37 @@ def read(folder):
     interrupted = isinstance(report.get('failed'), dict)
     checks = report.get('checks') if isinstance(report.get('checks'), dict) else {}
     version = report.get('outputs_contract')
-    if 'outputs_contract' not in report and 'outputs' not in report:   # before the contract: the regular files present
+    if 'outputs_contract' not in report and 'outputs' not in report:  # before the contract: the regular files present
         written = outputs(folder)
         written['report.json'] = True
         contract = None
     elif type(version) is int and version == CONTRACT:
         listed = report.get('outputs')
-        if not isinstance(listed, dict) or not set(FILES) <= set(listed) or not all(
-                isinstance(k, str) and (k in FILES or STEM.fullmatch(k)) and type(v) is bool for k, v in listed.items()):
-            raise ValueError(f'{folder}: its report is of outputs_contract 1, and its outputs are not a map of each file it '
-                             'guarantees (and stems/<id>.wav) to true or false')
+        if (
+            not isinstance(listed, dict)
+            or not set(FILES) <= set(listed)
+            or not all(
+                isinstance(k, str) and (k in FILES or STEM.fullmatch(k)) and type(v) is bool for k, v in listed.items()
+            )
+        ):
+            raise ValueError(
+                f'{folder}: its report is of outputs_contract 1, and its outputs are not a map of each file it '
+                'guarantees (and stems/<id>.wav) to true or false'
+            )
         written = dict(listed)
         contract = CONTRACT
     else:
-        raise ValueError(f'{folder}: its report is of outputs_contract {files.one_line(repr(version))[:40]}, which this skill '
-                         f'does not read (it reads {CONTRACT})')
-    return {'contract': contract, 'status': report.get('status'), 'interrupted': interrupted,
-            'failed_checks': sorted(k for k, ok in checks.items() if not ok), 'files': written}
+        raise ValueError(
+            f'{folder}: its report is of outputs_contract {files.one_line(repr(version))[:40]}, which this skill '
+            f'does not read (it reads {CONTRACT})'
+        )
+    return {
+        'contract': contract,
+        'status': report.get('status'),
+        'interrupted': interrupted,
+        'failed_checks': sorted(k for k, ok in checks.items() if not ok),
+        'files': written,
+    }
 
 
 def require(folder, names, what):
@@ -85,10 +109,14 @@ def require(folder, names, what):
     besides its own checks of the files.  A render before the contract is read as before (its readers'
     own checks: the full checks of 0.14 found a required master refusing a 0.13-shaped folder that had read)."""
     r = read(folder)
-    if r['contract'] is None:   # a render before the contract is read as before: the reader's own checks of its files apply
+    # a render before the contract is read as before: the reader's own checks of its files apply
+    if r['contract'] is None:
         return r
     missing = [n for n in names if not r['files'].get(n)]
     if missing:
-        raise ValueError(f'{what} {folder}: its report says it did not write {", ".join(missing)}' if r['contract']
-                         else f'{what} {folder}: it holds no {", ".join(missing)}')
+        raise ValueError(
+            f'{what} {folder}: its report says it did not write {", ".join(missing)}'
+            if r['contract']
+            else f'{what} {folder}: it holds no {", ".join(missing)}'
+        )
     return r

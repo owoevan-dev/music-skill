@@ -219,7 +219,7 @@ These are observations about particular pieces and datasets, not a universal sty
   listeners' experience of groove in swing or funk music](https://doi.org/10.3389/fpsyg.2016.01487). *Frontiers in
   Psychology* 7, 1487.
 - Smith, J. W. (2021). [The Functions of Continuous Processes in Contemporary Electronic Dance Music](https://mtosmt.org/issues/mto.21.27.2/mto.21.27.2.smith.html).
-  *Music Theory Online* 27(2). Cites Snoman, R. (2019), *The Dance Music Manual*, 4th ed., pp. 327-28, for new sounds at
+  *Music Theory Online* 27(2). Cites Snoman, R. (2019), *Dance Music Manual*, 4th ed., pp. 327-28, for new sounds at
   phrase downbeats.
 - Solberg, R. T. (2014). ["Waiting for the Bass to Drop": Correlations between Intense Emotional Experiences and
   Production Techniques in Build-up and Drop Sections of Electronic Dance Music](https://dj.dancecult.net/index.php/dancecult/article/view/451).
@@ -272,7 +272,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - [NESdev wiki: APU](https://www.nesdev.org/wiki/APU), on the pulse duty cycles, the triangle's 32-step sequence and the noise channel.
 - [Acid house](https://en.wikipedia.org/wiki/Acid_house). Wikipedia, read 9 November 2026: the TB-303's squelch from raised resonance and lowered cutoff, with accent, slide and octave programmed per step.
 - Roland Corporation (2019). [Software Bass Line TB-303 Owner's Manual](https://rolandcloud.com/getmedia/b3e2da28-1951-467e-bd79-7aae34481570/TB-303-Manual-E.pdf?ext=.pdf): cutoff, resonance, envelope modulation and decay, and accent and slide set per step.
-- Hopkins, C. J. (2015). *Chiptune Music: An Exploration of Compositional Techniques in Sunsoft Games for the Nintendo Entertainment System and Famicom from 1988–1992*. PhD dissertation, Five Towns College.
+- Hopkins, C. J. (2015). *Chiptune Music: An Exploration of Compositional Techniques as Found in Sunsoft Games for the Nintendo Entertainment System and Famicom from 1988–1992*. Doctoral dissertation, Five Towns College.
 
 ## film-score.md
 
@@ -456,7 +456,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 
 ## piano-and-chamber.md
 
-- Hidaka, T., Omoto, A. and Nishihara, N. (2024). Listener's quality in subjective evaluation of concert hall acoustics: comparison between musical experts' and students' judgment of reverberance for solo music. *Acoustical Science and Technology*, advance publication, [doi:10.1250/ast.e24.91](https://doi.org/10.1250/ast.e24.91) (the abstract read: preferred mid-frequency reverberation times for solo piano and solo violin).
+- Hidaka, T., Omoto, A. and Nishihara, N. (2024). Listener's quality in subjective evaluation of concert hall acoustics: comparison between musical experts' and students' judgment of reverberance for solo music. *Acoustical Science and Technology*, advance publication, in print 46(2), 157–166 (2025), [doi:10.1250/ast.e24.91](https://doi.org/10.1250/ast.e24.91) (the abstract read: preferred mid-frequency reverberation times for solo piano and solo violin).
 
 - Boyle, R., Boyle, R. and Booker, E. (2015). Pianist hand spans: gender and ethnic differences and implications for piano playing. *Proceedings of the 12th Australasian Piano Pedagogy Conference*, 8–29. Summarised by [PASK, Pianists' hand spans vary greatly](https://paskpiano.org/pianists-hand-spans-vary-greatly/), read 7 November 2026.
 - Yamaha. [How to Use Keyboard Pedals](https://hub.yamaha.com/keyboards/k-how-to/how-to-use-keyboard-pedals/). Yamaha Hub.
@@ -618,7 +618,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Ableton. *Learning Music*, [Tempo and genre](https://learningmusic.ableton.com/make-beats/tempo-and-genre.html),
   read 9 November 2026: "typical" tempo ranges for dub, hip-hop, house, techno and trance, dubstep, and drum and
   bass.
-- Chapman, D. (2003) and Schloss, J. G. (2002), quoted in Christodoulou, C. (2020). [Bring the Break-Beat Back!
+- Chapman, D. (2003) and Schloss, J. G. (2002, as printed there; the book's first edition is of 2004), quoted in Christodoulou, C. (2020). [Bring the Break-Beat Back!
   Authenticity and the Politics of Rhythm in Drum 'n' Bass](https://dj.dancecult.net/index.php/dancecult/article/view/1153).
   *Dancecult* 12(1), 3–21.
 - Nieto, O., McCallum, M., Davies, M. E. P., Robertson, A., Stark, A. and Egozy, E. (2019). [The Harmonix Set: Beats,
@@ -678,7 +678,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Smith, J. W. (2021). [The Functions of Continuous Processes in Contemporary Electronic Dance Music](https://mtosmt.org/issues/mto.21.27.2/mto.21.27.2.smith.html).
   *Music Theory Online* 27(2): continuous processes as ornament, orientation and disorientation; the build-up and
   the drop. With Wright (2017) and Snoman (2019), cited there.
-- Snoman, R. (2009). *The Dance Music Manual*, 2nd ed. Focal Press, pp. 251–253, 266; and Hewitt, M. (2008). *Music
+- Snoman, R. (2009). *Dance Music Manual*, 2nd ed. Focal Press, pp. 251–253, 266; and Hewitt, M. (2008). *Music
   Theory for Computer Musicians*. Course Technology. Not read here; cited by WP Trance music for its tempo ranges.
 - Tan, I., Lustig, E. and Temperley, D. (2019), in [development-and-groove.md](development-and-groove.md).
 - Uehara, M., Itoh, T. and Takatsuka, M. (2016). [Japanese pop music visualization focused on chord progression

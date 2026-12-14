@@ -27,7 +27,7 @@ in film scores (Ireland 2023, a film-music scholar's overview).
   (Blumstein, Davitian and Kaye 2010). High strings, whispered or shouted voices and heartbeat-like sounds carry it
   (Ireland 2023).
 - **The startle.** A stinger: a sudden loud sound, often after a sudden silence (Ireland 2023). An unexpected event
-  sets off a fast defensive reaction before any appraisal (Huron 2006, in [film-score.md](film-score.md)).
+  sets off a fast defensive reaction before any conscious appraisal (Huron 2006, in [film-score.md](film-score.md)).
 
 Anxiety (sustained unease) and terror (the shock) are the two jobs in [film-score.md](film-score.md). Scream-like
 roughness belongs to the shock and the shriek: high clusters for terror, low ones for dread, as that guide explains

@@ -10,14 +10,14 @@ A search filters by fit first: the part's role, a kind, character words (each mu
 those its measures give), and the style.  Where the style's map documents treatments for the role (`treatments` in
 style-maps.json), the tools they name come first, then the tools of the kinds they name, each row saying which source; the
 rest follow.  Among the tools that fit, the piece's seed picks, kind by kind, so that two pieces asking the same question see
-different tools, the first rows too: every agent shown the same first few is the shared start that makes work alike (Doshi
-and Hauser 2024, as `studio.py sounds` cites).  The skill's own tools that stand in for a plugin's where Surge XT Effects
+different tools, the first rows too, for the reason sounds.py gives.  The skill's own tools that stand in for a plugin's where Surge XT Effects
 is missing (its chorus, phaser and flanger, its saturation and its tape wobble, each naming the plugin's in its `prefer`)
 take the last turn in their kind and come after the other rows of their group: where the plugin is installed, processing.md
 (step 6's guide) prefers it for a part's character.  The last row is always `nothing`: leaving a part as it is, with the reason in
 the project's `decisions`, is a choice like any other (processing.md).  Here and not in sounds.py or measure.py, which cached
 syntheses depend on: nothing here touches a render.
 """
+
 import difflib
 import json
 import re
@@ -29,12 +29,26 @@ CATALOG_FILE = Path(__file__).resolve().parents[2] / 'references' / 'processing-
 ROLE_AS = {'countermelody': 'melody', 'accent': 'melody', 'effect': 'texture'}
 LIMIT = 10
 # the words `studio.py sounds` takes as a role (a kind of sound), and the part's role each most often plays
-SOUND_ROLE = {'lead': 'melody', 'chords': 'harmony', 'keys': 'harmony (chords) or melody (a tune)', 'pad': 'harmony or texture',
-              'pluck': 'rhythm or harmony', 'brass': 'harmony or melody', 'sequence': 'rhythm or texture', 'fx': 'effect',
-              'percussion': 'drums', 'other': None}
-NOTHING = {'id': 'nothing', 'kinds': [], 'where': None, 'needs': None,
-           'summary': "Leave the part as it is: the mix's level, pan and sends only.",
-           'why': 'always offered: a part left dry is a choice; write why in decisions'}
+SOUND_ROLE = {
+    'lead': 'melody',
+    'chords': 'harmony',
+    'keys': 'harmony (chords) or melody (a tune)',
+    'pad': 'harmony or texture',
+    'pluck': 'rhythm or harmony',
+    'brass': 'harmony or melody',
+    'sequence': 'rhythm or texture',
+    'fx': 'effect',
+    'percussion': 'drums',
+    'other': None,
+}
+NOTHING = {
+    'id': 'nothing',
+    'kinds': [],
+    'where': None,
+    'needs': None,
+    'summary': "Leave the part as it is: the mix's level, pan and sends only.",
+    'why': 'always offered: a part left dry is a choice; write why in decisions',
+}
 
 
 @lru_cache(maxsize=1)
@@ -46,6 +60,7 @@ def catalog():
     """The catalog this command reads: the core's, with the enabled plugins' tools and sources under their qualified
     names where a plugin snapshot is held (plugins.py)."""
     from . import plugins
+
     snap = plugins.current()
     return snap.catalog() if snap is not None else core_catalog()
 
@@ -57,8 +72,11 @@ def tools():
 def _unknown(flag, value, known, listed=True):
     """A word the catalog does not hold, refused with the nearest it does (and, where `listed`, all of them)."""
     near = difflib.get_close_matches(str(value).lower(), known, n=1)
-    return ValueError(f'{flag} {value!r} is not a word of the processing catalog' + (f'; did you mean {near[0]!r}?' if near else '.')
-                      + (f' It knows: {", ".join(known)}.' if listed else ''))
+    return ValueError(
+        f'{flag} {value!r} is not a word of the processing catalog'
+        + (f'; did you mean {near[0]!r}?' if near else '.')
+        + (f' It knows: {", ".join(known)}.' if listed else '')
+    )
 
 
 def words(e):
@@ -73,7 +91,9 @@ def all_words():
 
 def phrases():
     """The catalog's character phrases as entries hold them (an error lists these; a word inside one matches too)."""
-    return sorted({p for e in catalog()['tools'] for p in list(e.get('character', ())) + list(e.get('measured_words', ()))})
+    return sorted(
+        {p for e in catalog()['tools'] for p in list(e.get('character', ())) + list(e.get('measured_words', ()))}
+    )
 
 
 def treatments(style, role):
@@ -82,6 +102,7 @@ def treatments(style, role):
     and the family lends the role to another family's map for this entry (`treatments_from` in style-maps.json, with its
     reason), that map's entries that hold for its whole family.  [] where none is documented (or no style is given)."""
     from . import styles
+
     if not style:
         return [], None, None
     reg = styles.registry()
@@ -94,16 +115,20 @@ def treatments(style, role):
         raise _unknown('--style', style, sorted(reg['families']) + sorted(reg['styles']))
     fam = reg['families'].get(family) or {}
 
-    def rows_of(table):   # the role's own, else the one it is read as
+    def rows_of(table):  # the role's own, else the one it is read as
         return (table.get(role) or table.get(ROLE_AS.get(role)) or []) if role else []
 
-    found = [t for t in rows_of(fam.get('treatments') or {}) if entry is None or not t.get('styles') or entry in t['styles']]
+    found = [
+        t for t in rows_of(fam.get('treatments') or {}) if entry is None or not t.get('styles') or entry in t['styles']
+    ]
     lent = None
     loan = fam.get('treatments_from') or {}
     if not found and role and entry in loan.get('styles', ()):
         lent = loan['roles'].get(role) or loan['roles'].get(ROLE_AS.get(role))
         if lent:
-            found = [t for t in rows_of((reg['families'].get(lent) or {}).get('treatments') or {}) if not t.get('styles')]
+            found = [
+                t for t in rows_of((reg['families'].get(lent) or {}).get('treatments') or {}) if not t.get('styles')
+            ]
             lent = lent if found else None
     return found, entry or family, lent
 
@@ -117,7 +142,14 @@ def _fits(e, role, kind, wanted):
 
 
 def _row(e, why):
-    return {'id': e['id'], 'kinds': e['kinds'], 'where': e['where'], 'needs': e.get('needs'), 'summary': e['summary'], 'why': why}
+    return {
+        'id': e['id'],
+        'kinds': e['kinds'],
+        'where': e['where'],
+        'needs': e.get('needs'),
+        'summary': e['summary'],
+        'why': why,
+    }
 
 
 def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMIT, everything=False):
@@ -125,12 +157,18 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
     row's `why` says from which source), then a spread over the kinds of the rest, the seed choosing within each kind; the
     last row `nothing`.  With `everything`, every tool that fits, by kind, and no spread."""
     import numpy as np
+
     cat = catalog()
     if role is not None and role not in cat['roles']:
-        if str(role).lower() in SOUND_ROLE:   # `sounds --role keys` works; here a role is the part's (the test pieces met it)
+        # `sounds --role keys` works; here a role is the part's (the test pieces met it)
+        if str(role).lower() in SOUND_ROLE:
             likely = SOUND_ROLE[str(role).lower()]
-            raise ValueError(f'--role {role!r} is a kind of sound (studio.py sounds takes it), not a part\'s role: give the role the '
-                             'part has in the project' + (f', most likely {likely}' if likely else '') + f'. Roles: {", ".join(cat["roles"])}.')
+            raise ValueError(
+                f"--role {role!r} is a kind of sound (studio.py sounds takes it), not a part's role: give the role the "
+                'part has in the project'
+                + (f', most likely {likely}' if likely else '')
+                + f'. Roles: {", ".join(cat["roles"])}.'
+            )
         raise _unknown('--role', role, cat['roles'])
     if kind is not None and kind not in cat['kinds']:
         raise _unknown('--kind', kind, cat['kinds'])
@@ -139,16 +177,23 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
     for w in wanted:
         if w not in known:
             near = difflib.get_close_matches(w, known, n=1)
-            raise ValueError(f'--character {w!r} is not a word of the processing catalog' + (f'; did you mean {near[0]!r}?' if near else '.')
-                             + f' Its phrases (a word inside one matches too): {", ".join(phrases())}.')
+            raise ValueError(
+                f'--character {w!r} is not a word of the processing catalog'
+                + (f'; did you mean {near[0]!r}?' if near else '.')
+                + f' Its phrases (a word inside one matches too): {", ".join(phrases())}.'
+            )
     if limit < 1:
         raise ValueError('--limit is at least 1')
     found, read, lent = treatments(style, role)
-    whose = f'{lent} (borrowed by {read})' if lent else read   # the map whose entries these are
+    whose = f'{lent} (borrowed by {read})' if lent else read  # the map whose entries these are
     # a tool the style's map names for the role is kept though its own roles leave the role out (jazz's piano compressor
     # was left out); the other filters hold for it
     named_ids = {i for t in found if not t.get('none') for i in t.get('tools', ())}
-    fitting = [e for e in cat['tools'] if _fits(e, role, kind, wanted) or (e['id'] in named_ids and _fits(e, None, kind, wanted))]
+    fitting = [
+        e
+        for e in cat['tools']
+        if _fits(e, role, kind, wanted) or (e['id'] in named_ids and _fits(e, None, kind, wanted))
+    ]
     order = {k: i for i, k in enumerate(cat['kinds'])}
     fitting.sort(key=lambda e: (order[e['kinds'][0]], e['id']))
     rng = np.random.default_rng(seed) if seed is not None else None
@@ -156,7 +201,7 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
     parts = lambda r: f'{"drum" if r == "drums" else r} parts'
     for t in found:
         if t.get('none'):
-            continue   # a source that says the role takes little or none of a kind ranks nothing up: it is said on `nothing`
+            continue  # a source that says the role takes little or none of a kind ranks nothing up: it is said on `nothing`
         said = f'{t["how"]}{", " + t["context"] if t.get("context") else ""}; {", ".join([t["source"]] + list(t.get("also", ())))}'
         for tid in t.get('tools', ()):
             named.setdefault(tid, f'the map of {whose} documents it for {parts(role)} ({said})')
@@ -172,7 +217,11 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
             return of_kind[e['kinds'][0]]
         bits = [f'{e["kinds"][0]}']
         if role:
-            bits.append(f'for {parts(role)}' if role in e['roles'] else f'for {parts(ROLE_AS.get(role, role))}, as {role} is read')
+            bits.append(
+                f'for {parts(role)}'
+                if role in e['roles']
+                else f'for {parts(ROLE_AS.get(role, role))}, as {role} is read'
+            )
         if wanted:
             bits.append(', '.join(wanted))
         return ', '.join(bits)
@@ -186,17 +235,35 @@ def search(role=None, style=None, character=(), kind=None, seed=None, limit=LIMI
             if room <= 0:
                 break
             rows += [_row(e, why(e)) for e in spread(group, room, rng, kind)]
-    unranked = ('' if found or not style else "; give --role to rank them by the style's map" if not role
-                else f'; the map of {read} documents no treatment for {role} parts, so none is ranked by it')
-    note = (f'{len(fitting)} of {len(cat["tools"])} tools fit' + (f'; {len(rows)} shown' if not everything else '') + unranked
-            + ". --describe <id> gives one in full: its fragment, its controls (a Surge XT effect's; the skill's own tools "
-              'name the schema page that gives their fields), fallback and sources.')
+    unranked = (
+        ''
+        if found or not style
+        else "; give --role to rank them by the style's map"
+        if not role
+        else f'; the map of {read} documents no treatment for {role} parts, so none is ranked by it'
+    )
+    note = (
+        f'{len(fitting)} of {len(cat["tools"])} tools fit'
+        + (f'; {len(rows)} shown' if not everything else '')
+        + unranked
+        + ". --describe <id> gives one in full: its fragment, its controls (a Surge XT effect's; the skill's own tools "
+        'name the schema page that gives their fields), fallback and sources.'
+    )
     nothing = dict(NOTHING)
     little = [t for t in found if t.get('none')]
     if little:
-        nothing['why'] += (f'; the map of {whose} documents little or none of ' + '; '.join(
-            f'{t["kind"]} for {parts(role)} ({t["how"]}, {t["context"]}; {", ".join([t["source"]] + list(t.get("also", ())))})' for t in little))
-    return {'count': len(fitting), 'rows': rows + [nothing], 'treatments': found, 'style': read, 'borrowed_from': lent, 'note': note}
+        nothing['why'] += f'; the map of {whose} documents little or none of ' + '; '.join(
+            f'{t["kind"]} for {parts(role)} ({t["how"]}, {t["context"]}; {", ".join([t["source"]] + list(t.get("also", ())))})'
+            for t in little
+        )
+    return {
+        'count': len(fitting),
+        'rows': rows + [nothing],
+        'treatments': found,
+        'style': read,
+        'borrowed_from': lent,
+        'note': note,
+    }
 
 
 FAMILIES = ('own', 'surge_fx', 'airwindows')
@@ -210,12 +277,13 @@ def family(e):
 
 def _standing():
     from . import plugins
+
     snap = plugins.current()
     return _standing_in(snap.identity if snap is not None else 'core')
 
 
 @lru_cache(maxsize=8)
-def _standing_in(_which):   # keyed by the catalog read: the core's, or a snapshot's (by the digest of its pins)
+def _standing_in(_which):  # keyed by the catalog read: the core's, or a snapshot's (by the digest of its pins)
     known = {e['id'] for e in catalog()['tools']}
     out = {}
     for e in catalog()['tools']:
@@ -248,21 +316,24 @@ def spread(group, room, rng, kind=None):
         kinds = []
         pools = {}
         for e in group:
-            k = kind or e['kinds'][0]   # the kind asked, which every tool here has; else each tool's first
+            k = kind or e['kinds'][0]  # the kind asked, which every tool here has; else each tool's first
             if k not in pools:
                 kinds.append(k)
                 pools[k] = {f: [] for f in order}
             pools[k]['stand-in' if stands_in(e) else family(e)].append(e)
         if rng is not None:
             kinds = [kinds[i] for i in rng.permutation(len(kinds))]
-        turns = {k: ([FAMILIES[i] for i in rng.permutation(len(FAMILIES))] if rng is not None else list(FAMILIES)) + ['stand-in']
-                 for k in kinds}
+        turns = {
+            k: ([FAMILIES[i] for i in rng.permutation(len(FAMILIES))] if rng is not None else list(FAMILIES))
+            + ['stand-in']
+            for k in kinds
+        }
         picks, at = [], {k: 0 for k in kinds}
         while len(picks) < room:
             for k in kinds:
                 if len(picks) >= room:
                     break
-                for step in range(len(order)):   # the next family in this kind's turn that has a tool left
+                for step in range(len(order)):  # the next family in this kind's turn that has a tool left
                     f = turns[k][(at[k] + step) % len(order)]
                     if pools[k][f]:
                         break
@@ -281,34 +352,50 @@ def describe(tid):
     null for the skill's own tools, whose `fields` names the schema page that gives them), and its sources cited.  `airwindows`
     alone lists the 75 algorithms by group."""
     from . import surgefx
+
     table = surgefx.table()['types']
     if tid == 'airwindows':
         groups = {}
         for e in catalog()['tools']:
             if e['id'].startswith('airwindows.'):
-                groups.setdefault(e['group'], []).append({'id': e['id'], 'name': e['name'], 'kinds': e['kinds'], 'summary': e['summary']})
-        return {'id': 'airwindows', 'algorithms': sum(len(v) for v in groups.values()), 'groups': groups,
-                'note': 'Each is {"type": "airwindows", "algorithm": "<the part after airwindows.>", "params": {...}} in mix.surge_fx; '
-                        '--describe airwindows.<Name> gives its controls.'}
+                groups.setdefault(e['group'], []).append(
+                    {'id': e['id'], 'name': e['name'], 'kinds': e['kinds'], 'summary': e['summary']}
+                )
+        return {
+            'id': 'airwindows',
+            'algorithms': sum(len(v) for v in groups.values()),
+            'groups': groups,
+            'note': 'Each is {"type": "airwindows", "algorithm": "<the part after airwindows.>", "params": {...}} in mix.surge_fx; '
+            '--describe airwindows.<Name> gives its controls.',
+        }
     if tid == 'nothing':
-        return {**NOTHING, 'why': 'a part left as it is: its level, pan and sends only; write why in decisions', 'sources': []}
+        return {
+            **NOTHING,
+            'why': 'a part left as it is: its level, pan and sends only; write why in decisions',
+            'sources': [],
+        }
     by_id = tools()
     if tid not in by_id and f'surge_fx.{tid}' in by_id:
         tid = f'surge_fx.{tid}'
     if tid not in by_id and f'airwindows.{tid}' in by_id:
         tid = f'airwindows.{tid}'
     if tid not in by_id:
-        ends = [i for i in by_id if i.split('.', 1)[-1] == tid]   # a name only one tool has: compressor, auto_pan
+        ends = [i for i in by_id if i.split('.', 1)[-1] == tid]  # a name only one tool has: compressor, auto_pan
         tid = ends[0] if len(ends) == 1 else tid
     if tid not in by_id:
         # the nearest by the whole id or by its name alone (ToTape6 for Tape6), the list itself left to --all
         short = {i.split('.', 1)[-1].lower(): i for i in by_id}
-        near = difflib.get_close_matches(str(tid).lower(), list(short), n=3, cutoff=.5)
-        raise ValueError(f'--describe {tid!r} is not a tool of the processing catalog'
-                         + (f'; did you mean {", ".join(short[n] for n in near)}?' if near else '.')
-                         + ' studio.py effects --all lists every tool, --describe airwindows the 75 algorithms.'
-                         + (" A plugin's tool (plugin:tool) is described with --config naming the configuration where the plugin is enabled."
-                            if ':' in str(tid) else ''))
+        near = difflib.get_close_matches(str(tid).lower(), list(short), n=3, cutoff=0.5)
+        raise ValueError(
+            f'--describe {tid!r} is not a tool of the processing catalog'
+            + (f'; did you mean {", ".join(short[n] for n in near)}?' if near else '.')
+            + ' studio.py effects --all lists every tool, --describe airwindows the 75 algorithms.'
+            + (
+                " A plugin's tool (plugin:tool) is described with --config naming the configuration where the plugin is enabled."
+                if ':' in str(tid)
+                else ''
+            )
+        )
     e = dict(by_id[tid])
     if tid.startswith('surge_fx.'):
         spec = table[tid.split('.', 1)[1]]
@@ -316,25 +403,41 @@ def describe(tid):
     elif tid.startswith('airwindows.'):
         spec = table['airwindows']['algorithms'][tid.split('.', 1)[1]]
         e['controls'] = _controls(spec['params'])
-    else:   # every description has the key (reading it as the guide says raised KeyError)
+    else:  # every description has the key (reading it as the guide says raised KeyError)
         e['controls'] = None
-        e['fields'] = fields_page(tid)
+        e['fields'] = fields_page(e)
     sources = catalog()['sources']
     e['sources'] = [{'key': k, **sources[k]} for k in e['sources']]
     return e
 
 
-# The tools of the skill's own whose fields stand on the schema's first page, with a part's level, pan, EQ and sends.
-FIELDS_ON_THE_FIRST_PAGE = ('mix.eq', 'mix.highpass', 'mix.lowpass', 'mix.reverb_send', 'mix.delay_send')
+# The fields of a part's mix that stand on the schema's first page, its level, pan, EQ and sends; the others stand on
+# schema-mix.md.
+ON_THE_FIRST_PAGE = {
+    'level_dbfs',
+    'level_mode',
+    'pan',
+    'highpass',
+    'lowpass',
+    'eq',
+    'reverb_db',
+    'delay_db',
+    'delay_quarters',
+    'automation',
+}
 
 
-def fields_page(tid):
-    """The schema page that gives a tool of the skill's own its fields and their limits, and the object they stand in."""
-    if tid.startswith('kit.'):
+def fields_page(entry):
+    """The schema page that gives the fields a tool's fragment sets and their limits, with the object they stand in; both
+    pages where a plugin's tool sets fields of two."""
+    if 'kit' in entry['fragment']:
         return "references/schema-sounds.md (a part's kit)"
-    if tid in FIELDS_ON_THE_FIRST_PAGE:
-        return "references/schema.md (a part's level, pan, EQ and sends)"
-    return "references/schema-mix.md (a part's mix)"
+    fields, pages = set(entry['fragment'].get('mix') or {}), []
+    if fields & ON_THE_FIRST_PAGE:
+        pages.append("references/schema.md (a part's level, pan, EQ and sends)")
+    if fields - ON_THE_FIRST_PAGE or not pages:
+        pages.append("references/schema-mix.md (a part's mix)")
+    return ' and '.join(pages)
 
 
 def part_tools(track):
@@ -346,13 +449,13 @@ def part_tools(track):
     for field in ('eq', 'compressor', 'noise_gate', 'amp', 'delay', 'duck', 'filter_sweep', 'gate'):
         if mix.get(field) is not None and mix.get(field) != []:
             out.append(f'mix.{field}')
-    if isinstance(mix.get('wow_flutter'), dict):   # an object plays, {} included (production.wobbling)
+    if isinstance(mix.get('wow_flutter'), dict):  # an object plays, {} included (production.wobbling)
         out.append('mix.wow_flutter')
     for field in ('highpass', 'lowpass'):
         if field in mix:
             out.append(f'mix.{field}')
     sat = mix.get('saturate')
-    if sat is not None and (sat.get('drive', .5) > 0 if isinstance(sat, dict) else sat > 0):
+    if sat is not None and (sat.get('drive', 0.5) > 0 if isinstance(sat, dict) else sat > 0):
         out.append('mix.saturate')
     if mix.get('reverb_db') is not None:
         out.append('mix.reverb_send')
@@ -380,7 +483,7 @@ def kinds_of(ids):
     return [k for k in catalog()['kinds'] if k in have]
 
 
-CHARACTER = ('colour', 'modulation', 'lo-fi', 'noise', 'sound design')   # the kinds that change a part's character
+CHARACTER = ('colour', 'modulation', 'lo-fi', 'noise', 'sound design')  # the kinds that change a part's character
 
 
 def _controls(params):
@@ -414,33 +517,63 @@ def describe_lines(e):
             lines.append(f'  {g}: ' + '; '.join(f'{r["id"].split(".", 1)[1]} ({", ".join(r["kinds"])})' for r in rows))
         lines.append(e['note'])
         return '\n'.join(lines)
-    lines = [f'{e["id"]}' + (f' ({e["name"]})' if e.get('name') else '') + f': {e["summary"]}',
-             f'Kinds: {", ".join(e["kinds"])}. Character: {", ".join(e["character"])}'
-             + (f'; measured at its defaults: {", ".join(e["measured_words"])}' if e.get('measured_words') else '') + '.',
-             f'Roles: {", ".join(e["roles"])}. Goes in {e["where"]}' + (f', needs {e["needs"]}' if e.get('needs') else '')
-             + (f' (without it: {e["fallback"]})' if e.get('fallback') else '') + '.',
-             'Start from: ' + json.dumps(e['fragment'], ensure_ascii=False)]
+    lines = [
+        f'{e["id"]}' + (f' ({e["name"]})' if e.get('name') else '') + f': {e["summary"]}',
+        f'Kinds: {", ".join(e["kinds"])}. Character: {", ".join(e["character"])}'
+        + (f'; measured at its defaults: {", ".join(e["measured_words"])}' if e.get('measured_words') else '')
+        + '.',
+        f'Roles: {", ".join(e["roles"])}. Goes in {e["where"]}'
+        + (f', needs {e["needs"]}' if e.get('needs') else '')
+        + (f' (without it: {e["fallback"]})' if e.get('fallback') else '')
+        + '.',
+        'Start from: ' + json.dumps(e['fragment'], ensure_ascii=False),
+    ]
     if e.get('controls'):
-        lines.append('Controls: ' + '; '.join(
-            f'{n} {c["min"]:g} to {c["max"]:g} {c["unit"]} (default {c["default"]:g})' if 'unit' in c else f'{n} {"|".join(map(str, c["values"]))} (default {c["default"]})'
-            for n, c in e['controls'].items()))
-    if e.get('repeat') == 'varies' and not e.get('varies_when'):   # a plugin's tool that says only that it varies
+        lines.append(
+            'Controls: '
+            + '; '.join(
+                f'{n} {c["min"]:g} to {c["max"]:g} {c["unit"]} (default {c["default"]:g})'
+                if 'unit' in c
+                else f'{n} {"|".join(map(str, c["values"]))} (default {c["default"]})'
+                for n, c in e['controls'].items()
+            )
+        )
+    if e.get('repeat') == 'varies' and not e.get('varies_when'):  # a plugin's tool that says only that it varies
         lines.append('Renders: differently each time it is processed anew (the cache keeps one take).')
     elif e.get('repeat') and e['repeat'] != 'exact' or e.get('varies_when'):
-        lines.append('Renders: ' + ('the same each time to within -120 dBFS (float rounding)' if e['repeat'] == 'rounding' else 'the same samples each time')
-                     + (f', and otherwise each time the part is processed anew where {" or ".join(e["varies_when"])} (the cache keeps one take)'
-                        if e.get('varies_when') else '') + '.')
-    if not e.get('needs'):
-        lines.append('Its fields and their limits: ' + fields_page(e['id']) + '.')
+        lines.append(
+            'Renders: '
+            + (
+                'the same each time to within -120 dBFS (float rounding)'
+                if e['repeat'] == 'rounding'
+                else 'the same samples each time'
+            )
+            + (
+                f', and otherwise each time the part is processed anew where {" or ".join(e["varies_when"])} (the cache keeps one take)'
+                if e.get('varies_when')
+                else ''
+            )
+            + '.'
+        )
+    if e.get('fields'):
+        lines.append('Its fields and their limits: ' + e['fields'] + '.')
     if e.get('measured'):
         m = e['measured']
-        lines.append(f'Measured at its defaults: level {m["level_db"]:+g} dB, brightness x{m["brightness_ratio"]:g}, width {m["width_db"]:g} dB, '
-                     f'harmonics {m["harmonics_db"]:g} dB, other partials {m["inharmonic_db"]:g} dB, noise {m["noise_dbfs"]:g} dBFS, tail {m["tail_s"]:g} s '
-                     '(the catalog\'s note says on what).')
-    if e.get('watch'):   # every core tool has it; a plugin's may not
+        lines.append(
+            f'Measured at its defaults: level {m["level_db"]:+g} dB, brightness x{m["brightness_ratio"]:g}, width {m["width_db"]:g} dB, '
+            f'harmonics {m["harmonics_db"]:g} dB, other partials {m["inharmonic_db"]:g} dB, noise {m["noise_dbfs"]:g} dBFS, tail {m["tail_s"]:g} s '
+            "(the catalog's note says on what)."
+        )
+    if e.get('watch'):  # every core tool has it; a plugin's may not
         lines.append(f'Watch: {e["watch"]}')
     if e.get('prefer'):
         lines.append(f'Rather: {e["prefer"]}')
-    lines.append('Sources: ' + ('; '.join(s['cite'].rstrip('.') for s in e['sources']) + '.' if e['sources']
-                                else "none: its author's choice."))
+    lines.append(
+        'Sources: '
+        + (
+            '; '.join(s['cite'].rstrip('.') for s in e['sources']) + '.'
+            if e['sources']
+            else "none: its author's choice."
+        )
+    )
     return '\n'.join(lines)

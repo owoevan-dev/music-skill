@@ -7,7 +7,7 @@ argument, and the feels and figures the arguments take by name, are in
 [compose-helpers-blocks.md](compose-helpers-blocks.md).
 
 Contents: [Settings, not defaults](#settings-not-defaults) · [Drums](#drums) · [The drummers' feels](#the-drummers-feels) ·
-[Candidates](#candidates) · [Bass](#bass) · [Accompaniment](#accompaniment) · [Into a part](#into-a-part) ·
+[Candidates](#candidates) · [Bass](#bass) · [Accompaniment](#accompaniment) · [Slides and articulation](#slides-and-articulation) · [Into a part](#into-a-part) ·
 [Where the numbers come from](#where-the-numbers-come-from) · [Sources](#sources)
 
 ## Settings, not defaults
@@ -80,7 +80,7 @@ Also:
   (beats.md).
 - `phrase_bars` (1, 2, 4 or 8): the cycle over which the bars vary.
 - `programmed=True`: one velocity per drum, as a step sequencer plays.
-- `pattern`: the groove written on a step sequencer's grid instead of the layers, one bar per voice: `{"kick": "x...x...x...x...", "snare": "....x.......x...", "closed_hat": "xoxoxoxoxoxoxoxo"}`, sixteen steps in 4/4 (twelve in 6/8), `x` a hit, `o` a probable hit taken with complexity's probability (drawn per bar of the phrase), `.` a rest. The voices: `kick`, `snare`, `clap`, `rim`, `closed_hat`, `pedal_hat`, `open_hat`, `ride`, `crash`, `tom_high`, `tom_mid`, `tom_low`. Leave `backbeat`, `kick`, `pulse` and `cymbal` out; fills, intensity, the drummers' velocities and `programmed` apply as before. A style's documented pattern that no layer names goes here: reggae's one drop (kick and snare together on beat 3), a gallop doubled on the kick.
+- `pattern`: the groove written on a step sequencer's grid instead of the layers, one bar per voice: `{"kick": "x...x...x...x...", "snare": "....x.......x...", "closed_hat": "xoxoxoxoxoxoxoxo"}`, sixteen steps in 4/4 (twelve in 6/8), `x` a hit, `o` a probable hit taken with complexity's probability (drawn per bar of the phrase), `.` a rest. The voices: `kick`, `snare`, `clap`, `rim`, `closed_hat`, `pedal_hat`, `open_hat`, `ride`, `crash`, `tom_high`, `tom_mid`, `tom_low`. Leave `backbeat`, `kick`, `pulse` and `cymbal` out; fills, intensity, the drummers' velocities and `programmed` apply as before, and so does `variation` (complexity's value where it is not given), which adds kicks of its own in some bars of the phrase: give `phrase_bars=1`, with `fills=0`, to have the pattern alone, its probable hits then the same in every bar of one `complexity` (`variation=0` is the most repetitive of the drummers, who in `dance`, `afrocuban`, `latin_shuffle` and `neworleans` still changed a bar now and then). A style's documented pattern that no layer names goes here: reggae's one drop (kick and snare together on beat 3), a gallop doubled on the kick.
 
 Metal's patterns from the layers (Wikipedia, Blast beat; [rock-and-metal.md](rock-and-metal.md)), with `complexity` 0 to keep them exact:
 - the traditional blast beat, kick and snare alternating on sixteenths with the cymbal on the kick: `backbeat='blast'`, `kick='eighths'`, `pulse='eighth'`, `cymbal='ride'`, usually from about 180 BPM;
@@ -151,7 +151,7 @@ line = blocks.bass(chords, [4, 4], seed=s, figure='root_fifth', complexity=.4, i
                    push='phrase', fills=.5)
 ```
 
-`chords` holds one symbol per bar, or per bar a list of (beat in the bar, symbol). Each `figure` comes from the
+`chords` holds one symbol per bar, or per bar a list of (beat, symbol), the beats counted from 0 at the bar's first, each under the bar's length: where `song.harmony` and `song.changes()` count from 1, give `beat - 1`. Each `figure` comes from the
 guides or the Session Players:
 
 | `figure` | The line | From |
@@ -182,7 +182,8 @@ The settings:
 
 Velocities sit at intensity's place between pp (32) and ff (112) on MuseScore's table of dynamics (mp 64, mf 80); a
 probable hit one marking softer; a ghost note at ppp (16). The block writes no slides or dead notes: a slide is the
-track's `performance.legato` (`portamento_ms`) or `performance.bend` ([schema-performance.md](schema-performance.md)).
+track's `performance.legato` (`portamento_ms`) or `performance.bend` ([schema-performance.md](schema-performance.md)), or, on a
+synthesizer that glides, a note held into the next (`blocks.slides`, [below](#slides-and-articulation)).
 
 The figures of steady notes (`eighths`, `octaves`, `walking`) keep their rhythm from piece to piece; their pitches,
 fills and pushes differ. For a rhythm of the piece's own, use `pattern` or `kick`.
@@ -213,8 +214,8 @@ those development-and-groove.md gives for accompaniment that moves (after Owsins
 Where a length has no source, a short chord (`syncopated`, `alternating`'s chord) lasts a sixteenth or an eighth, the
 seed choosing uniformly; the other figures last until the next attack, or `phrasing` beats at most.
 
-**Answering.** Given `melody` or `bass` (the notes of those parts), the comping's optional hits leave the eighths where
-they strike: commentary on the melody rather than its rhythm, chords in answer to the bass (Israels; Owsinski's
+**Answering.** Given `melody` or `bass` (the notes of those parts), the optional hits of `alternating`, `syncopated` and
+a `pattern`'s `o` leave the eighths where they strike (a strum's upstrokes and the double skank do not look): commentary on the melody rather than its rhythm, chords in answer to the bass (Israels; Owsinski's
 fills answer the lead). The change itself is always struck. `answer=False` turns it off. `push` is as for `bass`; a
 pushed chord rings over the downbeat.
 
@@ -234,7 +235,7 @@ keys, a pluck, a guitar or an organ. A slow pad never reaches its level on a sta
 
 `blocks.add(track, result, prefix)` appends the notes to a track with ids `prefix`0, 1 and so on, and each velocity
 (and `gate`, if given) under `performance.notes`. The block's `record` says what it chose: the seed, the feel, the kick
-and backbeat steps, `typical`. Keep it in the project's decisions. `musiclib.expression` (with `drift='time'`) adds
+and backbeat steps (empty with a `pattern`, which has them itself), `typical`. Keep it in the project's decisions. `musiclib.expression` (with `drift='time'`) adds
 the player's drift afterwards, and `review` reads the result as it reads every part.
 
 Under meters that change by bar (`clock.meters`), pass them to the block, `meters=project['clock']['meters']`, with

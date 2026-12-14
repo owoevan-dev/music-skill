@@ -9,6 +9,7 @@ second of the pitched parts together (the tempo measure of Eerola, Friberg and B
 the melody's phrases (`melody_in`): the longest run without a breath, leaps, bars that restate an earlier one, the peak.
 Times are written beats (quarter notes); performance timing is ignored, velocities come from the performance.
 """
+
 import math
 import statistics
 from collections import Counter
@@ -54,8 +55,13 @@ def top_line(notes):
 
 def recurrence(line, size=4):
     """Share of melodic cells (successive intervals with their inter-onset spacing) heard earlier in the part."""
-    cells = [tuple((b['pitch'] - a['pitch'], tick(b['on']) - tick(a['on'])) for a, b in zip(line[i:i + size], line[i + 1:i + size + 1]))
-             for i in range(len(line) - size)]
+    cells = [
+        tuple(
+            (b['pitch'] - a['pitch'], tick(b['on']) - tick(a['on']))
+            for a, b in zip(line[i : i + size], line[i + 1 : i + size + 1])
+        )
+        for i in range(len(line) - size)
+    ]
     seen, again = set(), 0
     for c in cells:
         again += c in seen
@@ -63,7 +69,7 @@ def recurrence(line, size=4):
     return round(100 * again / len(cells), 1) if cells else None
 
 
-def phrases(line, rest=.5, hold=1.5):
+def phrases(line, rest=0.5, hold=1.5):
     """A line's phrases: a new one after a rest of at least `rest` beats or after a note held `hold` beats or more,
     where a singer breathes (a phrase ends by resting or holding: Perricone 2000)."""
     out, cur = [], []
@@ -80,18 +86,19 @@ def _alike(u, v, bar):
     """Two bars of a line alike: their onsets in the bar with a Jaccard similarity of .75 or more, and the directions
     of their intervals agreeing at 70% or more of the longer bar's intervals.  A restatement keeps the rhythm and the
     shape; a sequence or a new ending keeps both."""
-    if not isinstance(bar, (int, float)):   # the clock, under `clock.meters`: bars of two meters are never alike, 3/4 and 6/8 neither
+    # the clock, under `clock.meters`: bars of two meters are never alike, 3/4 and 6/8 neither
+    if not isinstance(bar, (int, float)):
         if bar.meter_of(bar.split(u[0]['on'])[0]) != bar.meter_of(bar.split(v[0]['on'])[0]):
             return False
         a, b = {tick(bar.split(n['on'])[1]) for n in u}, {tick(bar.split(n['on'])[1]) for n in v}
     else:
         a, b = {tick(n['on'] % bar) for n in u}, {tick(n['on'] % bar) for n in v}
-    if len(a & b) / len(a | b) < .75:
+    if len(a & b) / len(a | b) < 0.75:
         return False
     sign = lambda x: (x > 0) - (x < 0)
     cu = [sign(y['pitch'] - x['pitch']) for x, y in zip(u, u[1:])]
     cv = [sign(y['pitch'] - x['pitch']) for x, y in zip(v, v[1:])]
-    return not (cu or cv) or sum(x == y for x, y in zip(cu, cv)) / max(len(cu), len(cv)) >= .7
+    return not (cu or cv) or sum(x == y for x, y in zip(cu, cv)) / max(len(cu), len(cv)) >= 0.7
 
 
 def melody_in(line, lo, hi, clock):
@@ -118,13 +125,18 @@ def melody_in(line, lo, hi, clock):
         compared = sum(1 for u in units if peers[meter(u)] >= 2)
     peak = max(n['pitch'] for n in notes)
     first = next(n for n in notes if n['pitch'] == peak)
-    return {'phrases': len(ph), 'longest_without_breath_beats': round(b - a, 2),
-            'longest_without_breath_s': round(clock.seconds(b) - clock.seconds(a), 2),
-            'leaps': sum(1 for x, y in zip(notes, notes[1:]) if abs(y['pitch'] - x['pitch']) >= 5),
-            'bars_restated': restated, 'bars_compared': compared,
-            'peak': name(peak), 'peak_times': sum(1 for n in notes if n['pitch'] == peak),
-            'peak_first_at_pct': round(100 * (first['on'] - lo) / (hi - lo)),
-            'phrase_starts_beats': share(Counter(tick(clock.split(p[0]['on'])[1]) for p in ph), len(ph))}
+    return {
+        'phrases': len(ph),
+        'longest_without_breath_beats': round(b - a, 2),
+        'longest_without_breath_s': round(clock.seconds(b) - clock.seconds(a), 2),
+        'leaps': sum(1 for x, y in zip(notes, notes[1:]) if abs(y['pitch'] - x['pitch']) >= 5),
+        'bars_restated': restated,
+        'bars_compared': compared,
+        'peak': name(peak),
+        'peak_times': sum(1 for n in notes if n['pitch'] == peak),
+        'peak_first_at_pct': round(100 * (first['on'] - lo) / (hi - lo)),
+        'phrase_starts_beats': share(Counter(tick(clock.split(p[0]['on'])[1]) for p in ph), len(ph)),
+    }
 
 
 def part(track, clock, bars):
@@ -139,7 +151,7 @@ def part(track, clock, bars):
     for t in onsets:
         if clock.uniform:
             patterns.setdefault(t // bar_ticks, set()).add(t % bar_ticks)
-        else:   # a bar's pattern is its meter's, 3/4 apart from 6/8 too
+        else:  # a bar's pattern is its meter's, 3/4 apart from 6/8 too
             b, off = clock.split(t / STEPS)
             patterns.setdefault(b, {('meter', tuple(clock.meter_of(b)))}).add(tick(off))
     seen, repeated = set(), 0
@@ -162,38 +174,65 @@ def part(track, clock, bars):
         downbeat = sum(1 for x in into if x == 0)
     perf = (track.get('performance') or {}).get('notes') or {}
     vel = [perf[n['id']]['velocity'] for n in notes if n.get('id') in perf and 'velocity' in perf[n['id']]]
-    row = {'notes': len(notes), 'notes_per_bar': round(len(notes) / bars, 2),
-           'ioi_beats': share(iois, sum(iois.values())), 'lengths_beats': share(lengths, len(notes)),
-           'offbeat_onsets_pct': round(100 * offbeat / len(onsets), 1),
-           'downbeat_onsets_pct': round(100 * downbeat / len(onsets), 1),
-           'rhythm_repeat_pct': round(100 * repeated / len(patterns), 1),
-           'polyphony_max': peak,
-           'velocity': ({'mean': round(statistics.fmean(vel), 1), 'sd': round(statistics.pstdev(vel), 1), 'range': [min(vel), max(vel)]}
-                        if vel else None)}
+    row = {
+        'notes': len(notes),
+        'notes_per_bar': round(len(notes) / bars, 2),
+        'ioi_beats': share(iois, sum(iois.values())),
+        'lengths_beats': share(lengths, len(notes)),
+        'offbeat_onsets_pct': round(100 * offbeat / len(onsets), 1),
+        'downbeat_onsets_pct': round(100 * downbeat / len(onsets), 1),
+        'rhythm_repeat_pct': round(100 * repeated / len(patterns), 1),
+        'polyphony_max': peak,
+        'velocity': (
+            {
+                'mean': round(statistics.fmean(vel), 1),
+                'sd': round(statistics.pstdev(vel), 1),
+                'range': [min(vel), max(vel)],
+            }
+            if vel
+            else None
+        ),
+    }
     if track.get('drums'):
         row['drum_keys'] = dict(Counter(n['pitch'] for n in notes).most_common(6))
         return row
     pitches = [n['pitch'] for n in notes]
     line = top_line(notes)
     steps = [b['pitch'] - a['pitch'] for a, b in zip(line, line[1:])]
-    row.update({
-        'register': {'low': name(min(pitches)), 'high': name(max(pitches)), 'median': name(round(statistics.median(pitches))),
-                     'span': max(pitches) - min(pitches)},
-        'pitch_classes_used': len({p % 12 for p in pitches}),
-        'pitch_class_entropy_bits': entropy_bits(Counter(p % 12 for p in pitches)),
-        'top_line': ({'notes': len(line), 'mean_abs_interval': round(statistics.fmean(abs(s) for s in steps), 2),
-                      'repeats_pct': round(100 * sum(1 for s in steps if s == 0) / len(steps), 1),
-                      'steps_pct': round(100 * sum(1 for s in steps if 0 < abs(s) <= 2) / len(steps), 1),
-                      'leaps_pct': round(100 * sum(1 for s in steps if abs(s) >= 5) / len(steps), 1),
-                      'largest_leap': max(abs(s) for s in steps),
-                      'direction_changes_pct': round(100 * sum(1 for a, b in zip(steps, steps[1:]) if a * b < 0) / max(1, len(steps) - 1), 1),
-                      'recurring_cells_pct': recurrence(line)} if len(steps) >= 2 else None),
-    })
+    row.update(
+        {
+            'register': {
+                'low': name(min(pitches)),
+                'high': name(max(pitches)),
+                'median': name(round(statistics.median(pitches))),
+                'span': max(pitches) - min(pitches),
+            },
+            'pitch_classes_used': len({p % 12 for p in pitches}),
+            'pitch_class_entropy_bits': entropy_bits(Counter(p % 12 for p in pitches)),
+            'top_line': (
+                {
+                    'notes': len(line),
+                    'mean_abs_interval': round(statistics.fmean(abs(s) for s in steps), 2),
+                    'repeats_pct': round(100 * sum(1 for s in steps if s == 0) / len(steps), 1),
+                    'steps_pct': round(100 * sum(1 for s in steps if 0 < abs(s) <= 2) / len(steps), 1),
+                    'leaps_pct': round(100 * sum(1 for s in steps if abs(s) >= 5) / len(steps), 1),
+                    'largest_leap': max(abs(s) for s in steps),
+                    'direction_changes_pct': round(
+                        100 * sum(1 for a, b in zip(steps, steps[1:]) if a * b < 0) / max(1, len(steps) - 1), 1
+                    ),
+                    'recurring_cells_pct': recurrence(line),
+                }
+                if len(steps) >= 2
+                else None
+            ),
+        }
+    )
     return row
 
 
 def profile(p):
     from .review import unpitched
+
     clock = Clock(p)
     bars = p['clock']['bars']
     parts = {t['id']: {'role': t.get('role'), **part(t, clock, bars)} for t in p['tracks']}
@@ -202,19 +241,35 @@ def profile(p):
     sections = []
     for s in p.get('sections', []):
         lo, hi = clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])
-        density = {t['id']: round(sum(1 for n in t['notes'] if lo <= n['on'] < hi) / s['bars'], 2) for t in p['tracks']}
+        count = {t['id']: sum(1 for n in t['notes'] if lo <= n['on'] < hi) for t in p['tracks']}
         onsets = {tick(n['on']) for t in p['tracks'] if not unpitched(t) for n in t['notes'] if lo <= n['on'] < hi}
         span = clock.seconds(hi) - clock.seconds(lo)
         lead = [n['pitch'] for n in top_line(melody['notes']) if lo <= n['on'] < hi] if melody else []
-        sections.append({'section': s['id'], 'bars': s['bars'], 'notes_per_bar': density,
-                         'onsets_per_second': round(len(onsets) / span, 2) if span > 0 else None,
-                         'melody_median': name(round(statistics.median(lead))) if lead else None,
-                         'melody_high': name(max(lead)) if lead else None,
-                         'melody': melody_in(line, lo, hi, clock)})
+        sections.append(
+            {
+                'section': s['id'],
+                'bars': s['bars'],
+                'notes': sum(count.values()),
+                'notes_per_bar': {k: round(v / s['bars'], 2) for k, v in count.items()},
+                'onsets_per_second': round(len(onsets) / span, 2) if span > 0 else None,
+                'melody_median': name(round(statistics.median(lead))) if lead else None,
+                'melody_high': name(max(lead)) if lead else None,
+                'melody': melody_in(line, lo, hi, clock),
+            }
+        )
     total = sum(len(t['notes']) for t in p['tracks'])
-    return {'title': p.get('title'), 'bars': bars, 'meter': p['clock']['meter'],
-            **({'meters': p['clock']['meters']} if p['clock'].get('meters') else {}), 'tempo': p['clock']['tempo'],
-            'seconds': round(clock.end, 2), 'parts_with_notes': sum(1 for t in p['tracks'] if t['notes']),
-            'notes': total, 'notes_per_bar': round(total / bars, 2), 'melody_part': melody['id'] if melody else None,
-            'parts': parts, 'sections': sections,
-            'note': 'Descriptors of the written score after Yang and Lerch (2020); they show what changed, not what is better.'}
+    return {
+        'title': p.get('title'),
+        'bars': bars,
+        'meter': p['clock']['meter'],
+        **({'meters': p['clock']['meters']} if p['clock'].get('meters') else {}),
+        'tempo': p['clock']['tempo'],
+        'seconds': round(clock.end, 2),
+        'parts_with_notes': sum(1 for t in p['tracks'] if t['notes']),
+        'notes': total,
+        'notes_per_bar': round(total / bars, 2),
+        'melody_part': melody['id'] if melody else None,
+        'parts': parts,
+        'sections': sections,
+        'note': 'Descriptors of the written score after Yang and Lerch (2020); they show what changed, not what is better.',
+    }

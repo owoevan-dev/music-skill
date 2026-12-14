@@ -4,6 +4,7 @@ PowerShell hands a native program "~" as it is, and argparse's Path does not exp
 named a folder called "~".  Only "~" alone, or before a slash or a backslash, is the home: Path.expanduser also reads
 "~name" as another user's home, so a file named "~notes.json" (which 0.9.3 took as it is) stopped with an error.
 Kept out of musiclib.files, which a cached synthesis depends on (render.SYNTHESIS)."""
+
 from pathlib import Path
 
 

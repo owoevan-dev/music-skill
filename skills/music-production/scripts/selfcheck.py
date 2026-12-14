@@ -1,5 +1,7 @@
 """Observable invariants and optional real render/revision tests. Not a taste test."""
+
 import sys
+
 # Nothing is compiled beside the skill's scripts by a selfcheck: everything it writes goes into --work, and the programs
 # it starts keep their bytecode there too (PYTHONPYCACHEPREFIX, set in checks()).
 sys.dont_write_bytecode = True
@@ -19,35 +21,63 @@ from musiclib.model import save_json
 # Checks that use what an earlier check left in the work folder: its render, its cache entries or a file it wrote. Found
 # by running each check alone (--only) and finding which earlier check's lone run made what was missing. --only runs
 # these prerequisites, and theirs, before the checks that need them.
-NEEDS={
-    'bounded_untrusted_midi_reader':('performed_midi_roundtrip_and_pedal_release',),  # roundtrip.mid
-    'loop_cue_points_tempo_and_layer_rules':('loop_fold_points_and_seam',),  # loop_points.wav
-    'soundbank_tunes_split_notes_and_quiets_borrowed_dynamics':('split_finds_each_note_of_a_chromatic_run',),  # split_notes/split.json
-    'split_reads_a_high_passed_copy_and_leaves_out_takes':('split_finds_each_note_of_a_chromatic_run',),  # the split_source folder
-    'bounded_reads_of_records_and_wav_headers':('sf2_writer_reader_roundtrip',),  # tiny.sf2
-    'render_folder_is_its_own_run':('actual_render_repeat_is_sample_identical',),  # render_first
-    'a_killed_render_resumes':('actual_render_repeat_is_sample_identical',),  # render_first
-    'one_note_revision_regenerates_only_its_part':('actual_render_repeat_is_sample_identical',),  # render_first and its cache entries
-    'mix_revision_reuses_all_synthesis':('actual_render_repeat_is_sample_identical',),  # render_first and its cache entries
-    'bus_chain_render_and_delivery_checks':('actual_render_repeat_is_sample_identical',),  # its cache entries
-    'analysis_reports_sections_stems_and_lead':('bus_chain_render_and_delivery_checks',),  # render_bus
-    'analysis_names_the_lead_the_span_and_the_peak':('bus_chain_render_and_delivery_checks',),  # render_bus
-    'analysis_reads_each_lead_span_against_the_rest':('bus_chain_render_and_delivery_checks',),  # render_bus
-    'compare_reports_what_changed_and_where':('bus_chain_render_and_delivery_checks',),  # bus.json, render_bus
-    'mix_rules_2_render_limiter_saturation_and_clarity':('bus_chain_render_and_delivery_checks',),  # render_bus
+NEEDS = {
+    'bounded_untrusted_midi_reader': ('performed_midi_roundtrip_and_pedal_release',),  # roundtrip.mid
+    'loop_cue_points_tempo_and_layer_rules': ('loop_fold_points_and_seam',),  # loop_points.wav
+    # split_notes/split.json
+    'soundbank_tunes_split_notes_and_quiets_borrowed_dynamics': ('split_finds_each_note_of_a_chromatic_run',),
+    # the split_source folder
+    'split_reads_a_high_passed_copy_and_leaves_out_takes': ('split_finds_each_note_of_a_chromatic_run',),
+    'bounded_reads_of_records_and_wav_headers': ('sf2_writer_reader_roundtrip',),  # tiny.sf2
+    'render_folder_is_its_own_run': ('actual_render_repeat_is_sample_identical',),  # render_first
+    'a_killed_render_resumes': ('actual_render_repeat_is_sample_identical',),  # render_first
+    # render_first and its cache entries
+    'one_note_revision_regenerates_only_its_part': ('actual_render_repeat_is_sample_identical',),
+    # render_first and its cache entries
+    'mix_revision_reuses_all_synthesis': ('actual_render_repeat_is_sample_identical',),
+    'bus_chain_render_and_delivery_checks': ('actual_render_repeat_is_sample_identical',),  # its cache entries
+    'analysis_reports_sections_stems_and_lead': ('bus_chain_render_and_delivery_checks',),  # render_bus
+    'analysis_names_the_lead_the_span_and_the_peak': ('bus_chain_render_and_delivery_checks',),  # render_bus
+    'analysis_reads_each_lead_span_against_the_rest': ('bus_chain_render_and_delivery_checks',),  # render_bus
+    'compare_reports_what_changed_and_where': ('bus_chain_render_and_delivery_checks',),  # bus.json, render_bus
+    'mix_rules_2_render_limiter_saturation_and_clarity': ('bus_chain_render_and_delivery_checks',),  # render_bus
 }
+
 
 def needed(only):
     """The prerequisites, and theirs, of every check the patterns `only` select (NEEDS)."""
-    todo=[n for k,v in NEEDS.items() if any(fnmatch.fnmatchcase(k,x) for x in only) for n in v];out=set()
+    todo = [n for k, v in NEEDS.items() if any(fnmatch.fnmatchcase(k, x) for x in only) for n in v]
+    out = set()
     while todo:
-        n=todo.pop()
-        if n not in out:out.add(n);todo+=list(NEEDS.get(n,()))
+        n = todo.pop()
+        if n not in out:
+            out.add(n)
+            todo += list(NEEDS.get(n, ()))
     return out
+
 
 # The checks in the order they run: each is defined by area in selfchecks/, and this is the order they
 # had in one function.  ROSTER always; ROSTER_CONFIG with a configuration, after it.
-AREAS = tuple(importlib.import_module(f'selfchecks.{area}') for area in ('validation', 'midi', 'writing', 'review', 'banks', 'render', 'mix', 'loop', 'revision', 'files', 'setup', 'roll', 'characters', 'plugins'))
+AREAS = tuple(
+    importlib.import_module(f'selfchecks.{area}')
+    for area in (
+        'validation',
+        'midi',
+        'writing',
+        'review',
+        'banks',
+        'render',
+        'mix',
+        'loop',
+        'revision',
+        'files',
+        'setup',
+        'roll',
+        'characters',
+        'plugins',
+        'cachekeys',
+    )
+)
 ROSTER = (
     'shared_tempo_clock_and_compound_meter',
     'meters_by_section_place_bars_and_signatures',
@@ -294,6 +324,8 @@ ROSTER = (
     'plugin_fixes_of_walkthrough_014c_hold',
     'plugin_fixes_of_walkthrough_014d_hold',
     'plugin_style_and_preset_named_on_the_command_line',
+    'a_key_reads_the_code_and_not_the_words',
+    'every_key_holds_what_its_kept_thing_is_made_of',
 )
 ROSTER_CONFIG = (
     'mp3_staged_below_its_ceiling',
@@ -366,136 +398,249 @@ ROSTER_CONFIG = (
     'every_makeover_rebuilds_its_takes_cleanly',
     'a_made_over_part_renders_and_review_names_it',
     'a_varied_part_writes_its_preset_colour_and_decision',
+    'words_keep_the_cache_and_a_change_of_code_does_not',
+    'what_makes_a_kept_take_stands_in_its_key',
 )
 
-def checks(work,config=None,only=None,keep_going=False):
+
+def checks(work, config=None, only=None, keep_going=False):
     """Run the checks into `work` (_run says how).  Everything they write stays under `work`: temporary files go to
     work/tmp (TMPDIR, TMP, TEMP and tempfile.tempdir, for this process and every program it starts) and the bytecode
     those programs compile to work/pycache (PYTHONPYCACHEPREFIX); all four come back as they were afterwards."""
-    work=Path(work).resolve();work.mkdir(parents=True,exist_ok=True)
-    tmp=work/'tmp';tmp.mkdir(exist_ok=True)
-    names=('TMPDIR','TMP','TEMP','PYTHONPYCACHEPREFIX');held={k:os.environ.get(k) for k in names};held_dir=tempfile.tempdir
-    os.environ.update(TMPDIR=str(tmp),TMP=str(tmp),TEMP=str(tmp),PYTHONPYCACHEPREFIX=str(work/'pycache'));tempfile.tempdir=str(tmp)
+    work = Path(work).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    tmp = work / 'tmp'
+    tmp.mkdir(exist_ok=True)
+    names = ('TMPDIR', 'TMP', 'TEMP', 'PYTHONPYCACHEPREFIX')
+    held = {k: os.environ.get(k) for k in names}
+    held_dir = tempfile.tempdir
+    os.environ.update(TMPDIR=str(tmp), TMP=str(tmp), TEMP=str(tmp), PYTHONPYCACHEPREFIX=str(work / 'pycache'))
+    tempfile.tempdir = str(tmp)
     try:
-        return _run(work,config,only,keep_going)
+        return _run(work, config, only, keep_going)
     finally:
-        tempfile.tempdir=held_dir
-        for k,v in held.items():
-            if v is None:os.environ.pop(k,None)
-            else:os.environ[k]=v
+        tempfile.tempdir = held_dir
+        for k, v in held.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
-def _run(work,config,only,keep_going):
+
+def _run(work, config, only, keep_going):
     """Run the checks into `work`.  `only`: fnmatch patterns; a check whose name matches none is skipped (its function
     is not called; the code between checks still runs, so what they share is still made), unless a selected check
     needs it (NEEDS).  `keep_going`: a failing check is recorded with its error and the run goes on, so one run names
     every failure; by default the first failure stops the run, as it always has."""
-    work=Path(work).resolve();work.mkdir(parents=True,exist_ok=True);results=[];skipped=[]
-    prerequisites=needed(only) if only is not None else set();order=[]
-    def check(name,fn):
+    work = Path(work).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    results = []
+    skipped = []
+    prerequisites = needed(only) if only is not None else set()
+    order = []
+
+    def check(name, fn):
         order.append(name)
-        if only is not None and name not in prerequisites and not any(fnmatch.fnmatchcase(name,pattern) for pattern in only):
-            skipped.append(name);return
-        began=time.monotonic()
+        if (
+            only is not None
+            and name not in prerequisites
+            and not any(fnmatch.fnmatchcase(name, pattern) for pattern in only)
+        ):
+            skipped.append(name)
+            return
+        began = time.monotonic()
         # the commands a check starts run without MUSIC_SKILL_CONFIG when checks() is called as a library too, and the
         # caller's variable comes back after (the main guard's removal alone left a caller's CI variable to the builder
         # check's start)
-        held=os.environ.pop('MUSIC_SKILL_CONFIG',None)
+        held = os.environ.pop('MUSIC_SKILL_CONFIG', None)
         try:
-            details=fn();results.append({'name':name,'passed':True,'details':details,'seconds':round(time.monotonic()-began,3)})
-            print('PASS',name,flush=True)
+            details = fn()
+            results.append(
+                {'name': name, 'passed': True, 'details': details, 'seconds': round(time.monotonic() - began, 3)}
+            )
+            print('PASS', name, flush=True)
         except Exception as e:
-            results.append({'name':name,'passed':False,'error':repr(e)})
+            results.append({'name': name, 'passed': False, 'error': repr(e)})
             if not keep_going:
-                save_json(work/'selfcheck_report.json',{'status':'FAIL','checks':results});raise
-            results[-1]['traceback']=traceback.format_exc(limit=-4)[-3000:];print('FAIL',name,repr(e)[:300],flush=True)
+                save_json(work / 'selfcheck_report.json', {'status': 'FAIL', 'checks': results})
+                raise
+            results[-1]['traceback'] = traceback.format_exc(limit=-4)[-3000:]
+            print('FAIL', name, repr(e)[:300], flush=True)
         finally:
-            if held is not None:os.environ['MUSIC_SKILL_CONFIG']=held
+            if held is not None:
+                os.environ['MUSIC_SKILL_CONFIG'] = held
+
     def rejects(fn):
-        try:fn()
-        except ValueError:return True
+        try:
+            fn()
+        except ValueError:
+            return True
         raise AssertionError('Expected rejection')
-    def rejects_with(kind,fn):
-        try:fn()
-        except kind:return True
+
+    def rejects_with(kind, fn):
+        try:
+            fn()
+        except kind:
+            return True
         raise AssertionError(f'Expected {kind.__name__}')
+
     def xf_bank():
         """A two-dynamic sustained instrument (a soft sine and a bright tone, both swelling in over 300 ms, as a bowed
         attack does) with dynamic-layer and legato presets; built once per selfcheck."""
         import wave
         from soundbank import build
-        path=work/'xf.sf2'
-        if path.is_file():return path
-        root=work/'xf_source';root.mkdir(parents=True,exist_ok=True);rate=48000;t=np.arange(3*rate)/rate;ramp=np.minimum(1,t/.3)
-        for name,f0 in (('C4',261.63),('G4',392.0)):
-            for dyn,x in (('p',.1*ramp*np.sin(2*np.pi*f0*t)),('f',.3*ramp*sum(np.sin(2*np.pi*f0*h*t)/h for h in range(1,9)))):
-                q=np.clip(np.round(np.repeat(x[:,None],2,1)*32767),-32768,32767).astype('<i2')
-                with wave.open(str(root/f'x_{name}_{dyn}.wav'),'wb') as w:w.setnchannels(2);w.setsampwidth(2);w.setframerate(rate);w.writeframes(q.tobytes())
-        layer={'dir':'.','template':'x_{note}_{dyn}.wav','dynamics':['p','f'],'velocity':{'p':[1,64],'f':[65,127]},
-               'keys':[55,72],'layer_levels_db':{'p':-9,'f':0},'envelope':{'attack':.005,'release':.3}}
-        preset={'name':'held','program':48,'layers':[layer],'dynamic_layers':{'bank':16},'legato':{'bank':32,'attack':.01}}
-        build({'name':'xf','presets':[preset]},root,path)
-        plain={k:v for k,v in preset.items() if k not in ('dynamic_layers','legato')}
-        build({'name':'xf','presets':[plain]},root,work/'xf_plain.sf2')
+
+        path = work / 'xf.sf2'
+        if path.is_file():
+            return path
+        root = work / 'xf_source'
+        root.mkdir(parents=True, exist_ok=True)
+        rate = 48000
+        t = np.arange(3 * rate) / rate
+        ramp = np.minimum(1, t / 0.3)
+        for name, f0 in (('C4', 261.63), ('G4', 392.0)):
+            for dyn, x in (
+                ('p', 0.1 * ramp * np.sin(2 * np.pi * f0 * t)),
+                ('f', 0.3 * ramp * sum(np.sin(2 * np.pi * f0 * h * t) / h for h in range(1, 9))),
+            ):
+                q = np.clip(np.round(np.repeat(x[:, None], 2, 1) * 32767), -32768, 32767).astype('<i2')
+                with wave.open(str(root / f'x_{name}_{dyn}.wav'), 'wb') as w:
+                    w.setnchannels(2)
+                    w.setsampwidth(2)
+                    w.setframerate(rate)
+                    w.writeframes(q.tobytes())
+        layer = {
+            'dir': '.',
+            'template': 'x_{note}_{dyn}.wav',
+            'dynamics': ['p', 'f'],
+            'velocity': {'p': [1, 64], 'f': [65, 127]},
+            'keys': [55, 72],
+            'layer_levels_db': {'p': -9, 'f': 0},
+            'envelope': {'attack': 0.005, 'release': 0.3},
+        }
+        preset = {
+            'name': 'held',
+            'program': 48,
+            'layers': [layer],
+            'dynamic_layers': {'bank': 16},
+            'legato': {'bank': 32, 'attack': 0.01},
+        }
+        build({'name': 'xf', 'presets': [preset]}, root, path)
+        plain = {k: v for k, v in preset.items() if k not in ('dynamic_layers', 'legato')}
+        build({'name': 'xf', 'presets': [plain]}, root, work / 'xf_plain.sf2')
         return path
+
     # The checks are defined by area in selfchecks/ and run here in one order, as they ran when they lived in this
     # function: ROSTER, then with a configuration ROSTER_CONFIG, whose checks share the example
     # render's project and cache, made where their block began.  What a check shares with the others comes in S.
-    S={'work':work,'config':config,'rejects':rejects,'rejects_with':rejects_with,'xf_bank':xf_bank}
+    S = {'work': work, 'config': config, 'rejects': rejects, 'rejects_with': rejects_with, 'xf_bank': xf_bank}
     # Made before ROSTER since the split (one function made it after): where making it fails (a fault in validate),
     # ROSTER still runs and each check of the block fails by name with that error, so the report is written (the
     # whole run had stopped with none).
-    setup=None
+    setup = None
     if config:
         try:
             from musiclib.render import render
-            S.update(render=render,p=example(),cache=work/'cache')
-        except Exception as e:
-            setup=e
-    found={}
-    for area in AREAS:found.update(area.define({**S,'config':None} if setup else S))
-    for name in ROSTER:check(name,found[name])
-    if config:
-        if setup is None:save_json(work/'example.json',S['p'])   # the code between checks runs whatever --only selects
-        for name in ROSTER_CONFIG:check(name,found.get(name) or (lambda e=setup:(_ for _ in ()).throw(e)))
-    # NEEDS names checks that exist and come before the ones that need them (a misspelt name would quietly do nothing).
-    late=[(k,n) for k in NEEDS if k in order for n in NEEDS[k] if n not in order or order.index(n)>order.index(k)]
-    if late:raise ValueError(f'NEEDS names a check that is missing or comes later: {late}')
-    report={'status':'PASS' if all(r['passed'] for r in results) else 'FAIL','checks':results,'render_checks_included':bool(config),'direct_audio_audition':False,'musical_quality_certified':False}
-    if only is not None:
-        names=[r['name'] for r in results]+skipped
-        report.update(only=list(only),prerequisites=sorted(prerequisites),skipped=len(skipped),
-                      unmatched=[x for x in only if not any(fnmatch.fnmatchcase(n,x) for n in names)])
-    save_json(work/'selfcheck_report.json',report);return report
 
-if __name__=='__main__':
+            S.update(render=render, p=example(), cache=work / 'cache')
+        except Exception as e:
+            setup = e
+    found = {}
+    for area in AREAS:
+        found.update(area.define({**S, 'config': None} if setup else S))
+    for name in ROSTER:
+        check(name, found[name])
+    if config:
+        if setup is None:
+            save_json(work / 'example.json', S['p'])  # the code between checks runs whatever --only selects
+        for name in ROSTER_CONFIG:
+            check(name, found.get(name) or (lambda e=setup: (_ for _ in ()).throw(e)))
+    # NEEDS names checks that exist and come before the ones that need them (a misspelt name would quietly do nothing).
+    late = [(k, n) for k in NEEDS if k in order for n in NEEDS[k] if n not in order or order.index(n) > order.index(k)]
+    if late:
+        raise ValueError(f'NEEDS names a check that is missing or comes later: {late}')
+    report = {
+        'status': 'PASS' if all(r['passed'] for r in results) else 'FAIL',
+        'checks': results,
+        'render_checks_included': bool(config),
+        'direct_audio_audition': False,
+        'musical_quality_certified': False,
+    }
+    if only is not None:
+        names = [r['name'] for r in results] + skipped
+        report.update(
+            only=list(only),
+            prerequisites=sorted(prerequisites),
+            skipped=len(skipped),
+            unmatched=[x for x in only if not any(fnmatch.fnmatchcase(n, x) for n in names)],
+        )
+    save_json(work / 'selfcheck_report.json', report)
+    return report
+
+
+if __name__ == '__main__':
     import sys
     from musiclib import files
+
     files.escape_unprintable()
-    p=argparse.ArgumentParser(description='Run the skill\'s checks: each one tests an invariant (validation, rendering, mixing, the tools); none judges taste.',
-                              epilog='Example:\n  python selfcheck.py --work checks_1 --config ~/.music-skill/local-config.json',
-                              formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--work',type=Path,required=True,help='a new or empty folder for everything the checks write')
-    p.add_argument('--config',type=Path,help='a renderer configuration (bootstrap.py writes one); without it the checks that render are left out')
-    p.add_argument('--only',action='append',metavar='PATTERNS',help='run only the checks whose names match one of these comma-separated fnmatch patterns, e.g. "loop_*,revision_rounds_and_clean"; repeatable')
-    p.add_argument('--keep-going',action='store_true',help='run every check and report all that fail, instead of stopping at the first failure')
-    args=p.parse_args()
+    p = argparse.ArgumentParser(
+        description="Run the skill's checks: each one tests an invariant (validation, rendering, mixing, the tools); none judges taste.",
+        epilog='Example:\n  python selfcheck.py --work checks_1 --config ~/.music-skill/local-config.json',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument('--work', type=Path, required=True, help='a new or empty folder for everything the checks write')
+    p.add_argument(
+        '--config',
+        type=Path,
+        help='a renderer configuration (bootstrap.py writes one); without it the checks that render are left out',
+    )
+    p.add_argument(
+        '--only',
+        action='append',
+        metavar='PATTERNS',
+        help='run only the checks whose names match one of these comma-separated fnmatch patterns, e.g. "loop_*,revision_rounds_and_clean"; repeatable',
+    )
+    p.add_argument(
+        '--keep-going',
+        action='store_true',
+        help='run every check and report all that fail, instead of stopping at the first failure',
+    )
+    args = p.parse_args()
     from musiclib.homepath import at_home
-    args.work,args.config=at_home(args.work),at_home(args.config)  # ~/ as the user's home
+
+    args.work, args.config = at_home(args.work), at_home(args.config)  # ~/ as the user's home
     # MUSIC_SKILL_CONFIG is not read here (without --config the checks run without one), and the commands the checks
     # start must not read it either: CI sets it for the repository's tests, and a `studio.py start` checked for its
     # refusal without a configuration took the variable's.  A check that tries the
     # variable sets it for its own commands.
-    os.environ.pop('MUSIC_SKILL_CONFIG',None)
-    only=[x.strip() for v in (args.only or []) for x in v.split(',') if x.strip()] or None
+    os.environ.pop('MUSIC_SKILL_CONFIG', None)
+    only = [x.strip() for v in (args.only or []) for x in v.split(',') if x.strip()] or None
     # The checks write many files under fixed names, so the folder must be new or empty: a report there or not, what
     # it already holds is not theirs to overwrite.
     if files.linked(args.work) or (files.occupied(args.work) and (not args.work.is_dir() or any(args.work.iterdir()))):
-        print(f'ERROR: --work {args.work} is not empty (or is a link); give a new or empty folder (the selfcheck writes many files there)',file=sys.stderr)
+        print(
+            f'ERROR: --work {args.work} is not empty (or is a link); give a new or empty folder (the selfcheck writes many files there)',
+            file=sys.stderr,
+        )
         sys.exit(2)
-    result=checks(args.work,args.config,only=only,keep_going=args.keep_going)
-    failed=[r['name'] for r in result['checks'] if not r['passed']]
-    print(json.dumps({'status':result['status'],'checks':len(result['checks']),**({'failed':failed} if failed else {}),**({'skipped':result['skipped']} if only else {})}),flush=True)
+    result = checks(args.work, args.config, only=only, keep_going=args.keep_going)
+    failed = [r['name'] for r in result['checks'] if not r['passed']]
+    print(
+        json.dumps(
+            {
+                'status': result['status'],
+                'checks': len(result['checks']),
+                **({'failed': failed} if failed else {}),
+                **({'skipped': result['skipped']} if only else {}),
+            }
+        ),
+        flush=True,
+    )
     if only and result['unmatched']:
-        print(f'ERROR: --only matched no check for {", ".join(result["unmatched"])}; the names are in selfcheck_report.json of a full run',file=sys.stderr)
+        print(
+            f'ERROR: --only matched no check for {", ".join(result["unmatched"])}; the names are in selfcheck_report.json of a full run',
+            file=sys.stderr,
+        )
         sys.exit(2)
-    if failed:sys.exit(1)
+    if failed:
+        sys.exit(1)

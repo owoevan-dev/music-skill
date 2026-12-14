@@ -124,7 +124,7 @@ So use **high clusters for terror** and **low clusters for dread**.
 5. **The shock:** a loud, dense, rough cluster with a fast attack (brass, a tam-tam, a low piano cluster, timpani). Section strings speak too slowly for the hit itself; let them sustain it.
 6. **The aftermath:** the ring of the metal, and the floor again.
 
-Huron (2006) explains the jump: an unexpected event triggers a fast, defensive reaction before any appraisal.
+Huron (2006) explains the jump: an unexpected event triggers a fast, defensive reaction before any conscious appraisal.
 
 **In a visual novel or a game.**
 - The loop under text stays steady ([scene-music.md](scene-music.md)).

@@ -1,8 +1,10 @@
 """Bounded RIFF/WAVE reader for third-party sample sets (any rate; PCM 8/16/24/32-bit or float32).
 Returns float32 frames; unknown chunks are skipped.  Used for library building, not for mixing."""
+
 import struct
 from pathlib import Path
 import numpy as np
+
 
 def info(path, max_bytes=2_000_000_000):
     path = Path(path)
@@ -33,7 +35,7 @@ def info(path, max_bytes=2_000_000_000):
             pos += 8 + csize + (csize & 1)
     if fmt is None or data is None:
         raise ValueError(f'Missing fmt/data in {path.name}')
-    if len(fmt) < 16:  # the fields read below; a shorter chunk stopped the build with struct.error (0.8 step 1.7)
+    if len(fmt) < 16:  # the fields read below; a shorter chunk stopped the build with struct.error
         raise ValueError(f'Short WAV format chunk in {path.name}')
     tag, channels, rate, _, align, bits = struct.unpack_from('<HHIIHH', fmt)
     if tag == 0xFFFE and len(fmt) >= 26:
@@ -51,8 +53,17 @@ def info(path, max_bytes=2_000_000_000):
             _, kind, start, end, _, _ = struct.unpack_from('<6I', smpl, 36 + 24 * i)
             if kind == 0 and start < end < frames:
                 loops.append((start, end + 1))
-    return {'path': str(path), 'tag': tag, 'channels': channels, 'rate': rate, 'bits': bits,
-            'offset': data[0], 'frames': frames, 'loops': loops}
+    return {
+        'path': str(path),
+        'tag': tag,
+        'channels': channels,
+        'rate': rate,
+        'bits': bits,
+        'offset': data[0],
+        'frames': frames,
+        'loops': loops,
+    }
+
 
 def read(path):
     i = info(path)

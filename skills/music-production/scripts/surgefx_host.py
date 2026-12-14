@@ -41,6 +41,7 @@ The licence text is in ../LICENSES/GPL-3.0-or-later.txt.
 
 Usage: python surgefx_host.py <job.json>
 """
+
 import json
 import re
 import sys
@@ -51,7 +52,8 @@ NUM = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*([^\d\s(][^(]*)?(?:\(.*\))?\s*$')
 RATIO = re.compile(r'^\s*1\s*:\s*(\d+(?:\.\d+)?)\s*$')
 WARM_BLOCKS, BLOCK = 4, 512
 WARM_SECONDS = 4.0
-UNIT_NAMES = {'': 'number', ': 1': 'ratio'}   # a value shown without a unit, and Airwindows' ratios ("4.75 : 1"), as the table names them
+# a value shown without a unit, and Airwindows' ratios ("4.75 : 1"), as the table names them
+UNIT_NAMES = {'': 'number', ': 1': 'ratio'}
 STEPS = 1000
 DC_HZ = 5.0
 
@@ -108,7 +110,12 @@ def raw_for(name, ranges, label, want):
             if str(text) == str(want):
                 return start if end - start <= one else (start + end) / 2
         raise ValueError(f'{name}: no value of the plugin reads as {want!r}')
-    points = [(start, end, got) for (start, end), text in items for got in [reading(text, label, want['unit'])] if got is not None]
+    points = [
+        (start, end, got)
+        for (start, end), text in items
+        for got in [reading(text, label, want['unit'])]
+        if got is not None
+    ]
     if not points:
         raise ValueError(f'{name}: no value of the plugin reads in {want["unit"]}')
     value = want['value']
@@ -117,8 +124,7 @@ def raw_for(name, ranges, label, want):
     values = [p[2] for p in points]
     if (got == min(values) and value <= got) or (got == max(values) and value >= got):
         # an end of the control: the value its text names is the end itself (a mix of 0 %, an output at its lowest), not the
-        # middle of the text's range, which still processed (Fracture's mix showed 0.00 % from raw 0 to 0.005: Astra's
-        # review b011d)
+        # middle of the text's range, which still processed (Fracture's mix showed 0.00 % from raw 0 to 0.005)
         if start == 0.0:
             return 0.0
         if end == 1.0:
@@ -170,7 +176,11 @@ def airwindows(job, fx, rate, silence, x, pedalboard, np):
         c.raw_value = raw
     warm(unit, rate, silence, float(fx.get('preroll_s', WARM_SECONDS)))
     shown = {str(knob['index']): str(c.string_value) for knob, c, _ in chosen}
-    return unit.process(x.astype(np.float32), rate, reset=False), {'type': fx['type'], 'algorithm': fx['algorithm'], 'shown': shown}
+    return unit.process(x.astype(np.float32), rate, reset=False), {
+        'type': fx['type'],
+        'algorithm': fx['algorithm'],
+        'shown': shown,
+    }
 
 
 def main(job_file):
@@ -178,6 +188,7 @@ def main(job_file):
     sys.path.insert(0, job['pylib'])
     import numpy as np
     import pedalboard
+
     rate = float(job['rate'])
     x = np.fromfile(job['input'], dtype='<f4').reshape(-1, 2).T.copy()
     silence = np.zeros((2, BLOCK), np.float32)
@@ -200,7 +211,10 @@ def main(job_file):
             if name not in params:
                 raise SystemExit(f'{fx["type"]} has no parameter {name!r} (it has {", ".join(sorted(params))})')
         # every text table first, from the type's own state, then every value set
-        chosen = {name: raw_for(name, live_ranges(params[name]), params[name].label, want) for name, want in fx['params'].items()}
+        chosen = {
+            name: raw_for(name, live_ranges(params[name]), params[name].label, want)
+            for name, want in fx['params'].items()
+        }
         for name, raw in chosen.items():
             params[name].raw_value = raw
         warm(unit, rate, silence, float(fx.get('preroll_s', 0)))

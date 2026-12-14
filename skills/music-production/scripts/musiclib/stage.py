@@ -26,6 +26,7 @@ player toward the hall lose about 4 dB toward the top (a first-order shelf from 
 bell faces, come back 6 dB stronger; the part keeps its dry energy as before, so it sounds further and darker, not
 quieter.
 """
+
 import math
 
 import numpy as np
@@ -34,14 +35,14 @@ from .measure import fast_length
 
 RATE = 48000
 SOUND = 343.0
-HALL = (24.0, 40.0, 16.0)          # width (x), length (y), height (z); walls at x = 0 and 24, y = 0 (stage shell) and 40
-WALLS = ((.85, .78), (.9, .6), (.5, .85))  # pressure reflection factors: (lower, upper) wall of each axis
+HALL = (24.0, 40.0, 16.0)  # width (x), length (y), height (z); walls at x = 0 and 24, y = 0 (stage shell) and 40
+WALLS = ((0.85, 0.78), (0.9, 0.6), (0.5, 0.85))  # pressure reflection factors: (lower, upper) wall of each axis
 STAGE_EDGE, MIC_X, MIC_Y, MIC_Z, MIC_GAP = 12.0, 12.3, 16.0, 3.5, 1.0
 
 
 def source(pan, depth):
     """Stage position of a part: across by its pan, `depth` metres behind the first desks, back rows on risers."""
-    return (HALL[0] / 2 + 7.0 * pan, max(1.0, STAGE_EDGE - 1.0 - depth), 1.2 + (.5 if depth >= 6 else 0.0))
+    return (HALL[0] / 2 + 7.0 * pan, max(1.0, STAGE_EDGE - 1.0 - depth), 1.2 + (0.5 if depth >= 6 else 0.0))
 
 
 def mics():
@@ -80,7 +81,7 @@ def _shelf(freqs, corner=2000.0, cut_db=-8.0):
     return (1 + 1j * freqs / (corner / math.sqrt(g)) * math.sqrt(g)) / (1 + 1j * freqs / (corner / math.sqrt(g)))
 
 
-def reflections(pan, depth, length=int(.3 * RATE), facing='front'):
+def reflections(pan, depth, length=int(0.3 * RATE), facing='front'):
     """Early reflections at the left and right capsule relative to the direct sound (amplitude 1 at the pair's
     centre): an array (length, 2), each order darkened by a first-order low-pass (8 kHz, then 5 kHz), all of them
     high-passed at 250 Hz (second order)."""
@@ -128,20 +129,22 @@ def place(x, pan, depth, facing='front'):
     g = np.array([math.sqrt(1 - pan), math.sqrt(1 + pan)])
     er = reflections(pan, depth, facing=facing)
     direct = x * g[None, :]
-    e_ref = float(np.sum(direct ** 2))
+    e_ref = float(np.sum(direct**2))
     if facing == 'back':
         m = fast_length(len(x))
         spec = np.fft.rfft(direct, n=m, axis=0) * _shelf(np.fft.rfftfreq(m, 1 / RATE))[:, None]
-        direct = np.fft.irfft(spec, n=m, axis=0)[:len(x)]
+        direct = np.fft.irfft(spec, n=m, axis=0)[: len(x)]
     mid = x.mean(axis=1)
     m = fast_length(len(x) + len(er))
     spec = np.fft.rfft(mid, n=m)
-    wet = np.stack([np.fft.irfft(spec * np.fft.rfft(er[:, ch], n=m), n=m)[:len(x)] for ch in range(2)], axis=1)
-    e_direct, e_wet = float(np.sum(direct ** 2)), float(np.sum(wet ** 2))
+    wet = np.stack([np.fft.irfft(spec * np.fft.rfft(er[:, ch], n=m), n=m)[: len(x)] for ch in range(2)], axis=1)
+    e_direct, e_wet = float(np.sum(direct**2)), float(np.sum(wet**2))
     norm = math.sqrt(e_ref / (e_direct + e_wet)) if e_direct + e_wet > 0 else 1.0
-    return ((direct + wet) * norm).astype(np.float32), {'reflection_share_db': round(10 * math.log10(max(e_wet, 1e-30) / max(e_direct, 1e-30)), 2),
-                                                         'first_reflection_ms': first_reflection_ms(pan, depth),
-                                                         'hall_send_boost_db': round(send_boost_db(pan, depth), 2)}
+    return ((direct + wet) * norm).astype(np.float32), {
+        'reflection_share_db': round(10 * math.log10(max(e_wet, 1e-30) / max(e_direct, 1e-30)), 2),
+        'first_reflection_ms': first_reflection_ms(pan, depth),
+        'hall_send_boost_db': round(send_boost_db(pan, depth), 2),
+    }
 
 
 def first_reflection_ms(pan, depth):

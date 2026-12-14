@@ -43,7 +43,10 @@ the cycle the bars vary over; `programmed` gives each drum one velocity, as a st
 `pattern` writes the groove on a step sequencer's grid instead of the layers: {voice: one bar}, a voice of
 PATTERN_VOICES and a bar of `steps` characters (sixteenths; twelve in 6/8), x a hit, o a probable hit taken with
 complexity's probability (drawn per bar of the phrase), . a rest.  backbeat, kick, pulse and cymbal are then left
-out; fills, intensity, the drummers' velocities and `programmed` apply as before.
+out; fills, intensity, the drummers' velocities and `programmed` apply as before, and so does `variation`, which adds
+kicks of its own in some bars of the phrase: phrase_bars=1, with fills=0, plays the pattern alone, its probable hits
+the same in every bar of one complexity (variation=0, the drummers' most repetitive, still adds some in dance,
+afrocuban, latin_shuffle and neworleans).
 
 `meters`, a project's `clock.meters`, makes the block run by run over bars of several meters (_by_runs).
 
@@ -53,7 +56,8 @@ out; fills, intensity, the drummers' velocities and `programmed` apply as before
 blocks.bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=None, low=None, high=None, push=None, fills=None, kick=None, pattern=None, octaves=None, phrasing=None, phrase_bars=4, meters=None)
 ```
 
-Notes for a bass line under `chords` (one symbol per bar, or a list of (beat in the bar, symbol) per bar).
+Notes for a bass line under `chords` (one symbol per bar, or per bar a list of (beat, symbol), the beats counted
+from 0 at the bar's first, one less than song.changes() gives, and each under the bar's length).
 
 `figure` is one of BASS_FIGURES:
 - 'root': the chord's bass note (its root, or the note after a slash) where the chord begins and at each bar line
@@ -74,8 +78,8 @@ complexity 0.5) runs to a half step from the next root in eighths (sixteenths ab
 probability that any other change is approached by a whole step from a tone of the chord (arrangement.md).
 `octaves` (0 to 1) the probability
 that a later note of a chord leaps an octave; `phrasing` the longest a note lasts, in beats (otherwise each note
-lasts until the next).  Velocities: intensity's place between pp and ff on MuseScore's table.  `meters`, a project's
-`clock.meters`, makes the line run by run over bars of several meters (_by_runs).
+lasts until the next; those of 'funk' are short).  Velocities: intensity's place between pp and ff on MuseScore's
+table.  `meters`, a project's `clock.meters`, makes the line run by run over bars of several meters (_by_runs).
 
 ### `blocks.accompaniment`
 
@@ -108,10 +112,11 @@ Notes for a keyboard, guitar or pad part under `chords` (as for `bass`), its pit
 - 'pattern': the rhythm of `pattern` (as for `bass`), the whole voicing on each hit.
 `push` as for `bass`.  `melody` and `bass` give those parts' notes ({'on', 'duration', 'pitch'}): the voicing stays
 a minor third under the melody's lowest pitch in each chord and clear of its pitches (`voice_lead` ceilings and
-against), and with `answer` (on whenever either is given, unless answer=False) the comping's optional hits leave
-the eighths where the melody or the bass strikes, commentary on the melody rather than its rhythm, chords in answer
-to the bass's rhythm (Israels).  `phrasing` the longest a chord lasts, in beats.  Velocities as for `bass`.  `meters`,
-a project's `clock.meters`, makes the part run by run over bars of several meters (_by_runs).
+against), and with `answer` (on whenever either is given, unless answer=False) the optional hits of 'alternating' and
+'syncopated' and the o of a 'pattern' leave the eighths where the melody or the bass strikes, commentary on the melody
+rather than its rhythm, chords in answer to the bass's rhythm (Israels); a strum's upstrokes and the double skank do
+not look.  `phrasing` the longest a chord lasts, in beats.  Velocities as for `bass`.  `meters`, a project's
+`clock.meters`, makes the part run by run over bars of several meters (_by_runs).
 
 ### `blocks.candidates`
 

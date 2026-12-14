@@ -13,15 +13,16 @@
   A run stopped at any moment, killed even, then leaves only files the record or the journal proves the run's own, so
   a render takes the folder up again (--resume) and clean removes it, as a database logs a change before it makes it
   and recovers from the log after a crash (PostgreSQL documentation, Write-Ahead Logging).  A proof is of a file, never
-  of a name: a file under a name the journal holds that is not the file the run made there (another number) is not
-  the run's (GPT's re-review of 0.5, RR01).  Two cases are left unproven on purpose, for --resume to name and stop on
-  and for clean to leave: a file the run made and was stopped before noting (a name noted before the file is made
-  proves nothing: GPT's review of 0.5, C01), and a file a program the stopped run had started wrote under one of its
-  names after the run's own was removed.  The journal goes once the record lists everything.
+  of a name: a file under a name the journal holds that is not the file the run made there (another number) is not the
+  run's.  Two cases are left unproven on purpose, for --resume to name and stop on and for clean to leave: a file the
+  run made and was stopped before noting (a name noted before the file is made proves nothing), and a file a program the
+  stopped run had started wrote under one of its names after the run's own was removed.  The journal goes once the
+  record lists everything.
 - Links are never followed: a symbolic link, or a reparse point whose tag has the name-surrogate bit, which Microsoft
   defines for tags that stand for another named entity, as a junction's (mount point's) and a symbolic link's do
   (Reparse Point Tags, IsReparseTagNameSurrogate).  Tested with os.lstat, on every Python the skill runs on
   (Path.is_junction exists only from 3.12)."""
+
 import contextlib
 import errno
 import json
@@ -43,7 +44,7 @@ JOURNAL = 'files.journal'  # a folder's journal of the writes of the run at work
 JOURNAL_KIND = 'music-production journal'
 MAX_RECORD = 64_000_000  # the largest record, report or receipt read
 # The largest project read: one of validate's 500,000 notes as save_json writes it, 205 bytes a note measured (102 MB
-# for 499,200 notes in the stress test of 0.4.0, which 64 MB had refused), with room for its CC and automation.
+# for 499,200 notes in a stress test, which 64 MB had refused), with room for its CC and automation.
 MAX_PROJECT = 160_000_000
 # The deepest nesting of lists and objects a JSON document read may have: our own limit, the same on every Python
 # (3.14 parsed the stress test's 100,000 levels that 3.13 refuses; a free-form harmony 600 levels deep passed validate
@@ -67,12 +68,12 @@ def _unsafe(c):
     return unicodedata.category(c) in ('Cc', 'Zl', 'Zp') or c in BIDI_CONTROL
 
 
-# Characters that show nothing and can hide text in a printed line (0.11, the security check of 0.10's deferred item):
-# the zero-width space, the word joiner, the byte-order mark read as a zero-width no-break space, and the tag block
-# U+E0000-E007F, which can carry a whole text no reader sees.  Escaped in printed text only (one_line); identifiers keep
-# their own rule (id_fault), and the zero-width joiner and non-joiner, which emoji sequences and several scripts need,
-# stay as they are.
-INVISIBLE = frozenset({'\u200b', '\u2060', '\ufeff'})   # written as escapes: the characters themselves would hide in the source
+# Characters that show nothing and can hide text in a printed line: the zero-width space, the word joiner, the
+# byte-order mark read as a zero-width no-break space, and the tag block U+E0000-E007F, which can carry a whole text no
+# reader sees.  Escaped in printed text only (one_line); identifiers keep their own rule (id_fault), and the zero-width
+# joiner and non-joiner, which emoji sequences and several scripts need, stay as they are.  (Written as escapes: the
+# characters themselves would hide in the source.)
+INVISIBLE = frozenset({'\u200b', '\u2060', '\ufeff'})
 
 
 def _hidden(c):
@@ -83,17 +84,19 @@ def one_line(text):
     """`text` with each control character written as its escape (a line break as \\n, ESC as \\x1b; the Unicode
     line and paragraph separators too): text a summary takes from a project, a record or a file's name stays on the line
     that prints it, where it cannot pass for a line of the tool's own or drive a terminal (CWE-150, Improper
-    Neutralization of Escape, Meta, or Control Sequences; a title's line break began a line of review's summary: GPT's
-    security audit of 0.5, L05).  A tab stays a tab: it ends no line, and text copied from a table holds them (the
-    audit's re-review, N3).  The bidirectional formatting characters are escaped too, so that no text shows in another
-    order than it is (0.8 step 1.6), and the invisible characters above (0.11), so that no text hides in a line."""
-    return ''.join(c.encode('unicode_escape').decode('ascii') if c != '\t' and (_unsafe(c) or _hidden(c)) else c for c in text)
+    Neutralization of Escape, Meta, or Control Sequences; a title's line break began a line of review's summary).  A tab
+    stays a tab: it ends no line, and text copied from a table holds them.  The bidirectional formatting characters are
+    escaped too, so that no text shows in another order than it is, and the invisible characters above, so that no text
+    hides in a line."""
+    return ''.join(
+        c.encode('unicode_escape').decode('ascii') if c != '\t' and (_unsafe(c) or _hidden(c)) else c for c in text
+    )
 
 
 def id_fault(text):
     """The first character of `text` that an identifier printed in tables and messages may not hold, as its escape, or
-    None: a control character (a tab too), a line or paragraph separator, a bidirectional formatting character (0.8
-    step 1.6: section and note ids)."""
+    None: a control character (a tab too), a line or paragraph separator, a bidirectional formatting character (section
+    and note ids)."""
     return next((c.encode('unicode_escape').decode('ascii') for c in text if _unsafe(c)), None)
 
 
@@ -106,11 +109,11 @@ def joined(rows):
 # at most, and a folder's path of fewer than 248 (Microsoft Learn, Maximum Path Length Limitation).  A program that is
 # not long-path aware opens nothing past that, whatever the system's setting: FluidSynth 2.6.1 wrote and read files at
 # 259 characters and not at 260, and no program was started in a working folder of 259 or more (258 started; measured
-# 2026-11-19 with long paths turned on, research/design-0.9.md, step 1).  The same calls take a path of any length in
-# the extended-length form (the same page: the prefix, a full path, backslashes only, no . or .. segments).
+# 2026-11-19 with long paths turned on, research/design-0.9.md).  The same calls take a path of any length in the
+# extended-length form (the same page: the prefix, a full path, backslashes only, no . or .. segments).
 WINDOWS_PATH_LIMIT = 260
-WINDOWS_FOLDER_LIMIT = 259   # a working folder: Windows adds the backslash that ends it, then the null
-PROGRAM_PATH_MAX = 247       # the longest path a program is given as it is: under the 248 of a folder's path
+WINDOWS_FOLDER_LIMIT = 259  # a working folder: Windows adds the backslash that ends it, then the null
+PROGRAM_PATH_MAX = 247  # the longest path a program is given as it is: under the 248 of a folder's path
 _EXTENDED = '\\\\?\\'
 
 
@@ -124,6 +127,7 @@ def _full_length(path):
     is two: FluidSynth wrote a path of 258 characters and 259 units, and not one of 259 characters and 260 units
     (measured 2026-11-19)."""
     import ntpath
+
     full = ntpath.abspath(str(path))
     return len(full.encode('utf-16-le', 'surrogatepass')) // 2, full
 
@@ -161,8 +165,10 @@ def program_folder(folder, windows=None):
         return folder
     length = _full_length(folder)[0]
     if length >= WINDOWS_FOLDER_LIMIT:
-        raise ValueError(f'{folder} is {length} characters long, and Windows starts no program in a folder of '
-                         f'{WINDOWS_FOLDER_LIMIT} characters or more: work in a folder with a shorter path')
+        raise ValueError(
+            f'{folder} is {length} characters long, and Windows starts no program in a folder of '
+            f'{WINDOWS_FOLDER_LIMIT} characters or more: work in a folder with a shorter path'
+        )
     return folder
 
 
@@ -171,6 +177,7 @@ def long_paths_enabled():
     system-wide LongPathsEnabled value, off unless someone turned it on (Microsoft Learn, the same page)."""
     try:
         import winreg
+
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\FileSystem') as key:
             return winreg.QueryValueEx(key, 'LongPathsEnabled')[0] == 1
     except (ImportError, OSError):
@@ -183,15 +190,26 @@ def path_limit_hint(error, windows=None, long_paths=None):
     no such path.  Else ''."""
     if not _windows(windows):
         return ''
-    names = ((error.filename, error.filename2, getattr(error, 'named', None)) if isinstance(error, OSError)
-             else () if isinstance(error, BaseException) else (error,))
+    names = (
+        (error.filename, error.filename2, getattr(error, 'named', None))
+        if isinstance(error, OSError)
+        else ()
+        if isinstance(error, BaseException)
+        else (error,)
+    )
     # (a path already in the extended form opens at any length, long paths on or off: no hint for it)
-    lengths = [_full_length(name)[0] for name in names if isinstance(name, (str, os.PathLike)) and not str(name).startswith(_EXTENDED)]
+    lengths = [
+        _full_length(name)[0]
+        for name in names
+        if isinstance(name, (str, os.PathLike)) and not str(name).startswith(_EXTENDED)
+    ]
     longest = max(lengths, default=0)
     if longest < WINDOWS_PATH_LIMIT or (long_paths_enabled() if long_paths is None else long_paths):
         return ''
-    return (f' (that path is {longest} characters long: this Windows opens no path of {WINDOWS_PATH_LIMIT} characters '
-            f'or more while its long paths are off; work in a folder with a shorter path, or turn long paths on)')
+    return (
+        f' (that path is {longest} characters long: this Windows opens no path of {WINDOWS_PATH_LIMIT} characters '
+        f'or more while its long paths are off; work in a folder with a shorter path, or turn long paths on)'
+    )
 
 
 def escape_unprintable():
@@ -210,8 +228,8 @@ def escape_unprintable():
 # The files this process put in place (replace, publish_new) or wrote itself (wrote), each as it was then (its device,
 # inode, size and modification time): all that register_tree may record as a run's own.  A file someone else put in a
 # folder while a run worked in it, a note saved there during a render, was recorded with the run's files, and clean
-# removed it (found by a probe of 0.4.0); a file put under a name the run had written, or one changed since, was still
-# taken for the run's, as only names were kept (found by GPT Pro's fifth review of 0.4.0).
+# removed it; a file put under a name the run had written, or one changed since, was still taken for the run's while
+# only names were kept.
 _WROTE, _WROTE_LOCK = {}, threading.Lock()
 
 
@@ -262,9 +280,8 @@ class _Journal:
             except BaseException:
                 # A write that failed part way leaves a cut line.  The journal is closed, so the next line opens it
                 # anew and starts on a line of its own (_open_journal): written on after the cut one, it ran into it,
-                # and neither was read, the proof of the file the next one announced lost with them (GPT's second
-                # re-review of 0.5, R03: a render's report and its record are written after a failure, the journal
-                # still open).
+                # and neither was read, the proof of the file the next one announced lost with them (a render's report
+                # and its record are written after a failure, the journal still open).
                 fd, self.fd = self.fd, None
                 with contextlib.suppress(OSError):
                     os.close(fd)
@@ -280,7 +297,7 @@ class _Journal:
 def _write_all(fd, data):
     """Write all of `data`: os.write may take fewer bytes than it is given (POSIX write(2)), and the rest would be lost
     with the proof the line carries.  A write that takes nothing, or fails, raises, so the file a line announces never
-    takes its name without it (GPT's review of 0.5, C02)."""
+    takes its name without it."""
     view = memoryview(data)
     while view:
         n = os.write(fd, view)
@@ -292,12 +309,12 @@ def _write_all(fd, data):
 def _open_journal(path):
     """The journal at `path`, opened to append: a new one starts with its kind, and one there already is taken up only
     when the tools wrote it (a file of that name that is not one is set aside first, kept).  One whose last line a stop
-    cut off gets a line break first, so the next line is read on its own rather than lost with the cut one (GPT's review
-    of 0.5, C02)."""
+    cut off gets a line break first, so the next line is read on its own rather than lost with the cut one."""
     if occupied(path) and not is_journal(path):
         aside(path)
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0),
-                 0o666)
+    fd = os.open(
+        path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0), 0o666
+    )
     try:
         size = os.fstat(fd).st_size
         if size == 0:
@@ -331,7 +348,7 @@ def journaled(folder):
     (staged, stage_name, a program's log) is named in the journal before it is made and noted once it is made, and
     each takes its name only after the journal holds its size, time and number (replace, publish_new).  Yields
     the journal.  A block inside another on the same folder shares the outer one's journal and leaves it to the outer
-    to close: it had closed it, and the outer's later files went unjournaled (GPT's review of 0.5, C05)."""
+    to close: it had closed it, and the outer's later files went unjournaled."""
     folder = Path(os.path.abspath(folder))
     candidate = _Journal(folder)  # opens nothing until its first line
     with _JOURNALS_LOCK:
@@ -388,7 +405,7 @@ def proofs(folder):
     good = lambda v: isinstance(v, list) and len(v) == 3 and all(number(x) for x in v)
     for line in lines:
         try:
-            entry = loads(line.decode('utf-8'))  # the depth limit every record has (GPT's review of 0.5, C06)
+            entry = loads(line.decode('utf-8'))  # the depth limit every record has
         except ValueError:
             continue
         if not isinstance(entry, dict):
@@ -409,16 +426,15 @@ def proven(folder, path, found=None):
     """Whether the file at `path`, in `folder`, is one the folder's journal proves a run's own: the new file it made
     exclusively under a name it held first, the same file still (its number, noted once it was made), or a file it
     noted as it took its name, unchanged since.  A name noted before the file is made proves nothing alone: making it
-    may then fail on a file someone else has there (GPT's review of 0.5, C01).  Nor does a name noted made prove the
-    file there now: one put in its place since, a copy even, is another file with another number (GPT's re-review of
-    0.5, RR01; the name alone had proved it, on the belief that FluidSynth makes its output anew).  A made file's size
-    and time are not held to, as the run or a program it starts is still writing it.  Every writer of the tools keeps
-    the number of a file made first: FluidSynth -F, FFmpeg -y, Python's open('wb') and shutil.copyfile, measured on
-    NTFS with Python 3.10 and 3.13; what replaces a made file by a rename goes through replace, which notes its stamp.
-    The number is as good as the file system makes it: POSIX has the device and number identify a file among those
-    that exist (IEEE Std 1003.1, <sys/stat.h>), not that a deleted file's number is never given again; NTFS gave 2,000
-    different numbers to 2,000 files made and deleted under one name (our measurement).  `found` is proofs(folder),
-    read once by a caller looking at many files."""
+    may then fail on a file someone else has there.  Nor does a name noted made prove the file there now: one put in its
+    place since, a copy even, is another file with another number.  A made file's size and time are not held to, as the
+    run or a program it starts is still writing it.  Every writer of the tools keeps the number of a file made first:
+    FluidSynth -F, FFmpeg -y, Python's open('wb') and shutil.copyfile, measured on NTFS with Python 3.10 and 3.13; what
+    replaces a made file by a rename goes through replace, which notes its stamp.  The number is as good as the file
+    system makes it: POSIX has the device and number identify a file among those that exist (IEEE Std 1003.1,
+    <sys/stat.h>), not that a deleted file's number is never given again; NTFS gave 2,000 different numbers to 2,000
+    files made and deleted under one name (our measurement).  `found` is proofs(folder), read once by a caller looking
+    at many files."""
     named, stamps = found if found is not None else proofs(folder)
     rel = _rel(folder, path)
     now = stamp(path)
@@ -454,8 +470,13 @@ def strays(folder, keep):
     and the folder's lock aside.  The journal is not read again here: a file adopt proved the run's and could not
     remove (one a program holds open) is listed with those nothing accounts for."""
     folder = Path(folder)
-    return [p for p in tree(folder) if p.name not in (RECORD, JOURNAL) and not (p.parent == folder and is_lock_file(p))
-            and not unchanged(p, keep.get(_rel(folder, p), (-1, -1)))]
+    return [
+        p
+        for p in tree(folder)
+        if p.name not in (RECORD, JOURNAL)
+        and not (p.parent == folder and is_lock_file(p))
+        and not unchanged(p, keep.get(_rel(folder, p), (-1, -1)))
+    ]
 
 
 def drop_journal(folder):
@@ -495,7 +516,7 @@ def _swap(src, dst):
         except PermissionError:
             if os.name != 'nt' or attempt == 4:
                 raise
-            time.sleep(.25)
+            time.sleep(0.25)
 
 
 def publish_new(src, dst):
@@ -503,9 +524,9 @@ def publish_new(src, dst):
     was found free (another run, the user), FileExistsError, and `src` stays for the caller to remove.  os.replace
     would put it in the other's place.  Windows' rename refuses an existing name; on POSIX, where rename replaces, a
     hard link refuses it, then the temporary name goes; a file system without hard links gets the name reserved first
-    (created exclusively), which the new file then replaces (found by GPT Pro's third review of 0.4.0).  `dst` is
-    noted as a file this process wrote (wrote) the moment it holds the new file, before the temporary name goes: a
-    failure to remove that name left a published output unnoted (found by GPT Pro's fifth review of 0.4.0)."""
+    (created exclusively), which the new file then replaces.  `dst` is noted as a file this process wrote (wrote) the
+    moment it holds the new file, before the temporary name goes: a failure to remove that name left a published output
+    unnoted."""
     _publish(src, dst)
 
 
@@ -520,16 +541,16 @@ def _publish(src, dst):
             except PermissionError:  # a virus scanner holding the new file (replace())
                 if attempt == 4:
                     raise
-                time.sleep(.25)
+                time.sleep(0.25)
     try:
         os.link(src, dst)
     except FileExistsError:
         raise
     except OSError:
         # The name reserved (an empty file, created exclusively), then the new file put in its place.  Should that
-        # fail, the reservation goes while it is still this one, empty: it was left under the output's name, which
-        # then looked taken (found by GPT Pro's fourth review of 0.4.0).  A process killed between the two leaves it,
-        # and a later run then finds the name taken and refuses it rather than write over what may be another's.
+        # fail, the reservation goes while it is still this one, empty: it was left under the output's name, which then
+        # looked taken.  A process killed between the two leaves it, and a later run then finds the name taken and
+        # refuses it rather than write over what may be another's.
         fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
         try:
             mine = os.fstat(fd)
@@ -564,8 +585,10 @@ def linked(path):
         return False
     if stat.S_ISLNK(s.st_mode):
         return True
-    return bool(getattr(s, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-                and getattr(s, 'st_reparse_tag', 0) & NAME_SURROGATE)
+    return bool(
+        getattr(s, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        and getattr(s, 'st_reparse_tag', 0) & NAME_SURROGATE
+    )
 
 
 def real_folder(path):
@@ -594,6 +617,7 @@ def lock(fd, wait):
     True when held; False while another process holds it; None where the drive cannot lock files."""
     if os.name == 'nt':
         import msvcrt
+
         while True:
             try:
                 os.lseek(fd, 0, os.SEEK_SET)
@@ -609,6 +633,7 @@ def lock(fd, wait):
                 if not wait:
                     return False
     import fcntl
+
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         return True
@@ -622,10 +647,12 @@ def unlock(fd):
     with contextlib.suppress(OSError):
         if os.name == 'nt':
             import msvcrt
+
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(fd, fcntl.LOCK_UN)
 
 
@@ -641,7 +668,9 @@ def same_file(fd, path):
 def is_lock_file(path):
     """A work lock's file as the tools make it: named work.lock, a regular file, empty (nothing is written to it)."""
     s = lstat(path)
-    return Path(path).name in LOCKS and s is not None and stat.S_ISREG(s.st_mode) and not linked(path) and s.st_size == 0
+    return (
+        Path(path).name in LOCKS and s is not None and stat.S_ISREG(s.st_mode) and not linked(path) and s.st_size == 0
+    )
 
 
 def take(folder, create=True, name=WORK_LOCK):
@@ -706,8 +735,10 @@ def working(folder):
     on without the lock, and clean leaves the folder alone."""
     state, fd = take(folder)
     if state == 'busy':
-        raise ValueError(f'{folder} is in use: a render, round, audition or clean is working in it; wait for it to '
-                         'finish, or write into a new folder')
+        raise ValueError(
+            f'{folder} is in use: a render, round, audition or clean is working in it; wait for it to '
+            'finish, or write into a new folder'
+        )
     try:
         yield state == 'held'
     finally:
@@ -718,8 +749,8 @@ def working(folder):
 def cache_file(cache, *parts):
     """The path of a file a setup keeps under its download cache (`cache`, as the setup resolved it), its folder made:
     refused when a folder on the way down from `cache` is a link.  The patches' folders were made, and the downloads
-    written, wherever a link inside a cache from elsewhere led, before any check of the install's own (the re-review
-    of GPT's security audit of 0.5, N1).  Folders above the cache are the user's own path and may be links."""
+    written, wherever a link inside a cache from elsewhere led, before any check of the install's own.  Folders above
+    the cache are the user's own path and may be links."""
     cache = Path(cache)
     dest = cache.joinpath(*parts)
     no_links(dest.parent, below=cache)
@@ -730,25 +761,29 @@ def cache_file(cache, *parts):
 def real_runtime(runtime):
     """Refuse a runtime folder (given resolved) that holds a link directly in it: a setup makes its folders there by
     name (the downloads, the tools, pylib, the sources and builds), and one that was a link took the downloads and the
-    installed files wherever it led; resolving a folder before the check hid the link from it (GPT's security audit
-    of 0.5, S03).  Deeper, an install places each file only through real folders (place)."""
+    installed files wherever it led; resolving a folder before the check hid the link from it.  Deeper, an install
+    places each file only through real folders (place)."""
     runtime = Path(runtime)
     odd = sorted(p for p in runtime.iterdir() if linked(p)) if real_folder(runtime) else []
     if odd:
-        raise ValueError(f'{odd[0]} is a link; a setup installs only into real folders of its runtime (--archive-cache '
-                         'names another place for the downloads)')
+        raise ValueError(
+            f'{odd[0]} is a link; a setup installs only into real folders of its runtime (--archive-cache '
+            'names another place for the downloads)'
+        )
 
 
 @contextlib.contextmanager
 def installing(folder):
     """Hold a runtime folder while a setup installs into it (bootstrap.py, fetch_soundbanks.py), by the lock a render
     holds on its folder (take): a second setup started meanwhile is refused at once.  Two at once each read the folder's
-    record before the other wrote it, and each set aside what it found at a name (GPT's security audit of 0.5, S05).
-    Where the drive cannot lock files the setup goes on without the lock."""
+    record before the other wrote it, and each set aside what it found at a name. Where the drive cannot lock files the
+    setup goes on without the lock."""
     state, fd = take(folder)
     if state == 'busy':
-        raise ValueError(f'{folder} is in use: another setup (bootstrap.py or fetch_soundbanks.py) is installing into '
-                         'it; run this one when that has finished')
+        raise ValueError(
+            f'{folder} is in use: another setup (bootstrap.py or fetch_soundbanks.py) is installing into '
+            'it; run this one when that has finished'
+        )
     try:
         yield state == 'held'
     finally:
@@ -791,8 +826,8 @@ def _opened(fd):
     return fd
 
 
-# A new file's own name holds the first TEMP_STEM characters of its destination's, not all of it (0.9 step 1): with
-# the whole name these were the longest paths below a piece (a receipt in a cache entry was written as
+# A new file's own name holds the first TEMP_STEM characters of its destination's, not all of it: with the whole name
+# these were the longest paths below a piece (a receipt in a cache entry was written as
 # .fluidsynth_take_1_1.process.json.<12 hex>.part, 52 characters; our measurement), and the name is only there to tell a
 # reader of the folder what was being written.  What makes it the run's own is its random part and the journal.
 TEMP_STEM = 16
@@ -872,8 +907,8 @@ def staged_path(dest, suffix='.part', new=False):
 def loads(text):
     """json.loads, refusing as ValueError a document nested more than MAX_DEPTH levels deep, or deeper than Python
     parses (json raises RecursionError): a record, a project or a report someone else made is refused with a reason,
-    not a crash (found by the stress test of 0.4.0; the depth limit by CI on Python 3.14).  The depth is measured a
-    level at a time, without recursion: about a quarter of a second for a project of 500,000 notes."""
+    not a crash.  The depth is measured a level at a time, without recursion: about a quarter of a second for a project
+    of 500,000 notes."""
     try:
         value = json.loads(text)
     except RecursionError:
@@ -889,29 +924,26 @@ def loads(text):
 
 def read_json(path, limit=None):
     """The JSON in a regular file someone else may have made (a report, a receipt, a record), refused as ValueError
-    where it is a link or larger than `limit` (MAX_RECORD by default) before any of it is read, or nested too deeply
-    (found by GPT Pro's third review of 0.4.0: the limits did not reach every reader)."""
+    where it is a link or larger than `limit` (MAX_RECORD by default) before any of it is read, or nested too deeply."""
     path = Path(path)
     s = lstat(path)
     if s is None:
         missing = FileNotFoundError(f'{path} is not there')
-        missing.named = str(path)   # for path_limit_hint (setting filename would change the error's text)
+        missing.named = str(path)  # for path_limit_hint (setting filename would change the error's text)
         raise missing
     if not stat.S_ISREG(s.st_mode) or linked(path):
         raise ValueError(f'{path} is no regular file (a link or a folder): it is not read')
     if s.st_size > (MAX_RECORD if limit is None else limit):
         raise ValueError(f'{path} is {s.st_size} bytes, more than a record of the tools is: it is not read')
     # As bytes: json takes UTF-8 with or without a byte order mark, UTF-16 and UTF-32 (RFC 8259, 8.1, lets a parser
-    # ignore the mark), as Windows PowerShell 5.1 writes them (0.8 step 2.2); the tools write UTF-8 without one.
+    # ignore the mark), as Windows PowerShell 5.1 writes them; the tools write UTF-8 without one.
     return loads(path.read_bytes())
-
 
 
 def read_object(path, what, limit=None, needs=()):
     """read_json for a document that must be a JSON object (a spec, a manifest, a configuration) holding the fields
     `needs` names, as (key, type, what it holds): anything else is refused with what it should be (a list there, or an
-    object without the field the command reads first, stopped it with a traceback; found by GPT Pro's fifth review of
-    0.4.0)."""
+    object without the field the command reads first, stopped it with a traceback)."""
     value = read_json(path, limit)
     if not isinstance(value, dict):
         raise ValueError(f'{path}: {what} is a JSON object, not {type(value).__name__}')
@@ -926,16 +958,20 @@ def check_config_path(path, flag):
     if occupied(path):
         raise ValueError(f'{flag} {path} exists; choose a new path for the configuration')
     if Path(path).name == RECORD:
-        raise ValueError(f'{flag} names {RECORD}, the records the tools keep; choose another name for the configuration')
+        raise ValueError(
+            f'{flag} names {RECORD}, the records the tools keep; choose another name for the configuration'
+        )
 
 
 def save_config(path, config, flag):
     """An installer's configuration, written last: only where nothing has taken the path since the install began (a
     bank or a record the install put there, which a configuration written over left broken), and never over what
-    takes it meanwhile (publish_new).  Found by GPT Pro's third review of 0.4.0."""
+    takes it meanwhile (publish_new)."""
     if occupied(path):
-        raise ValueError(f'{flag} {path} now holds a file the install put there; everything else is installed: run it '
-                         f'again with a {flag} of its own')
+        raise ValueError(
+            f'{flag} {path} now holds a file the install put there; everything else is installed: run it '
+            f'again with a {flag} of its own'
+        )
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     write_json(Path(path).resolve(), config, new=True)
 
@@ -950,7 +986,7 @@ def _record_value(record):
     if not regular_file(record) or lstat(record).st_size > MAX_RECORD:
         return None
     try:
-        value = loads(Path(record).read_bytes())   # as bytes, as read_json reads a record (the review of 0.8.0)
+        value = loads(Path(record).read_bytes())  # as bytes, as read_json reads a record
     except (OSError, ValueError):
         return None
     return value if isinstance(value, dict) and value.get('kind') == KIND else None
@@ -959,10 +995,11 @@ def _record_value(record):
 def stamp(path):
     """What a record keeps of a file the tools wrote: its size, modification time and file number (st_ino), or None for
     anything but a regular file.  The number tells the file from a copy put in its place since, which can keep the size
-    and time (a backup restored, shutil.copy2): size and time alone took such a copy for the tools' file (found by GPT
-    Pro's sixth review of 0.4.0)."""
+    and time (a backup restored, shutil.copy2): size and time alone took such a copy for the tools' file."""
     s = lstat(path)
-    return [s.st_size, s.st_mtime_ns, s.st_ino] if s is not None and stat.S_ISREG(s.st_mode) and not linked(path) else None
+    return (
+        [s.st_size, s.st_mtime_ns, s.st_ino] if s is not None and stat.S_ISREG(s.st_mode) and not linked(path) else None
+    )
 
 
 def recorded(folder):
@@ -971,7 +1008,9 @@ def recorded(folder):
     no proof (unchanged)."""
     value = _record_value(Path(folder) / RECORD)
     listed = value.get('files') if value else None
-    good = lambda v: isinstance(v, list) and len(v) in (2, 3) and all(isinstance(x, int) and not isinstance(x, bool) for x in v)
+    good = lambda v: (
+        isinstance(v, list) and len(v) in (2, 3) and all(isinstance(x, int) and not isinstance(x, bool) for x in v)
+    )
     return {k: v for k, v in listed.items() if good(v)} if isinstance(listed, dict) else {}
 
 
@@ -989,8 +1028,7 @@ def register(folder, paths):
     files.json there that is no record of the tools (another program's, the user's, a link) is renamed aside first, kept
     and never written over; returns that name, or None."""
     # A relative path is the caller's, from the working folder, as every caller builds it (folder / name): a round or a
-    # review given a relative --output recorded nothing when it was taken from `folder` instead (found by the stress
-    # test of 0.4.0).
+    # review given a relative --output recorded nothing when it was taken from `folder` instead.
     folder = Path(os.path.abspath(folder))
     moved = aside(folder / RECORD) if occupied(folder / RECORD) and not is_record(folder / RECORD) else None
     listed = recorded(folder)
@@ -1045,8 +1083,8 @@ def tree(folder, skip=()):
 def register_tree(folder, skip=(), keep=None):
     """Record the files under `folder` (but the folders in `skip`, which keep their own records) that this process
     wrote (wrote), and those `keep` (the record of a run resumed) listed and that are unchanged since.  Anything else
-    there is not the tools': a file saved into the folder while the run worked in it was recorded, and clean removed
-    it (found by a probe of 0.4.0); one the user changed between a run and its resume stays the user's."""
+    there is not the tools': a file saved into the folder while the run worked in it was recorded, and clean removed it;
+    one the user changed between a run and its resume stays the user's."""
     folder = Path(folder)
     paths = []
     for p in tree(folder, skip):
@@ -1065,8 +1103,7 @@ def remove_own(folder):
     unchanged, then the record and the folders left empty, the folder itself last.  Anything else (a file someone put
     there, one changed since, a link) stays, with the record, and False is returned, as it is while another run holds
     the folder; True once the folder is gone.  For a run that takes its own failed output away, as an audition does to
-    render again with a longer tail: it removed the whole folder, whatever was in it (found by GPT Pro's fifth review of
-    0.4.0)."""
+    render again with a longer tail: it removed the whole folder, whatever was in it."""
     folder = Path(folder)
     if not real_folder(folder):
         return not occupied(folder)
@@ -1084,10 +1121,17 @@ def remove_own(folder):
             if (entry is not None and unchanged(p, entry)) or proven(folder, p, found):
                 with contextlib.suppress(FileNotFoundError):
                     p.unlink()
-        if [p for p in tree(folder) if not (is_record(p) or is_journal(p)) and not (p.parent == folder and is_lock_file(p))] + links_in(folder):
+        if [
+            p
+            for p in tree(folder)
+            if not (is_record(p) or is_journal(p)) and not (p.parent == folder and is_lock_file(p))
+        ] + links_in(folder):
             return False
-        for p in tree(folder):  # the records as found; and the lock's file where none is held (the lock held goes on release)
-            if ((is_record(p) or is_journal(p)) and stamp(p) == records.get(p)) or (fd is None and p.parent == folder and is_lock_file(p)):
+        # the records as found; and the lock's file where none is held (the lock held goes on release)
+        for p in tree(folder):
+            if ((is_record(p) or is_journal(p)) and stamp(p) == records.get(p)) or (
+                fd is None and p.parent == folder and is_lock_file(p)
+            ):
                 with contextlib.suppress(OSError):
                     p.unlink()
     finally:
@@ -1125,10 +1169,10 @@ def aside(path):
 def _move_new(src, dst):
     """Rename `src` (a file, a folder or a link) to `dst`, which nothing may hold: FileExistsError where something has
     taken the name since it was seen free.  os.replace put `src` in its place: of two setups setting a file aside in the
-    same second, the second moved the first's new file over the user's, the only copy (GPT's security audit of 0.5,
-    S05).  Windows' rename refuses an existing name.  POSIX's replaces one, so the name is reserved first, made
-    exclusively (a folder for a folder, mkdir(2); an empty file otherwise, open(2) with O_EXCL), and rename(2) then
-    puts `src` in the reservation's place; should that fail, the reservation goes while it is still this one, empty."""
+    same second, the second moved the first's new file over the user's, the only copy.  Windows' rename refuses an
+    existing name.  POSIX's replaces one, so the name is reserved first, made exclusively (a folder for a folder,
+    mkdir(2); an empty file otherwise, open(2) with O_EXCL), and rename(2) then puts `src` in the reservation's place;
+    should that fail, the reservation goes while it is still this one, empty."""
     if os.name == 'nt':
         for attempt in range(5):
             try:
@@ -1136,7 +1180,7 @@ def _move_new(src, dst):
             except PermissionError:  # a virus scanner holding the file (replace()); FileExistsError is not one
                 if attempt == 4:
                     raise
-                time.sleep(.25)
+                time.sleep(0.25)
     folder = stat.S_ISDIR(os.lstat(src).st_mode)
     if folder:
         os.mkdir(dst, 0o700)

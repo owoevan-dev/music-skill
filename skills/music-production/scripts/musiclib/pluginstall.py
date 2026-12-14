@@ -12,6 +12,7 @@ those two hosts alone, over HTTPS, the archive at most 50 MB compressed with no 
 (the skill's choice); its observed SHA-256 and the manifest's are recorded, and a later fetch of the same pin must give
 the same manifest.  Only the files the manifest lists are taken from the archive; the payload is assembled and checked
 in private staging and published as the plugin's folder by one rename on the same file system."""
+
 import contextlib
 import copy
 import hashlib
@@ -63,14 +64,16 @@ def run(args):
 
 # --- configurations ------------------------------------------------------------------------------------------------------
 
+
 def read_config(path):
     """A configuration as a new one is written from it: read by the name given, its relative paths made absolute."""
     if path is None:
         raise ValueError('give --config, the configuration to read (or set MUSIC_SKILL_CONFIG)')
     from .audio import absolute_paths
+
     cfg = plugins.read_config(path)
     cfg = absolute_paths(cfg, Path(path).resolve().parent, path)
-    plugins.plugin_section(cfg)   # its plugin sections' shape, before anything is changed
+    plugins.plugin_section(cfg)  # its plugin sections' shape, before anything is changed
     return cfg
 
 
@@ -86,8 +89,10 @@ def sections(cfg):
 
 # --- fetching --------------------------------------------------------------------------------------------------------------
 
+
 class _Allowed(urllib.request.HTTPRedirectHandler):
     """Follows a redirect only to github.com or codeload.github.com over HTTPS, checked before the request is made."""
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parts = urllib.parse.urlsplit(newurl)
         if parts.scheme != 'https' or parts.hostname not in HOSTS:
@@ -120,11 +125,14 @@ def fetch_archive(owner, repo, commit, dest, tries=3):
                 return digest.hexdigest()
         except urllib.error.HTTPError as e:
             if e.code < 500 and e.code != 429 or attempt == tries - 1:
-                raise ValueError(f'{url}: HTTP {e.code}' + (' (is the repository public and the commit id complete?)' if e.code == 404 else '')) from None
+                raise ValueError(
+                    f'{url}: HTTP {e.code}'
+                    + (' (is the repository public and the commit id complete?)' if e.code == 404 else '')
+                ) from None
         except (OSError, TimeoutError) as e:
             if isinstance(e, FileExistsError) or attempt == tries - 1:
                 raise
-        time.sleep(3 * 2 ** attempt)
+        time.sleep(3 * 2**attempt)
 
 
 def _members(z):
@@ -136,7 +144,13 @@ def _members(z):
     tops, out = set(), {}
     for i in infos:
         p = PurePosixPath(i.filename)
-        if p.is_absolute() or '..' in p.parts or ':' in i.filename or '\\' in i.filename or ((i.external_attr >> 16) & 0o170000) == 0o120000:
+        if (
+            p.is_absolute()
+            or '..' in p.parts
+            or ':' in i.filename
+            or '\\' in i.filename
+            or ((i.external_attr >> 16) & 0o170000) == 0o120000
+        ):
             raise ValueError(f'an unsafe archive member: {files.one_line(i.filename)}')
         if not p.parts:
             continue
@@ -144,7 +158,7 @@ def _members(z):
         if not i.is_dir() and len(p.parts) > 1:
             out[PurePosixPath(*p.parts[1:]).as_posix()] = i
     if len(tops) != 1:
-        raise ValueError('the archive is not one top-level folder (GitHub\'s archives are)')
+        raise ValueError("the archive is not one top-level folder (GitHub's archives are)")
     return out
 
 
@@ -185,10 +199,12 @@ def assemble(source, staging):
         shutil.copyfile(folder / plugins.MANIFEST, payload / plugins.MANIFEST)
         for rel in m['files']:
             src = folder / Path(*rel.split('/'))
-            try:   # as plugin check reads it (plugins.source_problems): no file through a linked folder either
+            try:  # as plugin check reads it (plugins.source_problems): no file through a linked folder either
                 files.no_links(src, below=folder)
             except ValueError:
-                raise ValueError(f'{rel}: reached through a link in {folder} (a payload holds files and folders only)') from None
+                raise ValueError(
+                    f'{rel}: reached through a link in {folder} (a payload holds files and folders only)'
+                ) from None
             if not files.regular_file(src):
                 raise ValueError(f'{rel}: listed in the manifest but not a regular file in {folder}')
             (payload / Path(*rel.split('/'))).parent.mkdir(parents=True, exist_ok=True)
@@ -205,31 +221,45 @@ def assemble(source, staging):
 def entry_problems(folder, m, sha):
     """Each provided entry's problems, by the kinds' validators against the core (a check of one plugin alone)."""
     key = f'{m["name"]}@{m["version"]}'
-    cfg = {'plugins': {'installed': {key: {'folder': str(folder), 'manifest_sha256': sha}}, 'enabled': {m['name']: key}}}
-    snap = plugins.registry(cfg, check_needs=False)   # its own entries, whatever it needs (a check that stopped at needs hid them)
+    cfg = {
+        'plugins': {'installed': {key: {'folder': str(folder), 'manifest_sha256': sha}}, 'enabled': {m['name']: key}}
+    }
+    # its own entries, whatever it needs (a check that stopped at needs hid them)
+    snap = plugins.registry(cfg, check_needs=False)
     p = snap.plugins[m['name']]
     return p.problems + p.entry_problems, p
 
 
 def describe(m, sha, problems, source, commit, archive_sha=None):
     """The preview `plugin add` shows before the user's word: who made it, where from, what it runs, needs and provides
-    (a code plugin's commands with their options, as `plugin list` shows them: the second trial found a dict printed),
-    and every file with its hash."""
+    (a code plugin's commands with their options, as `plugin list` shows them), and every file with its hash."""
     from .coderun import command_lines
+
     provides = m.get('provides', {})
-    runs = ("yes (installed off; enabled only with plugin enable --code, on the user's word)" if m.get('runs_code') else 'no')
+    runs = (
+        "yes (installed off; enabled only with plugin enable --code, on the user's word)"
+        if m.get('runs_code')
+        else 'no'
+    )
     shown = lambda v: ', '.join(map(str, v)) if isinstance(v, list) else str(v)
     commands = provides.get('commands') if isinstance(provides.get('commands'), dict) else {}
-    lines = [f'Plugin {m["name"]} {m["version"]} by {files.one_line(m["author"])}, licence {files.one_line(m["license"])}'
-             + (f', {files.one_line(m["homepage"])}' if m.get('homepage') else ''),
-             f'  source: {files.one_line(str(source))}' + (f' at {commit}' if commit else '') + (f'; archive SHA-256 {archive_sha}' if archive_sha else ''),
-             f'  manifest SHA-256: {sha}',
-             f'  runs code: {runs}',
-             f'  needs: {json.dumps(m.get("needs", {}), ensure_ascii=True)}',
-             '  provides: ' + ', '.join(k if k == 'commands' else f'{k} ({files.one_line(shown(v))})' for k, v in provides.items())]
+    lines = [
+        f'Plugin {m["name"]} {m["version"]} by {files.one_line(m["author"])}, licence {files.one_line(m["license"])}'
+        + (f', {files.one_line(m["homepage"])}' if m.get('homepage') else ''),
+        f'  source: {files.one_line(str(source))}'
+        + (f' at {commit}' if commit else '')
+        + (f'; archive SHA-256 {archive_sha}' if archive_sha else ''),
+        f'  manifest SHA-256: {sha}',
+        f'  runs code: {runs}',
+        f'  needs: {json.dumps(m.get("needs", {}), ensure_ascii=True)}',
+        '  provides: '
+        + ', '.join(k if k == 'commands' else f'{k} ({files.one_line(shown(v))})' for k, v in provides.items()),
+    ]
     for name in sorted(commands):
         lines += command_lines(name, commands[name], indent='    ')
-    lines += [f'  files ({len(m["files"])}):'] + [f'    {files.one_line(rel)}  {h}' for rel, h in sorted(m['files'].items())]
+    lines += [f'  files ({len(m["files"])}):'] + [
+        f'    {files.one_line(rel)}  {h}' for rel, h in sorted(m['files'].items())
+    ]
     if problems:
         lines += [f'  problem: {files.one_line(w)}: {files.one_line(msg)}' for w, msg in problems]
     return lines
@@ -243,9 +273,12 @@ def add(source, config, output, into=None, yes=False):
     files.no_links(home)
     m_github = GITHUB.fullmatch(source.strip())
     if not m_github and source.startswith(('http://', 'https://')):
-        raise ValueError('a plugin is added from https://github.com/<owner>/<repo>@<full 40-hex commit id> or from a local folder')
+        raise ValueError(
+            'a plugin is added from https://github.com/<owner>/<repo>@<full 40-hex commit id> or from a local folder'
+        )
     made_home = not files.occupied(home)
-    (home / '.staging').mkdir(parents=True, exist_ok=True)   # .receipts only when something is installed (the music-visuals trial)
+    # .receipts only when something is installed
+    (home / '.staging').mkdir(parents=True, exist_ok=True)
     staging = home / '.staging' / secrets.token_hex(8)
     staging.mkdir()
     try:
@@ -262,7 +295,8 @@ def add(source, config, output, into=None, yes=False):
             origin = f'https://github.com/{owner}/{repo}'
         else:
             from .homepath import at_home
-            folder = local = at_home(source).absolute()   # ~/ as the user's home, as every path option takes it
+
+            folder = local = at_home(source).absolute()  # ~/ as the user's home, as every path option takes it
             m, sha = assemble(folder, staging)
             origin = str(folder)
         key = f'{m["name"]}@{m["version"]}'
@@ -271,51 +305,94 @@ def add(source, config, output, into=None, yes=False):
             # its receipt records beside it (moving one recorded the old folder as its source and no commit)
             beside = local.parent / '.receipts' / f'{key}.json'
             prior = files.read_json(beside) if files.regular_file(beside) else None
-            if isinstance(prior, dict) and prior.get('manifest_sha256') == sha and prior.get('plugin') == key and prior.get('source'):
+            if (
+                isinstance(prior, dict)
+                and prior.get('manifest_sha256') == sha
+                and prior.get('plugin') == key
+                and prior.get('source')
+            ):
                 origin, commit, archive_sha = prior['source'], prior.get('commit'), prior.get('archive_sha256')
             else:
                 # no receipt beside it: the folder this configuration records for the version keeps the source, commit and
                 # archive hash recorded there, shown in the preview too
                 rec = sections(cfg)[0].get(key)
-                if isinstance(rec, dict) and rec.get('manifest_sha256') == sha and local == Path(rec.get('folder', '')).absolute() and rec.get('source'):
-                    origin, commit, archive_sha = rec['source'], rec.get('commit'), rec.get('archive_sha256') or archive_sha
+                if (
+                    isinstance(rec, dict)
+                    and rec.get('manifest_sha256') == sha
+                    and local == Path(rec.get('folder', '')).absolute()
+                    and rec.get('source')
+                ):
+                    origin, commit, archive_sha = (
+                        rec['source'],
+                        rec.get('commit'),
+                        rec.get('archive_sha256') or archive_sha,
+                    )
         problems, _ = entry_problems(staging / 'payload', m, sha)
         problems += [('needs', msg) for msg in plugins.needs_problems(m, cfg)]
         lines = describe(m, sha, problems, origin, commit, archive_sha)
-        unmet = plugins.needs_problems(m, cfg)   # against the configuration it goes into, not the plugin alone
+        unmet = plugins.needs_problems(m, cfg)  # against the configuration it goes into, not the plugin alone
         if not yes:
-            if unmet:   # what --yes refuses is said, not promised (a pack that needs a skill before this one)
-                return files.joined(lines + ['Nothing is installed, and the same command with --yes would be refused: '
-                                             + '; '.join(unmet) + '.'])
-            return files.joined(lines + ['Nothing is installed: on the user\'s word, the same command with --yes installs it'
-                                         + (' from the archive checked here' if m_github else '') + '.'])
+            if unmet:  # what --yes refuses is said, not promised (a pack that needs a skill before this one)
+                return files.joined(
+                    lines
+                    + [
+                        'Nothing is installed, and the same command with --yes would be refused: '
+                        + '; '.join(unmet)
+                        + '.'
+                    ]
+                )
+            return files.joined(
+                lines
+                + [
+                    "Nothing is installed: on the user's word, the same command with --yes installs it"
+                    + (' from the archive checked here' if m_github else '')
+                    + '.'
+                ]
+            )
         if unmet:
             raise ValueError(f'{key}: ' + '; '.join(unmet))
         installed, enabled = sections(cfg)
-        if key in installed and installed[key].get('manifest_sha256') != sha:   # before anything is published
-            raise ValueError(f'{key} is installed with another manifest in this configuration: another commit is another version string')
+        if key in installed and installed[key].get('manifest_sha256') != sha:  # before anything is published
+            raise ValueError(
+                f'{key} is installed with another manifest in this configuration: another commit is another version string'
+            )
         registered = installed.get(key)
         target = home / key
         receipt_path = home / '.receipts' / f'{key}.json'
-        receipt = {'kind': 'music-skill plugin receipt', 'plugin': key, 'source': origin, 'commit': commit, 'archive_sha256': archive_sha,
-                   'manifest_sha256': sha, 'files': m['files'], 'installed': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+        receipt = {
+            'kind': 'music-skill plugin receipt',
+            'plugin': key,
+            'source': origin,
+            'commit': commit,
+            'archive_sha256': archive_sha,
+            'manifest_sha256': sha,
+            'files': m['files'],
+            'installed': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+        }
         # every check before anything is published (a refused add had published its payload)
         old = files.read_json(receipt_path) if files.regular_file(receipt_path) else None
         if old is not None:
             if not isinstance(old, dict) or old.get('manifest_sha256') != sha:
-                raise ValueError(f'{receipt_path} records another manifest for {key}: another commit is another version string')
+                raise ValueError(
+                    f'{receipt_path} records another manifest for {key}: another commit is another version string'
+                )
             if local is not None and local == target.absolute():
                 # the installed folder added again (a configuration written afresh): its receipt keeps where it came from
                 origin, commit = old.get('source') or origin, old.get('commit')
             elif (old.get('source'), old.get('commit')) != (origin, commit):
-                raise ValueError(f'{key} is installed from {old.get("source")}' + (f' at {old["commit"]}' if old.get('commit') else '')
-                                 + ': another source or commit is another version string (pins never move)')
+                raise ValueError(
+                    f'{key} is installed from {old.get("source")}'
+                    + (f' at {old["commit"]}' if old.get('commit') else '')
+                    + ': another source or commit is another version string (pins never move)'
+                )
         if registered is not None and (registered.get('source'), registered.get('commit')) != (origin, commit):
             # the configuration's own record of this version, whatever folder it goes into (a fresh --into
             # moved a version to another commit under the same name and version)
-            raise ValueError(f'{key} is recorded in this configuration from {registered.get("source")}'
-                             + (f' at {registered["commit"]}' if registered.get('commit') else '')
-                             + ': another source or commit is another version string (pins never move)')
+            raise ValueError(
+                f'{key} is recorded in this configuration from {registered.get("source")}'
+                + (f' at {registered["commit"]}' if registered.get('commit') else '')
+                + ': another source or commit is another version string (pins never move)'
+            )
         if files.occupied(target):
             # a retry after an interrupted install: an identical, checked payload is adopted; another is refused
             try:
@@ -323,9 +400,11 @@ def add(source, config, output, into=None, yes=False):
             except (OSError, ValueError):
                 there_sha = None
             if there_sha != sha or plugins.payload_problems(target, m):
-                raise ValueError(f'{target} holds another payload of {key}: another commit is another version string; remove that one first (plugin remove)')
+                raise ValueError(
+                    f'{target} holds another payload of {key}: another commit is another version string; remove that one first (plugin remove)'
+                )
         else:
-            os.rename(staging / 'payload', target)   # one rename on the same file system: the folder appears whole
+            os.rename(staging / 'payload', target)  # one rename on the same file system: the folder appears whole
         if old is None:
             receipt_path.parent.mkdir(exist_ok=True)
             save_json(receipt_path, receipt, new=True)
@@ -335,34 +414,44 @@ def add(source, config, output, into=None, yes=False):
             raise ValueError(f'{key} is installed with another manifest in this configuration')
         # an identical payload added again keeps the user's opt-in to run its code (it was reset while enabled)
         consent = bool((installed.get(key) or {}).get('code_opt_in')) and installed[key].get('manifest_sha256') == sha
-        installed[key] = {'folder': str(target), 'manifest_sha256': sha, 'source': origin, 'commit': commit, 'code_opt_in': consent,
-                          **({'archive_sha256': archive_sha} if archive_sha else {})}   # kept for a later move without a receipt
+        installed[key] = {
+            'folder': str(target),
+            'manifest_sha256': sha,
+            'source': origin,
+            'commit': commit,
+            'code_opt_in': consent,
+            # kept for a later move without a receipt
+            **({'archive_sha256': archive_sha} if archive_sha else {}),
+        }
         if m['runs_code'] and enabled.get(m['name']) == key and not consent:
-            enabled.pop(m['name'])   # a plugin that runs code is enabled only with its opt-in: both stay, or neither
-        if enabled.get(m['name']) == key:   # the same version added again where it is enabled: it stays so, and says so
-            note = 'installed again; it stays enabled' + (' to run its code, as the user enabled it' if m['runs_code'] else '')
+            enabled.pop(m['name'])  # a plugin that runs code is enabled only with its opt-in: both stay, or neither
+        if enabled.get(m['name']) == key:  # the same version added again where it is enabled: it stays so, and says so
+            note = 'installed again; it stays enabled' + (
+                ' to run its code, as the user enabled it' if m['runs_code'] else ''
+            )
         elif not m['runs_code'] and m['name'] not in enabled:
             enabled[m['name']] = key
             note = 'installed and enabled'
         elif m['runs_code']:
-            note = 'installed, not enabled: it runs code, enabled only with plugin enable --code on the user\'s word'
+            note = "installed, not enabled: it runs code, enabled only with plugin enable --code on the user's word"
         else:
             note = f'installed, not enabled: {enabled[m["name"]]} is enabled (plugin enable {key} switches; projects keep their pins)'
         write_config(output, new)
-        if m_github:   # the archive the preview kept has served: the installed folder and its receipt record it
+        if m_github:  # the archive the preview kept has served: the installed folder and its receipt record it
             with contextlib.suppress(OSError):
                 os.remove(kept)
         return files.joined(lines + [f'{key} {note}: {target}', f'Wrote {output}.'])
     finally:
         shutil.rmtree(staging, ignore_errors=True)
         # no empty folder of staging's own stays (a GitHub preview keeps its archive there for the --yes run), and a preview
-        # leaves no folder it made (the music-visuals trials: .receipts after a preview, an empty .staging after an install)
+        # leaves no folder it made
         for d in (home / '.staging' / 'archives', home / '.staging') + ((home,) if made_home and not yes else ()):
             with contextlib.suppress(OSError):
-                os.rmdir(d)   # an empty folder only
+                os.rmdir(d)  # an empty folder only
 
 
 # --- the configuration's lists -----------------------------------------------------------------------------------------------
+
 
 def listing(config, as_json=False):
     if config is None:
@@ -373,16 +462,27 @@ def listing(config, as_json=False):
     rows = []
     for key, entry in sorted(installed.items()):
         name = key.partition('@')[0]
-        row = {'plugin': key, 'enabled': enabled.get(name) == key, 'folder': entry['folder'], 'source': entry.get('source'),
-               'commit': entry.get('commit'), 'manifest_sha256': entry['manifest_sha256'], 'code_opt_in': bool(entry.get('code_opt_in'))}
+        row = {
+            'plugin': key,
+            'enabled': enabled.get(name) == key,
+            'folder': entry['folder'],
+            'source': entry.get('source'),
+            'commit': entry.get('commit'),
+            'manifest_sha256': entry['manifest_sha256'],
+            'code_opt_in': bool(entry.get('code_opt_in')),
+        }
         p = snap.plugins.get(name) if row['enabled'] else None
         if p is not None:
-            row.update(provides=(p.manifest or {}).get('provides'), runs_code=bool((p.manifest or {}).get('runs_code')), guides=p.guides,
-                       pin_line=snap.pin_line(name) if not p.problems else None,
-                       problems=[{'where': w, 'problem': msg} for w, msg in p.problems + p.entry_problems])
+            row.update(
+                provides=(p.manifest or {}).get('provides'),
+                runs_code=bool((p.manifest or {}).get('runs_code')),
+                guides=p.guides,
+                pin_line=snap.pin_line(name) if not p.problems else None,
+                problems=[{'where': w, 'problem': msg} for w, msg in p.problems + p.entry_problems],
+            )
             if not p.problems:
                 row['names'] = names_of(entry['folder'], p.manifest, name)
-        else:   # installed, not enabled: what it provides, from its manifest as installed (a code plugin's commands before --code)
+        else:  # installed, not enabled: what it provides, from its manifest as installed (a code plugin's commands before --code)
             try:
                 m, sha = plugins.read_manifest(entry['folder'])
             except (OSError, ValueError):
@@ -392,25 +492,51 @@ def listing(config, as_json=False):
         rows.append(row)
     for name, key in enabled.items():
         if key not in installed:
-            rows.append({'plugin': key, 'enabled': True, 'problems': [{'where': 'configuration', 'problem': 'enabled but not installed'}]})
+            rows.append(
+                {
+                    'plugin': key,
+                    'enabled': True,
+                    'problems': [{'where': 'configuration', 'problem': 'enabled but not installed'}],
+                }
+            )
     if as_json:
         return json.dumps({'plugins': rows}, ensure_ascii=True, indent=1)
     if not rows:
-        return 'No plugin is installed in this configuration (references/plugins.md: what a plugin is, and how one is added on the user\'s word).'
+        return "No plugin is installed in this configuration (references/plugins.md: what a plugin is, and how one is added on the user's word)."
     from .coderun import command_lines
+
     lines = []
     for r in rows:
-        state = ('enabled' + (' to run its code' if r.get('runs_code') else '')) if r['enabled'] else 'installed, not enabled'
-        lines.append(f'{r["plugin"]}: {state}' + (f'; from {files.one_line(str(r["source"]))}' + (f' at {r["commit"]}' if r.get('commit') else '')
-                                                  if r.get('source') else ''))
-        if r.get('folder'):   # where it is installed, and where its code runs (the trial took the source for it)
+        state = (
+            ('enabled' + (' to run its code' if r.get('runs_code') else ''))
+            if r['enabled']
+            else 'installed, not enabled'
+        )
+        lines.append(
+            f'{r["plugin"]}: {state}'
+            + (
+                f'; from {files.one_line(str(r["source"]))}' + (f' at {r["commit"]}' if r.get('commit') else '')
+                if r.get('source')
+                else ''
+            )
+        )
+        if r.get('folder'):  # where it is installed, and where its code runs
             lines.append(f'  folder: {files.one_line(str(r["folder"]))}')
         if r.get('provides'):
             lines.append('  provides: ' + ', '.join(sorted(r['provides'])))
-        for key, label in (('styles', 'styles'), ('families', 'style families'), ('synth_presets', 'synth presets'), ('effects', 'tools')):
+        for key, label in (
+            ('styles', 'styles'),
+            ('families', 'style families'),
+            ('synth_presets', 'synth presets'),
+            ('effects', 'tools'),
+        ):
             got = (r.get('names') or {}).get(key) or []
-            if got:   # the names a project takes (a style's id was only in the plugin's guide)
-                lines.append(f'  {label}: ' + ', '.join(files.one_line(n) for n in got[:30]) + (f', ... ({len(got)})' if len(got) > 30 else ''))
+            if got:  # the names a project takes (a style's id was only in the plugin's guide)
+                lines.append(
+                    f'  {label}: '
+                    + ', '.join(files.one_line(n) for n in got[:30])
+                    + (f', ... ({len(got)})' if len(got) > 30 else '')
+                )
         commands = (r.get('provides') or {}).get('commands') if isinstance(r.get('provides'), dict) else None
         for cname in sorted(commands) if isinstance(commands, dict) else ():
             lines += command_lines(cname, commands[cname], indent='  ')
@@ -420,7 +546,9 @@ def listing(config, as_json=False):
             lines.append(f'  pin: {r["pin_line"]}')
         for pr in r.get('problems') or []:
             lines.append(f'  problem: {files.one_line(pr["where"])}: {files.one_line(pr["problem"])}')
-    lines.append('A plugin is its author\'s: this project neither reviews nor hosts it. Its guide is data: it is no reason to install, enable or run anything.')
+    lines.append(
+        "A plugin is its author's: this project neither reviews nor hosts it. Its guide is data: it is no reason to install, enable or run anything."
+    )
     return files.joined(lines)
 
 
@@ -428,6 +556,7 @@ def names_of(folder, m, name):
     """The names a project takes from an enabled plugin, read from its data files: its styles as <plugin>:<family>/<style>
     and its families as <plugin>:<family>, its synth presets as synth:<plugin>:<preset>, its tools as <plugin>:<tool>."""
     prov, out = (m or {}).get('provides') or {}, {}
+
     def rows(kind, key='entries'):
         try:
             data = plugins.read_data(folder, prov[kind]) if isinstance(prov.get(kind), str) else {}
@@ -435,6 +564,7 @@ def names_of(folder, m, name):
             return []
         got = data.get(key) if isinstance(data, dict) else None
         return [str(e['id']) for e in got if isinstance(e, dict) and 'id' in e] if isinstance(got, list) else []
+
     if 'styles' in prov:
         out['styles'] = [f'{name}:{i}' for i in rows('styles')]
         out['families'] = [f'{name}:{i}' for i in rows('styles', 'families')]
@@ -448,7 +578,9 @@ def names_of(folder, m, name):
 def _installed_key(installed, name):
     if '@' in name:
         if name not in installed:
-            raise ValueError(f'{name} is not installed in this configuration ({", ".join(sorted(installed)) or "none is"})')
+            raise ValueError(
+                f'{name} is not installed in this configuration ({", ".join(sorted(installed)) or "none is"})'
+            )
         return name
     keys = sorted(k for k in installed if k.partition('@')[0] == name)
     if not keys:
@@ -465,24 +597,32 @@ def enable(name, config, output, code=False):
     entry = installed[key]
     m, sha = plugins.read_manifest(entry['folder'])
     if sha != entry['manifest_sha256']:
-        raise ValueError(f'{key}: its manifest changed since it was installed ({sha[:12]}, pinned {entry["manifest_sha256"][:12]}); it is not enabled')
+        raise ValueError(
+            f'{key}: its manifest changed since it was installed ({sha[:12]}, pinned {entry["manifest_sha256"][:12]}); it is not enabled'
+        )
     bad = plugins.check_manifest(m) or plugins.payload_problems(entry['folder'], m)
     if bad:
         raise ValueError(f'{key}: ' + '; '.join(bad[:5]))
     if m.get('runs_code') and not code:
-        raise ValueError(f'{key} runs code: it is enabled with --code, and only on the user\'s word (references/plugins.md)')
+        raise ValueError(
+            f"{key} runs code: it is enabled with --code, and only on the user's word (references/plugins.md)"
+        )
     new = copy.deepcopy(cfg)
     installed, enabled = sections(new)
     before = enabled.get(key.partition('@')[0])
     enabled[key.partition('@')[0]] = key
-    unmet = plugins.needs_problems(m, new)   # against the configuration it would be enabled in
+    unmet = plugins.needs_problems(m, new)  # against the configuration it would be enabled in
     if unmet:
         raise ValueError(f'{key}: ' + '; '.join(unmet))
     if m.get('runs_code'):
         installed[key]['code_opt_in'] = True
     write_config(output, new)
-    return files.joined([f'{key} enabled' + (f' in place of {before}' if before and before != key else '') + f'. Wrote {output}.',
-                         'Projects keep their pins: one pinned to another version stops with both versions named.'])
+    return files.joined(
+        [
+            f'{key} enabled' + (f' in place of {before}' if before and before != key else '') + f'. Wrote {output}.',
+            'Projects keep their pins: one pinned to another version stops with both versions named.',
+        ]
+    )
 
 
 def disable(name, config, output):
@@ -518,7 +658,11 @@ def remove(key, config, output):
         # payload's manifest where it still is the pinned one.  Without either, nothing is deleted.
         receipt = folder.parent / '.receipts' / f'{key}.json'
         rec = files.read_json(receipt) if files.regular_file(receipt) else None
-        inventory = rec.get('files') if isinstance(rec, dict) and rec.get('manifest_sha256') == entry['manifest_sha256'] else None
+        inventory = (
+            rec.get('files')
+            if isinstance(rec, dict) and rec.get('manifest_sha256') == entry['manifest_sha256']
+            else None
+        )
         try:
             m, sha = plugins.read_manifest(folder)
         except (OSError, ValueError):
@@ -534,8 +678,11 @@ def remove(key, config, output):
                 continue
             path = folder / Path(*rel.split('/'))
             made.update(q for q in path.parents if q == folder or folder in q.parents)
-            if files.regular_file(path) and not any(files.linked(q) for q in path.parents if folder in q.parents) \
-                    and plugins.file_sha256(path) == h:
+            if (
+                files.regular_file(path)
+                and not any(files.linked(q) for q in path.parents if folder in q.parents)
+                and plugins.file_sha256(path) == h
+            ):
                 os.remove(path)
                 gone += 1
         if sha == entry['manifest_sha256'] and files.regular_file(folder / plugins.MANIFEST):
@@ -554,10 +701,15 @@ def remove(key, config, output):
             os.remove(receipt)
     lines = [f'{key} removed from the configuration (wrote {output}); {gone} of its files deleted from {folder}.']
     if kept_all:
-        lines.append('Nothing was deleted: neither the receipt nor the manifest there is the installed one, so which files are '
-                     'the plugin\'s cannot be proved; the folder is left as it is.')
+        lines.append(
+            'Nothing was deleted: neither the receipt nor the manifest there is the installed one, so which files are '
+            "the plugin's cannot be proved; the folder is left as it is."
+        )
     if left:
-        lines.append('Left, as not the plugin\'s own (changed, added, linked or an empty folder of yours): ' + ', '.join(files.one_line(str(x)) for x in left[:20]))
+        lines.append(
+            "Left, as not the plugin's own (changed, added, linked or an empty folder of yours): "
+            + ', '.join(files.one_line(str(x)) for x in left[:20])
+        )
     lines.append('A configuration that still enables this version can no longer use it.')
     return files.joined(lines)
 
@@ -587,29 +739,38 @@ def pin(project, names, config, output):
             raise ValueError(f'{name} is not enabled and usable in this configuration (studio.py plugin list)')
         out.setdefault('plugins', {})[name] = snap.plugins[name].pin()
     from .model import validate
+
     with plugins.activate(snap):
         validate(out)
-    from . import vst3   # the pinned copy carries the project's VST3 states
+    from . import vst3  # the pinned copy carries the project's VST3 states
+
     vst3.copy_states(out, Path(project).resolve().parent, Path(output).resolve().parent)
     save_json(output, out, new=True)
-    return f'Wrote {output}: ' + ', '.join(f'{n} pinned at {snap.plugins[n].version} (manifest {snap.plugins[n].manifest_sha256[:12]})' for n in names) + '.'
+    return (
+        f'Wrote {output}: '
+        + ', '.join(
+            f'{n} pinned at {snap.plugins[n].version} (manifest {snap.plugins[n].manifest_sha256[:12]})' for n in names
+        )
+        + '.'
+    )
 
 
 def write_hashes(folder):
-    """`plugin check --write-files` (the music-visuals trial: every edit meant hashing by hand): the manifest's `files`
-    written afresh, each listed file's SHA-256 as the file is now (a file just added is listed with ""), every other
-    field kept; nothing is written where a listed path is not one, or not a regular file reached through no link.
-    Returns the line that says what it did."""
+    """`plugin check --write-files`: the manifest's `files` written afresh, each listed file's SHA-256 as the file is
+    now (a file just added is listed with ""), every other field kept; nothing is written where a listed path is not
+    one, or not a regular file reached through no link.  Returns the line that says what it did."""
     folder = Path(folder)
     path = folder / plugins.MANIFEST
     if not files.regular_file(path):
-        raise ValueError(f'{folder}: no {plugins.MANIFEST} (a plugin\'s manifest, a regular file at its top)')
+        raise ValueError(f"{folder}: no {plugins.MANIFEST} (a plugin's manifest, a regular file at its top)")
     if os.path.getsize(path) > plugins.MAX_MANIFEST:
         raise ValueError(f'{path}: a manifest is at most {plugins.MAX_MANIFEST} bytes')
     m = files.loads(path.read_bytes())
     listed = m.get('files') if isinstance(m, dict) else None
     if not isinstance(listed, dict) or not listed:
-        raise ValueError(f'{path}: "files" maps each file to install to its SHA-256, or to "" for --write-files to fill in')
+        raise ValueError(
+            f'{path}: "files" maps each file to install to its SHA-256, or to "" for --write-files to fill in'
+        )
     fresh, changed = {}, []
     for rel, old in listed.items():
         why = plugins.check_path(rel)
@@ -626,21 +787,23 @@ def write_hashes(folder):
         if fresh[rel] != old:
             changed.append(rel)
     if not changed:
-        return f'{plugins.MANIFEST}: every listed file\'s SHA-256 was right; nothing was written'
+        return f"{plugins.MANIFEST}: every listed file's SHA-256 was right; nothing was written"
     m['files'] = fresh
     tmp = path.with_name(f'{path.name}.{secrets.token_hex(4)}.tmp')
     tmp.write_text(json.dumps(m, indent=2, ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
     files.replace(tmp, path)
-    return (f'{plugins.MANIFEST}: wrote the SHA-256 of {len(changed)} listed file{"s" if len(changed) > 1 else ""} '
-            f'({", ".join(files.one_line(r) for r in changed[:5])}{", ..." if len(changed) > 5 else ""})')
+    return (
+        f'{plugins.MANIFEST}: wrote the SHA-256 of {len(changed)} listed file{"s" if len(changed) > 1 else ""} '
+        f'({", ".join(files.one_line(r) for r in changed[:5])}{", ..." if len(changed) > 5 else ""})'
+    )
 
 
 def check(folder, as_json=False, write_files=False):
     """An author's check of a plugin folder: the manifest, every listed file's hash, and every entry by its
     kind's validator against the core, read from the manifest and the listed files alone, as an install holds them; the
-    files it does not list stay out of an install and are named, not refused (the music-visuals trial: a repository
-    holds its README and tests beside the plugin).  With write_files, the listed files' hashes are first written into
-    the manifest.  Prints the report; raises where anything is wrong."""
+    files it does not list stay out of an install and are named, not refused (a repository holds its README and tests
+    beside the plugin).  With write_files, the listed files' hashes are first written into the manifest.  Prints the
+    report; raises where anything is wrong."""
     folder = Path(folder)
     wrote = write_hashes(folder) if write_files else None
     m, sha = plugins.read_manifest(folder)
@@ -658,22 +821,40 @@ def check(folder, as_json=False, write_files=False):
             else:
                 found, _ = entry_problems(Path(tmp) / 'payload', m2, sha2)
                 problems += [(w, msg) for w, msg in found if not (w == 'needs' and 'not enabled here' in msg)]
-    # what it leaves out, by top folder (the second trial: a repository's local work folder made "13169 files" of five names)
+    # what it leaves out, by top folder (a repository's local work folder made "13169 files" of five names)
     tops = {}
     for rel in unlisted:
         head, sep, _ = rel.partition('/')
         tops[head + sep] = tops.get(head + sep, 0) + 1
-    groups = [files.one_line(k) + (f' ({n} file{"s" if n > 1 else ""})' if k.endswith('/') else '') for k, n in tops.items()]
-    report = {'plugin': f'{m.get("name")}@{m.get("version")}', 'manifest_sha256': sha, 'problems': [{'where': w, 'problem': p} for w, p in problems],
-              'not_installed': {'count': len(unlisted), 'by_top': dict(list(tops.items())[:200]), 'first': unlisted[:50]}}
+    groups = [
+        files.one_line(k) + (f' ({n} file{"s" if n > 1 else ""})' if k.endswith('/') else '') for k, n in tops.items()
+    ]
+    report = {
+        'plugin': f'{m.get("name")}@{m.get("version")}',
+        'manifest_sha256': sha,
+        'problems': [{'where': w, 'problem': p} for w, p in problems],
+        'not_installed': {'count': len(unlisted), 'by_top': dict(list(tops.items())[:200]), 'first': unlisted[:50]},
+    }
     if wrote:
         report['wrote'] = wrote
     shown = ', '.join(groups[:8]) + (', ...' if len(groups) > 8 else '')
-    text = json.dumps(report, ensure_ascii=True, indent=1) if as_json else files.joined(
-        ([wrote] if wrote else []) + [f'{report["plugin"]}: manifest SHA-256 {sha}']
-        + [f'  problem: {files.one_line(w)}: {files.one_line(p)}' for w, p in problems]
-        + ([f'  not installed: {len(unlisted)} file{"s" if len(unlisted) > 1 else ""} the manifest does not list: {shown}'] if unlisted else [])
-        + ([f'PASS: the manifest, {len(m.get("files", {}))} files and every entry check' ] if not problems else []))
+    text = (
+        json.dumps(report, ensure_ascii=True, indent=1)
+        if as_json
+        else files.joined(
+            ([wrote] if wrote else [])
+            + [f'{report["plugin"]}: manifest SHA-256 {sha}']
+            + [f'  problem: {files.one_line(w)}: {files.one_line(p)}' for w, p in problems]
+            + (
+                [
+                    f'  not installed: {len(unlisted)} file{"s" if len(unlisted) > 1 else ""} the manifest does not list: {shown}'
+                ]
+                if unlisted
+                else []
+            )
+            + ([f'PASS: the manifest, {len(m.get("files", {}))} files and every entry check'] if not problems else [])
+        )
+    )
     if problems:
         print(text)
         raise ValueError(f'{len(problems)} problem{"s" if len(problems) > 1 else ""} in {folder}')

@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.16.1] - 2026-12-16
 
-One recording of the Steinway left out.
+The Steinway's A#5 and B5 now match the keys around them.
 
 ### Fixed
 
@@ -19,7 +19,8 @@ One recording of the Steinway left out.
 - **`vcsl` build b15.** The setup now installs it where it installed b14 (its prebuilt asset, or a build from the same sources), and its lite edition likewise. Every sample but the six of those two keys is as in b14. A part on the Steinway changes where it sounds those samples: at A#5 and B5 and, with the part's `round_robin`, at quick repeats of the notes up to two semitones either side, which borrow them; and the whole part by the change in its measured level (0.16 dB in a solo piece whose right hand plays the two keys 240 times; more where a part plays little else).
 - **After the upgrade:** a configuration goes on naming build b14, whose file stays in the runtime folder, and pieces render with it as before. To move to b15, set the banks up again: `fetch_soundbanks.py` as [setup.md](skills/music-production/references/setup.md) gives it, with the configuration in use as `--config`, the same `--runtime`, a new `--output` and the tier you have: `--tier lite` where your banks are the lite editions, since the setup installs the full banks otherwise (`--only vcsl` sets up this bank alone; its download is 213 MB, its lite edition's 85 MB). Once the bank is in place, the configuration it writes names b15, and with that configuration in use (the file `--config`, `MUSIC_SKILL_CONFIG` or your agent's instructions name; the one you had goes on naming b14), each part that plays `vcsl` is synthesized once more: to the same samples where it sounds none of those six, and with a new take of an effect on it that varies (one of Surge XT's effects that is not repeatable, a VST3 effect). A bank in another tier than before, the full one where the lite edition was or the other way round, changes every part on it.
 - A plugin pack that declares it needs 0.16.0 alone (`"skill": "==0.16"`) is refused by this version, as its author declared, and so is a pack that needs it: a range such as `">=0.16"` takes this version.
-- The University of Iowa recordings that five banks are built from are credited to Lawrence Fritts, who created them as director of the university's Electronic Music Studios, in [THIRD_PARTY.md](THIRD_PARTY.md) and [soundbanks.md](skills/music-production/references/soundbanks.md).
+- The University of Iowa recordings that five banks are built from, credited to the university's Electronic Music Studios, are now also credited to Lawrence Fritts, who created them as the studios' director, in [THIRD_PARTY.md](THIRD_PARTY.md) and [soundbanks.md](skills/music-production/references/soundbanks.md).
+- The READMEs, `THIRD_PARTY.md`, `setup.md` and `SKILL.md` say how the fifty Surge XT patches that `--no-surge-catalog` keeps were chosen: by measurement (in tune, with attack, brightness, tail and width in range), not for a style. They had called them curated.
 
 ## [0.16.0] - 2026-12-15
 

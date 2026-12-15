@@ -202,7 +202,7 @@ python -m pip install -r skills/music-production/requirements.txt
 
 피아노 롤 영상과 그림에는 Pillow가 따로 필요합니다(설치 과정에서는 설치하지 않습니다): `python -m pip install pillow`.
 
-Windows x64에서는 고정된 버전의 FluidSynth와 FFmpeg 포터블 빌드, 그리고 Surge XT 신시사이저와 같은 아카이브에 든 이펙트(Surge XT Effects), 이들을 실행하는 플러그인 호스트(약 55 MB), 그리고 Surge의 패치 3,008개(약 217 MB)를 내려받습니다. `--no-surge-catalog`를 붙이면 엄선한 패치 50개만 설치하고, `--no-surge`를 붙이면 Surge 전체를 뺍니다.
+Windows x64에서는 고정된 버전의 FluidSynth와 FFmpeg 포터블 빌드, 그리고 Surge XT 신시사이저와 같은 아카이브에 든 이펙트(Surge XT Effects), 이들을 실행하는 플러그인 호스트(약 55 MB), 그리고 Surge의 패치 3,008개(약 217 MB)를 내려받습니다. `--no-surge-catalog`를 붙이면 측정으로 고른 기본 패치 50개만 설치하고, `--no-surge`를 붙이면 Surge 전체를 뺍니다.
 
 ```
 python skills/music-production/scripts/bootstrap.py --runtime <folder>/.runtime --config <folder>/local-config.json
@@ -275,7 +275,7 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 모든 파일은 배
 | 오케스트라 | VSCO 2 Community Edition(Versilian Studios)의 스트링(파트별, 트레몰로, 피치카토 포함), 브라스, 트롬본, 튜바, 더블베이스, 목관, 피콜로, 글로켄슈필; VCSL의 하프, 건반 타악기, 튜블러 벨, 팀파니, 관현악 타악기; 아이오와 대학교 전자음악 스튜디오의 호른, 베이스 트롬본, 클라리넷, 플루트, 솔로 현악기, 타악기 | CC0; 아이오와: 용도에 제한 없이 자유롭게 사용 가능 |
 | 밴드 | FreePats FSBS 일렉트릭 기타(디스토션 2종, 클린 1종, 픽업 직접 녹음 1종); Bass YR 피크와 핑거(샘플 녹음: Andrea Biasior); Karoryfer Samples의 Big Rusty Drums, 5현 베이스, 피치카토 더블베이스, 아치톱 기타, 바리톤 색소폰, 튜바; Karoryfer Lecolds와 bigcat instruments의 솔로 첼로; 아이오와 대학교 전자음악 스튜디오의 나일론 줄 클래식 기타 | CC0; 아이오와: 용도에 제한 없이 자유롭게 사용 가능 |
 | 솔로와 세계 악기 | VCSL의 테너 색소폰, 색셀로, 리코더, 오카리나, 하모니카, 포크 하프, 베트남 쟁(đàn tranh), 프살테리, 칼림바, 발라폰, 세계 타악기; 얼후; 테너 스틸 팬; 노래하는 "아" | CC0; 스틸 팬: Unlicense |
-| 신시사이저 | 내장 신시사이저와 드럼 머신; Surge XT와 팩토리·서드파티 패치 3,008개(그중 50개는 엄선), Surge XT Effects(선택 사항, 기본 설치) | 내장: MIT; Surge XT와 Surge XT Effects: GPL-3.0-or-later, 별도의 GPL 프로그램으로 실행 |
+| 신시사이저 | 내장 신시사이저와 드럼 머신; Surge XT와 팩토리·서드파티 패치 3,008개(그중 50개는 측정으로 고른 것), Surge XT Effects(선택 사항, 기본 설치) | 내장: MIT; Surge XT와 Surge XT Effects: GPL-3.0-or-later, 별도의 GPL 프로그램으로 실행 |
 | 그 밖의 악기 | MuseScore MS Basic | MIT |
 
 녹음 음원은 모두 CC0이거나, 용도에 제한 없이 자유롭게 쓸 수 있거나(아이오와 대학교 녹음), 퍼블릭 도메인으로 공개된 것(스틸 팬)이라서, 이 음원으로 만든 음악에는 출처 표기가 필요 없습니다. Surge XT와 Surge XT Effects는 GPL-3.0-or-later이며, 이 프로젝트의 별도 GPL 프로그램 안에서만 실행됩니다. `engine: surge` 파트와 `mix.surge_fx` 체인에서는 `surge_host.py`와 `surgefx_host.py` 안에서, VST3 플러그인으로 설정했을 때는 사용자가 설정하는 모든 VST3 플러그인과 마찬가지로 범용 호스트 `vst3_host.py` 안에서 실행됩니다. GPL이 적용되는 것은 프로그램 자체이지, 그것이 연주한 음악이 아닙니다. MS Basic은 다른 파트가 대신 쓰는 General MIDI 음원으로 MIT입니다. 그 고지는 음원 자체의 복제나 개작에 함께 두는 것이며, 그것으로 연주한 음악에는 출처 표기가 필요 없습니다. 출처와 각 라이선스에 대한 저희의 해석은 [THIRD_PARTY.md](THIRD_PARTY.md)에 있습니다.

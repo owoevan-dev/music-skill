@@ -5680,6 +5680,50 @@ def define(S):
         # the resampler alone, before any rounding
         digests.append(hashlib.sha256(_moved(fixed[:, 0], 3103, 3483).astype('<f8').tobytes()).hexdigest())
         assert digests == FIXED_DIGESTS, digests
+        # The words a moved take would be written as decide whether it fits 16 bits: its dither is under one step either
+        # way and the words are rounded to the nearest, so a moved signal from -32767.5 to 32766.5 fits.  A take whose moved
+        # peak lies just over 32766 is kept, not refused, and a tone a quarter of the rate (below) is still refused.
+        # A tone faded in and out over 20 ms: a sudden start rings over its own peak when moved.
+        tt = np.arange(30000) / rate
+        fade = 0.5 - 0.5 * np.cos(np.pi * np.minimum(1.0, np.minimum(tt, tt[-1] - tt) / 0.02))
+        for tenths in range(327655, 327675):
+            near = np.round(tenths / 10 * fade * np.sin(2 * np.pi * 3001.0 * tt + 0.3)).astype(np.int16)[:, None]
+            peak = _moved(near[:, 0].astype(np.float64), up, down)
+            if 32766.0 < peak.max() <= 32766.5 and peak.min() >= -32767.5:
+                break
+        else:
+            raise AssertionError('no tone found whose moved peak lies just over 32766')
+        kept = moved_words(near, up, down, 'near the top')
+        assert kept.dtype == np.int16 and len(kept) == ((len(near) - 1) * up) // down + 1, (kept.dtype, len(kept))
+        # A layer of two microphones: a left-out take's row in the receipt lists each microphone's file and hash, as a
+        # played take's row does (the take's own `sha256` is then the digest of its microphones' hashes together).
+        for mic in ('mic_a', 'mic_b'):
+            (root / mic).mkdir(exist_ok=True)
+            for key, name, amp, cents, mark in (
+                (57, 'A3', 0.40, 7.0, 0.0),
+                (59, 'B3', 0.25, -9.0, 0.05),
+                (61, 'C#4', 0.20, 0.0, 0.0),
+            ):
+                audio.write_wav(
+                    root / mic / f't_{name}_ff.wav', tone(key, amp if mic == 'mic_a' else 0.6 * amp, cents, mark), rate
+                )
+        two = {
+            'mics': [{'dir': 'mic_a'}, {'dir': 'mic_b', 'gain': 0.5}],
+            'template': 't_{note}_{dyn}.wav',
+            'dynamics': ['ff'],
+            'velocity': {'ff': [1, 127]},
+            'keys': [55, 64],
+        }
+        made('take_mics', [{**two, 'take_from': {'59': 57}}])
+        left_rows = [r for r in receipts['take_mics']['files'] if 'take_from' in str(r.get('skipped'))]
+        want_mics = sorted(
+            (str((root / mic / 't_B3_ff.wav').relative_to(root)), file_hash(root / mic / 't_B3_ff.wav'))
+            for mic in ('mic_a', 'mic_b')
+        )
+        assert (
+            len(left_rows) == 1
+            and sorted((m['file'], m['sha256']) for m in left_rows[0].get('microphones') or []) == want_mics
+        ), left_rows
         # Refused, each for its own reason, with no bank written and, where the field itself is wrong, no recording read.
         refusals = []
 

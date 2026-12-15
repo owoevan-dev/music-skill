@@ -202,7 +202,7 @@ python -m pip install -r skills/music-production/requirements.txt
 
 ピアノロールの動画と画像には、別途 Pillow が必要です（セットアップでは入れません）：`python -m pip install pillow`。
 
-Windows x64 では、固定バージョンの FluidSynth と FFmpeg のポータブル版に加え、Surge XT シンセサイザーと同じアーカイブに入っているそのエフェクト（Surge XT Effects）、それらを動かすプラグインホスト（約 55 MB）、その 3,008 個のパッチ（約 217 MB）をダウンロードします。`--no-surge-catalog` を付けると厳選した 50 個のパッチだけを入れ、`--no-surge` を付けると Surge 全体を省きます。
+Windows x64 では、固定バージョンの FluidSynth と FFmpeg のポータブル版に加え、Surge XT シンセサイザーと同じアーカイブに入っているそのエフェクト（Surge XT Effects）、それらを動かすプラグインホスト（約 55 MB）、その 3,008 個のパッチ（約 217 MB）をダウンロードします。`--no-surge-catalog` を付けると測定で選んだ基本の 50 個のパッチだけを入れ、`--no-surge` を付けると Surge 全体を省きます。
 
 ```
 python skills/music-production/scripts/bootstrap.py --runtime <folder>/.runtime --config <folder>/local-config.json
@@ -275,7 +275,7 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 | オーケストラ | VSCO 2 Community Edition（Versilian Studios）のストリングス（パート別、トレモロ、ピチカートを含む）、ブラス、トロンボーン、テューバ、コントラバス、木管、ピッコロ、グロッケンシュピール。VCSL のハープ、鍵盤打楽器、チューブラーベル、ティンパニ、オーケストラ打楽器。アイオワ大学電子音楽スタジオのホルン、バストロンボーン、クラリネット、フルート、ソロ弦楽器、打楽器 | CC0。アイオワ：用途を問わず制限なく使用可 |
 | バンド | FreePats FSBS のエレキギター（ディストーション 2 種、クリーン 1 種、ピックアップ直録り 1 種）。Bass YR のピック弾きと指弾き（サンプル収録：Andrea Biasior）。Karoryfer Samples の Big Rusty Drums、5 弦ベース、ピチカートのコントラバス、アーチトップギター、バリトンサックス、テューバ。Karoryfer Lecolds と bigcat instruments のソロ・チェロ。アイオワ大学電子音楽スタジオのナイロン弦クラシックギター | CC0。アイオワ：用途を問わず制限なく使用可 |
 | ソロと民族楽器 | VCSL のテナーサックス、サクセロ、リコーダー、オカリナ、ハーモニカ、フォークハープ、ダン・チャン、プサルテリウム、カリンバ、バラフォン、民族打楽器。二胡。テナー・スチールパン。歌声の「アー」 | CC0。スチールパン：Unlicense |
-| シンセサイザー | 内蔵のシンセサイザーとドラムマシン。Surge XT とそのファクトリー・サードパーティのパッチ 3,008 個（うち 50 は厳選）と Surge XT Effects（任意、標準でインストール） | 内蔵：MIT。Surge XT と Surge XT Effects：GPL-3.0-or-later、独立した GPL プログラムで実行 |
+| シンセサイザー | 内蔵のシンセサイザーとドラムマシン。Surge XT とそのファクトリー・サードパーティのパッチ 3,008 個（うち 50 は測定で選んだもの）と Surge XT Effects（任意、標準でインストール） | 内蔵：MIT。Surge XT と Surge XT Effects：GPL-3.0-or-later、独立した GPL プログラムで実行 |
 | その他の楽器 | MuseScore MS Basic | MIT |
 
 収録音源はすべて CC0、用途を問わず制限なく使えるもの（アイオワ大学の録音）、またはパブリックドメインに供されたもの（スチールパン）なので、それで作った音楽にクレジットは要りません。Surge XT と Surge XT Effects は GPL-3.0-or-later で、このプロジェクトの独立した GPL プログラムの中だけで動きます。`engine: surge` のパートと `mix.surge_fx` のチェーンでは `surge_host.py` と `surgefx_host.py` の中、VST3 プラグインとして設定した場合は、あなたが設定するすべての VST3 プラグインと同じく汎用ホスト `vst3_host.py` の中です。GPL が及ぶのはプログラム自体で、それが鳴らした音楽ではありません。MS Basic はほかのパートが代わりに使う General MIDI 音源で、ライセンスは MIT です。その表示は音源そのものの複製や改変に付けておくもので、それで演奏した音楽にクレジットは要りません。出典と、各ライセンスの私たちの読み方は [THIRD_PARTY.md](THIRD_PARTY.md) にあります。

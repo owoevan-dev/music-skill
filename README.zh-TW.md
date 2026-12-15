@@ -198,7 +198,7 @@ python -m pip install -r skills/music-production/requirements.txt
 
 鋼琴捲簾的影片和圖片另外需要 Pillow，安裝流程不會自動裝：`python -m pip install pillow`。
 
-Windows x64 會下載鎖定版本的 FluidSynth 和 FFmpeg 免安裝版，以及 Surge XT 合成器、同一個壓縮檔裡的 Surge XT Effects 和執行它們的宿主程式（約 55 MB），還有它的 3,008 個音色（約 217 MB）。加上 `--no-surge-catalog` 就只裝其中五十個精選音色，加上 `--no-surge` 就完全不裝 Surge：
+Windows x64 會下載鎖定版本的 FluidSynth 和 FFmpeg 免安裝版，以及 Surge XT 合成器、同一個壓縮檔裡的 Surge XT Effects 和執行它們的宿主程式（約 55 MB），還有它的 3,008 個音色（約 217 MB）。加上 `--no-surge-catalog` 就只裝其中五十個經量測挑選的基本音色，加上 `--no-surge` 就完全不裝 Surge：
 
 ```
 python skills/music-production/scripts/bootstrap.py --runtime <folder>/.runtime --config <folder>/local-config.json
@@ -261,7 +261,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 | 管弦樂 | VSCO 2 Community Edition（Versilian Studios）的弦樂（含分部、震音與撥奏）、銅管、長號、低音號、低音提琴、木管、短笛和鐘琴；VCSL 的豎琴、木槌類打擊樂、管鐘、定音鼓和管弦打擊樂；愛荷華大學電子音樂工作室的法國號、低音長號、單簧管、長笛、獨奏弦樂和打擊樂 | CC0；愛荷華：可自由用於任何用途，沒有限制 |
 | 樂團 | FreePats FSBS 電吉他（兩種破音、一種乾淨音色，以及拾音器直錄）；Bass YR 撥片與指彈貝斯，取樣由 Andrea Biasior 錄製；Karoryfer Samples 的 Big Rusty Drums、五弦貝斯、撥奏低音提琴、弧頂爵士吉他、上低音薩克斯風和低音號；Karoryfer Lecolds 與 bigcat instruments 的獨奏大提琴；愛荷華大學電子音樂工作室的尼龍弦古典吉他 | CC0；愛荷華：可自由用於任何用途，沒有限制 |
 | 獨奏與世界樂器 | VCSL 的次中音薩克斯風、saxello、直笛、陶笛、口琴、民謠豎琴、越南箏（đàn tranh）、psaltery（撥弦齊特琴）、卡林巴、巴拉風和世界打擊樂；二胡；次中音鋼鼓；人聲「啊」 | CC0；鋼鼓：Unlicense |
-| 合成器 | 內建的合成器與鼓機；Surge XT 和它的 3,008 個原廠與第三方音色（其中五十個精選）、Surge XT Effects，選用、預設安裝 | 內建：MIT；Surge XT 與 Surge XT Effects：GPL-3.0-or-later，由獨立的 GPL 程式執行 |
+| 合成器 | 內建的合成器與鼓機；Surge XT 和它的 3,008 個原廠與第三方音色（其中五十個經量測挑選）、Surge XT Effects，選用、預設安裝 | 內建：MIT；Surge XT 與 Surge XT Effects：GPL-3.0-or-later，由獨立的 GPL 程式執行 |
 | 其他樂器 | MuseScore MS Basic | MIT |
 
 錄音音色庫都是 CC0、可以自由用於任何用途（愛荷華大學的錄音），或已經捐給公有領域（鋼鼓），用它們做的音樂不用署名。Surge XT 和 Surge XT Effects 是 GPL-3.0-or-later，只在本專案獨立的 GPL 程式裡執行（`surge_host.py`、`surgefx_host.py`，當成 VST3 外掛用時則是一般宿主程式 `vst3_host.py`）；GPL 規範的是程式本身，不是它們演奏出來的音樂。MS Basic 是其他聲部退而使用的 General MIDI 音色庫，採用 MIT：複製或改作這個音色庫時要保留它的聲明，用它演奏的音樂同樣不用署名。你自己加的音色庫、VST3 和 SFZ 保留它們各自的授權。來源和我們對各項授權的解讀列在 [THIRD_PARTY.md](THIRD_PARTY.md)。

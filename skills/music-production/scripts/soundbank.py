@@ -2901,15 +2901,18 @@ def moved_words(q, up, down, name):
     """A take's 16-bit words [frames, channels] moved to up/down of their length and rounded once, with TPDF dither seeded
     by those words and the ratio.  A take that would leave 16 bits is refused, not clipped."""
     y = np.stack([_moved(q[:, ch], up, down) for ch in range(q.shape[1])], axis=1)
-    if float(np.abs(y).max()) > 32766.0:
+    seed = int(hashlib.sha256(q.astype('<i2').tobytes() + f'{up}/{down}'.encode()).hexdigest()[:16], 16)
+    rng = np.random.default_rng(seed)
+    # The words as they would be written decide whether the take fits: a bound on the signal before its dither
+    # refused takes whose words fit.
+    words = np.round(y + rng.random(y.shape) - rng.random(y.shape))
+    if float(words.max()) > 32767.0 or float(words.min()) < -32768.0:
         raise ValueError(
             f'{name}: moved by `take_from` it would not fit 16 bits (a take stored at the top of the scale '
             'overshoots between its samples); store the layer lower (without `full_scale`, or at a lower level), '
             'or leave the take as recorded'
         )
-    seed = int(hashlib.sha256(q.astype('<i2').tobytes() + f'{up}/{down}'.encode()).hexdigest()[:16], 16)
-    rng = np.random.default_rng(seed)
-    return np.round(y + rng.random(y.shape) - rng.random(y.shape)).astype(np.int16)
+    return words.astype(np.int16)
 
 
 def _take_from_entries(moves, by, order, keymap, root, where):
@@ -2943,6 +2946,8 @@ def _take_from_entries(moves, by, order, keymap, root, where):
                     'dynamic': e['dyn'],
                     'round_robin': e['rr'],
                     'skipped': f'take_from: its keys play the take of key {source}, moved',
+                    # a layer of several microphones: each file and its hash, as a played take's row gives them
+                    **({'microphones': e['mic_files']} if e.get('mic_files') else {}),
                 }
             )
         for dyn in order:

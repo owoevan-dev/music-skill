@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 import numpy as np
 from musiclib import files, sf2, wavfile
@@ -2738,22 +2739,241 @@ def read_stored_patch(field, folder=None):
 
 
 def _refuse_misplaced_patch(spec):
-    """`stored_patch` acts on a layer alone: anywhere else in a recipe the bank would come out plain, with no word of it."""
+    """`stored_patch` and `take_from` act on a layer alone: anywhere else in a recipe the bank would come out plain, with
+    no word of it."""
     layers = {id(layer) for p in spec['presets'] for layer in p['layers']}
 
-    def holds(node):
+    def holds(node, field):
         if isinstance(node, dict):
-            return ('stored_patch' in node and id(node) not in layers) or any(holds(v) for v in node.values())
-        return isinstance(node, list) and any(holds(v) for v in node)
+            return (field in node and id(node) not in layers) or any(holds(v, field) for v in node.values())
+        return isinstance(node, list) and any(holds(v, field) for v in node)
 
     for part, where in (
         ({k: v for k, v in spec.items() if k != 'presets'}, 'the recipe'),
         *((p, f'preset {p.get("name")!r}') for p in spec['presets']),
     ):
-        if holds(part):
+        for field in ('stored_patch', 'take_from'):
+            if holds(part, field):
+                raise ValueError(
+                    f'`{field}` belongs on a layer: {where} holds it outside one, where it would do nothing'
+                )
+
+
+# `take_from`: {"<root key>": <root key>} on a layer.  The take of the first root is left out of the bank, and its keys
+# play the take of the second, moved to the first root's pitch by resampling: a recording that stands out among its
+# neighbours gives its keys to the recording beside it.  The left-out take is still read and still counts in the layer's
+# levels, so every other take is stored as a build without the field stores it.  The moved take is made from the other
+# take's samples as stored (after their level, their dither and any `stored_patch`), dynamic by dynamic and round robin
+# by round robin, with no gain and no filter but the resampler's own low-pass.  The first root's keys then play as the
+# second root's keys do (its dynamics, round robins, channels and fine tuning), under their own key range and root key.
+MOVE_ZEROS = 32  # zero crossings of the resampler's low-pass kept on either side
+MOVE_BETA = 10.0  # its Kaiser window: side lobes about 100 dB down, under what 16 bits hold
+# A take moved one to twelve semitones up has up/down of its frames: for each, the fraction nearest 2^(-semitones/12)
+# among those whose lower number is at most 4000 (each within 0.0005 cents of the interval), written out so that no
+# machine's power function chooses it.  Moved down, the fraction is turned over.
+MOVE_RATIOS = {
+    1: (2943, 3118),
+    2: (3103, 3483),
+    3: (1501, 1785),
+    4: (2797, 3524),
+    5: (2655, 3544),
+    6: (2378, 3363),
+    7: (1772, 2655),
+    8: (2397, 3805),
+    9: (1785, 3002),
+    10: (1769, 3152),
+    11: (1559, 2943),
+    12: (1, 2),
+}
+MOVE_SEMITONES = max(MOVE_RATIOS)  # a take is moved an octave at most
+
+
+def read_take_from(layer, preset, where):
+    """A layer's `take_from` as {left-out root: the root whose take its keys play}, checked before any recording is read."""
+    field = layer['take_from']
+    whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
+    if not (
+        isinstance(field, dict)
+        and field  # a key as its plain number: "082" beside "82" would name one root twice
+        and all(isinstance(k, str) and re.fullmatch(r'0|[1-9][0-9]{0,2}', k) and whole(v) for k, v in field.items())
+    ):
+        raise ValueError(
+            f'{where}: `take_from` is {{"<root key>": <root key>}} in MIDI numbers: the take of the first root is left '
+            'out, and its keys play the take of the second, moved'
+        )
+    moves = {int(k): v for k, v in field.items()}
+    for target, source in moves.items():
+        if not (0 <= target <= 127 and 0 <= source <= 127):
             raise ValueError(
-                f'`stored_patch` belongs on a layer: {where} holds it outside one, where it would do nothing'
+                f'{where}: `take_from` names key {target if not 0 <= target <= 127 else source}: MIDI keys are 0 to 127'
             )
+        if target == source:
+            raise ValueError(f'{where}: `take_from` makes the take of key {target} from itself')
+        if source in moves:
+            raise ValueError(
+                f'{where}: `take_from` makes key {target} from the take of key {source}, which is itself left out; '
+                'name a take that is stored'
+            )
+        if abs(target - source) > MOVE_SEMITONES:
+            raise ValueError(
+                f'{where}: `take_from` moves the take of key {source} by {abs(target - source)} semitones; '
+                f'{MOVE_SEMITONES} at most'
+            )
+    if layer.get('loop'):
+        raise ValueError(f'{where}: `take_from` is for takes that ring out, not for looped layers')
+    if preset.get('dynamic_layers'):
+        raise ValueError(
+            f'{where}: `take_from` cannot be used in a preset with `dynamic_layers`: its presets are made from the '
+            'recorded takes'
+        )
+    return moves
+
+
+def move_ratio(semitones):
+    """(up, down): a take moved `semitones` up (down where negative) has up/down of its frames (MOVE_RATIOS)."""
+    up, down = MOVE_RATIOS[abs(semitones)]
+    return (up, down) if semitones > 0 else (down, up)
+
+
+# The resampler uses of NumPy only what IEEE 754 fixes: additions, multiplications, divisions and square roots of doubles,
+# element by element, in the order written here.  No library sine, exponential or Bessel function and no sum or dot
+# product, whose last bit can differ from one build of NumPy to another: the same words give the same numbers anywhere,
+# as a bank that must reproduce its locked hash needs.  The dither of the one rounding after it is drawn as `_take_words`
+# draws every take's, from NumPy's default generator.
+def _sin_pi(a, m):
+    """sin(pi * a / m) for whole numbers 0 <= a <= m / 2, by its series to x^25."""
+    x = np.pi * a.astype(np.float64) / m
+    x2 = x * x
+    s = np.ones_like(x)
+    for k in range(25, 1, -2):  # 1 - x2/(2*3) * (1 - x2/(4*5) * (...))
+        s = 1.0 - x2 / (k * (k - 1)) * s
+    return x * s
+
+
+def _bessel_i0(y):
+    """The modified Bessel function of order 0 by its series, thirty terms: for 0 <= y <= MOVE_BETA what is left out lies far
+    under a double's last bit."""
+    q = y * y / 4.0
+    term = np.ones_like(y)
+    total = np.ones_like(y)
+    for k in range(1, 31):
+        term = term * q / (k * k)
+        total = total + term
+    return total
+
+
+@lru_cache(maxsize=4)
+def _move_table(up, down):
+    """The low-pass of a change of length by up/down: a Kaiser-windowed sinc cut off at the lower of the two Nyquist
+    frequencies, in one row for each of the `up` places an output frame can fall between input frames.  Row r, column t
+    weighs the input frame `t - half` frames before the one at or before the output frame.  Returns (rows, half)."""
+    widest = max(up, down)
+    half = (MOVE_ZEROS * widest) // up + 1
+    m = np.arange(up, dtype=np.int64)[:, None] + np.arange(-half, half + 1, dtype=np.int64)[None, :] * up
+    a = np.abs(m)  # the distance, in steps of 1/up of an input frame
+    inside = a <= MOVE_ZEROS * widest
+    r = a % (2 * widest)
+    sign = np.where(r >= widest, -1.0, 1.0)
+    r = np.where(r >= widest, r - widest, r)
+    r = np.where(2 * r > widest, widest - r, r)
+    arg = np.pi * a.astype(np.float64) / widest
+    sinc = np.where(a == 0, 1.0, sign * _sin_pi(r, widest) / np.where(a == 0, 1.0, arg))
+    t = np.where(inside, a.astype(np.float64) / (MOVE_ZEROS * widest), 0.0)
+    window = _bessel_i0(MOVE_BETA * np.sqrt(1.0 - t * t)) / _bessel_i0(np.array(MOVE_BETA))
+    return np.where(inside, (up / widest) * sinc * window, 0.0), half
+
+
+def _moved(x, up, down):
+    """One channel at up/down of its length: output frame n lies at input frame n * down / up, the first on the first;
+    frames beyond the ends count as silence."""
+    rows, half = _move_table(up, down)
+    n = ((len(x) - 1) * up) // down + 1
+    at = np.arange(n, dtype=np.int64) * down
+    k0, r = at // up, at % up
+    padded = np.concatenate([np.zeros(half), x.astype(np.float64), np.zeros(half)])
+    y = np.zeros(n)
+    for t in range(2 * half + 1):
+        y = y + rows[r, t] * padded[k0 - (t - half) + half]
+    return y
+
+
+def moved_words(q, up, down, name):
+    """A take's 16-bit words [frames, channels] moved to up/down of their length and rounded once, with TPDF dither seeded
+    by those words and the ratio.  A take that would leave 16 bits is refused, not clipped."""
+    y = np.stack([_moved(q[:, ch], up, down) for ch in range(q.shape[1])], axis=1)
+    if float(np.abs(y).max()) > 32766.0:
+        raise ValueError(
+            f'{name}: moved by `take_from` it would not fit 16 bits (a take stored at the top of the scale '
+            'overshoots between its samples); store the layer lower (without `full_scale`, or at a lower level), '
+            'or leave the take as recorded'
+        )
+    seed = int(hashlib.sha256(q.astype('<i2').tobytes() + f'{up}/{down}'.encode()).hexdigest()[:16], 16)
+    rng = np.random.default_rng(seed)
+    return np.round(y + rng.random(y.shape) - rng.random(y.shape)).astype(np.int16)
+
+
+def _take_from_entries(moves, by, order, keymap, root, where):
+    """The entries a layer's zones are made from, with each left-out root's takes replaced by entries that stand for the
+    other root's takes moved (`store` makes their words): the left-out root's keys then play as the other root's keys
+    do, its dynamics, round robins and channels.  `by` is changed in place; returns the receipt's rows of the takes left
+    out, and those takes."""
+    rows, out = [], []
+    roots = {note for note, _ in by}
+    for target, source in moves.items():
+        for key in (target, source):
+            if key not in roots:
+                raise ValueError(
+                    f'{where}: `take_from` names key {key}, which is not the root of a take of this layer '
+                    f'(its roots: {", ".join(map(str, sorted(roots)))})'
+                )
+            if key not in keymap:
+                raise ValueError(f"{where}: `take_from` names key {key}, whose take lies outside the layer's keys")
+    for target, source in moves.items():
+        up, down = move_ratio(target - source)
+        off = 1200 * math.log2((down / up) / 2 ** ((target - source) / 12))
+        left = [e for dyn in order for e in by.pop((target, dyn), [])]
+        out += left
+        names = sorted(str(e['file'].relative_to(root)) for e in left)
+        for e in left:
+            rows.append(
+                {
+                    'file': str(e['file'].relative_to(root)),
+                    'sha256': e['sha256'],
+                    'root_key': target,
+                    'dynamic': e['dyn'],
+                    'round_robin': e['rr'],
+                    'skipped': f'take_from: its keys play the take of key {source}, moved',
+                }
+            )
+        for dyn in order:
+            for s in by.get((source, dyn), []):  # none is looped: read_take_from refuses a looped layer
+                d = {
+                    k: v
+                    for k, v in s.items()
+                    if k not in ('stored_patch', 'stored_patch_digest', 'effective_gain_db', 'stored_lift_cb')
+                }
+                d.update(
+                    named=target,
+                    x=None,
+                    f0=None if s['f0'] is None else s['f0'] * down / up,
+                    # named by what it is made from: the take, the distance, and the correction its words carry
+                    take=json.dumps([s['take'], 'take_from', target - source, s.get('stored_patch_digest')]),
+                    take_from={
+                        'entry': s,
+                        'up': up,
+                        'down': down,
+                        'row': {
+                            'root_key': source,
+                            'semitones': target - source,
+                            'frames': f'{up}/{down}',
+                            'off_cents': round(off, 4),
+                            'in_place_of': names,
+                            **({'carries_stored_patch': s['stored_patch_digest']} if s.get('stored_patch') else {}),
+                        },
+                    },
+                )
+                by.setdefault((target, dyn), []).append(d)
+    return rows, out
 
 
 def _store_key(e, layer):
@@ -2853,6 +3073,13 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
         for p in spec['presets']
         for layer in p['layers']
         if 'stored_patch' in layer
+    }
+    # and the takes made from others
+    moves = {
+        id(layer): read_take_from(layer, p, f'preset {p.get("name")!r}, layer {k + 1}')
+        for p in spec['presets']
+        for k, layer in enumerate(p['layers'])
+        if 'take_from' in layer
     }
     samples, instruments, presets, receipt = [], [], [], {'spec': spec.get('name'), 'files': [], 'layers': []}
     loaded, stored, unpatched = {}, {}, {}
@@ -2985,7 +3212,15 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                 # layer's to reach it (gains that round alike share them): they are checked against what they were made
                 # for, and a preset without the field keeps what it had, before or after the patched one.
                 plain = skey[:4]
-                if plain in stored:
+                if e.get('take_from'):
+                    # A take made from another (`take_from`): the other take is stored first, as its own keys play it, and
+                    # its words as stored (its level, its dither, its `stored_patch`) are moved; the level and the lift its
+                    # zones take back are the other take's.
+                    made = e['take_from']
+                    words = np.stack([samples[i]['data'] for i in store(made['entry'])], axis=1)
+                    q = moved_words(words, made['up'], made['down'], e['file'].name)
+                    gain_db, lift_cb = made['entry']['effective_gain_db'], made['entry']['stored_lift_cb']
+                elif plain in stored:
                     q, gain_db, lift_cb = (
                         np.stack([samples[i]['data'] for i in stored[plain][0]], axis=1),
                         *stored[plain][1:],
@@ -3019,6 +3254,18 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
             by = {}
             for e in entries:
                 by.setdefault((e['named'], e['dyn']), []).append(e)
+            if id(layer) in moves:
+                rows, left_out = _take_from_entries(
+                    moves[id(layer)], by, order, keymap, root, f'preset {pspec.get("name")!r}'
+                )
+                receipt['files'] += rows
+                # A take left out is not stored here, yet the words a build without the field stores first under its key
+                # stay the first: a later preset that shares the recording at a gain that rounds alike, or whose
+                # `stored_patch` was made for those words, gets them as it did.
+                for e in left_out:
+                    plain = _store_key(e, layer)[:4]
+                    if plain not in stored and plain not in unpatched:
+                        unpatched[plain] = _take_words(e, layer.get('full_scale'))
             for note in notes:
                 if note not in keymap:
                     receipt['files'].append({'root_key': note, 'skipped': 'root outside layer key range'})
@@ -3101,6 +3348,9 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                             row['declicked_ms'] = e['clicks_ms']  # [start, end, 3-12 kHz rise in dB] after the onset
                         if e.get('soft_from'):
                             row['soft_from'] = e['soft_from']
+                        # `file` is the take it is made from; the takes it stands in for are named here
+                        if e.get('take_from'):
+                            row['take_from'] = e['take_from']['row']
                         if e.get('closed_bands'):
                             row['closed_bands'] = e['closed_bands']
                         if e.get('stored_lift_cb'):

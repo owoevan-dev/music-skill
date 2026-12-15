@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.16.1] - 2026-12-16
+
+One recording of the Steinway left out.
+
+### Fixed
+
+- **The Steinway's A#5 and B5 no longer stand apart from the keys around them.** The recording that played both carries 10 to 20 dB more from 6 kHz up than the recordings beside it (our measurements on the middle dynamic, 30 to 100 ms after the blow, channel by channel). Build b15 of the `vcsl` bank leaves that recording out: the two keys play the recording of G#5 and A5, moved up a whole tone, at that recording's level.
+
+### Added
+
+- **`take_from` for bank recipes** ([soundbank-building.md](skills/music-production/references/soundbank-building.md)): a take left out of a bank, its keys played by the take of another root moved by resampling. The moved take is made from that take's samples as stored, so it carries its level and any stored correction, and every other take is stored as before.
+
+### Changed
+
+- **`vcsl` build b15.** The setup now installs it where it installed b14 (its prebuilt asset, or a build from the same sources), and its lite edition likewise. Every sample but the six of those two keys is as in b14. A part on the Steinway changes where it sounds those samples: at A#5 and B5 and, with the part's `round_robin`, at quick repeats of the notes up to two semitones either side, which borrow them; and the whole part by the change in its measured level (0.16 dB in a solo piece whose right hand plays the two keys 240 times; more where a part plays little else).
+- **After the upgrade:** a configuration goes on naming build b14, whose file stays in the runtime folder, and pieces render with it as before. To move to b15, set the banks up again: `fetch_soundbanks.py` as [setup.md](skills/music-production/references/setup.md) gives it, with the configuration in use as `--config`, the same `--runtime`, a new `--output` and the tier you have: `--tier lite` where your banks are the lite editions, since the setup installs the full banks otherwise (`--only vcsl` sets up this bank alone; its download is 213 MB, its lite edition's 85 MB). Once the bank is in place, the configuration it writes names b15, and with that configuration in use (the file `--config`, `MUSIC_SKILL_CONFIG` or your agent's instructions name; the one you had goes on naming b14), each part that plays `vcsl` is synthesized once more: to the same samples where it sounds none of those six, and with a new take of an effect on it that varies (one of Surge XT's effects that is not repeatable, a VST3 effect). A bank in another tier than before, the full one where the lite edition was or the other way round, changes every part on it.
+- A plugin pack that declares it needs 0.16.0 alone (`"skill": "==0.16"`) is refused by this version, as its author declared, and so is a pack that needs it: a range such as `">=0.16"` takes this version.
+- The University of Iowa recordings that five banks are built from are credited to Lawrence Fritts, who created them as director of the university's Electronic Music Studios, in [THIRD_PARTY.md](THIRD_PARTY.md) and [soundbanks.md](skills/music-production/references/soundbanks.md).
+
 ## [0.16.0] - 2026-12-15
 
 No new commands, options or project fields.

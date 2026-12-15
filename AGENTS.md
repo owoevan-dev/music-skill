@@ -18,14 +18,14 @@ Keep a change to one topic.
 python3 -m venv .venv && . .venv/bin/activate        # Windows: py -m venv .venv, then .venv\Scripts\activate
 python -m pip install -r skills/music-production/requirements.txt
 python -m pip install pyyaml pytest
-python -m pytest -q tests                            # every repository test, the skill's 247 checks among them: about five minutes
+python -m pytest -q tests                            # every repository test, the skill's 249 checks among them: about five minutes
 python skills/music-production/scripts/selfcheck.py --work <new folder> --only "review_*"   # the checks whose names match, and those they need first
 python -m pip install ruff==0.17.7
 ruff check --no-cache skills tests                   # undefined names, imports and variables nothing uses: CI fails on any
 ruff format --no-cache skills tests                  # lays the code out: CI fails where this would change a file
 ```
 
-`git add` a new file before you run the tests: those that read every file read the ones git lists. Nothing here needs the renderer. With one set up (the README says how), the tests render too once `MUSIC_SKILL_CONFIG` names its configuration, and `selfcheck.py` takes it as `--config <config.json>`: 319 checks, 20 to 40 minutes.
+`git add` a new file before you run the tests: those that read every file read the ones git lists. Nothing here needs the renderer. With one set up (the README says how), the tests render too once `MUSIC_SKILL_CONFIG` names its configuration, and `selfcheck.py` takes it as `--config <config.json>`: 321 checks, 20 to 40 minutes.
 
 ## What a change must keep
 

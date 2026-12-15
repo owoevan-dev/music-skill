@@ -14,6 +14,14 @@ from musiclib.model import file_hash, save_json
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]  # the skill's scripts folder, selfcheck.py's own
+# soundbank.moved_words on a fixed input, for the ratios 3103/3483, 3483/3103 and 1/2, and the resampler's own numbers
+# for the first before they are rounded: the same on every machine
+FIXED_DIGESTS = [
+    '7c4df2f3bb52f19a329ebb5d92f1ba83e6173caf4007e39998fb68fd7baae5c7',
+    'd9611108f6eece71f91e0eb912c96c1483ba84a463149a376cb3f1e492b23803',
+    '29549e59d312398a49368b63e6567acdb63c9ff669bce9b61775984a37ac25e4',
+    '604dff0d19a52ad4f2f57b5a04da2ced01162c6f4f54bea1fe9295acc23cf9e8',
+]
 
 
 def define(S):
@@ -5301,6 +5309,526 @@ def define(S):
             'last_frame': last,
         }
 
+    def take_from_plays_a_key_with_the_take_beside_it():
+        # `take_from`: {"59": 57} leaves the take of root 59 out of the bank and gives its keys the take of root 57, moved up
+        # two semitones.  The moved samples are the other take's stored words resampled (soundbank.moved_words), dynamic by
+        # dynamic: at the left-out root's pitch, at the other take's level, without the left-out recording's own sound.  The
+        # zones keep their keys, velocities, pan and root key and take the other take's fine tuning.  Every other sample is
+        # the plain build's word for word, because the take left out still counts in the layer's levels.  A stored correction
+        # of the other take is carried; a preset sharing the recordings without the field keeps them; the receipt names what
+        # plays and what is left out; whatever cannot be carried out is refused, with no bank written; and the resampler gives
+        # the same words on any machine (a fixed input, a fixed digest).
+        import hashlib
+        from musiclib import sf2
+        from musiclib.model import digest
+        from soundbank import MOVE_RATIOS, _moved, build, move_ratio, moved_words
+        from fractions import Fraction
+
+        root = work / 'take_from_source'
+        folder = work / 'take_from_files'
+        root.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(exist_ok=True)
+        rate = 44100
+        t = np.arange(rate) / rate
+        hz = lambda key, cents=0.0: 440.0 * 2 ** ((key - 69 + cents / 100) / 12)
+        one = lambda amp, f: amp * np.exp(-t * 3) * np.sin(2 * np.pi * f * t)
+        tone = lambda key, amp, cents, mark: np.stack(
+            [
+                one(amp, hz(key, cents)) + one(mark, 8 * hz(key, cents)),
+                one(0.8 * amp, hz(key, cents)) + one(mark, 8 * hz(key, cents)),
+            ],
+            1,
+        )
+        # Roots 57, 59 and 61 in two dynamics.  The take at 59 is the middle one in level (left out of the levels, the gains
+        # of the other two would move), 9 cents flat where the take at 57 is 7 sharp, and carries an eighth partial of its own.
+        for key, name, amp, cents, mark in (
+            (57, 'A3', 0.40, 7.0, 0.0),
+            (59, 'B3', 0.25, -9.0, 0.05),
+            (61, 'C#4', 0.20, 0.0, 0.0),
+        ):
+            audio.write_wav(root / f't_{name}_ff.wav', tone(key, amp, cents, mark), rate)
+            audio.write_wav(root / f't_{name}_pp.wav', tone(key, 0.3 * amp, cents, mark), rate)
+        layer = {
+            'dir': '.',
+            'template': 't_{note}_{dyn}.wav',
+            'dynamics': ['pp', 'ff'],
+            'velocity': {'pp': [1, 80], 'ff': [81, 127]},
+            'keys': [55, 64],
+        }
+        word = lambda bank, i: np.round(sf2.load_sample(bank, i).astype(np.float64) * 32768).astype(np.int64)
+
+        # {(bank, program): {(root key, first velocity, pan): (keys, velocities, fine tuning, the sample's words,
+        # attenuation)}}
+        def zones(path):
+            bank = sf2.read(path)
+            out = {}
+            for p in bank['presets']:
+                here = out.setdefault((p['bank'], p['program']), {})
+                for pz in p['zones']:
+                    for z in bank['instruments'][pz['target']]['zones'] if pz['target'] is not None else ():
+                        if z['target'] is not None:
+                            g = z['gens']
+                            key = (g[58], g[44][0], g.get(17, 0))
+                            assert key not in here, key
+                            here[key] = (
+                                tuple(g[43]),
+                                tuple(g[44]),
+                                g.get(52, 0),
+                                word(bank, z['target']),
+                                g.get(48, 0),
+                            )
+            return out
+
+        receipts = {}
+
+        def made(name, layers, **preset):
+            receipts[name] = build(
+                {
+                    'name': name,
+                    'target_rms': 0.05,
+                    'presets': [{'name': f'p{i}', 'program': i, 'layers': [l], **preset} for i, l in enumerate(layers)],
+                },
+                root,
+                work / f'{name}.sf2',
+                patch_folder=folder,
+            )
+            return zones(work / f'{name}.sf2')
+
+        plain = made('take_plain', [layer])[(0, 0)]
+        assert sorted({k[0] for k in plain}) == [57, 59, 61] and len(plain) == 12, sorted(plain)
+        # each take's own fine tuning
+        assert [plain[(k, 81, -500)][2] for k in (57, 59, 61)] == [-7, 9, 0], [
+            plain[(k, 81, -500)][2] for k in (57, 59, 61)
+        ]
+        up, down = move_ratio(2)
+        assert (up, down) == (3103, 3483) and move_ratio(-2) == (3483, 3103) and move_ratio(12) == (1, 2), (up, down)
+        # each written ratio is the nearest fraction of numbers up to 4000, within 0.0005 cents
+        for semis, ratio in MOVE_RATIOS.items():
+            near = Fraction(2.0 ** (-semis / 12.0)).limit_denominator(4000)
+            assert (
+                ratio == (near.numerator, near.denominator)
+                and abs(1200 * np.log2(ratio[1] / ratio[0]) - 100 * semis) < 5e-4
+            ), (semis, ratio, near)
+        assert sorted(MOVE_RATIOS) == list(range(1, 13))
+        got = made('take_up', [{**layer, 'take_from': {'59': 57}}])[(0, 0)]
+        assert set(got) == set(plain)
+        for key, (keys, vels, fine, words, _) in got.items():
+            was = plain[key]
+            assert (keys, vels) == was[:2], key  # every zone keeps its keys and velocities
+            # the other takes: word for word, the same tuning
+            if key[0] != 59:
+                assert fine == was[2] and np.array_equal(words, was[3]), key
+
+        # the two channels of a stored take, moved together as the build moves them
+        def as_moved(source, ratio=(up, down)):
+            q = moved_words(np.stack([source[(-500,)], source[(500,)]], 1).astype(np.int16), *ratio, 'a take')
+            return {-500: q[:, 0].astype(np.int64), 500: q[:, 1].astype(np.int64)}
+
+        level = lambda w: 10 * np.log10(np.mean(w[: rate // 2].astype(np.float64) ** 2))
+
+        def peak_hz(w, lo=100.0, hi=2000.0):
+            n = len(w)
+            spec = np.abs(np.fft.rfft(w.astype(np.float64) * np.hanning(n)))
+            f = np.fft.rfftfreq(n, 1 / rate)
+            band = (f >= lo) & (f <= hi)
+            i = np.flatnonzero(band)[np.argmax(spec[band])]
+            a, b, c = np.log(spec[i - 1 : i + 2])
+            return f[i] + 0.5 * (a - c) / (a - 2 * b + c) * (f[1] - f[0])
+
+        at = lambda w, f0: np.abs(
+            np.sum(
+                w[: rate // 2].astype(np.float64)
+                * np.exp(-2j * np.pi * f0 * np.arange(rate // 2) / rate)
+                * np.hanning(rate // 2)
+            )
+        )
+        mark_hz = 8 * hz(59, -9.0)
+        for vel in (1, 81):
+            want = as_moved({(pan,): plain[(57, vel, pan)][3] for pan in (-500, 500)})
+            for pan in (-500, 500):
+                keys, vels, fine, words, _ = got[(59, vel, pan)]
+                source = plain[(57, vel, pan)][3]
+                old = plain[(59, vel, pan)][3]
+                assert fine == -7, (vel, pan, fine)  # the tuning of the take that plays
+                assert np.array_equal(words, want[pan]), (vel, pan)  # the other take's stored words, moved
+                assert len(words) == ((len(source) - 1) * up) // down + 1, (len(words), len(source))
+                # two semitones up
+                assert abs(1200 * np.log2(peak_hz(words) / (peak_hz(source) * 2 ** (2 / 12)))) < 0.5, (
+                    vel,
+                    pan,
+                    peak_hz(words),
+                    peak_hz(source),
+                )
+                # at its level, over the same stretch of the take
+                assert abs(level(words[: rate // 2 * up // down]) - level(source)) < 0.05, (
+                    vel,
+                    pan,
+                    level(words[: rate // 2 * up // down]),
+                    level(source),
+                )
+                # none of the left-out take's own partial
+                assert at(old, mark_hz) > 100 * at(words, mark_hz), (vel, pan, at(old, mark_hz), at(words, mark_hz))
+        rows = receipts['take_up']['files']
+        moved_rows = [r for r in rows if r.get('take_from')]
+        # the pitch the moved take sounds, not its source's
+        assert all(abs(r['f0_hz'] - hz(57, 7.0) * down / up) < 0.5 for r in moved_rows), [
+            r['f0_hz'] for r in moved_rows
+        ]
+        assert sorted((r['file'], r['root_key'], r['serves_dynamic']) for r in moved_rows) == [
+            ('t_A3_ff.wav', 59, 'ff'),
+            ('t_A3_pp.wav', 59, 'pp'),
+        ], moved_rows
+        assert all(
+            r['take_from']
+            == {
+                'root_key': 57,
+                'semitones': 2,
+                'frames': '3103/3483',
+                'off_cents': 0.0001,
+                'in_place_of': ['t_B3_ff.wav', 't_B3_pp.wav'],
+            }
+            and r['fine_tune_cents'] == -7
+            and r['keys'] == [59, 60]
+            for r in moved_rows
+        ), moved_rows
+        assert sorted(r['file'] for r in rows if 'take_from' in str(r.get('skipped'))) == [
+            't_B3_ff.wav',
+            't_B3_pp.wav',
+        ], rows
+        # no row says the left-out take plays
+        assert not any(r['file'].startswith('t_B3') for r in rows if 'skipped' not in r), rows
+        # Down as well as up: root 57 played by the take of 59, two semitones lower and longer.
+        down_got = made('take_down', [{**layer, 'take_from': {'57': 59}}])[(0, 0)]
+        for pan in (-500, 500):
+            keys, vels, fine, words, _ = down_got[(57, 81, pan)]
+            source = plain[(59, 81, pan)][3]
+            assert fine == 9 and len(words) == ((len(source) - 1) * down) // up + 1, (fine, len(words))
+            assert (
+                abs(1200 * np.log2(peak_hz(words) / (peak_hz(source) * 2 ** (-2 / 12)))) < 0.5
+                and abs(level(words[: rate // 2]) - level(source[: int(rate // 2 * up / down)])) < 0.3
+            ), pan
+            assert np.array_equal(down_got[(61, 81, pan)][3], plain[(61, 81, pan)][3]) and np.array_equal(
+                down_got[(59, 81, pan)][3], plain[(59, 81, pan)][3]
+            )
+        # A stored correction of the take that plays is carried into the moved take; a preset sharing the recordings without
+        # the fields keeps the plain build's samples, whichever comes first.
+        adds = {-500: (100, [5, -13, 3, 0, 11]), 500: (400, [-2, 9])}
+        channels = [
+            {
+                'before_sha256': hashlib.sha256(plain[(57, 81, pan)][3].astype('<i2').tobytes()).hexdigest(),
+                'start': a,
+                'add': d,
+            }
+            for pan, (a, d) in adds.items()
+        ]
+        doc = {'comment': 'a test', 'takes': {'t_A3_ff.wav': channels}}
+        (folder / 'take_patch.json').write_text(json.dumps(doc), encoding='utf-8')
+        field = {'file': 'take_patch.json', 'digest': digest(doc)}
+        patched = {pan: plain[(57, 81, pan)][3].copy() for pan in (-500, 500)}
+        for pan, (a, d) in adds.items():
+            patched[pan][a : a + len(d)] += np.asarray(d)
+        want = as_moved({(pan,): patched[pan] for pan in (-500, 500)})
+        both = {**layer, 'take_from': {'59': 57}, 'stored_patch': field}
+        for order, pair in enumerate(((both, dict(layer)), (dict(layer), both))):
+            two = made(f'take_patched_{order}', list(pair))
+            mine, other = two[(0, order)], two[(0, 1 - order)]
+            for pan in (-500, 500):
+                assert np.array_equal(mine[(57, 81, pan)][3], patched[pan]) and np.array_equal(
+                    mine[(59, 81, pan)][3], want[pan]
+                ), (order, pan)
+                # not the unpatched take moved
+                assert not np.array_equal(mine[(59, 81, pan)][3], got[(59, 81, pan)][3]), (order, pan)
+                assert all(np.array_equal(other[k][3], plain[k][3]) for k in plain), (order, pan)
+            carried = [
+                r['take_from'].get('carries_stored_patch')
+                for r in receipts[f'take_patched_{order}']['files']
+                if r.get('take_from')
+            ]
+            assert carried == [None, field['digest']], carried  # pp is not patched, ff is
+        # Two gains that round alike: a plain build stores the first preset's words for both.  With the take left out of the
+        # first preset, the second still gets those words, and a correction made for them still fits.
+        near = 1 + 2e-7
+        second = {**layer, 'gain': near}
+        shared = made('take_near_plain', [dict(layer), second])
+        alone = made('take_near_alone', [second])[(0, 0)]
+        # the second plays the first's words
+        assert all(np.array_equal(shared[(0, 1)][k][3], plain[k][3]) for k in plain)
+        assert not np.array_equal(alone[(59, 81, -500)][3], plain[(59, 81, -500)][3])  # which are not its own
+        left = made('take_near_left', [{**layer, 'take_from': {'59': 57}}, second])
+        assert all(np.array_equal(left[(0, 1)][k][3], plain[k][3]) for k in plain)
+        doc = {
+            'comment': 'a test',
+            'takes': {
+                't_B3_ff.wav': [
+                    {**c, 'before_sha256': hashlib.sha256(plain[(59, 81, pan)][3].astype('<i2').tobytes()).hexdigest()}
+                    for c, pan in zip(channels, (-500, 500))
+                ]
+            },
+        }
+        (folder / 'take_near_patch.json').write_text(json.dumps(doc), encoding='utf-8')
+        fits = made(
+            'take_near_patched',
+            [
+                {**layer, 'take_from': {'59': 57}},
+                {**second, 'stored_patch': {'file': 'take_near_patch.json', 'digest': digest(doc)}},
+            ],
+        )
+        for pan, (a, d) in adds.items():
+            want_b3 = plain[(59, 81, pan)][3].copy()
+            want_b3[a : a + len(d)] += np.asarray(d)
+            assert np.array_equal(fits[(0, 1)][(59, 81, pan)][3], want_b3), pan
+        # A third preset after a corrected one and one that leaves the take out, all at gains that round alike: it still gets
+        # the first preset's plain words, as in a build without the fields.
+        order3 = made(
+            'take_near_three',
+            [
+                {**layer, 'stored_patch': {'file': 'take_near_patch.json', 'digest': digest(doc)}},
+                {**second, 'take_from': {'59': 57}},
+                dict(second),
+            ],
+        )
+        assert all(np.array_equal(order3[(0, 2)][k][3], plain[k][3]) for k in plain)
+        # One take moved in two presets, with its correction in the first alone: each preset plays its own moved take.
+        twice = made('take_two_sources', [both, {**layer, 'take_from': {'59': 57}}])
+        for pan in (-500, 500):
+            assert np.array_equal(twice[(0, 0)][(59, 81, pan)][3], want[pan]) and np.array_equal(
+                twice[(0, 1)][(59, 81, pan)][3], got[(59, 81, pan)][3]
+            ), pan
+        # Round robins, on a layer stored at full scale: the left-out root's keys play every round robin of the other root
+        # in its own block of velocities, each with its own tuning and words and with the lift its zones take back; a later
+        # preset on the same recordings without the field is the plain build's.
+        (root / 'more').mkdir(exist_ok=True)
+        for name, key, amp, cents in (
+            ('A3_ff_1', 57, 0.30, 7.0),
+            ('A3_ff_2', 57, 0.27, 4.0),
+            ('A3_ff_3', 57, 0.24, -3.0),
+            ('B3_ff_1', 59, 0.25, -9.0),
+            ('C#4_ff_1', 61, 0.20, 0.0),
+        ):
+            audio.write_wav(root / 'more' / f'{name}.wav', tone(key, amp, cents, 0.0), rate)
+        robin = {
+            'dir': 'more',
+            'template': '{note}_{dyn}_{rr}.wav',
+            'dynamics': ['ff'],
+            'velocity': {'ff': [1, 127]},
+            'keys': [55, 64],
+            'rr_block': 8,
+            'full_scale': True,
+        }
+        plain_rr = made('take_rr_plain', [robin])[(0, 0)]
+        got_rr = made('take_rr', [{**robin, 'take_from': {'59': 57}}, dict(robin)])
+        mine_rr, later_rr = got_rr[(0, 0)], got_rr[(0, 1)]
+        of = lambda zs, key: sorted((v, pan) for k, v, pan in zs if k == key)
+        assert len(of(plain_rr, 57)) > len(of(plain_rr, 59)) > 0 and of(mine_rr, 59) == of(plain_rr, 57), (
+            of(plain_rr, 57),
+            of(plain_rr, 59),
+            of(mine_rr, 59),
+        )
+        # three tunings; every zone takes a lift back
+        assert len({plain_rr[(57, v, pan)][2] for v, pan in of(plain_rr, 57)}) == 3 and all(
+            plain_rr[k][4] > 0 for k in plain_rr
+        )
+        for v, pan in of(plain_rr, 57):
+            src = plain_rr[(57, v, pan)]
+            mov = mine_rr[(59, v, pan)]
+            # under the left-out root's own keys
+            assert mov[0] == plain_rr[(59,) + of(plain_rr, 59)[0]][0], (v, pan, mov[0])
+            # its velocities, tuning and lift
+            assert mov[1] == src[1] and mov[2] == src[2] and mov[4] == src[4], (
+                v,
+                pan,
+                mov[1:3],
+                mov[4],
+                src[1:3],
+                src[4],
+            )
+            pair = as_moved({(q,): plain_rr[(57, v, q)][3] for q in (-500, 500)})
+            assert np.array_equal(mov[3], pair[pan]), (v, pan)
+        assert all(
+            mine_rr[k][1:3] == plain_rr[k][1:3]
+            and mine_rr[k][4] == plain_rr[k][4]
+            and np.array_equal(mine_rr[k][3], plain_rr[k][3])
+            for k in plain_rr
+            if k[0] != 59
+        )
+        assert set(later_rr) == set(plain_rr) and all(
+            later_rr[k][1:3] == plain_rr[k][1:3]
+            and later_rr[k][4] == plain_rr[k][4]
+            and np.array_equal(later_rr[k][3], plain_rr[k][3])
+            for k in plain_rr
+        )
+        # Twice the same file.
+        made('take_again', [{**layer, 'take_from': {'59': 57}}])
+        assert file_hash(work / 'take_up.sf2') != file_hash(work / 'take_plain.sf2')
+        twin = build(
+            {
+                'name': 'take_up',
+                'target_rms': 0.05,
+                'presets': [{'name': 'p0', 'program': 0, 'layers': [{**layer, 'take_from': {'59': 57}}]}],
+            },
+            root,
+            work / 'take_twin.sf2',
+            patch_folder=folder,
+        )
+        assert twin['output']['sha256'] == receipts['take_up']['output']['sha256']
+        # The resampler's words do not depend on the machine: a fixed input has this digest wherever it is run.
+        fixed = np.random.default_rng(7).integers(-8000, 8001, size=(30000, 2)).astype(np.int16)
+        digests = [
+            hashlib.sha256(moved_words(fixed, *ratio, 'fixed').astype('<i2').tobytes()).hexdigest()
+            for ratio in ((3103, 3483), (3483, 3103), (1, 2))
+        ]
+        # the resampler alone, before any rounding
+        digests.append(hashlib.sha256(_moved(fixed[:, 0], 3103, 3483).astype('<f8').tobytes()).hexdigest())
+        assert digests == FIXED_DIGESTS, digests
+        # Refused, each for its own reason, with no bank written and, where the field itself is wrong, no recording read.
+        refusals = []
+
+        def refused(why, field, spec=None, **extra):
+            try:
+                if spec is None:
+                    made('take_refused', [{**layer, 'take_from': field, **extra}])
+                else:
+                    build(spec, root, work / 'take_refused.sf2', patch_folder=folder)
+            except ValueError as e:
+                assert why in str(e), (why, str(e))
+                refusals.append(why)
+            else:
+                raise AssertionError(f'built, where it should say: {why}')
+            assert not (work / 'take_refused.sf2').exists(), why
+
+        for bad in (
+            [],
+            {},
+            {'59': '57'},
+            {59: 57},
+            {'59': 57.0},
+            {'59': True},
+            {'B3': 57},
+            {'59': None},
+            {'59': 57, '059': 61},
+            {'059': 57},
+        ):
+            refused('`take_from` is {', bad)
+        # before any recording is read: the root given here is not there to read
+        for bad in ({'59': '57'}, {'59': 59}, {'59': 72}):
+            try:
+                build(
+                    {
+                        'name': 'x',
+                        'target_rms': 0.05,
+                        'presets': [{'name': 'p', 'program': 0, 'layers': [{**layer, 'take_from': bad}]}],
+                    },
+                    work / 'take_from_no_such_root',
+                    work / 'take_refused.sf2',
+                    patch_folder=folder,
+                )
+            except ValueError as e:
+                assert '`take_from`' in str(e), str(e)
+                refusals.append('unread')
+            else:
+                raise AssertionError('built from a folder that is not there')
+        refused('MIDI keys are 0 to 127', {'59': 128})
+        refused('from itself', {'59': 59})
+        refused('which is itself left out', {'59': 57, '57': 61})
+        refused('12 at most', {'59': 72})
+        refused('not the root of a take of this layer', {'60': 57})
+        refused('not the root of a take of this layer', {'59': 58})
+        refused("outside the layer's keys", {'61': 59}, keys=[55, 60])
+        refused("outside the layer's keys", {'59': 61}, keys=[55, 60])
+        refused('not for looped layers', {'59': 57}, loop='found')
+        spec = lambda **preset: {
+            'name': 'x',
+            'target_rms': 0.05,
+            'presets': [{'name': 'p', 'program': 0, 'layers': [{**layer, 'take_from': {'59': 57}}], **preset}],
+        }
+        refused('`dynamic_layers`', None, spec(dynamic_layers={'bank': 16}))
+        for where, s in (
+            ('the recipe', {**spec(), 'take_from': {'59': 57}}),
+            (
+                "preset 'p'",
+                {
+                    'name': 'x',
+                    'target_rms': 0.05,
+                    'presets': [{'name': 'p', 'program': 0, 'take_from': {'59': 57}, 'layers': [dict(layer)]}],
+                },
+            ),
+            (
+                "preset 'p'",
+                {
+                    'name': 'x',
+                    'target_rms': 0.05,
+                    'presets': [
+                        {'name': 'p', 'program': 0, 'layers': [{**layer, 'envelope': {'take_from': {'59': 57}}}]}
+                    ],
+                },
+            ),
+        ):
+            refused(f'`take_from` belongs on a layer: {where}', None, s)
+        doc = {
+            'comment': 'a test',
+            'takes': {
+                't_B3_ff.wav': [
+                    {**c, 'before_sha256': hashlib.sha256(plain[(59, 81, pan)][3].astype('<i2').tobytes()).hexdigest()}
+                    for c, pan in zip(channels, (-500, 500))
+                ]
+            },
+        }
+        (folder / 'take_left_out.json').write_text(json.dumps(doc), encoding='utf-8')
+        # a correction of the take that is left out
+        refused('no key or velocity', {'59': 57}, stored_patch={'file': 'take_left_out.json', 'digest': digest(doc)})
+        # A take stored at the top of the scale that overshoots between its samples when moved: refused, not clipped.
+        (root / 'top').mkdir(exist_ok=True)
+        n = np.arange(rate)
+        # at a quarter of the rate its samples miss every crest
+        quarter = np.sin(2 * np.pi * (rate / 4) * n / rate + np.pi / 4) * np.exp(-n / rate)
+        for name, f in (('A3', None), ('B3', hz(59))):
+            audio.write_wav(
+                root / 'top' / f'f_{name}.wav', np.stack([quarter if f is None else 0.5 * one(1.0, f)] * 2, 1), rate
+            )
+        top = {
+            'dir': 'top',
+            'template': 'f_{note}.wav',
+            'dynamics': ['default'],
+            'velocity': {'default': [1, 127]},
+            'keys': [55, 62],
+            'pitch_check': False,
+            'full_scale': True,
+        }
+        try:
+            made('take_refused', [{**top, 'take_from': {'59': 57}}])
+        except ValueError as e:
+            assert 'would not fit 16 bits' in str(e), str(e)
+            refusals.append('16 bits')
+        else:
+            raise AssertionError('a moved take beyond 16 bits was stored')
+        assert not (work / 'take_refused.sf2').exists()
+        return {'zones': len(got), 'moved': len(moved_rows), 'refused': len(refusals), 'ratio': f'{up}/{down}'}
+
+    def the_steinway_take_from_is_as_described():
+        # The recipe of the vcsl bank: on the Steinway's layer alone, the keys of root 82 (A#5 and B5) play the take of root 80
+        # (G#5), the take 0.9.1's stored correction is for; no other layer of the skill's recipes carries the field.
+        from soundbank import PATCH_FOLDER, read_stored_patch, read_take_from
+
+        found = []
+        for path in sorted(PATCH_FOLDER.glob('*.json')):
+            spec = json.loads(path.read_text(encoding='utf-8'))
+            for p in spec.get('presets', []) if isinstance(spec, dict) else []:
+                found += [(path.name, p['name'], l, p) for l in p['layers'] if 'take_from' in l]
+        assert [(name, preset) for name, preset, _, _ in found] == [('vcsl.json', 'Grand Steinway B')], [
+            (name, preset) for name, preset, _, _ in found
+        ]
+        layer, preset = found[0][2], found[0][3]
+        assert read_take_from(layer, preset, 'the Steinway') == {82: 80}
+        assert (
+            layer['keys'][0] <= 80 < 82 <= layer['keys'][1]
+            and not layer.get('loop')
+            and not preset.get('dynamic_layers')
+        )
+        takes = read_stored_patch(layer['stored_patch'])
+        # the correction is of the take that plays
+        assert all('_G#5_' in name for name in takes) and not any('_A#5_' in name for name in takes), sorted(takes)
+        return {'left_out_root': 82, 'plays_root': 80, 'semitones': 2}
+
     def a_stroke_is_kept_from_just_before_it():
         # `"onset": "stroke"` keeps a take from 4 ms before its stroke where room sound lies 20 dB and more under
         # it (a pluck after 1.5 s of room, 30 dB down: kept from the pluck), keeps a take that sounds from its start (a
@@ -5438,6 +5966,8 @@ def define(S):
         'sf2_tables_may_end_without_their_terminal_records': sf2_tables_without_terminal_records,
         'sf2_reader_refuses_early_and_keeps_its_forms': sf2_reader_refuses_early_and_keeps_its_forms,
         'a_stroke_is_kept_from_just_before_it': a_stroke_is_kept_from_just_before_it,
+        'take_from_plays_a_key_with_the_take_beside_it': take_from_plays_a_key_with_the_take_beside_it,
+        'the_steinway_take_from_is_as_described': the_steinway_take_from_is_as_described,
     }
     if config:
 

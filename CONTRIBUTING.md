@@ -97,9 +97,9 @@ python -m pytest -q tests
 The skill's own checks are among those tests, and they also run alone, into a new or empty folder:
 
 ```bash
-python skills/music-production/scripts/selfcheck.py --work <new folder>                          # 247 checks without a renderer, about five minutes
+python skills/music-production/scripts/selfcheck.py --work <new folder>                          # 249 checks without a renderer, about five minutes
 python skills/music-production/scripts/selfcheck.py --work <new folder> --only "review_*"        # the checks whose names match, and those they need first
-python skills/music-production/scripts/selfcheck.py --work <new folder> --config <config.json>   # with a renderer: 319 checks, 20 to 40 minutes
+python skills/music-production/scripts/selfcheck.py --work <new folder> --config <config.json>   # with a renderer: 321 checks, 20 to 40 minutes
 ```
 
 CI also reads the code with [Ruff](https://docs.astral.sh/ruff/), for a name that is not defined, which Python says only when the line runs, and for an import or a variable that nothing uses, which it never says. The code has one layout, the one Ruff's formatter gives it. `ruff.toml` has the settings for both, and a finding, or a file laid out another way, fails the check. Another version may find other things or lay the code out another way, so install the one CI has:

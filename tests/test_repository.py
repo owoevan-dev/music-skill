@@ -18,7 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / 'skills' / 'music-production'
-CHECKS, CHECKS_WITH_A_RENDERER = 247, 319  # what selfcheck.py runs without a renderer configuration, and with one
+CHECKS, CHECKS_WITH_A_RENDERER = 249, 321  # what selfcheck.py runs without a renderer configuration, and with one
 SCRIPTS = SKILL / 'scripts'
 BEFORE_AFTER = ROOT / 'examples' / 'before-after'
 AGENT_PIECES = {  # folder: the agent's script and its arguments, as the example's README gives them

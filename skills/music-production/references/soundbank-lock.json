@@ -152,7 +152,7 @@
       "repository": "sgossner/VCSL",
       "commit": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
       "spec": "soundbanks/vcsl.json",
-      "spec_digest": "8421849cc1692c5dfe076409d420b279f72ac86ec6e2680b97a1e9336ec2363e",
+      "spec_digest": "67393b5c967d4ed8baa75068f6157ecb49320d51035943706bba4bca9dbfa432",
       "paths": [
         "LICENSE",
         "README.md",
@@ -176,9 +176,9 @@
       "samples": 628,
       "samples_bytes": 1289433743,
       "samples_sha256": "fbbe70412e923dd187b7e92ed32b216f32efe98ab2b85b6ac8829c3fe9de8c6b",
-      "output_sha256": "5e404702352c2fe6c966bd7bb335dce231bf67fab619f6ead47ea69d5b2ab728",
+      "output_sha256": "85c1868eb772b34c12d99531443e51028f511e1bb9b3951b0bde177763699188",
       "license": "CC0-1.0 source samples: VCSL by Versilian Studios; built by music-production soundbank.py",
-      "version": "build b14"
+      "version": "build b15"
     },
     {
       "name": "rusty",
@@ -3999,10 +3999,10 @@
         "sf2_bytes": 607558000
       },
       "vcsl": {
-        "file": "vcsl-b14.sf2.xz",
-        "bytes": 212792428,
-        "sha256": "7ae4a39689c75424a0b40f47fd5b93c563400e9e283f4faed6d1927e9605f4b0",
-        "sf2_bytes": 720763080
+        "file": "vcsl-b15.sf2.xz",
+        "bytes": 213075592,
+        "sha256": "5b53bb3553c8f7cb8fae944e95952cebb4dc1a19b5014b589c092981165d91e6",
+        "sf2_bytes": 721406138
       },
       "rusty": {
         "file": "rusty-b1.sf2.xz",
@@ -4188,10 +4188,10 @@
           "from_sha256": "7655c55d631a587c6086ca75508bca2b50ccd54534c6745347fe04218643c290"
         },
         "vcsl": {
-          "file": "vcsl-b14-lite.sf3",
-          "bytes": 84979446,
-          "sha256": "9b80ff269c8c574ee6ddccc6499b1087fe1f2d1d53269514b98f3c14cb0e1c9f",
-          "from_sha256": "5e404702352c2fe6c966bd7bb335dce231bf67fab619f6ead47ea69d5b2ab728"
+          "file": "vcsl-b15-lite.sf3",
+          "bytes": 85065934,
+          "sha256": "70836c212c67296042408fda9b0bb4bc4ad9c5516c08c56207ef8192ba4741b3",
+          "from_sha256": "85c1868eb772b34c12d99531443e51028f511e1bb9b3951b0bde177763699188"
         },
         "rusty": {
           "file": "rusty-b1-lite.sf3",

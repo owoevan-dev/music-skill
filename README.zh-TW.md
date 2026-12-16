@@ -120,12 +120,17 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 ## 跟直接叫模型寫 MIDI 有什麼不一樣？
 
-直接叫模型寫一個 MIDI 檔，拿到的就是它一次寫出來的東西。用 music-skill 的話，agent 會照一套流程一輪一輪改：
+MIDI 檔帶著音符和演奏指令，但沒有聲音：聽起來如何，要看用什麼樂器、什麼設定來播放。music-skill 從音符出發，一路做到完成的錄音：
 
-- **先寫計畫**：這首曲子靠什麼讓人記住、高潮在哪、每一段要做到什麼。
-- **`review` 拿樂譜對照計畫提問**，每個問題都有編號。
-- **每題都要有交代**：agent 不是改掉，就是在 `decisions.md` 寫下為什麼要這樣寫；回答過的問題不會再問第二次。
-- **每一輪都渲染再比較**：演奏、混音、做好母帶，渲染出一版草稿，量測之後再跟上一輪比較。
+| | 模型寫的 MIDI 檔 | music-skill |
+|---|---|---|
+| 聲音 | 本身沒有聲音：取決於用什麼播放、怎麼設定 | 每個聲部選定錄下來的真實樂器、Surge XT 音色或合成器，渲染成音訊 |
+| 演奏 | 模型寫進去的時間、力度和控制訊號 | 每個樂手各自的時間、力度、搖擺、圓滑奏和彎音 |
+| 混音與母帶 | 沒有渲染好的混音或母帶 | 匯流排、EQ、壓縮、殘響、側鏈和延遲，依你設定的目標響度做母帶 |
+| 配合樂器 | 檔案本身不會檢查音符是否適合樂器 | 音符會對照取樣音色涵蓋的鍵檢查；有量測數據的合成器音色，`review` 也能指出起音太慢，以及持續音聲部裡衰減太早的地方 |
+| 怎麼寫出來 | 單看檔案看不出來 | 先寫計畫，再一輪一輪改：`review` 拿樂譜對照計畫提問，每題都要改掉或寫下理由 |
+| 你拿到什麼 | 一個 MIDI 檔 | WAV、FLAC、MP3、每個聲部的分軌、專案檔和 MIDI；循環的曲子另有一個寫好循環點、尾音折回循環開頭的 WAV |
+| 改一個音 | 改檔案；聽起來如何仍要看播放的軟體或設備 | 重新渲染：輸入沒變的聲部可以沿用快取的音訊，`compare` 告訴你哪裡變了 |
 
 ## 運作方式
 
@@ -257,7 +262,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 | 樂器 | 音色庫 | 授權 |
 |---|---|---|
-| 鋼琴與鍵盤 | VCSL（Versilian Studios）的 Steinway B、Kawai 平台鋼琴、直立鋼琴、大鍵琴、Yamaha TX81Z FM 音色和管風琴；Karoryfer Samples 的 Osiris Piano，分別錄了踩與不踩延音踏板的版本 | CC0 |
+| 鋼琴與鍵盤 | VCSL（Versilian Studios）的 Steinway B、Kawai 平台鋼琴、直立鋼琴、大鍵琴、Yamaha TX81Z FM 音色和管風琴；Versilian Studios 和 Karoryfer Samples 的 Osiris Piano，分別錄了踩與不踩延音踏板的版本 | CC0 |
 | 管弦樂 | VSCO 2 Community Edition（Versilian Studios）的弦樂（含分部、震音與撥奏）、銅管、長號、低音號、低音提琴、木管、短笛和鐘琴；VCSL 的豎琴、木槌類打擊樂、管鐘、定音鼓和管弦打擊樂；愛荷華大學電子音樂工作室的法國號、低音長號、單簧管、長笛、獨奏弦樂和打擊樂 | CC0；愛荷華：可自由用於任何用途，沒有限制 |
 | 樂團 | FreePats FSBS 電吉他（兩種破音、一種乾淨音色，以及拾音器直錄）；Bass YR 撥片與指彈貝斯，取樣由 Andrea Biasior 錄製；Karoryfer Samples 的 Big Rusty Drums、五弦貝斯、撥奏低音提琴、弧頂爵士吉他、上低音薩克斯風和低音號；Karoryfer Lecolds 與 bigcat instruments 的獨奏大提琴；愛荷華大學電子音樂工作室的尼龍弦古典吉他 | CC0；愛荷華：可自由用於任何用途，沒有限制 |
 | 獨奏與世界樂器 | VCSL 的次中音薩克斯風、saxello、直笛、陶笛、口琴、民謠豎琴、越南箏（đàn tranh）、psaltery（撥弦齊特琴）、卡林巴、巴拉風和世界打擊樂；二胡；次中音鋼鼓；人聲「啊」 | CC0；鋼鼓：Unlicense |

@@ -120,12 +120,17 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 ## 和直接让模型写 MIDI 有什么不同？
 
-直接让模型写一个 MIDI 文件，得到的就是它一次写出来的东西。用 music-skill 时，agent 会按一套流程一轮一轮地修改：
+MIDI 文件带有音符和演奏指令，但没有声音：听起来怎样，取决于用什么乐器、什么设置来播放。music-skill 从音符出发，一直做到完成的录音：
 
-- **先写计划**：这首曲子靠什么让人记住、高潮在哪里、每一段要做到什么。
-- **`review` 拿乐谱对照计划提问**，每个问题都有编号。
-- **每个问题都要有交代**：agent 要么改掉，要么在 `decisions.md` 写下为什么这样写；回答过的问题不会再问第二次。
-- **每一轮都渲染再比较**：演奏、混音、做好母带，渲染出一版草稿，测量之后再和上一轮比较。
+| | 模型写的 MIDI 文件 | music-skill |
+|---|---|---|
+| 声音 | 本身没有声音：取决于用什么播放、怎么设置 | 每个声部选定录下的真实乐器、Surge XT 音色或合成器，渲染成音频 |
+| 演奏 | 模型写进去的时间、力度和控制信号 | 每个乐手各自的时间、力度、摇摆、连奏和弯音 |
+| 混音与母带 | 没有渲染好的混音或母带 | 总线、EQ、压缩、混响、侧链和延迟，按你设定的目标响度做母带 |
+| 配合乐器 | 文件本身不会检查音符是否适合乐器 | 音符会对照采样音色覆盖的键检查；有测量数据的合成器音色，`review` 也能指出起音太慢，以及持续音声部里衰减太早的地方 |
+| 怎么写出来 | 单看文件看不出来 | 先写计划，再一轮一轮地改：`review` 拿乐谱对照计划提问，每个问题都要改掉或写下理由 |
+| 你得到什么 | 一个 MIDI 文件 | WAV、FLAC、MP3、每个声部的分轨、项目文件和 MIDI；循环的曲子另有一个写好循环点、尾音折回循环开头的 WAV |
+| 改一个音 | 改文件；听起来怎样仍取决于播放的软件或设备 | 重新渲染：输入没变的声部可以沿用缓存的音频，`compare` 告诉你哪里变了 |
 
 ## 工作原理
 
@@ -271,7 +276,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 | 乐器 | 音色库 | 许可 |
 |---|---|---|
-| 钢琴与键盘 | VCSL（Versilian Studios）的 Steinway B、Kawai 三角钢琴、立式钢琴、羽管键琴、Yamaha TX81Z FM 音色和管风琴；Karoryfer Samples 的 Osiris Piano，分别录了踩与不踩延音踏板的版本 | CC0 |
+| 钢琴与键盘 | VCSL（Versilian Studios）的 Steinway B、Kawai 三角钢琴、立式钢琴、羽管键琴、Yamaha TX81Z FM 音色和管风琴；Versilian Studios 和 Karoryfer Samples 的 Osiris Piano，分别录了踩与不踩延音踏板的版本 | CC0 |
 | 管弦乐 | VSCO 2 Community Edition（Versilian Studios）的弦乐（含分部、震音和拨奏）、铜管、长号、大号、低音提琴、木管、短笛和钟琴；VCSL 的竖琴、木槌类打击乐、管钟、定音鼓和管弦打击乐；爱荷华大学电子音乐工作室的圆号、低音长号、单簧管、长笛、独奏弦乐和打击乐 | CC0；爱荷华：可自由用于任何用途，没有限制 |
 | 乐队 | FreePats FSBS 电吉他（两种失真、一种干净音色，以及拾音器直录）；Bass YR 拨片与指弹贝斯，采样由 Andrea Biasior 录制；Karoryfer Samples 的 Big Rusty Drums、五弦贝斯、拨奏低音提琴、弧顶爵士吉他、上低音萨克斯和大号；Karoryfer Lecolds 与 bigcat instruments 的独奏大提琴；爱荷华大学电子音乐工作室的尼龙弦古典吉他 | CC0；爱荷华：可自由用于任何用途，没有限制 |
 | 独奏与世界乐器 | VCSL 的次中音萨克斯、saxello、竖笛、陶笛、口琴、民谣竖琴、越南筝（đàn tranh）、psaltery（拨弦齐特琴）、卡林巴、巴拉风和世界打击乐；二胡；次中音钢鼓；人声“啊” | CC0；钢鼓：Unlicense |

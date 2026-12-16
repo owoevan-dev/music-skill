@@ -120,12 +120,17 @@ If Claude or another agent is already cutting your video or building your game, 
 
 ## How is this different from asking a model for a MIDI file?
 
-Ask a model for a MIDI file and you get what it wrote in one go. With music-skill the agent works in rounds:
+A MIDI file carries notes and performance instructions but no sound: what you hear depends on the instruments and settings that play it. music-skill starts from the notes and goes on to a finished recording:
 
-- **A plan first**: what the piece is remembered by, where its high point is, what each section does.
-- **`review` asks about the score against the plan**, each question with an identifier.
-- **Every question gets an answer**: a change, or a written decision in `decisions.md`; an answered question is not asked again.
-- **Each round** performs, mixes and masters a draft, measures it and compares it with the round before.
+| | A model's MIDI file | music-skill |
+|---|---|---|
+| Sound | none of its own: it depends on what plays it and how that is set up | a recorded instrument, a Surge XT patch or a synthesizer chosen for each part, rendered to audio |
+| Performance | the timing, velocities and controllers the model wrote | each player's timing, dynamics, swing, legato and bends |
+| Mix and master | no rendered mix or master | buses, EQ, compression, reverbs, sidechain and delays, mastered to a loudness target you set |
+| Fit to the instruments | no check comes with the file | notes are checked against the keys a sampled preset covers; for synthesizer sounds with known figures, `review` can point out a slow attack and, in sustained parts, an early decay |
+| How it is written | the file alone doesn't show | a plan first, then rounds: `review` asks about the score against the plan, and each question gets a change or a written decision |
+| What you get | a MIDI file | WAV, FLAC and MP3, a stem per part, the project and the MIDI, and for a looping piece a WAV with its loop points and its tail folded back into the start of the loop |
+| Changing a note | edit the file; how it sounds still depends on what plays it | render again: parts whose inputs did not change can reuse their cached audio, and `compare` reports what changed |
 
 ## How it works
 
@@ -271,7 +276,7 @@ Ask your agent in plain words:
 
 | Instruments | Banks | Licence |
 |---|---|---|
-| Pianos and keyboards | Steinway B, a Kawai grand, upright pianos, harpsichords, Yamaha TX81Z FM voices and a pipe organ from VCSL, by Versilian Studios; the Osiris Piano, recorded with and without the sustain pedal, by Karoryfer Samples | CC0 |
+| Pianos and keyboards | Steinway B, a Kawai grand, upright pianos, harpsichords, Yamaha TX81Z FM voices and a pipe organ from VCSL, by Versilian Studios; the Osiris Piano, recorded with and without the sustain pedal, by Versilian Studios and Karoryfer Samples | CC0 |
 | Orchestra | Strings (also by section, tremolo and pizzicato), brass, trombone, tuba, double bass, woodwinds, piccolo and glockenspiel from VSCO 2 Community Edition, by Versilian Studios; harp, mallets, tubular bells, timpani and orchestral percussion from VCSL; horn, bass trombone, clarinets, flutes, solo strings and percussion from the University of Iowa Electronic Music Studios | CC0; Iowa: free for any use without restrictions |
 | Band | FreePats FSBS electric guitars (two distorted, one clean, one recorded direct from the pickup); Bass YR, picked and finger, samples by Andrea Biasior; from Karoryfer Samples, Big Rusty Drums, a five-string bass, a pizzicato double bass, an archtop guitar, a baritone sax and a tuba; a solo cello by Karoryfer Lecolds and bigcat instruments; a nylon-string classical guitar from the University of Iowa Electronic Music Studios | CC0; Iowa: free for any use without restrictions |
 | Solo and world | Tenor sax, saxello, recorders, ocarina, harmonicas, folk harp, dan tranh, psaltery, kalimbas, balafon and world percussion from VCSL; an erhu; a tenor steel pan; a sung "ah" | CC0; steel pan: Unlicense |

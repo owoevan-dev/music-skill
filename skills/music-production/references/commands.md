@@ -81,7 +81,7 @@ What each prints:
 
 ## Errors, new paths, long runs
 
-- Errors go to stderr as `ERROR: ...` with exit code 2.
+- Errors go to stderr as `ERROR: ...` with exit code 2. A Python without NumPy is told so before any command runs, with exit code 1 ([setup.md](setup.md)).
 - Outputs never overwrite: use a new folder for every round, render and review, and a new file for every revision and report. The one exception is your composition script, which writes `song.json` again each time it runs; `vst3 check` writes its profiles again too, and `vst3/` gains a state with each setup.
 - Installing banks and rendering can take several minutes, and the selfcheck with a configuration about 40 minutes ([setup.md](setup.md#check-the-setup)); run them with a long timeout or in the background.
 - `--resume` takes up the same project in an existing render folder that stopped, with an error or killed: its record and its journal prove every file the render had written or begun, the half-written go, and a file it cannot prove stops it, named (killed in the instant between making a new file and noting it, a render leaves that one file unproven).
@@ -172,7 +172,7 @@ So "only the intended parts and bars changed" allows for two things that follow 
 - `studio.py sounds` with the piece's `--seed` gives a shortlist spread over the range, of its own for each piece, and takes ranges of measured brightness and attack (`--centroid 600-900 --attack 0.1-0.3`) `--character steady` for a patch whose brightness measured the same in three playings, and `--without "level swings,brightness swings"` for one that does not swing while a note is held: a sound is designed by choosing it, since a patch's own controls rarely reach a target ([sound-selection.md](sound-selection.md), [electronic-sounds.md](electronic-sounds.md)).
 - A patch flagged "may sound an octave over what is written" was read so by two measurements (the power on the written pitch's odd harmonics and a subharmonic summation) in five of six playings: write it an octave lower, or choose another.
 - Where Surge is missing, the part plays its patch's built-in fallback by itself.
-- Write a built-in preset only for what no curated patch plays (the 808's glide, the 303's sweep, chip waves, noise transitions) or where a render must repeat exactly; with the full patch set installed, `review --config` names the catalog patches whose designers named them for those sounds, to hear against the built-in.
+- Write a built-in preset only for what none of the fifty Surge XT patches plays (the 808's glide, the 303's sweep, chip waves, noise transitions) or where a render must repeat exactly; with the full patch set installed, `review --config` names the catalog patches whose designers named them for those sounds, to hear against the built-in.
 - `studio.py audition` plays one part's passage on several sounds in turn, in the mix and at one loudness, so the choice is made by ear on the music itself.
 
 ## Choosing a part's processing
@@ -193,5 +193,5 @@ So "only the intended parts and bars changed" allows for two things that follow 
 - `studio.py clean <project> --keep <final render> --keep <last round>` lists the piece's older renders, rounds, standalone `review` folders and audition caches and the cache entries those two do not use; check the list, then run it again with `--remove`.
 - It removes only what the tools made for that piece, by the records they wrote, never follows a link, and leaves alone a folder a render, round or audition is still working in.
 - Of the cache it takes only the piece's own, beside the kept render or round or inside one of the piece's folders that goes, and no entry a render that stays still plays (an entry never goes with the folder holding it); it stops, removing nothing, if a kept render's `stem_receipts.json` does not name every part.
-- A review can be made again with one command, so it is not kept unless a note of yours is in its folder. A finished audition keeps its `audition.mp3` and `audition.json`; a `--clip` MP3 saved outside a round stays too.
+- A review can be made again with one command, so it is not kept unless a note of yours is in its folder. A finished audition keeps its `audition.mp3` and `audition.json` (the listing names the MP3; the record stays with it); a `--clip` MP3 saved outside a round stays too.
 - Past 20 entries the list says how many more; `--json` lists every one.

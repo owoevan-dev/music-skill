@@ -14,8 +14,8 @@ with it gets no Ogg copy; for one, `brew install ffmpeg-full` and pass --ffmpeg 
 Surge XT (engine "surge") is installed too unless --no-surge: the pinned plugin-only release for Windows or Linux on
 x86-64 or for macOS (its VST3 alone is kept), or the bundle given with --surge-vst3; elsewhere (Linux on ARM) a Surge
 XT 1.3.4 you installed from https://surge-synthesizer.github.io/, found in the usual VST3 folders; then the pinned pedalboard wheel for this Python, checked against the
-hashes PyPI publishes, installed into the runtime folder only, and the curated factory patches from Surge's pinned
-repository commit, each checked by hash.  Then, unless --no-surge-catalog, every patch of the catalog
+hashes PyPI publishes, installed into the runtime folder only, and the fifty factory patches picked by measurement from Surge's
+pinned repository commit, each checked by hash.  Then, unless --no-surge-catalog, every patch of the catalog
 (references/surge-catalog.json: 3,008 factory and third-party patches, about 217 MB) from the same commit, each checked
 by size and hash, for parts that name a catalog patch.  Surge XT Effects, the plugin of Surge XT's effects that a part's
 mix.surge_fx chain runs on, comes from the same pinned archive into a folder of its own, its binary checked by its own hash
@@ -587,7 +587,7 @@ def _install_surge(lock, runtime, cache, args, system, config):
         'license': board['license'],
         'source': meta['url'],
     }
-    print('VERIFIED surge_xt |', len(presets['presets']), 'curated patches', flush=True)
+    print('VERIFIED surge_xt |', len(presets['presets']), 'patches picked by measurement', flush=True)
     if fx_plugin is not None:
         e = lock['optional']['surge_xt_effects']
         config['surge_fx'] = {
@@ -630,10 +630,19 @@ def install_catalog(runtime, cache, args, config):
             from concurrent.futures import as_completed
 
             total = len(doc['presets'])
-            for k, f in enumerate(as_completed([pool.submit(one, e) for e in doc['presets'].values()]), 1):
-                f.result()
-                if k % 100 == 0 and k < total:
-                    print(f'... surge_catalog | {k} of {total} patches', flush=True)
+            started = []
+            try:
+                for e in doc['presets'].values():
+                    started.append(pool.submit(one, e))
+                for k, f in enumerate(as_completed(started), 1):
+                    f.result()
+                    if k % 100 == 0 and k < total:
+                        print(f'... surge_catalog | {k} of {total} patches', flush=True)
+            except BaseException:
+                # the patches not begun are not begun: the pool's end waits only for those under way
+                for f in started:
+                    f.cancel()
+                raise
         note_aside(files.install_tree(staging, target))
     except (ValueError, OSError, http.client.HTTPException) as err:
         shutil.rmtree(staging, ignore_errors=True)
@@ -642,6 +651,10 @@ def install_catalog(runtime, cache, args, config):
             flush=True,
         )
         return
+    except BaseException:
+        # a Ctrl-C leaves no staging folder either, as the setup's other unpackings do (references/setup.md)
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     config['surge']['catalog'] = str(target)
     print('VERIFIED surge_catalog |', len(doc['presets']), 'patches', flush=True)
 
@@ -677,7 +690,7 @@ def main():
     ap.add_argument(
         '--no-surge-catalog',
         action='store_true',
-        help='skip the full Surge patch set (about 217 MB): only the curated patches; parts that name a catalog patch play their fallback presets',
+        help='skip the full Surge patch set (about 217 MB): only the fifty patches picked by measurement; parts that name a catalog patch play their fallback presets',
     )
     args = ap.parse_args()
     from musiclib.homepath import at_home

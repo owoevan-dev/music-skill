@@ -9,7 +9,13 @@ exclude = [".venv", "examples/*", "*.md"]
 respect-gitignore = false
 
 [lint]
-select = ["F"]   # a name that is not defined, an import or a variable that nothing uses, a faulty format string
+# F: a name that is not defined, an import or a variable that nothing uses, a faulty format string. PLR0915: a function
+# of more statements than the longest one when the rule came in (a check of the review area, 518 by Ruff's count),
+# rounded up to the next ten: none grows past that.
+select = ["F", "PLR0915"]
+
+[lint.pylint]
+max-statements = 520
 
 [format]
 quote-style = "single"

@@ -253,8 +253,9 @@ def melody_rhythm(p, clock=None):
 
 # Chord kinds by their pitch classes in any inversion (a division for counting, no judgement of a chord): a fifth (or a fourth,
 # its inversion) is `power`, octaves alone `octave`, the four triads `triad`, a suspended fourth or second `sus`, the
-# seventh chords on those triads and their shells (root, third and seventh) `seventh`, anything else `added` (sixths, added
-# ninths, clusters).
+# seventh chords on those triads and their shells (root, third and seventh) `seventh`, anything else `added` (added
+# ninths, clusters).  A sixth chord is the chord its pitch classes also make, unlike a symbol's kind (KINDS): C-E-G-A is
+# A minor seventh's (`seventh`), C-E-A A minor's (`triad`).
 TRIADS = {(0, 4, 7), (0, 3, 7), (0, 3, 6), (0, 4, 8)}
 SUSPENDED = {(0, 5, 7), (0, 2, 7)}
 # (the last four: shells, root, third and seventh)

@@ -662,7 +662,8 @@ def validate(p, effective=False):
         raise ValueError(f'a field has the wrong type ({e})') from None
 
 
-def _validate(p, effective=False):
+def _validate_project(p, effective):
+    """A project's own fields: its schema and shapes, title, brief, plugins, style, decisions, plan, association, performance and history."""
     # a prepared passage is a cut of an effective copy: its conductor's spans may push as the piece's did
     effective = effective or isinstance(
         ((p.get('performance') if isinstance(p, dict) else None) or {}).get('prepared'), dict
@@ -708,6 +709,11 @@ def _validate(p, effective=False):
     # revise adds to it: as another type it passed here and stopped revise.
     if 'revision_history' in p and not isinstance(p['revision_history'], list):
         raise ValueError('revision_history is a list of the revisions made')
+    return effective, warnings
+
+
+def _validate_clock(p, effective, warnings):
+    """A project's clock: its bars, meters, tail, rubato and tempo, and its length."""
     c = p['clock']
     unknown_fields(c, 'clock', 'clock', warnings)
     unknown_fields(p['mix'], 'mix', 'mix', warnings)
@@ -784,6 +790,11 @@ def _validate(p, effective=False):
     clock = Clock(p)
     if clock.end > 1800:
         raise ValueError('A project is limited to 30 minutes')
+    return c, total, clock
+
+
+def _validate_sections(p, c):
+    """A project's sections, in order and filling its bars, and its loop."""
     cursor = 0
     section_ids = set()
     for s in p['sections']:
@@ -839,6 +850,11 @@ def _validate(p, effective=False):
         if not isinstance(p['loop'], dict) or set(p['loop']) - {'start_bar', 'layers'}:
             raise ValueError('loop takes start_bar and layers')
         number(p['loop'].get('start_bar', 0), 0, c['bars'] - 1, 'loop start bar', True)
+    return section_ids
+
+
+def _validate_tracks(p, warnings, c, total, clock):
+    """A project's parts, each checked by _track, its errors named by the part, and the notes over the whole."""
     if not 1 <= len(p['tracks']) <= 64:
         raise ValueError(f'A project has 1 to 64 tracks; this one has {len(p["tracks"])}')
     ids = set()
@@ -859,6 +875,11 @@ def _validate(p, effective=False):
             raise ValueError(f'{t["id"]}: a field has the wrong type ({e})') from None
     if events > 500000:
         raise ValueError(f'A project holds at most 500,000 notes; this one holds {events:,}')
+    return ids, events
+
+
+def _validate_mix(p, c, clock, ids):
+    """A project's harmony and its mix: chain, dynamics, rules, clarity, range, loop layers, loudness and the master's limits."""
     if isinstance(p.get('harmony'), list):
         for h in p['harmony']:
             shape(h, dict, 'each harmony entry')
@@ -962,6 +983,14 @@ def _validate(p, effective=False):
     number(p['mix'].get('peak_ceiling_db', -1.6), -8, -1, 'master ceiling')
     number(p['mix'].get('max_limit_db', 1.5), 0, 4, 'limiter allowance')
     number(p['mix'].get('room_seconds', 1.1), 0.2, 4, 'room decay')
+
+
+def _validate(p, effective=False):
+    effective, warnings = _validate_project(p, effective)
+    c, total, clock = _validate_clock(p, effective, warnings)
+    section_ids = _validate_sections(p, c)
+    ids, events = _validate_tracks(p, warnings, c, total, clock)
+    _validate_mix(p, c, clock, ids)
     return {
         'tracks': len(ids),
         'notes': events,
@@ -1036,8 +1065,8 @@ def character_shape(tid, t):
     characters.fields(tid, c)
 
 
-def _track(p, t, c, total, clock, warnings):
-    """One track's checks (validate); returns its note count."""
+def _track_sound(t, warnings):
+    """A track's engine and sound: the fields each engine takes, and no other engine's."""
     tid = t['id']
     shape(t['performance'], dict, f'{tid}.performance')
     shape(t['mix'], dict, f'{tid}.mix')
@@ -1164,6 +1193,11 @@ def _track(p, t, c, total, clock, warnings):
     lo, hi = t.get('range', [0, 127])
     number(lo, 0, 127, 'range low', True)
     number(hi, lo, 127, 'range high', True)
+    return tid, hi, lo
+
+
+def _track_notes(t, c, total, warnings, hi, lo):
+    """A track's role, name and notes, each note's fields and its performance entry."""
     local_ids = set()
     events = 0
     tid = t['id']
@@ -1250,6 +1284,11 @@ def _track(p, t, c, total, clock, warnings):
         ordered = sorted(t['notes'], key=lambda n: n['on'])
         if any(a['on'] + a['duration'] > b['on'] + 1 / TPQ for a, b in zip(ordered, ordered[1:])):
             raise ValueError('Additive lead requires a monophonic score; use another track for harmony')
+    return tid, events
+
+
+def _track_performance(p, t, total, tid):
+    """A track's performance: controllers, bends, legato, its defaults, swing, round robin and dynamics."""
     for beat, control, value in t['performance'].get('cc', []):
         number(beat, 0, total, f'{tid} CC beat')
         number(control, 0, 127, f'{tid} CC controller', True)
@@ -1363,6 +1402,10 @@ def _track(p, t, c, total, clock, warnings):
             last = item[0]
         if any(control == 1 for _, control, _ in t['performance'].get('cc', [])):
             raise ValueError(f'{t["id"]}: dynamics is exported as CC1, so the part cannot also write CC1')
+
+
+def _track_mix(p, t, total, warnings, tid):
+    """A track's mix: its level, place, effects, equalizer, dynamics, chains and automation."""
     mix = t['mix']
     if mix.get('level_mode', 'active_rms') not in ('active_rms', 'peak'):
         raise ValueError(f'{tid}: mix.level_mode {mix.get("level_mode")!r} is "active_rms" or "peak"')
@@ -1519,6 +1562,14 @@ def _track(p, t, c, total, clock, warnings):
         if beat <= prev:
             raise ValueError(f'{tid}: automation points must be ordered')
         prev = beat
+
+
+def _track(p, t, c, total, clock, warnings):
+    """One track's checks (validate); returns its note count."""
+    tid, hi, lo = _track_sound(t, warnings)
+    tid, events = _track_notes(t, c, total, warnings, hi, lo)
+    _track_performance(p, t, total, tid)
+    _track_mix(p, t, total, warnings, tid)
     # The notes as played and as written, on the MIDI grid the render and the exports use: a key struck twice at once
     # stops the render, so it is found here, before anything is rendered (an error caught at once costs least).
     for expressive in (True, False):

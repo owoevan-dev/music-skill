@@ -168,4 +168,8 @@ jobs:
       - name: Coverage of the self-checks that need no renderer
         run: |
           python -m coverage run --source=skills/music-production/scripts skills/music-production/scripts/selfcheck.py --work "$RUNNER_TEMP/selfcheck" --keep-going || true
-          python -m coverage report --skip-covered --sort=-miss | tail -n 40
+          # the files with the most lines no check reached, first (sorted so, the end of the report holds the fewest), and the
+          # total by its name (a line under it counts the files skipped as fully covered)
+          python -m coverage report --skip-covered --sort=-miss > "$RUNNER_TEMP/coverage.txt"
+          head -n 42 "$RUNNER_TEMP/coverage.txt"
+          grep "^TOTAL" "$RUNNER_TEMP/coverage.txt"

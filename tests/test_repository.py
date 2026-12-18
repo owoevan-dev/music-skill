@@ -5,12 +5,14 @@ Set MUSIC_SKILL_CONFIG to a renderer configuration written by bootstrap.py to in
 
 import ast
 import importlib.util
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tokenize
 import unicodedata
 from pathlib import Path
 
@@ -562,6 +564,38 @@ def test_pages_give_the_number_of_checks():
         )
 
 
+CHECK_NAMES = """
+import json, selfcheck
+areas = {a.__name__: {'CHECKS': list(a.CHECKS), 'CONFIG_CHECKS': list(a.CONFIG_CHECKS)} for a in selfcheck.AREAS}
+print(json.dumps({'areas': areas, 'roster': list(selfcheck.ROSTER), 'roster_config': list(selfcheck.ROSTER_CONFIG)}))
+"""
+
+
+def test_every_check_is_named_once_and_placed_once():
+    """A check is a function named in one area's CHECKS or CONFIG_CHECKS and placed once in selfcheck.py's ROSTER or
+    ROSTER_CONFIG, which say when it runs: one named and placed in neither roster would never run, and nothing else would
+    say so.  A check of ROSTER is named in a CHECKS (it runs without a renderer), and a check of a CONFIG_CHECKS is placed
+    in ROSTER_CONFIG; a check of CHECKS may be placed there (it needs no renderer of its own, but runs with those that do).
+    """
+    r = subprocess.run(
+        [sys.executable, '-c', CHECK_NAMES], cwd=SCRIPTS, capture_output=True, text=True, encoding='utf-8'
+    )
+    assert r.returncode == 0, r.stderr[-3000:]
+    x = json.loads(r.stdout)
+    named = [n for area in x['areas'].values() for registry in area.values() for n in registry]
+    placed = x['roster'] + x['roster_config']
+    assert len(set(named)) == len(named), sorted({n for n in named if named.count(n) > 1})
+    assert len(set(placed)) == len(placed), sorted({n for n in placed if placed.count(n) > 1})
+    assert set(named) == set(placed), (
+        f'named and in no roster: {sorted(set(named) - set(placed))}; in a roster and not named: '
+        f'{sorted(set(placed) - set(named))}'
+    )
+    base = {n for area in x['areas'].values() for n in area['CHECKS']}
+    configured = {n for area in x['areas'].values() for n in area['CONFIG_CHECKS']}
+    assert set(x['roster']) <= base, sorted(set(x['roster']) - base)
+    assert configured <= set(x['roster_config']), sorted(configured - set(x['roster_config']))
+
+
 def code_files():
     """The skill's modules and the hosts it starts: the code whose identity a cache key can hold."""
     return [*sorted((SCRIPTS / 'musiclib').glob('*.py')), *sorted(SCRIPTS.glob('*_host.py'))]
@@ -593,15 +627,86 @@ def test_pages_give_the_linter_ci_runs():
         assert given == [f'python -m pip install {version[1]}', check, layout], (name, given)
 
 
+def reads_a_docstring(node):
+    """A name or attribute `__doc__`, or one of inspect's readers of docstrings and comments, by attribute, by name or
+    imported (all of inspect's names among them), or given as a string (as `getattr(f, '__doc__')` and
+    `getattr(inspect, 'getdoc')` take them)."""
+    readers = ('__doc__', 'getdoc', 'getcomments', 'cleandoc')
+    if isinstance(node, ast.Constant):
+        return node.value in readers
+    if isinstance(node, ast.ImportFrom) and node.module == 'inspect':
+        return any(a.name in (*readers, '*') for a in node.names)
+    return getattr(node, 'id', None) in readers or getattr(node, 'attr', None) in readers
+
+
 def test_no_module_reads_a_docstring():
-    """A cache key leaves the docstrings out (codekey.code_digest), so nothing a module does may hang on one."""
+    """A cache key leaves the docstrings out (codekey.code_digest), so nothing a module does may hang on one, by any of
+    the ways Python offers to read one."""
     found = [
         f'{p.name}:{n.lineno}'
         for p in code_files()
         for n in ast.walk(ast.parse(p.read_bytes()))
-        if '__doc__' in (getattr(n, 'id', None), getattr(n, 'attr', None))
+        if reads_a_docstring(n)
     ]
     assert not found, found
+    planted = (
+        'import inspect\nfrom inspect import getdoc as g\n\n\ndef f():\n    """F."""\n\n\n'
+        "a = f.__doc__\nb = getattr(f, '__doc__')\nc = inspect.getdoc(f)\nd = inspect.getcomments(f)\n"
+        'e = inspect.cleandoc("x")\nh = g(f)\ni = getattr(inspect, "getdoc")(f)\nfrom inspect import *\nj = getdoc(f)\n'
+    )
+    found = sorted(n.lineno for n in ast.walk(ast.parse(planted)) if reads_a_docstring(n))
+    assert found == [2, 9, 10, 11, 12, 13, 15, 16, 17], (found, planted)
+
+
+# A ticket's or a review's number as the project's own records write them: a letter, three or four digits, a letter and
+# maybe one or two digits, standing alone; such a name after an upper-case word and an underscore; a review folder's
+# name. A check named after the review that brought its cases holds one after an underscore, and is a name, not a
+# reference.
+REVIEW_NUMBER = re.compile(
+    r'(?<![A-Za-z0-9_])[a-z]\d{3,4}[a-z]\d{0,2}(?![A-Za-z0-9])|\b[A-Z]{3,}_[a-z]\d{3,4}[a-z]?\d{0,2}|\breview-\d+\.\d+'
+)
+
+
+def comments_and_docstrings(text):
+    """A Python file's comments and docstrings, each with its line."""
+    found = [
+        (t.start[0], t.string)
+        for t in tokenize.generate_tokens(io.StringIO(text).readline)
+        if t.type == tokenize.COMMENT
+    ]
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            doc = ast.get_docstring(node, clean=False)
+            if doc:
+                found.append((node.body[0].lineno, doc))
+    return found
+
+
+def review_numbers(text):
+    return [(line, m.group(0)) for line, words in comments_and_docstrings(text) for m in REVIEW_NUMBER.finditer(words)]
+
+
+def test_comments_carry_no_review_number():
+    """A comment or a docstring of the skill or the tests says why the code is as it is, and names no ticket or review
+    (AGENTS.md). The rule finds such names where they stand, and leaves a check's name, a round of anything and a year."""
+    files = [
+        p
+        for p in repository_files()
+        if p.suffix in ('.py', '.pyi') and p.is_file() and p.relative_to(ROOT).parts[0] in ('skills', 'tests')
+    ]
+    assert len(files) > 50, len(files)
+    found = [
+        f'{p.relative_to(ROOT)}:{line}: {name}'
+        for p in files
+        for line, name in review_numbers(p.read_text(encoding='utf-8'))
+    ]
+    assert not found, found
+    planted = (
+        '"""After x0123y4."""\n# z042q, and NOTES_k017b in x0123y4_notes\n# the cases of fixes_of_review_y014a\n\n\n'
+        'def f():\n    """As review-9.9 asked."""\n    return 1  # round a, as a study of 2006 found, and q017w12\n'
+    )
+    names = [name for _, name in review_numbers(planted)]
+    assert names == ['z042q', 'NOTES_k017b', 'x0123y4', 'q017w12', 'x0123y4', 'review-9.9'], names
 
 
 # Python that uses every kind of syntax the skill's code uses, and some it does not, for test_the_code_digest_is_pinned.

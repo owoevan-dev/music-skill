@@ -215,6 +215,12 @@ def download(item, archive, offline, tries=4, stop=None):
         try:
             return _download_once(item, archive)
         except (OSError, http.client.HTTPException) as e:
+            # urllib's HTTPError is the server's response too, open until it is closed: kept on the catalog's futures, a
+            # run of refused patches held a connection each, and a system allowing 1,024 open files, or 256, ran out
+            # of them before the configuration was written
+            if isinstance(e, urllib.error.HTTPError) and e.fp is not None:
+                with contextlib.suppress(OSError):
+                    e.close()
             # A name another run or the user took meanwhile is not tried again: a download is published only where
             # nothing holds its name (files.staged new).
             if (

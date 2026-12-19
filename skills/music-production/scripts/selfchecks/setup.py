@@ -267,7 +267,15 @@ else:
     doc = real
 listed = len(doc['presets'])
 tries, lock, handed, all_handed, waiting = [], threading.Lock(), [], threading.Event(), threading.Event()
-pressed, after_press, busy, ends = [], [], [], []
+pressed, after_press, busy, ends, refusals = [], [], [], [], []
+
+
+def refusal(item):  # a server's refusal with its response, as urllib's error holds it, for the setup to close; kept
+    # here, as one collected closes its response by itself (Python 3.13)
+    error = urllib.error.HTTPError(item['url'], 403, 'refused here', {}, io.BytesIO(b'refused here'))
+    with lock:
+        refusals.append(error)
+    return error
 
 
 def wrong_file(archive):
@@ -283,17 +291,17 @@ def stand_in(item, archive):
         raise urllib.error.HTTPError(item['url'], 404, 'not here', None, None)
     if case == 'refused':  # a server's refusal and a wrong file, by turns
         if n % 2:
-            raise urllib.error.HTTPError(item['url'], 403, 'refused here', None, None)
+            raise refusal(item)
         return wrong_file(archive)
     if small:  # the patch itself, but one refused
         if case == 'single403' and n == 64:
-            raise urllib.error.HTTPError(item['url'], 403, 'refused here', None, None)
+            raise refusal(item)
         Path(archive).parent.mkdir(parents=True, exist_ok=True)
         Path(archive).write_bytes(data)
         return
     if case == 'draining':  # one refusal, then slow downloads of wrong files: the rest are still fetched
         if n == 1:
-            raise urllib.error.HTTPError(item['url'], 403, 'refused here', None, None)
+            raise refusal(item)
         time.sleep(0.02)
         return wrong_file(archive)
     if case == 'open':  # eight requests open past a second at the Ctrl-C: the setup waits for each to end
@@ -411,6 +419,7 @@ except KeyboardInterrupt:
 back = time.monotonic()
 threads_at_return = [t.name for t in threading.enumerate() if t not in before and not t.daemon]
 staging_at_return = sorted(p.name for p in (work / 'runtime').glob('.surge_patches_all.*'))
+responses_open = sum(not e.fp.closed for e in refusals)
 time.sleep(1.0)  # a worker left running would try again in this time
 installed = work / 'runtime' / 'surge_patches_all'
 
@@ -459,6 +468,8 @@ print('RESULT ' + json.dumps({
     'open_ends_after_return': sum(1 for t in ends if t > back),
     'cached_valid': cached_valid(),
     'usable': usable(),
+    'refusals': len(refusals),
+    'responses_open': responses_open,
     'staging_left': sorted(p.name for p in (work / 'runtime').glob('.surge_patches_all.*')),
 }))
 """
@@ -687,6 +698,9 @@ def surge_catalog(S):
         # nothing left running, no staging folder, whatever happened: at the moment of return and a second later
         assert not run['threads_at_return'] and not run['staging_at_return'], (case, run)
         assert not run['threads_left'] and not run['staging_left'], (case, run)
+        # nor a refused patch's response open: each stayed on its download's result, and a run of refusals used up
+        # the open files a system allows before the setup wrote its configuration
+        assert not run['responses_open'], (case, run)
     # Offline with nothing cached: no download tried, the skip reported, the configuration left without the catalog.
     offline = runs['offline']
     assert offline['tries'] == 0 and offline['skipped'] and not offline['configured'], offline
@@ -698,6 +712,7 @@ def surge_catalog(S):
     # install publishes no patch.
     refused, single, corrupt, complete = runs['refused'], runs['single403'], runs['corrupt'], runs['complete']
     assert not refused['interrupted'] and refused['skipped'] and refused['tries'] == listed, refused
+    assert refused['refusals'] == (listed + 1) // 2 and single['refusals'] == 1, (refused, single)
     for run in (single, corrupt):
         assert run['skipped'] and not run['verified'] and not run['configured'] and run['installed'] == 0, run
         # every other patch still fetched, and kept in the cache for the next run

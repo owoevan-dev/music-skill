@@ -1338,7 +1338,13 @@ def bootstrap_receipts_set_aside_what_it_did_not_write(S):
     assert len(aside()) == 1 and json.loads((rt / 'dependency_receipts.json').read_text(encoding='utf-8')) == [
         {'id': 'b'}
     ]
-    (rt / 'dependency_receipts.json').write_text('[{"id": "b", "edited": true}]', encoding='utf-8')
+    # The edit is a second later, as a person's is: on Windows the receipts written are 29 bytes with their CRLF, as
+    # long as this text, and the edit keeps the file, so within one tick of the file clock (15.6 ms on a CI runner)
+    # nothing told it from the setup's own write, and none was set aside.
+    edited = rt / 'dependency_receipts.json'
+    edited.write_text('[{"id": "b", "edited": true}]', encoding='utf-8')
+    s = edited.stat()
+    os.utime(edited, ns=(s.st_atime_ns, s.st_mtime_ns + 1_000_000_000))
     with contextlib.redirect_stdout(said):
         bootstrap.save_receipts(rt, [{'id': 'c'}])
     assert len(aside()) == 2 and json.loads((rt / 'dependency_receipts.json').read_text(encoding='utf-8')) == [

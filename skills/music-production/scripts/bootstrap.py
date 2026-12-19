@@ -33,11 +33,14 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
+import queue
 import re
 import shutil
+import signal
 import tarfile
 import subprocess
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 import sys
@@ -165,13 +168,40 @@ class Short(OSError):
     """A download the server ended before its locked size: tried again like a dropped connection."""
 
 
-def download(item, archive, offline, tries=4):
+class Stopped(Exception):
+    """A download not begun, or not tried again, because the setup was stopped (a Ctrl-C while the catalog
+    downloads)."""
+
+
+class Stop:
+    """The catalog's stop, given by a signal handler without a lock: the handler only notes the signal, which every
+    check sees at once (is_set); the setup's thread then sets the event, which ends the waits to try again.  The handler
+    set the event itself until a second signal came while it held the lock that setting takes; and an event set later
+    by the setup's thread, while the checks read it alone, let queued patches begin in the meantime."""
+
+    def __init__(self):
+        self.noted = []
+        self.event = threading.Event()
+
+    def is_set(self):
+        return bool(self.noted) or self.event.is_set()
+
+    def set(self):
+        self.event.set()
+
+    def wait(self, timeout):
+        return self.event.wait(timeout) or bool(self.noted)
+
+
+def download(item, archive, offline, tries=4, stop=None):
     """Download to `archive` through a new file of its own (musiclib.files.staged), hashed as it arrives: it takes the
     archive's place only with the locked size and SHA-256, and is removed otherwise.  Two runs never share it.  An
     archive already there is left for the caller, which checks it.  A dropped connection, a timeout, a download cut
     short or a server error (5xx, 429) is tried again after 3, 6 and 12 s, as fetch_soundbanks.fetch does; a refused
     host, another HTTP error, a size over the lock or a file that does not match it is not.  Before, one HTTP 504
-    from GitHub's servers stopped a whole install, and the error did not say which download (found by CI)."""
+    from GitHub's servers stopped a whole install, and the error did not say which download (found by CI).  Given
+    `stop` (a Stop or a threading.Event), a try not yet past its check is not begun once it is set, and a wait to try
+    again ends then, raising Stopped (a try already begun goes on to its end)."""
     if files.occupied(archive):
         return
     if offline:
@@ -180,6 +210,8 @@ def download(item, archive, offline, tries=4):
     if parts.scheme != 'https' or parts.hostname not in HOSTS:
         raise ValueError('Host not allowed: ' + item['url'])
     for attempt in range(tries):
+        if stop is not None and stop.is_set():
+            raise Stopped(item['url'])
         try:
             return _download_once(item, archive)
         except (OSError, http.client.HTTPException) as e:
@@ -194,8 +226,13 @@ def download(item, archive, offline, tries=4):
             ):
                 print(f'download failed: {files.one_line(item["url"])} ({files.one_line(str(e))})', flush=True)
                 raise
+            if stop is not None and stop.is_set():  # a Ctrl-C taken meanwhile: not tried again
+                raise Stopped(item['url']) from e
             print(f'retrying {files.one_line(item["url"])} after {files.one_line(str(e))}', flush=True)
-            time.sleep(3 * 2**attempt)
+            if stop is None:
+                time.sleep(3 * 2**attempt)
+            elif stop.wait(3 * 2**attempt):
+                raise Stopped(item['url'])
 
 
 def _download_once(item, archive):
@@ -463,7 +500,9 @@ def install_surge(lock, runtime, cache, args, system, config):
     """Surge XT, pedalboard and the curated patches; a missing piece is reported and leaves Surge parts on fallbacks."""
     try:
         return _install_surge(lock, runtime, cache, args, system, config)
-    except (ValueError, OSError, subprocess.SubprocessError) as e:
+    # http.client's errors are no OSError: a response cut short inside a chunk (IncompleteRead) ended the whole setup
+    # with no configuration written, where install_catalog and fetch_soundbanks already took it as a failed download
+    except (ValueError, OSError, subprocess.SubprocessError, http.client.HTTPException) as e:
         config.pop('surge', None)
         config.pop('pedalboard', None)
         config.pop('surge_fx', None)
@@ -549,11 +588,12 @@ def _install_surge(lock, runtime, cache, args, system, config):
                 raise ValueError('Patch integrity failed: ' + name)
             out = staging / p['patch']
             out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(local, out)
+            shutil.copyfile(local, out)  # the bytes alone, as the catalog's: a read-only flag kept the staging folder
+        # put in place inside the cleanup: a Ctrl-C as install_tree read the record left all fifty in the staging folder
+        note_aside(files.install_tree(staging, patches))
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
         raise
-    note_aside(files.install_tree(staging, patches))
     # Surge XT Effects: a failure here leaves Surge XT and its patches installed, and only the effects chains out.
     try:
         fx_plugin, fx_binary, fx_source = surge_effects(lock, runtime, cache, args)
@@ -562,7 +602,7 @@ def _install_surge(lock, runtime, cache, args, system, config):
                 'SKIPPED surge_xt_effects | not found beside Surge XT; parts play without their mix.surge_fx chains',
                 flush=True,
             )
-    except (ValueError, OSError) as err:
+    except (ValueError, OSError, http.client.HTTPException) as err:
         fx_plugin = None
         print(
             f'SKIPPED surge_xt_effects | {files.one_line(str(err))}; parts play without their mix.surge_fx chains',
@@ -601,60 +641,131 @@ def _install_surge(lock, runtime, cache, args, system, config):
         print('VERIFIED surge_xt_effects |', fx_binary.name, flush=True)
 
 
-def install_catalog(runtime, cache, args, config):
-    """Every patch of the Surge catalog, each checked by size and hash, into the runtime folder; a failure is reported and
-    leaves parts that name a catalog patch on their fallback presets, while the curated patches keep working."""
-    doc = json.loads(
+def catalog_doc():
+    """The Surge catalog as references/surge-catalog.json holds it: each patch's path, size and hash, and where they
+    come from."""
+    return json.loads(
         (Path(__file__).resolve().parents[1] / 'references' / 'surge-catalog.json').read_text(encoding='utf-8')
     )
+
+
+def install_catalog(runtime, cache, args, config):
+    """Every patch of the Surge catalog, each checked by size and hash, into the runtime folder; a failure is reported and
+    leaves parts that name a catalog patch on their fallback presets, while the curated patches keep working.  A patch
+    that cannot be had stops nothing else: the others are still fetched, into the cache for the next run.  A Ctrl-C drops
+    the patches still queued and cuts short the waits to try again; the setup ends once the downloads already open have
+    ended, with nothing left running and no staging folder."""
+    doc = catalog_doc()
     origin = doc['origin']
     target = runtime / 'surge_patches_all'
-    staging = files.staging_folder(target)
+    total = len(doc['presets'])
+    # set once a Ctrl-C is taken: a try not yet past its check is not begun, and a wait to try again ends
+    stop = Stop()
+    taken = stop.noted  # what the handler notes, and an interrupt raised inside a download
+    staging, failed, skipped = None, None, None
 
     def one(e):
-        local = files.cache_file(cache, 'surge_patches_all', *PurePosixPath(e['path']).parts)
-        url = (
-            f'https://raw.githubusercontent.com/surge-synthesizer/surge/{origin["commit"]}/{origin["path"]}/'
-            + urllib.parse.quote(e['path'])
-        )
-        download({'url': url, 'bytes': e['bytes'], 'sha256': e['sha256']}, local, args.offline)  # tried again there
-        if local.stat().st_size != e['bytes'] or file_hash(local) != e['sha256']:
-            raise ValueError('Patch integrity failed: ' + e['path'])
-        out = staging / e['path']
-        out.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(local, out)
+        try:
+            if stop.is_set():
+                raise Stopped(e['path'])
+            local = files.cache_file(cache, 'surge_patches_all', *PurePosixPath(e['path']).parts)
+            url = (
+                f'https://raw.githubusercontent.com/surge-synthesizer/surge/{origin["commit"]}/{origin["path"]}/'
+                + urllib.parse.quote(e['path'])
+            )
+            download({'url': url, 'bytes': e['bytes'], 'sha256': e['sha256']}, local, args.offline, stop=stop)
+            if local.stat().st_size != e['bytes'] or file_hash(local) != e['sha256']:
+                raise ValueError('Patch integrity failed: ' + e['path'])
+            if stop.is_set():  # the staging folder is about to go: nothing more is put in it
+                raise Stopped(e['path'])
+            out = staging / e['path']
+            out.parent.mkdir(parents=True, exist_ok=True)
+            # the bytes alone: a copy keeping a read-only cached file's flag could not be removed on Windows
+            shutil.copyfile(local, out)
+        except BaseException as err:
+            if not isinstance(err, Exception):  # an interrupt raised inside a download stops the others at once
+                taken.append(signal.SIGINT)
+                stop.set()
+            raise
 
+    def ctrl_c(signum, frame):
+        taken.append(signum)  # nothing else (no lock: one taken here could be the one this thread already holds)
+
+    # While the patches download, a Ctrl-C is only noted: this thread then stops the downloads, drops the queued
+    # patches, waits for the downloads still open, removes the staging folder and raises the interrupt itself.  An
+    # interrupt raised at whatever step this thread was on cut the pool's own steps short (its end, the start of a
+    # worker), past this function's handlers, and a worker left running made the staging folder again.  Where SIGINT has
+    # another handler, or this is not the main thread, it is left as it is.
+    own = (
+        threading.current_thread() is threading.main_thread()
+        and signal.getsignal(signal.SIGINT) is signal.default_int_handler
+    )
+    if own:
+        signal.signal(signal.SIGINT, ctrl_c)
     try:
+        staging = files.staging_folder(target)
+        # queue.Queue, not SimpleQueue: a Ctrl-C while SimpleQueue.get waited skipped this function's handlers and its
+        # pool's end, and the downloads went on (Windows, Python 3.13)
+        finished = queue.Queue()
         with ThreadPoolExecutor(8) as pool:
-            # a progress line every 100 patches: 3,008 of them take a while
-            from concurrent.futures import as_completed
-
-            total = len(doc['presets'])
             started = []
-            try:
-                for e in doc['presets'].values():
-                    started.append(pool.submit(one, e))
-                for k, f in enumerate(as_completed(started), 1):
-                    f.result()
-                    if k % 100 == 0 and k < total:
-                        print(f'... surge_catalog | {k} of {total} patches', flush=True)
-            except BaseException:
-                # the patches not begun are not begun: the pool's end waits only for those under way
+            for e in doc['presets'].values():
+                if taken or stop.is_set():
+                    break
+                started.append(pool.submit(one, e))
+                started[-1].add_done_callback(finished.put)
+            ended = 0
+            while ended < len(started) and not taken and not stop.is_set():
+                # each as it ends, in waits of 0.05 s: a wait with no time limit is not interrupted on Windows, and a
+                # Ctrl-C's handler runs between waits.  After a patch that cannot be had the others are still waited
+                # for here, where a Ctrl-C is taken, and not in the pool's end.
+                try:
+                    f = finished.get(timeout=0.05)
+                except queue.Empty:
+                    continue
+                ended += 1
+                err = f.exception()
+                if err is None:
+                    # a progress line every 100 patches (3,008 take a while), until a patch cannot be had
+                    if failed is None and ended % 100 == 0 and ended < total:
+                        print(f'... surge_catalog | {ended} of {total} patches', flush=True)
+                elif not isinstance(err, Exception):  # an interrupt raised inside a download
+                    taken.append(signal.SIGINT)
+                elif failed is None and not isinstance(err, Stopped):
+                    failed = err  # the first as it ended; the others are still fetched
+            if taken or stop.is_set():
+                stop.set()
                 for f in started:
                     f.cancel()
-                raise
-        note_aside(files.install_tree(staging, target))
+        # the pool's end has waited for every download still open
+        if taken:
+            shutil.rmtree(staging, ignore_errors=True)
+        elif failed is not None:
+            raise failed
+        else:
+            note_aside(files.install_tree(staging, target))
     except (ValueError, OSError, http.client.HTTPException) as err:
+        if staging is None:  # the staging folder could not be made: as any setup step's error, not the catalog's
+            raise
+        skipped = err
         shutil.rmtree(staging, ignore_errors=True)
+    except BaseException:
+        # an error of this thread's own, or a Ctrl-C where the handler is not this function's: no staging folder left
+        stop.set()
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+    finally:
+        if own:
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+    if taken:
+        raise KeyboardInterrupt
+    if skipped is not None:
         print(
-            f'SKIPPED surge_catalog | {files.one_line(str(err))}; parts that name a catalog patch use their fallback presets',
+            f'SKIPPED surge_catalog | {files.one_line(str(skipped))}; parts that name a catalog patch use their fallback presets',
             flush=True,
         )
         return
-    except BaseException:
-        # a Ctrl-C leaves no staging folder either, as the setup's other unpackings do (references/setup.md)
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
     config['surge']['catalog'] = str(target)
     print('VERIFIED surge_catalog |', len(doc['presets']), 'patches', flush=True)
 
@@ -822,7 +933,7 @@ if __name__ == '__main__':
     files.escape_unprintable()
     try:
         main()
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, http.client.HTTPException) as e:
         # one line, whatever text it carries
         print('ERROR:', files.one_line(str(e)), file=sys.stderr)
         sys.exit(2)

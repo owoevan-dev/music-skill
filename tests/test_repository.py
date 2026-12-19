@@ -576,6 +576,7 @@ def test_every_check_is_named_once_and_placed_once():
     ROSTER_CONFIG, which say when it runs: one named and placed in neither roster would never run, and nothing else would
     say so.  A check of ROSTER is named in a CHECKS (it runs without a renderer), and a check of a CONFIG_CHECKS is placed
     in ROSTER_CONFIG; a check of CHECKS may be placed there (it needs no renderer of its own, but runs with those that do).
+    Those are named below: a check that stops without a renderer, left in CHECKS, failed when called alone.
     """
     r = subprocess.run(
         [sys.executable, '-c', CHECK_NAMES], cwd=SCRIPTS, capture_output=True, text=True, encoding='utf-8'
@@ -594,6 +595,11 @@ def test_every_check_is_named_once_and_placed_once():
     configured = {n for area in x['areas'].values() for n in area['CONFIG_CHECKS']}
     assert set(x['roster']) <= base, sorted(set(x['roster']) - base)
     assert configured <= set(x['roster_config']), sorted(configured - set(x['roster_config']))
+    renderer_free = {'sfizz_s3_fixture_events_and_native_tones'}  # runs a part of itself without one
+    assert set(x['roster_config']) & base == renderer_free, (
+        f'in CHECKS and run with a renderer: {sorted(set(x["roster_config"]) & base - renderer_free)}: a check that '
+        "needs one goes in its area's CONFIG_CHECKS (CONTRIBUTING.md)"
+    )
 
 
 def code_files():

@@ -5212,9 +5212,6 @@ def vst3_effects_on_a_part_chain(S):
 
 # The checks of this area by name: CHECKS whatever the configuration, CONFIG_CHECKS only with one.
 CHECKS = {
-    'vst3_effects_on_a_part_chain': vst3_effects_on_a_part_chain,
-    'vst3_instrument_through_the_general_host': vst3_instrument_through_the_general_host,
-    'plugin_cases_through_the_cli': plugin_cases_through_the_cli,
     'plugin_fixes_of_review_p014a_hold': fixes_of_review_p014a,
     'plugin_fixes_of_review_p014c_hold': fixes_of_review_p014c,
     'plugin_fixes_of_review_p014d_hold': fixes_of_review_p014d,
@@ -5229,10 +5226,7 @@ CHECKS = {
     'trusted_install_offline': trusted_install_offline,
     'vst3_check_reads_pitch_and_bend_range': vst3_check_reads_pitch_and_bend_range,
     'vst3_host_limits_hangs_and_crashes': vst3_host_limits_hangs_and_crashes,
-    'vst3_host_compensates_reported_latency': vst3_host_compensates_reported_latency,
-    'sfizz_engine_with_a_stand_in': sfizz_engine_with_a_stand_in,
     'sfizz_s3_fixture_events_and_native_tones': sfizz_s3_fixture,
-    'render_folder_contract_says_what_it_wrote': contract_says_what_it_wrote,
     'code_plugin_runs_on_opt_in_and_stops_its_tree': code_runs_on_opt_in,
     'expression_refuses_values_it_does_not_read': expression_keys,
     'plugin_manifest_payload_and_entries_are_checked': manifest_and_payload,
@@ -5242,4 +5236,12 @@ CHECKS = {
     'core_projects_read_alike_with_plugins_on_off_broken': core_alike_on_off_broken,
     'plugin_style_and_preset_named_on_the_command_line': start_style_and_names,
 }
-CONFIG_CHECKS = {}
+# these stop without a renderer (each says it needs a configuration): selfcheck.py runs them in ROSTER_CONFIG
+CONFIG_CHECKS = {
+    'vst3_effects_on_a_part_chain': vst3_effects_on_a_part_chain,
+    'vst3_instrument_through_the_general_host': vst3_instrument_through_the_general_host,
+    'plugin_cases_through_the_cli': plugin_cases_through_the_cli,
+    'vst3_host_compensates_reported_latency': vst3_host_compensates_reported_latency,
+    'sfizz_engine_with_a_stand_in': sfizz_engine_with_a_stand_in,
+    'render_folder_contract_says_what_it_wrote': contract_says_what_it_wrote,
+}

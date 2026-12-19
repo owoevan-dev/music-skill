@@ -245,13 +245,231 @@ def zip_traversal(S):
     return True
 
 
+# One case of the catalog's downloads (surge_catalog), run as `python -c CATALOG_CASE <scripts> <work> <case>`: every
+# try is a stand-in for the process's whole life, so nothing here reaches the network. Prints one line of JSON.
+CATALOG_CASE = r"""
+import contextlib, hashlib, http.client, io, json, os, queue, signal, stat, sys, threading, time, types, urllib.error
+from pathlib import Path
+
+scripts, work, case = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+sys.path.insert(0, str(scripts))
+import bootstrap
+
+real = bootstrap.catalog_doc()
+small = case in ('single403', 'complete', 'corrupt')
+if small:  # 128 patches whose words this process can give: the first 128 of the catalog's paths, each b'sample'
+    data = b'sample'
+    digest = hashlib.sha256(data).hexdigest()
+    doc = {'origin': real['origin'],
+           'presets': {k: dict(v, bytes=len(data), sha256=digest) for k, v in list(real['presets'].items())[:128]}}
+    bootstrap.catalog_doc = lambda: doc
+else:
+    doc = real
+listed = len(doc['presets'])
+tries, lock, handed, all_handed, waiting = [], threading.Lock(), [], threading.Event(), threading.Event()
+pressed, after_press, busy, ends = [], [], [], []
+
+
+def wrong_file(archive):
+    Path(archive).parent.mkdir(parents=True, exist_ok=True)
+    Path(archive).write_bytes(b'not the patch')  # its size and hash are not the catalog's
+
+
+def stand_in(item, archive):
+    with lock:
+        tries.append((time.monotonic(), threading.get_ident()))
+        n = len(tries)
+    if case == 'offline':  # none may be tried: one that is fails at once and is counted
+        raise urllib.error.HTTPError(item['url'], 404, 'not here', None, None)
+    if case == 'refused':  # a server's refusal and a wrong file, by turns
+        if n % 2:
+            raise urllib.error.HTTPError(item['url'], 403, 'refused here', None, None)
+        return wrong_file(archive)
+    if small:  # the patch itself, but one refused
+        if case == 'single403' and n == 64:
+            raise urllib.error.HTTPError(item['url'], 403, 'refused here', None, None)
+        Path(archive).parent.mkdir(parents=True, exist_ok=True)
+        Path(archive).write_bytes(data)
+        return
+    if case == 'draining':  # one refusal, then slow downloads of wrong files: the rest are still fetched
+        if n == 1:
+            raise urllib.error.HTTPError(item['url'], 403, 'refused here', None, None)
+        time.sleep(0.02)
+        return wrong_file(archive)
+    if case == 'open':  # eight requests open past a second at the Ctrl-C: the setup waits for each to end
+        time.sleep(1.75)
+        with lock:
+            ends.append(time.monotonic())
+        raise http.client.RemoteDisconnected('dropped here')
+    if case == 'worker':
+        if n == 1:
+            pressed.append(time.monotonic())
+            after_press.append(time.monotonic())
+        raise KeyboardInterrupt  # an interrupt from inside a download
+    raise http.client.RemoteDisconnected('dropped here')  # tried again after 3, 6 and 12 s
+
+
+bootstrap._download_once = stand_in
+
+# One worker held in its cache lookup across the Ctrl-C ('paused'), let go 0.3 s after it: it must begin no try.
+held, release, released = [], threading.Event(), []
+plain_occupied = bootstrap.files.occupied
+
+
+def occupied(path):
+    if case == 'paused' and threading.current_thread() is not threading.main_thread():
+        with lock:
+            first = not held
+            held.append(1)
+        if first:
+            release.wait(30)
+            released.append((time.monotonic(), threading.get_ident()))
+    return plain_occupied(path)
+
+
+bootstrap.files.occupied = occupied
+
+
+class Counted(bootstrap.ThreadPoolExecutor):  # says when every patch is handed to the pool
+    def submit(self, *a, **k):
+        if case == 'worker':
+            time.sleep(0.0005)  # a slow hand-over: a worker's own interrupt must not wait for its end
+        future = super().submit(*a, **k)
+        handed.append(1)
+        if case == 'submitting' and len(handed) == 50:  # the Ctrl-C while the patches are still being handed over
+            pressed.append(time.monotonic())
+            signal.raise_signal(signal.SIGINT)
+            after_press.append(time.monotonic())
+        if len(handed) == listed:
+            all_handed.set()
+        return future
+
+
+bootstrap.ThreadPoolExecutor = Counted
+
+
+class Watched(queue.Queue):  # says when the setup's thread waits for the downloads
+    def get(self, *a, **k):
+        if all_handed.is_set():
+            waiting.set()
+        try:
+            return super().get(*a, **k)
+        finally:
+            if case == 'draining' and after_press and not busy:
+                busy.append(1)  # the setup's thread busy for a second after the Ctrl-C (a slow progress line)
+                time.sleep(1.0)
+
+
+queue.Queue = Watched
+
+
+def press():
+    all_handed.wait(60)
+    waiting.wait(60)
+    until = time.monotonic() + 60
+    while time.monotonic() < until:
+        with lock:
+            n, workers = len(tries), {t for _, t in tries}
+        if (
+            (case == 'waiting' and len(workers) >= 8 and n >= 16)  # each tried twice: in its wait of 6 s
+            or (case == 'open' and len(workers) >= 8)
+            or (case == 'paused' and len(workers) >= 7)
+            or (case == 'draining' and n >= 100)
+        ):
+            break
+        time.sleep(0.01)
+    time.sleep(0.1)  # inside a wait, not between two
+    pressed.append(time.monotonic())
+    signal.raise_signal(signal.SIGINT)
+    after_press.append(time.monotonic())
+    if case == 'paused':
+        time.sleep(0.3)
+        release.set()
+
+
+if small:  # one patch already in the cache: read-only, as a copied folder can hold it, or ('corrupt') of the right
+    # size and wrong bytes
+    first = next(iter(doc['presets'].values()))
+    kept = bootstrap.files.cache_file(work / 'cache', 'surge_patches_all', *Path(first['path']).parts)
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    if case == 'corrupt':
+        kept.write_bytes(b'sampLE')
+    else:
+        kept.write_bytes(data)
+        os.chmod(kept, stat.S_IREAD)
+signal.signal(signal.SIGINT, signal.default_int_handler)
+before = set(threading.enumerate())
+if case in ('waiting', 'open', 'paused', 'draining'):
+    threading.Thread(target=press, daemon=True).start()
+said, interrupted, config = io.StringIO(), False, {'surge': {}}
+try:
+    with contextlib.redirect_stdout(said):
+        given = types.SimpleNamespace(offline=case == 'offline')
+        bootstrap.install_catalog(work / 'runtime', work / 'cache', given, config)
+except KeyboardInterrupt:
+    interrupted = True
+back = time.monotonic()
+threads_at_return = [t.name for t in threading.enumerate() if t not in before and not t.daemon]
+staging_at_return = sorted(p.name for p in (work / 'runtime').glob('.surge_patches_all.*'))
+time.sleep(1.0)  # a worker left running would try again in this time
+installed = work / 'runtime' / 'surge_patches_all'
+
+
+def cached_valid():  # the patches the cache holds with the bytes the catalog names ('sample' in the small cases)
+    if not small:
+        return None
+    paths = [
+        bootstrap.files.cache_file(work / 'cache', 'surge_patches_all', *Path(v['path']).parts)
+        for v in doc['presets'].values()
+    ]
+    return sum(1 for p in paths if p.is_file() and p.read_bytes() == data)
+
+
+def usable():  # each patch read through the configuration, as a render finds it
+    where = config['surge'].get('catalog')
+    if not small or not where:
+        return 0
+    found = [Path(where) / v['path'] for v in doc['presets'].values()]
+    return sum(1 for p in found if p.is_file() and p.read_bytes() == data)
+
+
+with lock:
+    at = after_press[0] if after_press else back
+    late = sum(1 for t, _ in tries if t > at + 0.5)  # the setup's thread takes a Ctrl-C between waits of 0.05 s
+    before_count = sum(1 for t, _ in tries if t <= at)
+print('RESULT ' + json.dumps({
+    'interrupted': interrupted,
+    'took': round(back - pressed[0], 3) if pressed else None,
+    'tries': len(tries),
+    'tries_before': before_count,
+    'late_tries': late,
+    'skipped': 'SKIPPED surge_catalog' in said.getvalue(),
+    'verified': 'VERIFIED surge_catalog' in said.getvalue(),
+    'configured': 'catalog' in config['surge'],
+    'installed': sum(1 for v in doc['presets'].values() if (installed / v['path']).is_file()),
+    'listed': listed,
+    'threads_left': [t.name for t in threading.enumerate() if t not in before and not t.daemon],
+    'threads_at_return': threads_at_return,
+    'staging_at_return': staging_at_return,
+    'held_tries_after_release': sum(
+        1 for t, who in tries if released and who == released[0][1] and t >= released[0][0]
+    ),
+    'held_released': bool(released),
+    'busy_ran': bool(busy),
+    'open_ends_after_return': sum(1 for t in ends if t > back),
+    'cached_valid': cached_valid(),
+    'usable': usable(),
+    'staging_left': sorted(p.name for p in (work / 'runtime').glob('.surge_patches_all.*')),
+}))
+"""
+
+
 def surge_catalog(S):
     # Any patch of the measured catalog is a Surge preset by its id: found by role and measured character (flagged
     # patches left out, dark to bright), falling back by its role, and played only from the full patch set, which
     # bootstrap installs (offline with nothing cached it reports the skip and leaves the configuration without it).
     config, rejects, work = S['config'], S['rejects'], S['work']
-    import contextlib, io, subprocess, types
-    import bootstrap
+    import subprocess
     from musiclib import surge
     from musiclib.audition import label
     from musiclib.sounds import describe, search
@@ -432,30 +650,77 @@ def surge_catalog(S):
         assert surge.dependencies(real, t)['plays'] == 'Surge XT' and surge.dependencies(without, t)[
             'plays'
         ].startswith('fallback')
-    blank = {'surge': {}}
-    said = io.StringIO()
-    with contextlib.redirect_stdout(said):
-        bootstrap.install_catalog(
-            work / 'catalog_runtime', work / 'catalog_cache', types.SimpleNamespace(offline=True), blank
+    # The catalog's setup, each case in a process of its own, whose every try is a stand-in from its start to its end (a
+    # check that put the real download back while a worker ran on once fetched the whole catalog), under a deadline (a
+    # worker that never ends cannot hold the selfcheck). A Ctrl-C is a real SIGINT, sent once the setup's thread waits
+    # for the downloads (or, in 'submitting', while it hands them over), and the tries are counted by when they began.
+    listed = len(
+        json.loads((SCRIPTS.parent / 'references' / 'surge-catalog.json').read_text(encoding='utf-8'))['presets']
+    )
+    runs = {}
+    cases = (
+        'offline',
+        'refused',
+        'single403',
+        'corrupt',
+        'complete',
+        'waiting',
+        'open',
+        'paused',
+        'draining',
+        'submitting',
+        'worker',
+    )
+    for case in cases:
+        r = subprocess.run(
+            [sys.executable, '-B', '-c', CATALOG_CASE, str(SCRIPTS), str(work / f'catalog_{case}'), case],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            timeout=180,
+            env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'},
         )
-    assert 'catalog' not in blank['surge'] and 'SKIPPED surge_catalog' in said.getvalue(), said.getvalue()
-    # a Ctrl-C while the patches are fetched reaches the caller and leaves no staging folder beside the catalog, as the
-    # setup's other unpackings do (references/setup.md says so)
-
-    def stop(*a, **k):
-        raise KeyboardInterrupt
-
-    stopped, real = work / 'catalog_stopped', bootstrap.download
-    bootstrap.download = stop
-    try:
-        bootstrap.install_catalog(stopped, work / 'catalog_cache_stopped', types.SimpleNamespace(offline=True), blank)
-    except KeyboardInterrupt:
-        pass
-    else:
-        raise AssertionError('a Ctrl-C did not reach the caller')
-    finally:
-        bootstrap.download = real
-    assert not list(stopped.glob('.surge_patches_all.*')), sorted(p.name for p in stopped.iterdir())
+        assert r.returncode == 0, (case, r.returncode, r.stderr[-1500:])
+        said = [line for line in r.stdout.splitlines() if line.startswith('RESULT ')]
+        assert said, (case, r.stdout[-1500:])
+        runs[case] = run = json.loads(said[-1][len('RESULT ') :])
+        # nothing left running, no staging folder, whatever happened: at the moment of return and a second later
+        assert not run['threads_at_return'] and not run['staging_at_return'], (case, run)
+        assert not run['threads_left'] and not run['staging_left'], (case, run)
+    # Offline with nothing cached: no download tried, the skip reported, the configuration left without the catalog.
+    offline = runs['offline']
+    assert offline['tries'] == 0 and offline['skipped'] and not offline['configured'], offline
+    # A patch that cannot be had (refused by the server, or not the file the catalog names) skips the catalog and stops
+    # nothing else: every other patch is still fetched, into the cache for the next run (one refusal once dropped all
+    # but 9 of 3,008, the patches not yet begun). One refusal among patches that all arrive skips it too, and the
+    # staging folder goes though a read-only cached patch was copied into it.
+    # A cached patch of the right size and wrong bytes skips it as well, with no refusal beside it; and a skipped
+    # install publishes no patch.
+    refused, single, corrupt, complete = runs['refused'], runs['single403'], runs['corrupt'], runs['complete']
+    assert not refused['interrupted'] and refused['skipped'] and refused['tries'] == listed, refused
+    for run in (single, corrupt):
+        assert run['skipped'] and not run['verified'] and not run['configured'] and run['installed'] == 0, run
+        # every other patch still fetched, and kept in the cache for the next run
+        assert run['tries'] == run['listed'] - 1 and run['cached_valid'] == run['listed'] - 1, run
+    assert complete['verified'] and complete['configured'] and complete['installed'] == complete['listed'], complete
+    assert complete['usable'] == complete['listed'], complete  # each patch read through the configuration
+    # A Ctrl-C reaches the caller and stops the downloads: while they wait to be tried again (a wait with no time limit
+    # is not interrupted on Windows, and the Ctrl-C was taken when a download ended, 21 s on), with a worker held in its
+    # cache lookup across it (it begins no try once it goes on), while the others are still fetched after a refusal
+    # (the pool's own end then held the setup's thread, past its handler), while the patches are handed to the pool,
+    # and from inside a download, the hand-over slow (it stops the others at once).
+    for case in ('waiting', 'open', 'paused', 'draining', 'submitting', 'worker'):
+        run = runs[case]
+        assert run['interrupted'] and run['took'] < 3 and run['late_tries'] == 0, (case, run)
+    # each of the eight downloads tried twice, then in a wait of 6 s that the Ctrl-C cuts short (one of 3 s ran out
+    # by itself inside the time allowed)
+    assert runs['waiting']['tries_before'] >= 16, runs['waiting']
+    # the setup waits for each request open at the Ctrl-C to end, though one runs past a second
+    assert runs['open']['open_ends_after_return'] == 0 and runs['open']['tries_before'] >= 8, runs['open']
+    # the setup's thread was held busy after the Ctrl-C (the patches queued then must not begin)
+    assert runs['draining']['busy_ran'], runs['draining']
+    # the worker held across the Ctrl-C, let go once it is taken, begins no try of its own (whatever the time)
+    assert runs['paused']['held_released'] and runs['paused']['held_tries_after_release'] == 0, runs['paused']
     return {'patches': len(cat), 'warm_slow_pads': pads['count']}
 
 

@@ -45,7 +45,7 @@ Solberg (2014) analysed how producers build the tension a drop releases and name
 
 Big room house typically has two build-ups with breaks, two drops and one or two breakdowns (Wikipedia, Big room house). An example layout for a 3-minute track at 128 BPM (96 bars): intro 16, breakdown 16, build 8, drop 16, break 8, build 8, drop 16, outro 8. A cue for video or games can shorten it to one routine: intro 8, build 8, drop 16, outro 4.
 
-The sounds for each role, on Surge XT and the built-in synth, and the fifty curated Surge XT patches are in [electronic-sounds.md](electronic-sounds.md).
+The sounds for each role, on Surge XT and the built-in synth, and the fifty Surge XT patches picked by measurement are in [electronic-sounds.md](electronic-sounds.md).
 
 ## Drums
 

@@ -81,10 +81,10 @@ For `synth` (musiclib/synth.py), `synth` names a preset from [synth-presets.json
 
 For `surge` (musiclib/surge.py), `surge` names a Surge XT patch:
 
-- a curated one from [surge-presets.json](surge-presets.json) (`{"preset": "juno_60_strings"}`)
+- one of the fifty in [surge-presets.json](surge-presets.json) (`{"preset": "juno_60_strings"}`)
 - or any patch of [surge-catalog.json](surge-catalog.json) by its id (`{"preset": "factory/pads/bright"}`; `studio.py sounds` searches the catalog, and a catalog patch falls back by its role; `review` reads the part as the patch it names, so one the catalog measured without a clear pitch stays out of its pitch checks also where the fallback plays),
 - with optional `macros` (`{"1": 0.6}`: the patch's eight macro knobs, 0–1, set before the part plays; what each patch's macros and mod wheel move is in [surge-controls.json](surge-controls.json))
-- and `fallback` (a built-in synth preset to use where Surge XT is missing; each curated patch names one).
+- and `fallback` (a built-in synth preset to use where Surge XT is missing; each of the fifty names one).
 - `tempo_bpm` (30–300) sets the tempo the patch's synced parameters follow (otherwise the written tempo most of the part's notes start under); `excerpt.py` and `audition` write the whole part's into a passage, so a passage keeps the piece's sync, and leave out of it a `swell` note the cut shortens, saying so in its decisions.
 - Two settings make the patch play what the score controls:
   - `glide_ms` (4–4000) makes it one voice that glides between overlapping notes only, over that many milliseconds, its envelopes not restarting there (Surge's mono single-trigger fingered portamento: the 808's and the 303's slides), and the fallback keeps the slide;

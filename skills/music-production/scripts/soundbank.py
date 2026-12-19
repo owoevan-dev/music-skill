@@ -3273,7 +3273,21 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                         unpatched[plain] = _take_words(e, layer.get('full_scale'))
             for note in notes:
                 if note not in keymap:
-                    receipt['files'].append({'root_key': note, 'skipped': 'root outside layer key range'})
+                    # each take of the root left out, by its file and hash and each microphone's, as a played take's
+                    # row names it (a row of the key alone left the takes unnamed)
+                    left = [e for dyn in order for e in sorted(by.get((note, dyn), []), key=lambda e: str(e['rr']))]
+                    receipt['files'] += [
+                        {
+                            'file': str(e['file'].relative_to(root)),
+                            'sha256': e['sha256'],
+                            'root_key': note,
+                            'dynamic': e['dyn'],
+                            'round_robin': e['rr'],
+                            'skipped': 'root outside layer key range',
+                            **({'microphones': e['mic_files']} if e.get('mic_files') else {}),
+                        }
+                        for e in left
+                    ] or [{'root_key': note, 'skipped': 'root outside layer key range'}]
                     continue
                 lo_key, hi_key = keymap[note]
                 for dyn in order:

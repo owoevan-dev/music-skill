@@ -6,6 +6,7 @@ import sys
 # it starts keep their bytecode there too (PYTHONPYCACHEPREFIX, set in checks()).
 sys.dont_write_bytecode = True
 import argparse
+import functools
 import os
 import importlib
 import fnmatch
@@ -547,9 +548,13 @@ def _run(work, config, only, keep_going):
             S.update(render=render, p=example(), cache=work / 'cache')
         except Exception as e:
             setup = e
+    # Each area names its checks: CHECKS whatever the configuration, CONFIG_CHECKS only with one (a failed setup runs as
+    # none).  A check is called with its area's S.
     found = {}
     for area in AREAS:
-        found.update(area.define({**S, 'config': None} if setup else S))
+        state = {**S, 'config': None} if setup else S
+        for name, fn in {**area.CHECKS, **(area.CONFIG_CHECKS if state['config'] else {})}.items():
+            found[name] = functools.partial(fn, state)
     for name in ROSTER:
         check(name, found[name])
     if config:

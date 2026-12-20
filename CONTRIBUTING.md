@@ -75,13 +75,17 @@ Everything the skill runs is in `skills/music-production/scripts/`. `studio.py` 
 | Building a bank (`scripts/soundbank.py`) | `sf2.py`, `sf3.py`, `sfz.py`, `wavfile.py` | `banks.py` |
 | `plugin`, `install`, `run`, `add-sfz`, `add-tool`, `add-vst3`, `vst3` | `plugins.py`, `pluginstall.py`, `trusted.py`, `coderun.py`, `sfizz.py`, `vst3.py`, `vst3check.py`, and the host programs `scripts/vst3_host.py`, `scripts/surge_host.py`, `scripts/surgefx_host.py` | `plugins.py` |
 
-A check's name says what it holds true, and `selfcheck.py` lists them all in the order they run (`ROSTER`, and `ROSTER_CONFIG` for those that need a renderer). A few are named after the review that brought their cases, such as `fixes_of_review_p014a`: the name is a label the reports and `--only` use, and nothing more.
+A check's name says what it holds true, and `selfcheck.py` lists them all in the order they run (`ROSTER`, and `ROSTER_CONFIG` for those that need a renderer). A check is a function of `S` (the work folder, the configuration, the judging helpers and the bank fixture, and with a renderer the example project, its cache and `render`), named in its area's `CHECKS`, or in `CONFIG_CHECKS` when it needs a renderer: a new check is that function, its line there and its name in the roster. It also changes the number of checks the selfcheck runs: with a renderer always, and without one where it is placed in `ROSTER`. `tests/test_repository.py` keeps the two at its top (`CHECKS`, `CHECKS_WITH_A_RENDERER`), and this page, AGENTS.md and each README give them: the tests fail until all of them agree, naming the first page that does not. A few are named after the review that brought their cases, such as `fixes_of_review_p014a`: the name is a label the reports and `--only` use, and nothing more.
 
 The render cache names what it keeps by the code that made it, as Python parses that code (`codekey.py`). A comment, a docstring or a layout changed in a file therefore reuses a user's parts, and a changed statement in a module that makes a sound has them made again. `selfchecks/cachekeys.py` holds the list of the modules every synthesized part's name stands on (`CLOSURE`) and the table of what each name is made of. The renderer takes a new module in by itself where one of those imports it; add it to the list too, or a check fails and names it. The other names (of a character's bank, of the takes of effects and plugins, of a plugin's measurement) hold their few files one by one, and a check fails where one of those comes to import another module (`READS`): if it shapes what is kept, it goes into the name. No name holds the other files of `scripts/`, so a module of `musiclib/` does not import one (the check holds that too, and lists the two that do, for what shapes no sound).
 
 ## Paths under `research/`
 
 A few comments in the scripts and a few lines of the guides name files under `research/` (a design note, a measurement script, a trial). Those are the project's development records. They are kept outside this repository, so such a path names where a figure came from and is not a file here; what the skill relies on is stated where it is cited, and the checks that guard it are in `scripts/selfcheck.py`, which runs them, and `scripts/selfchecks/`, which holds them by area.
+
+## How the guides are written
+
+An agent reads the guides in the middle of its work, often for one thing at a time. In the pages it looks things up in (`schema.md` and its pages, `commands.md`, `outputs.md`), write one fact a line, whole where it is looked for. Give each fact one page: another page that needs it links there rather than saying it again, so that a change is made once and no two pages disagree. Where a fact comes from goes beside it, as [Pull requests](#pull-requests) says.
 
 ## Running the tests
 
@@ -102,7 +106,7 @@ python skills/music-production/scripts/selfcheck.py --work <new folder> --only "
 python skills/music-production/scripts/selfcheck.py --work <new folder> --config <config.json>   # with a renderer: 321 checks, 20 to 40 minutes
 ```
 
-CI also reads the code with [Ruff](https://docs.astral.sh/ruff/), for a name that is not defined, which Python says only when the line runs, and for an import or a variable that nothing uses, which it never says. The code has one layout, the one Ruff's formatter gives it. `ruff.toml` has the settings for both, and a finding, or a file laid out another way, fails the check. Another version may find other things or lay the code out another way, so install the one CI has:
+CI also reads the code with [Ruff](https://docs.astral.sh/ruff/), for a name that is not defined, which Python says only when the line runs, and for an import or a variable that nothing uses, which it never says, and it holds every function to the number of statements `ruff.toml` allows, the longest one's when the rule came in, rounded up to the next ten: none grows past that. The code has one layout, the one Ruff's formatter gives it. `ruff.toml` has the settings for both, and a finding, or a file laid out another way, fails the check. Another version may find other things or lay the code out another way, so install the one CI has:
 
 ```bash
 python -m pip install ruff==0.17.7

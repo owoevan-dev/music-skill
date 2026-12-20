@@ -2320,69 +2320,8 @@ def places(summary, qid):
     return (summary.get(key) or {}).get('places') if key else None
 
 
-def review(p, out, config=None):
-    playable = p  # the copy the render plays (a prepared passage's own), for the checks of what sounds
-    prep = (p.get('performance') or {}).get('prepared')
-    if isinstance(prep, dict) and isinstance(prep.get('authored'), dict):
-        # A passage cut from a version-2 piece is reviewed by its written score, beside the copy it plays, with the
-        # passage's own decisions: the copy holds what the defaults add (notes a pedal holds re-attacked at the cut), and
-        # review asks of the score as written (five notes counted for one, two questions raised).
-        p = {**prep['authored'], 'decisions': p.get('decisions', prep['authored'].get('decisions', []))}
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    clock = Clock(p)
-    from . import ears
-
-    headphones = ears.wanted(p)
-    summary = {
-        'validation': validate(p),
-        'title': p['title'],
-        'tracks': [],
-        'sections': [],
-        'prompts': [],
-        'not_a_perceptual_quality_score': True,
-    }
-    questions = summary['questions'] = []
-    answered = summary['answered'] = []
-    reasons = [d for d in p.get('decisions', []) if isinstance(d, str)]
-
-    def put(qid, text):
-        """A question: its text in `prompts`, as every release has had it, and in `questions` beside an identifier that
-        stays the same from round to round and from version to version whatever the wording: the kind of question and,
-        after a colon, the part, the parts or the section it is about.  Two rounds, or two versions of this file, are
-        compared by these and never by the text.
-
-        A decision that begins with the identifier and a colon ("stiffness:lead: a sequenced arpeggio, meant") answers
-        that question: it is listed under `answered` with its reason and is not asked again, for as long as it keeps
-        its identifier.  Its text is kept there with its current figures, so a change in what it counts is still seen.
-
-        An identifier holds no colon followed by a space: a section named "answer: reprise" gives
-        "plan:answer:%20reprise" (identifier(), which every question about a named part or section is given by).  So the identifier a decision answers is the text before its first colon and space, that
-        one and no other, in this round and in every later one.  Matched by how a decision begins, one for the
-        section "answer: reprise" also answered the question of the section "answer";
-        matched by the longest identifier the review asks, it moved to "answer" in the round where the longer
-        question had gone."""
-        if qid in reason_of:
-            answered.append({'id': qid, 'text': text, 'reason': reason_of[qid], **answer_fields(text)})
-        else:
-            summary['prompts'].append(text)
-            questions.append({'id': qid, 'text': text})
-
-    reason_of = {}
-    for d in reasons:
-        head, colon, reason = d.partition(': ')
-        if colon and reason.strip():
-            reason_of.setdefault(head, reason.strip())  # the first decision for an identifier is the one kept
-    # Each check's limits come from the style maps: the entry governing the check's axis, else the default, which is
-    # marked 'ours' where the project set the number itself (styles.py; style-maps.json).
-    from . import styles
-
-    lims = styles.limits(p)
-    L = lambda c: lims[c]['params']
-    ask = lambda c: lims[c]['ask']
-    summary['style'] = styles.parse(p.get('style'))
-    summary['limits'] = styles.summary(lims)
-    csv_rows = []
+def _review_parts(p, config, clock, ears, headphones, summary, put, L, ask, csv_rows):
+    """The questions of each part: its range, its sound and its notes, and the part's rows of notes.csv."""
     for t in p['tracks']:
         notes = sorted(t['notes'], key=lambda n: n['on'])
         actual = sounded(t, clock)  # as the audio has them (notes.csv gives where each note ends)
@@ -2539,6 +2478,10 @@ def review(p, out, config=None):
                     'end_seconds': round(a['end_seconds'], 6),
                 }
             )
+
+
+def _review_sections(p, clock, summary):
+    """The questions of each section."""
     for s in p['sections']:
         lo = clock.bar_beat(s['start_bar'])
         hi = clock.bar_beat(s['start_bar'] + s['bars'])
@@ -2558,6 +2501,10 @@ def review(p, out, config=None):
                 'onsets_by_role': dict(roles),
             }
         )
+
+
+def _review_clashes(p, clock, summary, put, L, ask):
+    """The clashes between sounding notes: the minor seconds and ninths, counted and the exposed ones asked one by one."""
     # The clashes between sounding notes.  Counted: the minor second and the minor ninth, the rule the
     # guides state (arrangement.md).  0.8 counted the semitone at every octave; in 272 projects of 50 real pieces a
     # third of its count lay two octaves or more apart, and the agents answered those as meant.  They are given
@@ -2616,6 +2563,10 @@ def review(p, out, config=None):
             identifier('clash', *named(x)),
             f'{x["at"]}: {x["tracks"][0]} {note_name(x["pitches"][0])} and {x["tracks"][1]} {note_name(x["pitches"][1])} sound a minor {"second" if x["semitones"] == 1 else "ninth"} together for {lasts:g} beat{"" if lasts == 1 else "s"} from a {x["place"]}, as written. If it is a prepared tension (a suspension, a voicing with its flat ninth), say so in decisions; otherwise move or shorten one of the two notes.',
         )
+
+
+def _review_outside_chord(p, clock, summary, put, ask):
+    """The notes outside the chord of the harmony, not resolved by step."""
     oc = outside_chord(p, clock)
     if oc is not None:
         summary['outside_chord'] = oc
@@ -2653,6 +2604,10 @@ def review(p, out, config=None):
             )
         if oc['unparsed_symbols']:
             put('chord_symbols_unread', 'Chord symbols not checked: ' + ', '.join(oc['unparsed_symbols']))
+
+
+def _review_voice_leading(p, clock, summary, put, L, ask):
+    """The parallel fifths and octaves between independent parts, and the close intervals low down."""
     par = summary['parallel_fifths_octaves'] = parallels(p, clock, **L('parallels'))
     if par['count'] and ask('parallels'):
         f = par['examples'][0]
@@ -2667,6 +2622,10 @@ def review(p, out, config=None):
             'low_intervals',
             f'{low["count"]} close {"interval sounds under its" if low["count"] == 1 else "intervals sound under their"} low interval limit, where voicings turn muddy (most between {most_of(low["by_parts"])}; furthest under, a {w["interval"]} {w["notes"][0]}-{w["notes"][1]} at {w["at"]}, whose limit is {w["limit"]}). Spread the voicing or move the upper note an octave up, leaving the low register to the bass. The limits are guides: soft, dark sounds bear more than loud, bright ones, and a low rumble can be meant (Hoffmann; arrangement.md, Spacing).',
         )
+
+
+def _review_repetition(p, clock, summary, put, L, ask):
+    """What repeats: static spans, part loops, literal returns, thinner arrivals, sections alike."""
     rep = summary['repetition'] = repetition(
         p, clock, **L('static_texture'), **L('repetition'), **L('arrivals_thinner'), **L('sections_alike')
     )
@@ -2703,6 +2662,11 @@ def review(p, out, config=None):
             identifier('sections_alike', *f['sections'][:2]),
             f'{f["sections"][0]} and {f["sections"][1]} have the same parts and nearly the same density and dynamics; decide what changes between them.',
         )
+    return rep
+
+
+def _review_tempo(p, summary, put, styles, ask):
+    """The tempo against the style that governs it."""
     entry = styles.governing(summary['style'], 'tempo')
     spec = (styles.registry()['styles'].get(entry) or {}).get('tempo_bpm') if entry else None
     if spec:
@@ -2714,6 +2678,10 @@ def review(p, out, config=None):
                 'tempo_range',
                 f'The piece runs at {tr["bpm"]:g} BPM, outside the {span} the source of {entry} gives ({tr["source"]}){", and so does its half or double time" if hi is not None else ""}. If the tempo is meant, record why in decisions; a tempo outside the range can make the music read as another style (style-maps.md).',
             )
+
+
+def _review_texture(p, clock, summary, put, L, ask):
+    """The texture: low passes over most parts, block chords, the melody's sections, a piece that never pushes."""
     lp = summary['low_passes'] = low_passes(p, **L('widespread_lowpass'))
     if lp['most'] and ask('widespread_lowpass'):
         named = ', '.join(f'{k} {v / 1000:g} kHz' for k, v in sorted(lp['under'].items(), key=lambda kv: kv[1])[:6]) + (
@@ -2746,6 +2714,10 @@ def review(p, out, config=None):
             'pushes',
             'No melody or accompaniment attack anticipates a downbeat or half-bar. Rock and pop melodies anticipate strong beats (Tan, Lustig and Temperley 2019), and moderate syncopation goes with the most groove (Witek et al. 2014; development-and-groove.md); if the style calls for drive, try a few pushes.',
         )
+
+
+def _review_glides(p, clock, put):
+    """The glides of Surge XT's mono legato that keep the velocity of the note they slide from."""
     # Surge XT's mono single-trigger legato keeps the velocity of the note a slide starts from: SurgeVoice::legato (Surge
     # XT 1.3.4) does not take the new note's, so velocity_to_cutoff does not reach a note that glides in, as played
     # (an accented note's cutoff stayed where the note before it had set it).
@@ -2768,6 +2740,10 @@ def review(p, out, config=None):
                     identifier('glide_accent', t['id']),
                     f'{t["id"]}: {len(slid)} note{"s" if len(slid) > 1 else ""} glide{"" if len(slid) > 1 else "s"} in from a note still sounding ({", ".join(slid[:3])}{", ..." if len(slid) > 3 else ""}); Surge XT keeps the velocity of the note a slide starts from, so velocity_to_cutoff does not accent them. End every note still sounding before one that must be accented (it then attacks), or let it slide unaccented.',
                 )
+
+
+def _review_sounds(p, config, playable, clock, summary, put, L, ask):
+    """The questions that need the configuration: notes far from their samples, the banks' own ranges and layers."""
     if config is not None:
         from . import surge
 
@@ -2950,6 +2926,10 @@ def review(p, out, config=None):
         )
         if one:
             summary['one_recorded_dynamic'] = one
+
+
+def _review_described(p, config, clock, summary, put):
+    """What is described and never asked: characters set past what listening has passed, parts made over, the loop."""
     # a part whose character is set past the range listening has passed: described, never asked.  Its
     # family is its listed preset's where a configuration names the bank, else one that draws no vibrato: the words and
     # parameters decide it either way (the score-only review left the line out)
@@ -3017,6 +2997,10 @@ def review(p, out, config=None):
                 + '; '.join(moves)
                 + '. Confirm the change of instruments at the loop point is meant.',
             )
+
+
+def _review_views(p, clock, summary, put):
+    """The score at a glance and the plan read against the score."""
     # The score at a glance: the parts by section, the harmony's pace, the melody's rhythm (views.py), each counted
     # by a rule its text states.  They describe; none of them is a question.
     from . import views as score_views
@@ -3029,6 +3013,10 @@ def review(p, out, config=None):
     compared = summary['plan'] = score_plan.compare(p, clock)
     for qid, asked in score_plan.questions(compared):
         put(qid, asked)
+
+
+def _review_unchanging(p, config, clock, summary, put, styles, L, ask, rep):
+    """The rhythm and harmony parts that do not change where the style says sections differ."""
     # A rhythm or harmony part that does not change where its sections should (unchanging):
     # the count is in the views for every piece; the question is asked only
     # where the style governing the form says that its sections differ in texture (the pop, J-pop and rock families:
@@ -3074,6 +3062,10 @@ def review(p, out, config=None):
             f'fifth or more ({REGISTER_APART} semitones of median pitch) or its note lengths by half again (held chords against short strokes), '
             'as this check reads them; or say in decisions that it is meant.',
         )
+
+
+def _review_treatment(p, summary, put, styles, L, ask):
+    """A part without a kind of treatment its style's map calls usual for its role."""
     # A part without a kind of treatment that the map of the style governing the mix calls usual for its role (the
     # second part; treatment): the view (views.treatment) is there for every piece; the question is asked of no family until
     # a rule passes its calibration, since an
@@ -3102,10 +3094,94 @@ def review(p, out, config=None):
                     f'({d["context"]}; {d["source"]}), and its mix has no tool of that kind. studio.py effects --role {r["role"]} --style {tv["style"]} '
                     f'--kind {d["kind"]} lists them; if the part is meant without it (another instrument than the source speaks of, a sparser sound), say why in decisions.',
                 )
+
+
+def _review_association(p, put):
+    """The questions of the piece's words."""
     from . import association
 
     for qid, asked in association.questions(p):
         put(qid, asked)
+
+
+def review(p, out, config=None):
+    playable = p  # the copy the render plays (a prepared passage's own), for the checks of what sounds
+    prep = (p.get('performance') or {}).get('prepared')
+    if isinstance(prep, dict) and isinstance(prep.get('authored'), dict):
+        # A passage cut from a version-2 piece is reviewed by its written score, beside the copy it plays, with the
+        # passage's own decisions: the copy holds what the defaults add (notes a pedal holds re-attacked at the cut), and
+        # review asks of the score as written (five notes counted for one, two questions raised).
+        p = {**prep['authored'], 'decisions': p.get('decisions', prep['authored'].get('decisions', []))}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    clock = Clock(p)
+    from . import ears
+
+    headphones = ears.wanted(p)
+    summary = {
+        'validation': validate(p),
+        'title': p['title'],
+        'tracks': [],
+        'sections': [],
+        'prompts': [],
+        'not_a_perceptual_quality_score': True,
+    }
+    questions = summary['questions'] = []
+    answered = summary['answered'] = []
+    reasons = [d for d in p.get('decisions', []) if isinstance(d, str)]
+
+    def put(qid, text):
+        """A question: its text in `prompts`, as every release has had it, and in `questions` beside an identifier that
+        stays the same from round to round and from version to version whatever the wording: the kind of question and,
+        after a colon, the part, the parts or the section it is about.  Two rounds, or two versions of this file, are
+        compared by these and never by the text.
+
+        A decision that begins with the identifier and a colon ("stiffness:lead: a sequenced arpeggio, meant") answers
+        that question: it is listed under `answered` with its reason and is not asked again, for as long as it keeps
+        its identifier.  Its text is kept there with its current figures, so a change in what it counts is still seen.
+
+        An identifier holds no colon followed by a space: a section named "answer: reprise" gives
+        "plan:answer:%20reprise" (identifier(), which every question about a named part or section is given by).  So the identifier a decision answers is the text before its first colon and space, that
+        one and no other, in this round and in every later one.  Matched by how a decision begins, one for the
+        section "answer: reprise" also answered the question of the section "answer";
+        matched by the longest identifier the review asks, it moved to "answer" in the round where the longer
+        question had gone."""
+        if qid in reason_of:
+            answered.append({'id': qid, 'text': text, 'reason': reason_of[qid], **answer_fields(text)})
+        else:
+            summary['prompts'].append(text)
+            questions.append({'id': qid, 'text': text})
+
+    reason_of = {}
+    for d in reasons:
+        head, colon, reason = d.partition(': ')
+        if colon and reason.strip():
+            reason_of.setdefault(head, reason.strip())  # the first decision for an identifier is the one kept
+    # Each check's limits come from the style maps: the entry governing the check's axis, else the default, which is
+    # marked 'ours' where the project set the number itself (styles.py; style-maps.json).
+    from . import styles
+
+    lims = styles.limits(p)
+    L = lambda c: lims[c]['params']
+    ask = lambda c: lims[c]['ask']
+    summary['style'] = styles.parse(p.get('style'))
+    summary['limits'] = styles.summary(lims)
+    csv_rows = []
+    _review_parts(p, config, clock, ears, headphones, summary, put, L, ask, csv_rows)
+    _review_sections(p, clock, summary)
+    _review_clashes(p, clock, summary, put, L, ask)
+    _review_outside_chord(p, clock, summary, put, ask)
+    _review_voice_leading(p, clock, summary, put, L, ask)
+    rep = _review_repetition(p, clock, summary, put, L, ask)
+    _review_tempo(p, summary, put, styles, ask)
+    _review_texture(p, clock, summary, put, L, ask)
+    _review_glides(p, clock, put)
+    _review_sounds(p, config, playable, clock, summary, put, L, ask)
+    _review_described(p, config, clock, summary, put)
+    _review_views(p, clock, summary, put)
+    _review_unchanging(p, config, clock, summary, put, styles, L, ask, rep)
+    _review_treatment(p, summary, put, styles, L, ask)
+    _review_association(p, put)
     # Everything is composed before the first file is written, and what was written is recorded whatever stops the
     # review, so clean can take it (a failure part way left two files and no record).
     lines = [

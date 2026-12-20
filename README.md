@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 - **Performance**: not a machine's rigid timing. Each player drifts a little in time and loudness, a chord's notes don't land at once, leads can play legato and guitars can bend.
 - **Mixing and mastering**: buses, reverbs, sidechain ducking, tempo-synced delays, filter sweeps, Surge XT's effects and the 75 Airwindows algorithms inside them, mastered to a loudness target you set.
 - **Checks**: `review` asks about the score (harsh intervals, parallel fifths and octaves, places that miss the plan), `analyze` measures loudness and spectrum, and `compare` shows what changed between two versions.
-- **Outputs**: MP3, WAV, FLAC, MIDI and stems; seamless game loops with their loop points written into the files; and piano-roll videos.
+- **Outputs**: MP3, WAV, FLAC, MIDI and stems; game loops with their loop points written into the files; and piano-roll videos.
 
 ## Extend it yourself (new in 0.14)
 
@@ -57,7 +57,7 @@ Safety is part of it: the skill tells the agent to install or enable a plugin on
 
 The plugin interface (version 1) is experimental until 1.0 and may still change; 1.0 freezes it.
 
-> **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.16. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
+> **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.17. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## The model matters
 
@@ -110,7 +110,7 @@ You get an MP3 and a WAV, the MIDI, a stem per part, the buses and reverb return
 
 | | A text-to-music model | music-skill |
 |---|---|---|
-| Changing one note | regenerate the piece or a section | edit the note; the parts it does not affect come from the cache |
+| Changing one note | regenerate the piece or a section | edit the note; the parts it does not affect can come from the cache |
 | What you get | an audio file | audio, MIDI, a stem per part and the project |
 | Where the sounds come from | inside the model | recorded instruments and synthesizers, each named with its licence |
 | Fitting a scene or a level | roughly | to the bar: loop points, hit points, exact lengths |

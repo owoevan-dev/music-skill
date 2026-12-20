@@ -583,6 +583,9 @@ def analysis(r, path, render=None):
         f'{_g(m.get("true_peak_dbtp"))} dBTP, loudness range {_g(m.get("lra_lu"))} LU, peak to loudness {_g(m.get("plr_db"))} dB.'
     ]
     lead = {x['section']: x for x in r.get('lead_presence') or []}
+    # no row at all: no lead, or a lead with no other part to set it against (a solo piece, whose lead the header names:
+    # "no lead" beside "lead: piano" read as a fault)
+    unset = 'no accompaniment to compare' if r.get('lead_tracks') and not lead else 'no lead'
     group = {x['region']: x for x in r.get('melody_groups') or []}
     lines.append(
         'Per section: level LUFS (ungated) | L/R correlation | mono fold dB | lead minus accompaniment dB: level, '
@@ -604,7 +607,7 @@ def analysis(r, path, render=None):
             f'{_signed(x.get("lead_minus_accompaniment_level_db"))}, {_signed(x.get("lead_minus_accompaniment_db_median"))}, '
             f'{_signed(x.get("lead_minus_accompaniment_db_p10"))}, {x.get("masked_share_pct", "n/a")}%'
             if x
-            else 'no lead'
+            else unset
         )
         lines.append(f'  {k}: {own} | {ld} | {_signed(g.get("melody_group_minus_rest_db"))}')
     if r.get('lead_spans'):
@@ -711,6 +714,11 @@ def compare(r, path):
     ):
         if s.get(key):
             lines.append(f'{label}: {", ".join(s[key])}.')
+    # parts synthesized for this render to the audio they had: no change, and not taken from the cache either (an
+    # upgrade that synthesized every part again said only "No file changed.")
+    same = (r.get('synthesis') or {}).get('same_audio_synthesized_again') or []
+    if same:
+        lines.append(f'Synthesized to the same audio as before: {", ".join(same)}.')
     changed = s.get('changed') or {}
     for group, entries in changed.items():
         for name, text in entries.items():

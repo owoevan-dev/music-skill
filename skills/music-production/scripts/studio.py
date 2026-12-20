@@ -45,25 +45,8 @@ class Parser(argparse.ArgumentParser):
         sys.exit(2)
 
 
-def build_parser():
-    """The command line: the commands an agent runs most first, each with a one-line description, an example, and help
-    for every option (after the Command Line Interface Guidelines: examples first, every flag described)."""
-    parser = Parser(description=__doc__ + '\n\n' + EXAMPLES, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = parser.add_subparsers(dest='command', required=True, metavar='COMMAND')
-
-    def command(name, help, example, **kw):
-        return sub.add_parser(
-            name,
-            help=help,
-            description=f'{help}.\n\nExample:\n  {example}',
-            formatter_class=argparse.RawDescriptionHelpFormatter,
-            **kw,
-        )
-
-    project = lambda cmd: cmd.add_argument('project', type=Path, help='the project file (JSON)')
-    as_json = lambda cmd: cmd.add_argument(
-        '--json', action='store_true', help='print the full JSON instead of the summary'
-    )
+def parser_piece(command, project, as_json):
+    """The commands of a piece, from its start to its audition (build_parser calls each group in order)."""
     st = command(
         'start',
         'Start a piece: in its folder (made if missing; its brief and words may be there), a compose.py that writes song.json through musiclib.builder (sections and parts named, a performance entry for every note), and that song.json, validated',
@@ -274,6 +257,10 @@ def build_parser():
     aud.add_argument('--solo', action='store_true', help='the part alone instead of in its passage with the others')
     aud.add_argument('--jobs', type=int, help='parts rendered at once in each version (as render --jobs)')
     aud.add_argument('--json', action='store_true', help='print the full JSON instead of the summary')
+
+
+def parser_catalogs(command):
+    """The catalogs: sounds, effects, vocabulary and instruments (build_parser calls each group in order)."""
     snd = command(
         'sounds',
         'Search the Surge XT catalog: every factory and third-party patch, by role, measured character, name and source, for a shortlist to audition',
@@ -388,6 +375,10 @@ def build_parser():
         action='store_true',
         help='list the presets that take a character (references/instrument-characters.md) and whether the configuration has each',
     )
+
+
+def parser_pictures(command):
+    """The pictures of a render: still and video (build_parser calls each group in order)."""
     stl = command(
         'still',
         "Draw a render's piano roll at one moment as a PNG: the notes as played, coloured by what the part does, every part named in the legend (needs Pillow)",
@@ -422,6 +413,10 @@ def build_parser():
     )
     vid.add_argument('--fps', type=int, default=30, help='frames a second (default 30)')
     vid.add_argument('--size', default='1280x720', help='WIDTHxHEIGHT in pixels, even numbers (default 1280x720)')
+
+
+def parser_files(command, project):
+    """The project's files: profile, words, the MIDI file, clean (build_parser calls each group in order)."""
     prof = command(
         'profile',
         'Describe the written score per part and section: density, register, intervals, rhythm, repetition',
@@ -484,6 +479,10 @@ def build_parser():
         '--remove', action='store_true', help='remove what the list names (without it, nothing is removed)'
     )
     cln.add_argument('--json', action='store_true', help='print the full JSON instead of the summary')
+
+
+def parser_setup(command):
+    """The setup: doctor, configure, add-soundfont (build_parser calls each group in order)."""
     doctor = command(
         'doctor',
         'Check a renderer configuration: each program and bank there, by path and SHA-256',
@@ -522,6 +521,10 @@ def build_parser():
         ('version', 'its version'),
     ):
         addsf.add_argument('--' + arg, required=True, help=what)
+
+
+def parser_plugins(command):
+    """Plugins and their actions (build_parser calls each group in order)."""
     plg = command(
         'plugin',
         "Plugins (0.14): data others publish in their own repositories, installed and enabled only on the user's word; add, list, enable, disable, remove, pin and check (references/plugins.md)",
@@ -616,6 +619,10 @@ def build_parser():
         action='store_true',
         help='first write each listed file\'s SHA-256 into the manifest as the file is now (list a new file with ""), every other field kept',
     )
+
+
+def parser_extensions(command):
+    """What a configuration adds: SFZ, sfizz, installs, VST3 plugins, a code plugin's command (build_parser calls each group in order)."""
     asfz = command(
         'add-sfz',
         'Write a new configuration that adds an SFZ instrument (0.14), for parts of engine sfizz: every SFZ text and sample it reads recorded with its hash; runs no program',
@@ -776,6 +783,34 @@ def build_parser():
         nargs=argparse.REMAINDER,
         help="the skill's own options (--output, a new folder, else run-<plugin>-<command>-<date>-<time> in the working folder; --render, --project, --timeout, --config) and the plugin's, as its manifest declares them; --help after the command prints its options and runs nothing",
     )
+
+
+def build_parser():
+    """The command line: the commands an agent runs most first, each with a one-line description, an example, and help
+    for every option (after the Command Line Interface Guidelines: examples first, every flag described)."""
+    parser = Parser(description=__doc__ + '\n\n' + EXAMPLES, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest='command', required=True, metavar='COMMAND')
+
+    def command(name, help, example, **kw):
+        return sub.add_parser(
+            name,
+            help=help,
+            description=f'{help}.\n\nExample:\n  {example}',
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            **kw,
+        )
+
+    project = lambda cmd: cmd.add_argument('project', type=Path, help='the project file (JSON)')
+    as_json = lambda cmd: cmd.add_argument(
+        '--json', action='store_true', help='print the full JSON instead of the summary'
+    )
+    parser_piece(command, project, as_json)
+    parser_catalogs(command)
+    parser_pictures(command)
+    parser_files(command, project)
+    parser_setup(command)
+    parser_plugins(command)
+    parser_extensions(command)
     return parser
 
 
@@ -927,48 +962,51 @@ def command_snapshot(args):
         raise
 
 
-def main(args):
-    def fresh(path, source=None):
-        # Taken in any form, a dangling link included (Path.exists follows links): outputs never overwrite.
-        files.fresh(path)
-        if source is not None and path.resolve() == Path(source).resolve():
-            raise ValueError('The output would replace its own input')
+def fresh(path, source=None):
+    # Taken in any form, a dangling link included (Path.exists follows links): outputs never overwrite.
+    files.fresh(path)
+    if source is not None and path.resolve() == Path(source).resolve():
+        raise ValueError('The output would replace its own input')
 
-    if args.command == 'add-vst3':
-        # a new configuration naming a plugin the user installed; nothing is loaded
-        import re
 
-        files.fresh(args.output, 'a new configuration is written to a new path (choose another --output)')
-        from musiclib.audio import absolute_paths
+def cmd_add_vst3(args):
+    # a new configuration naming a plugin the user installed; nothing is loaded
+    import re
 
-        base = files.read_json(os.path.abspath(args.config))
-        if not isinstance(base, dict):
-            raise ValueError(f'{args.config}: a configuration is a JSON object')
-        base = absolute_paths(base, args.config.resolve().parent, args.config)
-        if not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', args.name):
-            raise ValueError('--name: lower-case letters, digits and underscores, starting with a letter')
-        table = base.setdefault('vst3', {})
-        if args.name in table:
-            raise ValueError(f'a VST3 plugin {args.name!r} is configured already; choose another name')
-        path = args.path.absolute()
-        rel = (args.executable or '').replace('\\', '/').strip('/')
-        if rel and ('..' in rel.split('/') or Path(rel).is_absolute()):
-            raise ValueError('--executable is a path inside the bundle folder')
-        binary = path / Path(*rel.split('/')) if rel else path
-        if not files.regular_file(binary):
-            raise ValueError(f"{binary}: the plugin's binary file (give --executable for a bundle folder)")
-        table[args.name] = {
-            'path': str(path),
-            **({'executable': rel} if rel else {}),
-            'executable_sha256': file_hash(binary),
-            **({'component': args.component} if args.component else {}),
-            'license': args.license,
-            'source': args.source,
-        }
-        save_json(args.output, base, new=True)
-        print(f'Saved {args.output}: {args.name} ({binary.name}, nothing loaded)')
-        return
-    if args.command == 'vst3' and args.action == 'check':
+    files.fresh(args.output, 'a new configuration is written to a new path (choose another --output)')
+    from musiclib.audio import absolute_paths
+
+    base = files.read_json(os.path.abspath(args.config))
+    if not isinstance(base, dict):
+        raise ValueError(f'{args.config}: a configuration is a JSON object')
+    base = absolute_paths(base, args.config.resolve().parent, args.config)
+    if not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', args.name):
+        raise ValueError('--name: lower-case letters, digits and underscores, starting with a letter')
+    table = base.setdefault('vst3', {})
+    if args.name in table:
+        raise ValueError(f'a VST3 plugin {args.name!r} is configured already; choose another name')
+    path = args.path.absolute()
+    rel = (args.executable or '').replace('\\', '/').strip('/')
+    if rel and ('..' in rel.split('/') or Path(rel).is_absolute()):
+        raise ValueError('--executable is a path inside the bundle folder')
+    binary = path / Path(*rel.split('/')) if rel else path
+    if not files.regular_file(binary):
+        raise ValueError(f"{binary}: the plugin's binary file (give --executable for a bundle folder)")
+    table[args.name] = {
+        'path': str(path),
+        **({'executable': rel} if rel else {}),
+        'executable_sha256': file_hash(binary),
+        **({'component': args.component} if args.component else {}),
+        'license': args.license,
+        'source': args.source,
+    }
+    save_json(args.output, base, new=True)
+    print(f'Saved {args.output}: {args.name} ({binary.name}, nothing loaded)')
+    return
+
+
+def cmd_vst3(args):
+    if args.action == 'check':
         from musiclib import vst3check
         from musiclib.audio import load_config
 
@@ -1003,7 +1041,7 @@ def main(args):
                 )
         print(json.dumps(report, ensure_ascii=True) if args.json else vst3check.summary(report, path))
         return
-    if args.command == 'vst3' and args.action == 'params':
+    if args.action == 'params':
         # every parameter's name, the value it shows and what it takes (no way to learn them without a window)
         from musiclib import vst3
         from musiclib.audio import load_config
@@ -1054,670 +1092,716 @@ def main(args):
         )
         print(files.joined(out))
         return
-    if args.command == 'vst3':
-        from musiclib import vst3
-        from musiclib.audio import load_config
+    from musiclib import vst3
+    from musiclib.audio import load_config
 
-        cfg = load_config(args.config)
-        p = load_project(args.project)
-        folder = args.project.resolve().parent
-        t = next((x for x in p['tracks'] if x['id'] == args.part), None)
-        if args.slot is not None:  # an effect slot of the part's chain
-            slots = (t or {}).get('mix', {}).get('vst3_fx') or []
-            if t is None or not 1 <= args.slot <= len(slots):
-                raise ValueError(
-                    f'--part {args.part} --slot {args.slot}: the part has no such slot in its mix.vst3_fx (it has {len(slots)}, counted from 1)'
-                )
-            if slots[args.slot - 1].get('plugin') != args.name:  # the slot's own plugin named (it named the one given)
-                raise ValueError(
-                    f"--part {args.part} --slot {args.slot}: that slot of the part's mix.vst3_fx holds {slots[args.slot - 1].get('plugin')!r}, not {args.name!r} (counted from 1)"
-                )
-            spec = slots[args.slot - 1]
-        elif t is None or t.get('engine') != 'vst3' or t['vst3'].get('plugin') != args.name:
+    cfg = load_config(args.config)
+    p = load_project(args.project)
+    folder = args.project.resolve().parent
+    t = next((x for x in p['tracks'] if x['id'] == args.part), None)
+    if args.slot is not None:  # an effect slot of the part's chain
+        slots = (t or {}).get('mix', {}).get('vst3_fx') or []
+        if t is None or not 1 <= args.slot <= len(slots):
             raise ValueError(
-                f'--part {args.part}: a part of engine vst3 whose plugin is {args.name!r} (an effect: give --slot)'
+                f'--part {args.part} --slot {args.slot}: the part has no such slot in its mix.vst3_fx (it has {len(slots)}, counted from 1)'
             )
-        else:
-            spec = t['vst3']
-        params = {}
-        for given in args.param:
-            k, eq, v = given.partition('=')
-            if not eq or not k:
-                raise ValueError(f'--param {given!r}: NAME=VALUE')
-            try:
-                params[k] = float(v)
-            except ValueError:
-                params[k] = {'true': True, 'false': False}.get(v.lower(), v)
-        if args.window and (args.preset or params):
-            raise ValueError('--window, or --preset and --param: one way to set the sound')
-        if args.output:
-            files.fresh(args.output, 'a new project file is written to a new path (choose another --output)')
-            # the copy carries every other state the project names: each is checked before the plugin runs, so a missing one
-            # stops the command with nothing written (a new state was published, then the copy failed)
-            for sha in vst3.states_of(p, skip=(args.part, args.slot)):  # every reference but the one being set
-                vst3.check_state(folder, sha, f'state {sha[:12]} (another part or slot of the project)')
-        state_in = None
-        if spec.get('state') and not args.preset:
-            # the sound starts from the part's own state; with --preset it is replaced whole, and the old state is not needed
-            # (setting it again with a preset failed on the missing old state)
-            try:
-                state_in = vst3.check_state(folder, spec['state'], f'{args.part} state')
-            except ValueError as e:
-                raise ValueError(
-                    f'{e}; restore that file from where the project came from, or set the sound '
-                    f'anew with --preset (which needs no old state), or remove the state from a copy of '
-                    f'the score and set it there with --param'
-                ) from None
-        sha, checked, chosen = vst3.setup(
-            cfg,
-            args.name,
-            folder,
-            state_in,
-            folder / vst3.STATES,
-            args.preset,
-            params,
-            args.window,
-            'effect' if args.slot else 'instrument',
+        if slots[args.slot - 1].get('plugin') != args.name:  # the slot's own plugin named (it named the one given)
+            raise ValueError(
+                f"--part {args.part} --slot {args.slot}: that slot of the part's mix.vst3_fx holds {slots[args.slot - 1].get('plugin')!r}, not {args.name!r} (counted from 1)"
+            )
+        spec = slots[args.slot - 1]
+    elif t is None or t.get('engine') != 'vst3' or t['vst3'].get('plugin') != args.name:
+        raise ValueError(
+            f'--part {args.part}: a part of engine vst3 whose plugin is {args.name!r} (an effect: give --slot)'
         )
+    else:
+        spec = t['vst3']
+    params = {}
+    for given in args.param:
+        k, eq, v = given.partition('=')
+        if not eq or not k:
+            raise ValueError(f'--param {given!r}: NAME=VALUE')
+        try:
+            params[k] = float(v)
+        except ValueError:
+            params[k] = {'true': True, 'false': False}.get(v.lower(), v)
+    if args.window and (args.preset or params):
+        raise ValueError('--window, or --preset and --param: one way to set the sound')
+    if args.output:
+        files.fresh(args.output, 'a new project file is written to a new path (choose another --output)')
+        # the copy carries every other state the project names: each is checked before the plugin runs, so a missing one
+        # stops the command with nothing written (a new state was published, then the copy failed)
+        for sha in vst3.states_of(p, skip=(args.part, args.slot)):  # every reference but the one being set
+            vst3.check_state(folder, sha, f'state {sha[:12]} (another part or slot of the project)')
+    state_in = None
+    if spec.get('state') and not args.preset:
+        # the sound starts from the part's own state; with --preset it is replaced whole, and the old state is not needed
+        # (setting it again with a preset failed on the missing old state)
+        try:
+            state_in = vst3.check_state(folder, spec['state'], f'{args.part} state')
+        except ValueError as e:
+            raise ValueError(
+                f'{e}; restore that file from where the project came from, or set the sound '
+                f'anew with --preset (which needs no old state), or remove the state from a copy of '
+                f'the score and set it there with --param'
+            ) from None
+    sha, checked, chosen = vst3.setup(
+        cfg,
+        args.name,
+        folder,
+        state_in,
+        folder / vst3.STATES,
+        args.preset,
+        params,
+        args.window,
+        'effect' if args.slot else 'instrument',
+    )
+    if args.slot is None:
+        line = f"vst3={{'plugin': {args.name!r}, 'state': {sha!r}, 'sound': {args.sound!r}}}"
+    else:  # the whole chain as the builder takes it, this slot set (mix['vst3_fx'][0] had to be translated by hand)
+        chain = [dict(x) for x in t['mix']['vst3_fx']]
+        chain[args.slot - 1] = {**chain[args.slot - 1], 'plugin': args.name, 'state': sha, 'sound': args.sound}
+        line = f"mix={{'vst3_fx': {chain!r}}} (beside the part's other mix fields; slot {args.slot} of {len(chain)})"
+    out = [
+        f'Saved the state {sha[:12]} as {folder / vst3.STATES / (sha + ".state")}.',
+        f'In compose.py, the part {args.part} takes: {line}',
+    ]
+    if chosen:  # each value as the plugin shows it: a number on a grid of steps took the nearest one
+        out.append(
+            'Set: ' + '; '.join(f'{files.one_line(str(k))} = {files.one_line(str(v))}' for k, v in chosen.items())
+        )
+    # Surge XT shows a host its defaults after a restore, while the restored state plays the change (2026-12-07)
+    if checked == 'state':
+        out.append(
+            'The plugin shows no restored value to the host, so the values were checked as part of the saved state: they '
+            'changed it, and it restores unchanged. vst3 check measures the part as it plays.'
+        )
+    elif checked == 'held':  # the same values set again (the message said they changed the state)
+        out.append(
+            'The plugin shows no restored value to the host, so the values were checked as part of the saved state: it '
+            'held them already (each moved away changes it, and set again returns it to the same bytes), so it is saved '
+            'unchanged. vst3 check measures the part as it plays.'
+        )
+    if args.output:
+        revised = copy.deepcopy(p)
+        part = next(x for x in revised['tracks'] if x['id'] == args.part)
         if args.slot is None:
-            line = f"vst3={{'plugin': {args.name!r}, 'state': {sha!r}, 'sound': {args.sound!r}}}"
-        else:  # the whole chain as the builder takes it, this slot set (mix['vst3_fx'][0] had to be translated by hand)
-            chain = [dict(x) for x in t['mix']['vst3_fx']]
-            chain[args.slot - 1] = {**chain[args.slot - 1], 'plugin': args.name, 'state': sha, 'sound': args.sound}
-            line = (
-                f"mix={{'vst3_fx': {chain!r}}} (beside the part's other mix fields; slot {args.slot} of {len(chain)})"
-            )
-        out = [
-            f'Saved the state {sha[:12]} as {folder / vst3.STATES / (sha + ".state")}.',
-            f'In compose.py, the part {args.part} takes: {line}',
-        ]
-        if chosen:  # each value as the plugin shows it: a number on a grid of steps took the nearest one
-            out.append(
-                'Set: ' + '; '.join(f'{files.one_line(str(k))} = {files.one_line(str(v))}' for k, v in chosen.items())
-            )
-        # Surge XT shows a host its defaults after a restore, while the restored state plays the change (2026-12-07)
-        if checked == 'state':
-            out.append(
-                'The plugin shows no restored value to the host, so the values were checked as part of the saved state: they '
-                'changed it, and it restores unchanged. vst3 check measures the part as it plays.'
-            )
-        elif checked == 'held':  # the same values set again (the message said they changed the state)
-            out.append(
-                'The plugin shows no restored value to the host, so the values were checked as part of the saved state: it '
-                'held them already (each moved away changes it, and set again returns it to the same bytes), so it is saved '
-                'unchanged. vst3 check measures the part as it plays.'
-            )
-        if args.output:
-            revised = copy.deepcopy(p)
-            part = next(x for x in revised['tracks'] if x['id'] == args.part)
-            if args.slot is None:
-                part['vst3'] = {**part['vst3'], 'state': sha, 'sound': args.sound}
-            else:
-                part['mix']['vst3_fx'][args.slot - 1] = {
-                    **part['mix']['vst3_fx'][args.slot - 1],
-                    'state': sha,
-                    'sound': args.sound,
-                }
-            validate(revised)
-            vst3.copy_states(revised, folder, args.output.resolve().parent)  # the copy carries its states
-            save_json(args.output, revised, new=True)
-            out.append(f'Wrote {args.output} with the part set.')
-        print(files.joined(out))
-        return
-    if args.command == 'install':
-        from musiclib import trusted  # the trusted list, on the user's word
-
-        print(
-            trusted.install(
-                args.item, args.runtime, args.config, args.output, args.yes, args.archive_cache, args.offline
-            )
-        )
-        return
-    if args.command in ('add-sfz', 'add-tool'):
-        # a new configuration, the one given read by its name and never changed
-        import re
-
-        files.fresh(args.output, 'a new configuration is written to a new path (choose another --output)')
-        from musiclib.audio import absolute_paths
-
-        base = files.read_json(os.path.abspath(args.config))
-        if not isinstance(base, dict):
-            raise ValueError(f'{args.config}: a configuration is a JSON object')
-        base = absolute_paths(base, args.config.resolve().parent, args.config)
-        if args.command == 'add-sfz':
-            if not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', args.name):
-                raise ValueError('--name: lower-case letters, digits and underscores, starting with a letter')
-            table = base.setdefault('sfz_instruments', {})
-            if args.name in table and not args.replace:
-                raise ValueError(
-                    f'an SFZ instrument {args.name!r} is configured already: choose another name, or pass --replace to register it again as its files are now'
-                )
-            if args.replace and args.name not in table:
-                raise ValueError(f'--replace: no SFZ instrument {args.name!r} is configured to register again')
-            from musiclib import sfizz
-
-            # (--replace: the rest of the configuration as it was)
-            table[args.name] = sfizz.register(args.root, args.main, args.license, args.source)
-            save_json(args.output, base, new=True)
-            entry = table[args.name]
-            print(
-                f'Saved {args.output}: {args.name}, {len(entry["texts"])} SFZ files and {len(entry["samples"])} samples recorded'
-                + (f'; keys {entry["keys"][0]}-{entry["keys"][1]}' if entry.get('keys') else '')
-                + (
-                    '; it uses opcodes that choose which region plays, which this reading ignores: review asks no range question of its parts'
-                    if sfizz.has_control(entry)
-                    else ''
-                )
-            )
-            return
-        path = args.path.absolute()
-        if not files.regular_file(path):
-            raise ValueError(f'--path {path}: the program file itself (not a link or a folder)')
-        base['sfizz'] = {
-            'path': str(path),
-            'sha256': file_hash(path),
-            'version': args.version,
-            'license': args.license,
-            'source': args.source or 'User-configured local file; hash is integrity, not provenance',
-        }
-        save_json(args.output, base, new=True)
-        print(f'Saved {args.output}: sfizz at {path} (nothing run)')
-        return
-    if args.command == 'run':
-        from musiclib import coderun  # a code plugin's command, on the user's opt-in
-
-        print(coderun.run(args.plugin, args.plugin_command, args.rest, None))
-        return
-    if args.command == 'plugin':
-        from musiclib import pluginstall  # what fetches, publishes, enables and removes
-
-        print(pluginstall.run(args))
-        return
-    if args.command == 'configure':
-        if files.occupied(args.output):
-            raise ValueError('Choose a new configuration path')
-        from musiclib import sf2
-        from musiclib.bankcheck import refuse_unsafe
-
-        # as add-soundfont: a bank whose tables do not hold together, or that FluidSynth is not safe with, is refused
-        # before it is configured
-        sf2.read(args.soundfont)
-        refuse_unsafe(args.soundfont)
-        cfg = {
-            key: {
-                'path': str(getattr(args, key).resolve()),
-                'sha256': file_hash(getattr(args, key)),
-                'license': 'User-supplied; retain upstream notices',
-                'source': 'User-configured local file; hash is integrity, not provenance or antivirus certification',
-            }
-            for key in ('fluidsynth', 'ffmpeg', 'soundfont')
-        }
-        save_json(args.output, cfg, new=True)
-        print('Saved configuration; inspect source/license before redistribution')
-        return
-    if args.command == 'add-soundfont':
-        import re
-
-        if files.occupied(args.output):
-            raise ValueError('Choose a new configuration path')
-        if args.name == 'default' or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', args.name):
-            raise ValueError('Name must be lower-case letters/digits/underscores and not "default"')
-        from musiclib.audio import absolute_paths
-
-        base = files.read_json(os.path.abspath(args.config))  # by the name given, never through a link
-        if not isinstance(base, dict):
-            raise ValueError(f'{args.config}: a configuration is a JSON object')
-        base = absolute_paths(base, args.config.resolve().parent, args.config)
-        fonts = base.setdefault('soundfonts', {})
-        if args.name in fonts:
-            raise ValueError('SoundFont name already configured')
-        from musiclib import sf2
-        from musiclib.bankcheck import refuse_unsafe
-
-        bank = sf2.read(args.path)
-        refuse_unsafe(args.path)
-        fonts[args.name] = {
-            'path': str(args.path.resolve()),
-            'sha256': file_hash(args.path),
-            'license': args.license,
-            'source': args.source,
-            'version': args.version,
-            'presets': [[p['bank'], p['program'], p['name']] for p in bank['presets']],
-        }
-        save_json(args.output, base, new=True)
-        print('Saved', args.output, 'with', len(bank['presets']), 'presets in', args.name)
-        return
-    if args.command == 'doctor':
-        from musiclib.audio import load_config, run
-        import numpy, tempfile
-
-        c = load_config(args.config, all_banks=True)
-        from musiclib.bankcheck import refuse_unsafe
-
-        for entry in [c['soundfont'], *c.get('soundfonts', {}).values()]:
-            refuse_unsafe(entry['path'])
-        print('Python', sys.version.split()[0], 'NumPy', numpy.__version__)
-        # The version checks log into a temporary folder of their own: doctor writes nothing beside the configuration.
-        with tempfile.TemporaryDirectory(prefix='doctor-') as logs:
-            for key in ('fluidsynth', 'ffmpeg'):
-                output = run([c[key]['path'], '--version' if key == 'fluidsynth' else '-version'], logs, key, 30)
-                print(files.one_line(output.splitlines()[0]))
-        from musiclib.loop import has_vorbis
-
-        print(
-            'Ogg Vorbis for game loops:',
-            'yes' if has_vorbis(c) else 'no, this FFmpeg has no libvorbis encoder (references/setup.md)',
-        )
-        for name, entry in [('default', c['soundfont'])] + sorted(c.get('soundfonts', {}).items()):
-            # text a configuration holds
-            print(
-                'SoundFont',
-                *(files.one_line(str(x)) for x in (name, '|', entry.get('version', ''), '|', entry.get('license', ''))),
-            )
-        # Surge XT is optional: without it a synth part plays its patch's built-in fallback, and nothing said so here.
-        surge, host = c.get('surge'), c.get('pedalboard')
-        from musiclib.surge import installed as surge_installed
-
-        if surge and host and not surge_installed(c):
-            # Configured, and the plugin or pedalboard is not where the configuration says: a render plays the
-            # fallbacks, and this line gave the version and PASS.
-            print(
-                'Surge XT: configured, but its plugin or pedalboard is not at the configured path; synth parts written for it play their built-in fallbacks. Run bootstrap.py again (references/setup.md)'
-            )
-        elif surge and host:
-            catalog = surge.get('catalog') or surge.get('patches')
-            count = (
-                sum(1 for _, _, names in os.walk(catalog) for n in names if n.lower().endswith('.fxp'))
-                if catalog and os.path.isdir(catalog)
-                else 0
-            )
-            # text a configuration holds
-            print(
-                'Surge XT',
-                *(
-                    files.one_line(str(x))
-                    for x in (
-                        surge.get('version', ''),
-                        '|',
-                        surge.get('license', ''),
-                        '|',
-                        f'{count} patches' if count else 'no patch folder found',
-                        '| host: pedalboard',
-                        host.get('version', ''),
-                    )
-                ),
-            )
+            part['vst3'] = {**part['vst3'], 'state': sha, 'sound': args.sound}
         else:
-            print(
-                'Surge XT: not set up; synth parts written for it play their built-in fallbacks (references/setup.md)'
-            )
-        # Surge XT Effects is optional too: without it a part's mix.surge_fx chain is left out, and the render says so.
-        from musiclib import surgefx
+            part['mix']['vst3_fx'][args.slot - 1] = {
+                **part['mix']['vst3_fx'][args.slot - 1],
+                'state': sha,
+                'sound': args.sound,
+            }
+        validate(revised)
+        vst3.copy_states(revised, folder, args.output.resolve().parent)  # the copy carries its states
+        save_json(args.output, revised, new=True)
+        out.append(f'Wrote {args.output} with the part set.')
+    print(files.joined(out))
+    return
 
+
+def cmd_install(args):
+    from musiclib import trusted  # the trusted list, on the user's word
+
+    print(
+        trusted.install(args.item, args.runtime, args.config, args.output, args.yes, args.archive_cache, args.offline)
+    )
+    return
+
+
+def cmd_add_sfz_or_tool(args):
+    # a new configuration, the one given read by its name and never changed
+    import re
+
+    files.fresh(args.output, 'a new configuration is written to a new path (choose another --output)')
+    from musiclib.audio import absolute_paths
+
+    base = files.read_json(os.path.abspath(args.config))
+    if not isinstance(base, dict):
+        raise ValueError(f'{args.config}: a configuration is a JSON object')
+    base = absolute_paths(base, args.config.resolve().parent, args.config)
+    if args.command == 'add-sfz':
+        if not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', args.name):
+            raise ValueError('--name: lower-case letters, digits and underscores, starting with a letter')
+        table = base.setdefault('sfz_instruments', {})
+        if args.name in table and not args.replace:
+            raise ValueError(
+                f'an SFZ instrument {args.name!r} is configured already: choose another name, or pass --replace to register it again as its files are now'
+            )
+        if args.replace and args.name not in table:
+            raise ValueError(f'--replace: no SFZ instrument {args.name!r} is configured to register again')
+        from musiclib import sfizz
+
+        # (--replace: the rest of the configuration as it was)
+        table[args.name] = sfizz.register(args.root, args.main, args.license, args.source)
+        save_json(args.output, base, new=True)
+        entry = table[args.name]
+        print(
+            f'Saved {args.output}: {args.name}, {len(entry["texts"])} SFZ files and {len(entry["samples"])} samples recorded'
+            + (f'; keys {entry["keys"][0]}-{entry["keys"][1]}' if entry.get('keys') else '')
+            + (
+                '; it uses opcodes that choose which region plays, which this reading ignores: review asks no range question of its parts'
+                if sfizz.has_control(entry)
+                else ''
+            )
+        )
+        return
+    path = args.path.absolute()
+    if not files.regular_file(path):
+        raise ValueError(f'--path {path}: the program file itself (not a link or a folder)')
+    base['sfizz'] = {
+        'path': str(path),
+        'sha256': file_hash(path),
+        'version': args.version,
+        'license': args.license,
+        'source': args.source or 'User-configured local file; hash is integrity, not provenance',
+    }
+    save_json(args.output, base, new=True)
+    print(f'Saved {args.output}: sfizz at {path} (nothing run)')
+    return
+
+
+def cmd_run(args):
+    from musiclib import coderun  # a code plugin's command, on the user's opt-in
+
+    print(coderun.run(args.plugin, args.plugin_command, args.rest, None))
+    return
+
+
+def cmd_plugin(args):
+    from musiclib import pluginstall  # what fetches, publishes, enables and removes
+
+    print(pluginstall.run(args))
+    return
+
+
+def cmd_configure(args):
+    if files.occupied(args.output):
+        raise ValueError('Choose a new configuration path')
+    from musiclib import sf2
+    from musiclib.bankcheck import refuse_unsafe
+
+    # as add-soundfont: a bank whose tables do not hold together, or that FluidSynth is not safe with, is refused
+    # before it is configured
+    sf2.read(args.soundfont)
+    refuse_unsafe(args.soundfont)
+    cfg = {
+        key: {
+            'path': str(getattr(args, key).resolve()),
+            'sha256': file_hash(getattr(args, key)),
+            'license': 'User-supplied; retain upstream notices',
+            'source': 'User-configured local file; hash is integrity, not provenance or antivirus certification',
+        }
+        for key in ('fluidsynth', 'ffmpeg', 'soundfont')
+    }
+    save_json(args.output, cfg, new=True)
+    print('Saved configuration; inspect source/license before redistribution')
+    return
+
+
+def cmd_add_soundfont(args):
+    import re
+
+    if files.occupied(args.output):
+        raise ValueError('Choose a new configuration path')
+    if args.name == 'default' or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', args.name):
+        raise ValueError('Name must be lower-case letters/digits/underscores and not "default"')
+    from musiclib.audio import absolute_paths
+
+    base = files.read_json(os.path.abspath(args.config))  # by the name given, never through a link
+    if not isinstance(base, dict):
+        raise ValueError(f'{args.config}: a configuration is a JSON object')
+    base = absolute_paths(base, args.config.resolve().parent, args.config)
+    fonts = base.setdefault('soundfonts', {})
+    if args.name in fonts:
+        raise ValueError('SoundFont name already configured')
+    from musiclib import sf2
+    from musiclib.bankcheck import refuse_unsafe
+
+    bank = sf2.read(args.path)
+    refuse_unsafe(args.path)
+    fonts[args.name] = {
+        'path': str(args.path.resolve()),
+        'sha256': file_hash(args.path),
+        'license': args.license,
+        'source': args.source,
+        'version': args.version,
+        'presets': [[p['bank'], p['program'], p['name']] for p in bank['presets']],
+    }
+    save_json(args.output, base, new=True)
+    print('Saved', args.output, 'with', len(bank['presets']), 'presets in', args.name)
+    return
+
+
+def version_line(program, output):
+    """The line of a program's `--version` output that names it and its version, else the first that names it, else its
+    first: a warning can come first, another's (in a sandbox without sockets FluidSynth printed `socket(): Operation not
+    permitted` before its version) or its own (`fluidsynth: warning: ...`)."""
+    lines = output.splitlines()
+    named = [x for x in lines if program in x.lower()]
+    return next((x for x in named if 'version' in x.lower()), named[0] if named else lines[0] if lines else '')
+
+
+def cmd_doctor(args):
+    from musiclib.audio import load_config, run
+    import numpy, tempfile
+
+    c = load_config(args.config, all_banks=True)
+    from musiclib.bankcheck import refuse_unsafe
+
+    for entry in [c['soundfont'], *c.get('soundfonts', {}).values()]:
+        refuse_unsafe(entry['path'])
+    print('Python', sys.version.split()[0], 'NumPy', numpy.__version__)
+    # The version checks log into a temporary folder of their own: doctor writes nothing beside the configuration.
+    with tempfile.TemporaryDirectory(prefix='doctor-') as logs:
+        for key in ('fluidsynth', 'ffmpeg'):
+            output = run([c[key]['path'], '--version' if key == 'fluidsynth' else '-version'], logs, key, 30)
+            print(files.one_line(version_line(key, output)))
+    from musiclib.loop import has_vorbis
+
+    print(
+        'Ogg Vorbis for game loops:',
+        'yes' if has_vorbis(c) else 'no, this FFmpeg has no libvorbis encoder (references/setup.md)',
+    )
+    for name, entry in [('default', c['soundfont'])] + sorted(c.get('soundfonts', {}).items()):
+        # text a configuration holds
+        print(
+            'SoundFont',
+            *(files.one_line(str(x)) for x in (name, '|', entry.get('version', ''), '|', entry.get('license', ''))),
+        )
+    # Surge XT is optional: without it a synth part plays its patch's built-in fallback, and nothing said so here.
+    surge, host = c.get('surge'), c.get('pedalboard')
+    from musiclib.surge import installed as surge_installed
+
+    if surge and host and not surge_installed(c):
+        # Configured, and the plugin or pedalboard is not where the configuration says: a render plays the
+        # fallbacks, and this line gave the version and PASS.
+        print(
+            'Surge XT: configured, but its plugin or pedalboard is not at the configured path; synth parts written for it play their built-in fallbacks. Run bootstrap.py again (references/setup.md)'
+        )
+    elif surge and host:
+        catalog = surge.get('catalog') or surge.get('patches')
+        count = (
+            sum(1 for _, _, names in os.walk(catalog) for n in names if n.lower().endswith('.fxp'))
+            if catalog and os.path.isdir(catalog)
+            else 0
+        )
+        # text a configuration holds
+        print(
+            'Surge XT',
+            *(
+                files.one_line(str(x))
+                for x in (
+                    surge.get('version', ''),
+                    '|',
+                    surge.get('license', ''),
+                    '|',
+                    f'{count} patches' if count else 'no patch folder found',
+                    '| host: pedalboard',
+                    host.get('version', ''),
+                )
+            ),
+        )
+    else:
+        print('Surge XT: not set up; synth parts written for it play their built-in fallbacks (references/setup.md)')
+    # Surge XT Effects is optional too: without it a part's mix.surge_fx chain is left out, and the render says so.
+    from musiclib import surgefx
+
+    try:
+        surgefx.locate(c)
+        fx = c['surge_fx']
+        # text a configuration holds
+        print(
+            'Surge XT Effects',
+            *(
+                files.one_line(str(x))
+                for x in (
+                    fx.get('version', ''),
+                    '|',
+                    fx.get('license', ''),
+                    '|',
+                    f'{sum(1 for k in surgefx.table()["types"] if k != "airwindows")} effect types and the Airwindows algorithms',
+                    '| host: pedalboard',
+                    (host or {}).get('version', ''),
+                )
+            ),
+        )
+    except surgefx.Unavailable as e:
+        why = files.one_line(str(e))
+        print(
+            ('' if why.startswith('Surge XT Effects') else 'Surge XT Effects: ')
+            + why
+            + '; parts with mix.surge_fx play without their chains (references/setup.md)'
+        )
+    # the VST3 plugins the configuration names (add-vst3, install), each binary checked by its hash as a render
+    # checks it; nothing is loaded (doctor had been silent about them).  A problem fails
+    # only the parts that use the plugin, not doctor.
+    from musiclib import vst3
+
+    table = c.get('vst3') if isinstance(c.get('vst3'), dict) else {}
+    for name in sorted(table):
+        e = table[name] if isinstance(table[name], dict) else {}
         try:
-            surgefx.locate(c)
-            fx = c['surge_fx']
+            vst3.locate(c, name)
             # text a configuration holds
             print(
-                'Surge XT Effects',
+                'VST3 plugin',
                 *(
                     files.one_line(str(x))
-                    for x in (
-                        fx.get('version', ''),
-                        '|',
-                        fx.get('license', ''),
-                        '|',
-                        f'{sum(1 for k in surgefx.table()["types"] if k != "airwindows")} effect types and the Airwindows algorithms',
-                        '| host: pedalboard',
-                        (host or {}).get('version', ''),
-                    )
+                    for x in (name, '|', e.get('license', ''), '|', 'its binary matches its configured SHA-256')
                 ),
             )
-        except surgefx.Unavailable as e:
-            why = files.one_line(str(e))
+        except ValueError as err:
+            why = files.one_line(str(err))
             print(
-                ('' if why.startswith('Surge XT Effects') else 'Surge XT Effects: ')
-                + why
-                + '; parts with mix.surge_fx play without their chains (references/setup.md)'
+                (why if why.startswith('VST3 plugin') else f'VST3 plugin {files.one_line(str(name))}: {why}')
+                + '; the parts and slots that name it cannot render'
             )
-        # the VST3 plugins the configuration names (add-vst3, install), each binary checked by its hash as a render
-        # checks it; nothing is loaded (doctor had been silent about them).  A problem fails
-        # only the parts that use the plugin, not doctor.
-        from musiclib import vst3
+    try:
+        from PIL import __version__ as pillow
+        import re
 
-        table = c.get('vst3') if isinstance(c.get('vst3'), dict) else {}
-        for name in sorted(table):
-            e = table[name] if isinstance(table[name], dict) else {}
+        major = re.match(r'(\d+)\.(\d+)', pillow)  # a sized default font (roll.py) came in 10.1
+        print(
+            'Pillow',
+            pillow,
+            '(still and video)'
+            if major and (int(major[1]), int(major[2])) >= (10, 1)
+            else '(still and video need 10.1 or newer: python -m pip install --upgrade pillow)',
+        )
+    except ImportError:
+        print('Pillow: not installed; only still and video need it (python -m pip install pillow)')
+    # every installed plugin, enabled or not, and any problem; a damaged one fails only the
+    # commands of a project that uses it, not doctor
+    from musiclib import plugins
+
+    try:
+        installed, enabled = plugins.plugin_section(c)
+    except ValueError as e:
+        print('Plugins:', files.one_line(str(e)))
+        installed, enabled = {}, {}
+    snap = plugins.registry(c) if enabled else None
+    for key in sorted(installed):
+        name = key.partition('@')[0]
+        on = enabled.get(name) == key
+        found = snap.plugins.get(name) if on and snap else None
+        problems = (found.problems + found.entry_problems) if found else []
+        print(
+            'Plugin',
+            files.one_line(key),
+            '| enabled' if on else '| installed, not enabled',
+            *(
+                [
+                    '| problem:',
+                    files.one_line(f'{problems[0][0]}: {problems[0][1]}')
+                    + (f' (and {len(problems) - 1} more: studio.py plugin list)' if len(problems) > 1 else ''),
+                ]
+                if problems
+                else []
+            ),
+        )
+    print('PASS: paths and pinned checksums verified; no malware scan implied')
+    return
+
+
+def cmd_words(args):
+    from musiclib import association
+
+    if not args.folder.is_dir():
+        raise ValueError(f'{args.folder}: the project folder (it holds the draw; make it first)')
+    record, made = association.keep(str(args.folder), seed=args.seed, own=args.own, none=args.none)
+    print(
+        json.dumps(record, ensure_ascii=True)
+        if args.json
+        else association.describe(record, made, str(args.folder / 'association.json'))
+    )
+    return
+
+
+def cmd_clean(args):
+    from musiclib.clean import clean, describe
+
+    r = clean(args.folder, args.keep, remove=args.remove)
+    print(json.dumps(r, ensure_ascii=True) if args.json else describe(r))
+    return
+
+
+def cmd_inspect_midi(args):
+    if args.output:
+        fresh(args.output, args.file)
+    m = midi.read(args.file)
+    result = {
+        'division': m['division'],
+        'tracks': len(m['tracks']),
+        'notes': sum(len(t['notes']) for t in m['tracks']),
+        'unclosed': sum(t['unclosed'] for t in m['tracks']),
+        'stray_offs': sum(t['stray_offs'] for t in m['tracks']),
+        'sha256': file_hash(args.file),
+    }
+    if args.output:
+        save_json(args.output, result, new=True)
+    print(json.dumps(result))
+    return
+
+
+def parse_spans(given):
+    import re
+
+    spans = []
+    for x in given:
+        m = re.fullmatch(r'([A-Za-z0-9_-]{1,40}):(\d+)-(\d+)', x)
+        if not m or int(m.group(2)) < 1 or int(m.group(3)) < int(m.group(2)):
+            raise ValueError(f'--span {x}: write NAME:FIRST-LAST with 1 <= FIRST <= LAST')
+        spans.append((m.group(1), int(m.group(2)), int(m.group(3))))
+    return spans
+
+
+def reference_of(spec):
+    # A round's folder stands for its render; ~/ is the user's home, as for every path option
+    from musiclib.revision import render_folder
+    from musiclib.homepath import at_home
+
+    spec = str(at_home(spec)) if spec and str(spec).startswith('~') else spec
+    return str(render_folder(spec)) if spec and Path(spec).is_dir() else spec
+
+
+def cmd_round(args):
+    from musiclib.revision import revision_round
+
+    if args.jobs is not None and args.jobs < 1:
+        raise ValueError('--jobs is 1 or more')
+    show = (lambda text: None) if args.json else (lambda text: print(text, end='\n\n', flush=True))
+    r = revision_round(
+        args.project,
+        args.output,
+        args.config,
+        args.previous,
+        args.cache,
+        parse_spans(args.span),
+        reference_of(args.reference),
+        args.jobs,
+        show,
+        args.clip,
+        args.profiles,
+    )
+    if args.json:
+        print(json.dumps(r, ensure_ascii=True))
+    return
+
+
+def cmd_analyze(args):
+    from musiclib.revision import render_folder
+
+    from musiclib.analysis import analyze, load_reference
+    from musiclib.audio import load_config
+
+    given = args.render
+    args.render = render_folder(args.render)
+    spans = parse_spans(args.span)
+    out = args.output or args.render / 'analysis.json'
+    if files.occupied(out) and not args.output:
+        raise ValueError(
+            f'{out} exists'
+            + (' (the round measured its render already)' if args.render != given else '')
+            + '; outputs never overwrite, so to measure again (other --span or --reference) choose a path with --output'
+        )
+    fresh(out)
+    reference = (
+        load_reference(reference_of(args.reference), load_config(args.config) if args.config else None)
+        if args.reference
+        else None
+    )
+    # The render is held while it is read and the report written into it: clean leaves it alone meanwhile, and
+    # a render still at work there is refused.
+    with files.working(args.render):
+        r = analyze(args.render, spans, reference)
+        save_json(out, r, new=True)
+        files.register_output(out)  # inside a render or round folder, it goes with that folder in clean
+    print(json.dumps(r, ensure_ascii=True) if args.json else summary.analysis(r, out, args.render))
+    return
+
+
+def cmd_compare(args):
+    from musiclib.revision import render_folder
+
+    from musiclib.compare import compare, clip
+    from musiclib.audio import load_config
+
+    if args.clip and not args.config:
+        raise ValueError('--clip needs --config: FFmpeg measures and encodes the clip')
+    # A round's folder stands for its render, and names the default report: compare_<round>.json. A round wrote
+    # that file for its previous round already, so a second comparison of the two needs --output.
+    named = args.before.resolve().name if (args.before / 'round.json').is_file() else None
+    args.before, args.after = render_folder(args.before), render_folder(args.after)
+    out = args.output or args.after / f'compare_{named or args.before.resolve().name}.json'
+    if files.occupied(out) and not args.output:
+        raise ValueError(f'{out} exists (a round compares with its previous round); choose a path with --output')
+    fresh(out)
+    if args.clip:
+        fresh(args.clip)
+    if args.differences:
+        fresh(args.differences)
+    # Both renders are held while they are read and the report written into one: clean leaves them alone
+    # meanwhile, and a render still at work is refused (files.working).
+    import contextlib
+
+    with contextlib.ExitStack() as held:
+        held.enter_context(files.working(args.before))
+        if args.after.resolve() != args.before.resolve():
+            held.enter_context(files.working(args.after))
+        r = compare(args.before, args.after, args.differences)
+        if args.clip:
+            # The clip is optional: if it cannot be made, the report still is, and says why.
             try:
-                vst3.locate(c, name)
-                # text a configuration holds
-                print(
-                    'VST3 plugin',
-                    *(
-                        files.one_line(str(x))
-                        for x in (name, '|', e.get('license', ''), '|', 'its binary matches its configured SHA-256')
-                    ),
-                )
-            except ValueError as err:
-                why = files.one_line(str(err))
-                print(
-                    (why if why.startswith('VST3 plugin') else f'VST3 plugin {files.one_line(str(name))}: {why}')
-                    + '; the parts and slots that name it cannot render'
-                )
-        try:
-            from PIL import __version__ as pillow
-            import re
+                r['clip'] = clip(load_config(args.config), r, args.clip)
+            except (ValueError, OSError, RuntimeError) as e:
+                r['clip'] = {'error': str(e)}
+        from musiclib.compare import portable
 
-            major = re.match(r'(\d+)\.(\d+)', pillow)  # a sized default font (roll.py) came in 10.1
-            print(
-                'Pillow',
-                pillow,
-                '(still and video)'
-                if major and (int(major[1]), int(major[2])) >= (10, 1)
-                else '(still and video need 10.1 or newer: python -m pip install --upgrade pillow)',
-            )
-        except ImportError:
-            print('Pillow: not installed; only still and video need it (python -m pip install pillow)')
-        # every installed plugin, enabled or not, and any problem; a damaged one fails only the
-        # commands of a project that uses it, not doctor
+        # The report as saved, its folders relative to it, is also what --json prints: shared or redirected, it
+        # carries no local folders either.
+        shared = portable(r, out.parent)
+        save_json(out, shared, new=True)
+        # Written inside a render or round folder, each goes with that folder in clean.
+        for written in [out] + (
+            [Path(r['clip']['file'])] if isinstance(r.get('clip'), dict) and r['clip'].get('file') else []
+        ):
+            files.register_output(written)
+        if args.differences:
+            for f in files.tree(args.differences):
+                files.register_output(f)
+    print(json.dumps(shared, ensure_ascii=True) if args.json else summary.compare(r, out))
+    return
+
+
+def cmd_start(args):
+    from musiclib.starter import start
+
+    print(start(args.folder, args.title, args.section, args.part, args.tempo, args.meter, args.config, args.style))
+    return
+
+
+def cmd_instruments(args):
+    from musiclib import instruments
+
+    if args.characters:
+        from musiclib import characters
+
+        rows = characters.listing(args.config)
+        print(json.dumps(rows, ensure_ascii=True, indent=1) if args.json else characters.listing_summary(rows))
+        return
+    if not args.words:
+        raise ValueError('studio.py instruments: give words of a preset name, family or bank (or --characters)')
+    found = instruments.search(args.config, args.words)
+    print(json.dumps(found, ensure_ascii=True, indent=1) if args.json else instruments.summary(found))
+    return
+
+
+def cmd_still_or_video(args):
+    from musiclib import roll
+
+    w, x, h = args.size.partition('x')
+    if not (x and w.isdigit() and h.isdigit()):
+        raise ValueError(f'--size {args.size!r}: WIDTHxHEIGHT in pixels, e.g. 1280x720')
+    if args.command == 'still':
+        print(roll.still(args.render, args.at, args.output, int(w), int(h)))
+        return
+    print(roll.video(args.render, args.output, args.config, args.mp4, args.size_mb, args.fps, int(w), int(h)))
+    return
+
+
+def cmd_vocabulary(args):
+    import vocabulary  # the scripts folder, as studio.py runs it: read-only, outside the synthesis closure
+
+    found = vocabulary.shortlist(args.style, args.function, args.kind, args.seed, args.limit)
+    print(json.dumps(found, ensure_ascii=True, indent=1) if args.json else vocabulary.summary(found))
+    return
+
+
+def cmd_effects(args):
+    from musiclib import effectscatalog  # the processing catalog, outside the synthesis closure
+
+    found = (
+        effectscatalog.describe(args.describe)
+        if args.describe
+        else effectscatalog.search(
+            args.role, args.style, args.character.split(','), args.kind, args.seed, args.limit, args.all
+        )
+    )
+    names = []
+    if not args.describe:
+        # the VST3 plugins a configuration names are no tools of the catalog; one that is an effect plays in a part's
+        # mix.vst3_fx (there had been no word of them where a part's processing is chosen).  Read
+        # from the configuration the command's plugins come from; nothing is loaded, and a file that cannot be read says nothing.
         from musiclib import plugins
 
         try:
-            installed, enabled = plugins.plugin_section(c)
-        except ValueError as e:
-            print('Plugins:', files.one_line(str(e)))
-            installed, enabled = {}, {}
-        snap = plugins.registry(c) if enabled else None
-        for key in sorted(installed):
-            name = key.partition('@')[0]
-            on = enabled.get(name) == key
-            found = snap.plugins.get(name) if on and snap else None
-            problems = (found.problems + found.entry_problems) if found else []
-            print(
-                'Plugin',
-                files.one_line(key),
-                '| enabled' if on else '| installed, not enabled',
-                *(
-                    [
-                        '| problem:',
-                        files.one_line(f'{problems[0][0]}: {problems[0][1]}')
-                        + (f' (and {len(problems) - 1} more: studio.py plugin list)' if len(problems) > 1 else ''),
-                    ]
-                    if problems
-                    else []
-                ),
-            )
-        print('PASS: paths and pinned checksums verified; no malware scan implied')
+            path = plugins.registry_config(args.config)
+            cfg = files.read_json(os.path.abspath(path)) if path is not None else None
+        except (OSError, ValueError):
+            cfg = None
+        table = cfg.get('vst3') if isinstance(cfg, dict) else None
+        names = sorted(n for n, e in table.items() if isinstance(e, dict)) if isinstance(table, dict) else []
+        if names and isinstance(found, dict):
+            found['vst3_plugins'] = names
+    if args.json:
+        print(json.dumps(found, ensure_ascii=True, indent=1))
         return
-    if args.command == 'words':
-        from musiclib import association
-
-        if not args.folder.is_dir():
-            raise ValueError(f'{args.folder}: the project folder (it holds the draw; make it first)')
-        record, made = association.keep(str(args.folder), seed=args.seed, own=args.own, none=args.none)
-        print(
-            json.dumps(record, ensure_ascii=True)
-            if args.json
-            else association.describe(record, made, str(args.folder / 'association.json'))
+    text = effectscatalog.summary(found)
+    if names:
+        text += (
+            f'\nBeyond the catalog: the configuration names the VST3 plugin{"s" if len(names) > 1 else ""} {", ".join(files.one_line(n) for n in names)}. '
+            "One that is an effect plays in a part's mix.vst3_fx (one to eight in a chain; their kinds are not read), its sound set by "
+            'studio.py vst3 setup <name> --project <song.json> --part <id> --slot <n> (setup.md).'
         )
-        return
-    if args.command == 'clean':
-        from musiclib.clean import clean, describe
+    print(text)
+    return
 
-        r = clean(args.folder, args.keep, remove=args.remove)
-        print(json.dumps(r, ensure_ascii=True) if args.json else describe(r))
-        return
-    if args.command == 'inspect-midi':
-        if args.output:
-            fresh(args.output, args.file)
-        m = midi.read(args.file)
-        result = {
-            'division': m['division'],
-            'tracks': len(m['tracks']),
-            'notes': sum(len(t['notes']) for t in m['tracks']),
-            'unclosed': sum(t['unclosed'] for t in m['tracks']),
-            'stray_offs': sum(t['stray_offs'] for t in m['tracks']),
-            'sha256': file_hash(args.file),
-        }
-        if args.output:
-            save_json(args.output, result, new=True)
-        print(json.dumps(result))
-        return
 
-    def parse_spans(given):
-        import re
+def cmd_sounds(args):
+    from musiclib.sounds import describe
+    from musiclib.shortlist import search  # sounds.search with --without, outside the synthesis closure
 
-        spans = []
-        for x in given:
-            m = re.fullmatch(r'([A-Za-z0-9_-]{1,40}):(\d+)-(\d+)', x)
-            if not m or int(m.group(2)) < 1 or int(m.group(3)) < int(m.group(2)):
-                raise ValueError(f'--span {x}: write NAME:FIRST-LAST with 1 <= FIRST <= LAST')
-            spans.append((m.group(1), int(m.group(2)), int(m.group(3))))
-        return spans
+    def span(text, what, examples):
+        if text is None:
+            return None
+        lo, sep, hi = text.partition('-')
+        try:
+            if not sep or (not lo and not hi):
+                raise ValueError
+            got = (float(lo) if lo else None, float(hi) if hi else None)
+            # An end is a plain number of Hz or seconds: finite and not under zero (nan-900, 0-inf and --1 were taken).
+            if any(v is not None and not (math.isfinite(v) and v >= 0) for v in got):
+                raise ValueError
+        except ValueError:
+            raise ValueError(f'{what} is a range LOW-HIGH with either end open ({examples}), not {text!r}') from None
+        if got[0] is not None and got[1] is not None and got[0] > got[1]:
+            raise ValueError(f'{what}: the lowest is over the highest in {text!r}')
+        return got
 
-    from musiclib.revision import render_folder
-
-    def reference_of(spec):
-        # A round's folder stands for its render; ~/ is the user's home, as for every path option
-        from musiclib.homepath import at_home
-
-        spec = str(at_home(spec)) if spec and str(spec).startswith('~') else spec
-        return str(render_folder(spec)) if spec and Path(spec).is_dir() else spec
-
-    if args.command == 'round':
-        from musiclib.revision import revision_round
-
-        if args.jobs is not None and args.jobs < 1:
-            raise ValueError('--jobs is 1 or more')
-        show = (lambda text: None) if args.json else (lambda text: print(text, end='\n\n', flush=True))
-        r = revision_round(
-            args.project,
-            args.output,
-            args.config,
-            args.previous,
-            args.cache,
-            parse_spans(args.span),
-            reference_of(args.reference),
-            args.jobs,
-            show,
-            args.clip,
-            args.profiles,
+    found = (
+        describe(args.id)
+        if args.id
+        else search(
+            args.role,
+            [w for w in args.character.split(',') if w.strip()],
+            args.name,
+            args.source,
+            args.limit,
+            args.all,
+            args.seed,
+            span(args.centroid, '--centroid', 'Hz: 600-900, 1500-, -400'),
+            span(args.attack, '--attack', 'seconds: 0.1-0.3, 0.05-, -0.03'),
+            [w for w in args.without.split(',') if w.strip()],
         )
-        if args.json:
-            print(json.dumps(r, ensure_ascii=True))
-        return
-    if args.command == 'analyze':
-        from musiclib.analysis import analyze, load_reference
-        from musiclib.audio import load_config
+    )
+    print(json.dumps(found, ensure_ascii=True, indent=1) if args.json or args.id else summary.sounds(found))
+    return
 
-        given = args.render
-        args.render = render_folder(args.render)
-        spans = parse_spans(args.span)
-        out = args.output or args.render / 'analysis.json'
-        if files.occupied(out) and not args.output:
-            raise ValueError(
-                f'{out} exists'
-                + (' (the round measured its render already)' if args.render != given else '')
-                + '; outputs never overwrite, so to measure again (other --span or --reference) choose a path with --output'
-            )
-        fresh(out)
-        reference = (
-            load_reference(reference_of(args.reference), load_config(args.config) if args.config else None)
-            if args.reference
-            else None
-        )
-        # The render is held while it is read and the report written into it: clean leaves it alone meanwhile, and
-        # a render still at work there is refused.
-        with files.working(args.render):
-            r = analyze(args.render, spans, reference)
-            save_json(out, r, new=True)
-            files.register_output(out)  # inside a render or round folder, it goes with that folder in clean
-        print(json.dumps(r, ensure_ascii=True) if args.json else summary.analysis(r, out, args.render))
-        return
-    if args.command == 'compare':
-        from musiclib.compare import compare, clip
-        from musiclib.audio import load_config
 
-        if args.clip and not args.config:
-            raise ValueError('--clip needs --config: FFmpeg measures and encodes the clip')
-        # A round's folder stands for its render, and names the default report: compare_<round>.json. A round wrote
-        # that file for its previous round already, so a second comparison of the two needs --output.
-        named = args.before.resolve().name if (args.before / 'round.json').is_file() else None
-        args.before, args.after = render_folder(args.before), render_folder(args.after)
-        out = args.output or args.after / f'compare_{named or args.before.resolve().name}.json'
-        if files.occupied(out) and not args.output:
-            raise ValueError(f'{out} exists (a round compares with its previous round); choose a path with --output')
-        fresh(out)
-        if args.clip:
-            fresh(args.clip)
-        if args.differences:
-            fresh(args.differences)
-        # Both renders are held while they are read and the report written into one: clean leaves them alone
-        # meanwhile, and a render still at work is refused (files.working).
-        import contextlib
-
-        with contextlib.ExitStack() as held:
-            held.enter_context(files.working(args.before))
-            if args.after.resolve() != args.before.resolve():
-                held.enter_context(files.working(args.after))
-            r = compare(args.before, args.after, args.differences)
-            if args.clip:
-                # The clip is optional: if it cannot be made, the report still is, and says why.
-                try:
-                    r['clip'] = clip(load_config(args.config), r, args.clip)
-                except (ValueError, OSError, RuntimeError) as e:
-                    r['clip'] = {'error': str(e)}
-            from musiclib.compare import portable
-
-            # The report as saved, its folders relative to it, is also what --json prints: shared or redirected, it
-            # carries no local folders either.
-            shared = portable(r, out.parent)
-            save_json(out, shared, new=True)
-            # Written inside a render or round folder, each goes with that folder in clean.
-            for written in [out] + (
-                [Path(r['clip']['file'])] if isinstance(r.get('clip'), dict) and r['clip'].get('file') else []
-            ):
-                files.register_output(written)
-            if args.differences:
-                for f in files.tree(args.differences):
-                    files.register_output(f)
-        print(json.dumps(shared, ensure_ascii=True) if args.json else summary.compare(r, out))
-        return
-    if args.command == 'start':
-        from musiclib.starter import start
-
-        print(start(args.folder, args.title, args.section, args.part, args.tempo, args.meter, args.config, args.style))
-        return
-    if args.command == 'instruments':
-        from musiclib import instruments
-
-        if args.characters:
-            from musiclib import characters
-
-            rows = characters.listing(args.config)
-            print(json.dumps(rows, ensure_ascii=True, indent=1) if args.json else characters.listing_summary(rows))
-            return
-        if not args.words:
-            raise ValueError('studio.py instruments: give words of a preset name, family or bank (or --characters)')
-        found = instruments.search(args.config, args.words)
-        print(json.dumps(found, ensure_ascii=True, indent=1) if args.json else instruments.summary(found))
-        return
-    if args.command in ('still', 'video'):
-        from musiclib import roll
-
-        w, x, h = args.size.partition('x')
-        if not (x and w.isdigit() and h.isdigit()):
-            raise ValueError(f'--size {args.size!r}: WIDTHxHEIGHT in pixels, e.g. 1280x720')
-        if args.command == 'still':
-            print(roll.still(args.render, args.at, args.output, int(w), int(h)))
-            return
-        print(roll.video(args.render, args.output, args.config, args.mp4, args.size_mb, args.fps, int(w), int(h)))
-        return
-    if args.command == 'vocabulary':
-        import vocabulary  # the scripts folder, as studio.py runs it: read-only, outside the synthesis closure
-
-        found = vocabulary.shortlist(args.style, args.function, args.kind, args.seed, args.limit)
-        print(json.dumps(found, ensure_ascii=True, indent=1) if args.json else vocabulary.summary(found))
-        return
-    if args.command == 'effects':
-        from musiclib import effectscatalog  # the processing catalog, outside the synthesis closure
-
-        found = (
-            effectscatalog.describe(args.describe)
-            if args.describe
-            else effectscatalog.search(
-                args.role, args.style, args.character.split(','), args.kind, args.seed, args.limit, args.all
-            )
-        )
-        names = []
-        if not args.describe:
-            # the VST3 plugins a configuration names are no tools of the catalog; one that is an effect plays in a part's
-            # mix.vst3_fx (there had been no word of them where a part's processing is chosen).  Read
-            # from the configuration the command's plugins come from; nothing is loaded, and a file that cannot be read says nothing.
-            from musiclib import plugins
-
-            try:
-                path = plugins.registry_config(args.config)
-                cfg = files.read_json(os.path.abspath(path)) if path is not None else None
-            except (OSError, ValueError):
-                cfg = None
-            table = cfg.get('vst3') if isinstance(cfg, dict) else None
-            names = sorted(n for n, e in table.items() if isinstance(e, dict)) if isinstance(table, dict) else []
-            if names and isinstance(found, dict):
-                found['vst3_plugins'] = names
-        if args.json:
-            print(json.dumps(found, ensure_ascii=True, indent=1))
-            return
-        text = effectscatalog.summary(found)
-        if names:
-            text += (
-                f'\nBeyond the catalog: the configuration names the VST3 plugin{"s" if len(names) > 1 else ""} {", ".join(files.one_line(n) for n in names)}. '
-                "One that is an effect plays in a part's mix.vst3_fx (one to eight in a chain; their kinds are not read), its sound set by "
-                'studio.py vst3 setup <name> --project <song.json> --part <id> --slot <n> (setup.md).'
-            )
-        print(text)
-        return
-    if args.command == 'sounds':
-        from musiclib.sounds import describe
-        from musiclib.shortlist import search  # sounds.search with --without, outside the synthesis closure
-
-        def span(text, what, examples):
-            if text is None:
-                return None
-            lo, sep, hi = text.partition('-')
-            try:
-                if not sep or (not lo and not hi):
-                    raise ValueError
-                got = (float(lo) if lo else None, float(hi) if hi else None)
-                # An end is a plain number of Hz or seconds: finite and not under zero (nan-900, 0-inf and --1 were taken).
-                if any(v is not None and not (math.isfinite(v) and v >= 0) for v in got):
-                    raise ValueError
-            except ValueError:
-                raise ValueError(
-                    f'{what} is a range LOW-HIGH with either end open ({examples}), not {text!r}'
-                ) from None
-            if got[0] is not None and got[1] is not None and got[0] > got[1]:
-                raise ValueError(f'{what}: the lowest is over the highest in {text!r}')
-            return got
-
-        found = (
-            describe(args.id)
-            if args.id
-            else search(
-                args.role,
-                [w for w in args.character.split(',') if w.strip()],
-                args.name,
-                args.source,
-                args.limit,
-                args.all,
-                args.seed,
-                span(args.centroid, '--centroid', 'Hz: 600-900, 1500-, -400'),
-                span(args.attack, '--attack', 'seconds: 0.1-0.3, 0.05-, -0.03'),
-                [w for w in args.without.split(',') if w.strip()],
-            )
-        )
-        print(json.dumps(found, ensure_ascii=True, indent=1) if args.json or args.id else summary.sounds(found))
-        return
+def load_command_project(args):
+    """The project a command of `PROJECT_COMMANDS` runs on, read before it runs."""
     try:
         p = load_project(args.project)
     except ValueError as e:
@@ -1731,205 +1815,264 @@ def main(args):
             )
             print(doc)
         raise
-    if args.command == 'validate':
-        doc = validate(p)
-        if args.config:
-            # with a configuration, the SFZ instruments and VST3 plugins the parts name, by name (nothing read or loaded):
-            # one it lacks is a warning, as render would refuse it
-            from musiclib import sfizz, vst3
-            from musiclib.audio import absolute_paths
+    return p
 
-            cfg = files.read_json(os.path.abspath(args.config))
-            if not isinstance(cfg, dict):
-                raise ValueError(f'{args.config}: a configuration is a JSON object')
-            cfg = absolute_paths(cfg, args.config.resolve().parent, args.config)
-            doc['warnings'] = list(doc.get('warnings') or []) + [
-                m
-                for t in p['tracks']
-                for m in ([sfizz.part_problem(cfg, t)] if t['engine'] == 'sfizz' else []) + vst3.part_problems(cfg, t)
-                if m
-            ]
-        # one JSON document, with --json too
-        print(json.dumps(doc))
+
+def cmd_validate(args, p):
+    doc = validate(p)
+    if args.config:
+        # with a configuration, the SFZ instruments and VST3 plugins the parts name, by name (nothing read or loaded):
+        # one it lacks is a warning, as render would refuse it
+        from musiclib import sfizz, vst3
+        from musiclib.audio import absolute_paths
+
+        cfg = files.read_json(os.path.abspath(args.config))
+        if not isinstance(cfg, dict):
+            raise ValueError(f'{args.config}: a configuration is a JSON object')
+        cfg = absolute_paths(cfg, args.config.resolve().parent, args.config)
+        doc['warnings'] = list(doc.get('warnings') or []) + [
+            m
+            for t in p['tracks']
+            for m in ([sfizz.part_problem(cfg, t)] if t['engine'] == 'sfizz' else []) + vst3.part_problems(cfg, t)
+            if m
+        ]
+    # one JSON document, with --json too
+    print(json.dumps(doc))
+    return
+
+
+def cmd_profile(args, p):
+    from musiclib.profile import profile
+
+    r = profile(p)
+    if not args.output:
+        print(json.dumps(r, ensure_ascii=True, indent=1))
         return
-    if args.command == 'profile':
-        from musiclib.profile import profile
-
-        r = profile(p)
-        if not args.output:
-            print(json.dumps(r, ensure_ascii=True, indent=1))
-            return
-        fresh(args.output)
-        save_json(args.output, r, new=True)
-        brief = {
-            k: {f: v.get(f) for f in ('notes_per_bar', 'register', 'rhythm_repeat_pct', 'offbeat_onsets_pct') if f in v}
-            | (
-                {'top_line': {f: v['top_line'][f] for f in ('mean_abs_interval', 'leaps_pct', 'recurring_cells_pct')}}
-                if v.get('top_line')
-                else {}
-            )
-            for k, v in r['parts'].items()
-        }
-        print(
-            json.dumps(
-                {
-                    'output': str(args.output),
-                    'seconds': r['seconds'],
-                    'notes_per_bar': r['notes_per_bar'],
-                    'parts': brief,
-                    'sections': [
-                        {
-                            'section': s['section'],
-                            'notes_per_bar': round(s['notes'] / s['bars'], 2),
-                            'onsets_per_second': s['onsets_per_second'],
-                            'melody_median': s['melody_median'],
-                            **{
-                                f: (s['melody'] or {}).get(f)
-                                for f in ('phrases', 'longest_without_breath_beats', 'bars_restated')
-                            },
-                        }
-                        for s in r['sections']
-                    ],
-                },
-                ensure_ascii=True,
-            )
+    fresh(args.output)
+    save_json(args.output, r, new=True)
+    brief = {
+        k: {f: v.get(f) for f in ('notes_per_bar', 'register', 'rhythm_repeat_pct', 'offbeat_onsets_pct') if f in v}
+        | (
+            {'top_line': {f: v['top_line'][f] for f in ('mean_abs_interval', 'leaps_pct', 'recurring_cells_pct')}}
+            if v.get('top_line')
+            else {}
         )
-        return
-    if args.command == 'review':
-        from musiclib.review import review
-        from musiclib.audio import load_config
-        from musiclib import plugins
+        for k, v in r['parts'].items()
+    }
+    print(
+        json.dumps(
+            {
+                'output': str(args.output),
+                'seconds': r['seconds'],
+                'notes_per_bar': r['notes_per_bar'],
+                'parts': brief,
+                'sections': [
+                    {
+                        'section': s['section'],
+                        'notes_per_bar': round(s['notes'] / s['bars'], 2),
+                        'onsets_per_second': s['onsets_per_second'],
+                        'melody_median': s['melody_median'],
+                        **{
+                            f: (s['melody'] or {}).get(f)
+                            for f in ('phrases', 'longest_without_breath_beats', 'bars_restated')
+                        },
+                    }
+                    for s in r['sections']
+                ],
+            },
+            ensure_ascii=True,
+        )
+    )
+    return
 
-        cfg = load_config(args.config) if args.config else None
-        if cfg is not None and args.profiles:
-            cfg = {**cfg, 'vst3_profiles': str(args.profiles)}  # vst3 check's profiles where it put them
-        fresh(args.output)
-        r = review(plugins.resolve(p), args.output, cfg)  # a plugin preset read as it plays
-        print(json.dumps(r, ensure_ascii=True) if args.json else summary.review(r, args.output))
-        return
-    if args.command == 'export-midi':
-        if files.occupied(args.output):
-            raise ValueError('Output already exists')
-        from musiclib import perform
 
-        out = p
-        if perform.version(p) == 2 and not perform.prepared(p):
-            if args.config:
-                from excerpt import fonts_of
-                from musiclib.audio import load_config  # its own import: main() binds the name locally
+def cmd_review(args, p):
+    from musiclib.review import review
+    from musiclib.audio import load_config
+    from musiclib import plugins
 
-                cfg = load_config(args.config)
-                out = perform.effective(p, fonts_of(p, cfg), cfg)[0]
-            else:
-                print(
-                    'the authored performance: performance version 2 plays defaults the render adds; give --config for the MIDI the render plays',
-                    file=sys.stderr,
-                )
-        elif perform.prepared(p) and not args.config:
-            out = p['performance']['prepared']['authored']  # a prepared passage's written performance
+    cfg = load_config(args.config) if args.config else None
+    if cfg is not None and args.profiles:
+        cfg = {**cfg, 'vst3_profiles': str(args.profiles)}  # vst3 check's profiles where it put them
+    fresh(args.output)
+    r = review(plugins.resolve(p), args.output, cfg)  # a plugin preset read as it plays
+    print(json.dumps(r, ensure_ascii=True) if args.json else summary.review(r, args.output))
+    return
+
+
+def cmd_export_midi(args, p):
+    if files.occupied(args.output):
+        raise ValueError('Output already exists')
+    from musiclib import perform
+
+    out = p
+    if perform.version(p) == 2 and not perform.prepared(p):
+        if args.config:
+            from excerpt import fonts_of
+            from musiclib.audio import load_config  # its own import: main() binds the name locally
+
+            cfg = load_config(args.config)
+            out = perform.effective(p, fonts_of(p, cfg), cfg)[0]
+        else:
             print(
-                'the authored performance of a passage cut from a version-2 piece; give --config for the MIDI its render plays',
+                'the authored performance: performance version 2 plays defaults the render adds; give --config for the MIDI the render plays',
                 file=sys.stderr,
             )
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        midi.write(out, args.output, new=True)
-        print(str(args.output))
-        return
-    if args.command == 'audition':
-        from musiclib.audition import audition, parse_sound
-
-        bars = args.bars.split('-')
-        if len(bars) != 2 or not all(b.isdigit() for b in bars):
-            raise ValueError('--bars is FIRST-LAST, for example 21-24')
-        if args.jobs is not None and args.jobs < 1:
-            raise ValueError('--jobs is 1 or more')
-        r = audition(
-            args.project,
-            args.track,
-            [parse_sound(x) for x in args.sounds.split(',') if x.strip()],
-            int(bars[0]),
-            int(bars[1]),
-            args.output,
-            args.config,
-            args.cache,
-            args.solo,
-            args.jobs,
+    elif perform.prepared(p) and not args.config:
+        out = p['performance']['prepared']['authored']  # a prepared passage's written performance
+        print(
+            'the authored performance of a passage cut from a version-2 piece; give --config for the MIDI its render plays',
+            file=sys.stderr,
         )
-        print(json.dumps(r, ensure_ascii=True) if args.json else summary.audition(r, args.output))
-        return
-    if args.command == 'render':
-        from musiclib.render import render
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    midi.write(out, args.output, new=True)
+    print(str(args.output))
+    return
 
-        if args.jobs is not None and args.jobs < 1:
-            raise ValueError('--jobs is 1 or more')
-        r = render(
-            args.project,
-            args.output,
-            args.config,
-            args.cache,
-            args.resume,
-            args.jobs,
-            args.draft,
-            replace_delivery=args.replace_delivery,
+
+def cmd_audition(args, p):
+    from musiclib.audition import audition, parse_sound
+
+    bars = args.bars.split('-')
+    if len(bars) != 2 or not all(b.isdigit() for b in bars):
+        raise ValueError('--bars is FIRST-LAST, for example 21-24')
+    if args.jobs is not None and args.jobs < 1:
+        raise ValueError('--jobs is 1 or more')
+    r = audition(
+        args.project,
+        args.track,
+        [parse_sound(x) for x in args.sounds.split(',') if x.strip()],
+        int(bars[0]),
+        int(bars[1]),
+        args.output,
+        args.config,
+        args.cache,
+        args.solo,
+        args.jobs,
+    )
+    print(json.dumps(r, ensure_ascii=True) if args.json else summary.audition(r, args.output))
+    return
+
+
+def cmd_render(args, p):
+    from musiclib.render import render
+
+    if args.jobs is not None and args.jobs < 1:
+        raise ValueError('--jobs is 1 or more')
+    r = render(
+        args.project,
+        args.output,
+        args.config,
+        args.cache,
+        args.resume,
+        args.jobs,
+        args.draft,
+        replace_delivery=args.replace_delivery,
+    )
+    print(json.dumps(r, ensure_ascii=True) if args.json else summary.render(r, args.output))
+    return
+
+
+def cmd_revise(args, p):
+    if files.occupied(args.output) or args.output.resolve() == args.project.resolve():
+        raise ValueError('Revision must use a fresh output path')
+    if args.pitch is None and args.velocity is None and args.duration is None:
+        raise ValueError('Specify a change')
+    revised = copy.deepcopy(p)
+    t = next((t for t in revised['tracks'] if t['id'] == args.track), None)
+    if t is None:
+        raise ValueError(f'No track {args.track!r}; the tracks are ' + ', '.join(x['id'] for x in revised['tracks']))
+    n = next((n for n in t['notes'] if n['id'] == args.note), None)
+    if n is None:
+        raise ValueError(
+            f'No note {args.note!r} in {args.track}; its first notes are ' + ', '.join(x['id'] for x in t['notes'][:8])
         )
-        print(json.dumps(r, ensure_ascii=True) if args.json else summary.render(r, args.output))
-        return
-    if args.command == 'revise':
-        if files.occupied(args.output) or args.output.resolve() == args.project.resolve():
-            raise ValueError('Revision must use a fresh output path')
-        if args.pitch is None and args.velocity is None and args.duration is None:
-            raise ValueError('Specify a change')
-        revised = copy.deepcopy(p)
-        t = next((t for t in revised['tracks'] if t['id'] == args.track), None)
-        if t is None:
+    if args.pitch is not None:
+        n['pitch'] = args.pitch
+    if args.duration is not None:
+        n['duration'] = args.duration
+    if args.velocity is not None:
+        t['performance']['notes'][n['id']]['velocity'] = args.velocity
+    # a passage prepared from a version-2 piece keeps its written score beside the copy it plays: the same edit there,
+    # so that score.mid and the written export say it too (a bass at 43 revised to 47 stayed 43)
+    prep = (revised.get('performance') or {}).get('prepared')
+    if isinstance(prep, dict):
+        wt = next((x for x in prep['authored']['tracks'] if x['id'] == args.track), None)
+        wn = next((x for x in wt['notes'] if x['id'] == args.note), None) if wt else None
+        if wn is None:
             raise ValueError(
-                f'No track {args.track!r}; the tracks are ' + ', '.join(x['id'] for x in revised['tracks'])
-            )
-        n = next((n for n in t['notes'] if n['id'] == args.note), None)
-        if n is None:
-            raise ValueError(
-                f'No note {args.note!r} in {args.track}; its first notes are '
-                + ', '.join(x['id'] for x in t['notes'][:8])
+                f"{args.track}/{args.note} is not in the passage's written score; cut the passage again from the piece"
             )
         if args.pitch is not None:
-            n['pitch'] = args.pitch
+            wn['pitch'] = args.pitch
         if args.duration is not None:
-            n['duration'] = args.duration
+            wn['duration'] = args.duration
         if args.velocity is not None:
-            t['performance']['notes'][n['id']]['velocity'] = args.velocity
-        # a passage prepared from a version-2 piece keeps its written score beside the copy it plays: the same edit there,
-        # so that score.mid and the written export say it too (a bass at 43 revised to 47 stayed 43)
-        prep = (revised.get('performance') or {}).get('prepared')
-        if isinstance(prep, dict):
-            wt = next((x for x in prep['authored']['tracks'] if x['id'] == args.track), None)
-            wn = next((x for x in wt['notes'] if x['id'] == args.note), None) if wt else None
-            if wn is None:
-                raise ValueError(
-                    f"{args.track}/{args.note} is not in the passage's written score; cut the passage again from the piece"
-                )
-            if args.pitch is not None:
-                wn['pitch'] = args.pitch
-            if args.duration is not None:
-                wn['duration'] = args.duration
-            if args.velocity is not None:
-                wt['performance']['notes'][wn['id']]['velocity'] = args.velocity
-        revised.setdefault('revision_history', []).append(
-            {
-                'parent_sha256': file_hash(args.project),
-                'track': args.track,
-                'note': args.note,
-                'pitch': args.pitch,
-                'velocity': args.velocity,
-                'duration': args.duration,
-            }
-        )
-        from musiclib import vst3  # the revised copy carries the project's VST3 states, copied before it is written
+            wt['performance']['notes'][wn['id']]['velocity'] = args.velocity
+    revised.setdefault('revision_history', []).append(
+        {
+            'parent_sha256': file_hash(args.project),
+            'track': args.track,
+            'note': args.note,
+            'pitch': args.pitch,
+            'velocity': args.velocity,
+            'duration': args.duration,
+        }
+    )
+    from musiclib import vst3  # the revised copy carries the project's VST3 states, copied before it is written
 
-        validate(revised)
-        vst3.copy_states(revised, args.project.resolve().parent, args.output.resolve().parent)
-        save_json(args.output, revised, new=True)
-        print(str(args.output))
-        return
+    validate(revised)
+    vst3.copy_states(revised, args.project.resolve().parent, args.output.resolve().parent)
+    save_json(args.output, revised, new=True)
+    print(str(args.output))
+    return
+
+
+COMMANDS = {  # the commands that run without reading a project, in the order main tested them
+    'add-vst3': cmd_add_vst3,
+    'vst3': cmd_vst3,
+    'install': cmd_install,
+    'add-sfz': cmd_add_sfz_or_tool,
+    'add-tool': cmd_add_sfz_or_tool,
+    'run': cmd_run,
+    'plugin': cmd_plugin,
+    'configure': cmd_configure,
+    'add-soundfont': cmd_add_soundfont,
+    'doctor': cmd_doctor,
+    'words': cmd_words,
+    'clean': cmd_clean,
+    'inspect-midi': cmd_inspect_midi,
+    'round': cmd_round,
+    'analyze': cmd_analyze,
+    'compare': cmd_compare,
+    'start': cmd_start,
+    'instruments': cmd_instruments,
+    'still': cmd_still_or_video,
+    'video': cmd_still_or_video,
+    'vocabulary': cmd_vocabulary,
+    'effects': cmd_effects,
+    'sounds': cmd_sounds,
+}
+PROJECT_COMMANDS = {  # the commands that run on the project load_command_project reads
+    'validate': cmd_validate,
+    'profile': cmd_profile,
+    'review': cmd_review,
+    'export-midi': cmd_export_midi,
+    'audition': cmd_audition,
+    'render': cmd_render,
+    'revise': cmd_revise,
+}
+
+
+def main(args):
+    """Run the command: one of `COMMANDS` as it is, else the project read and one of `PROJECT_COMMANDS` given it."""
+    command = COMMANDS.get(args.command)
+    if command is not None:
+        return command(args)
+    p = load_command_project(args)
+    command = PROJECT_COMMANDS.get(args.command)
+    if command is not None:
+        return command(args, p)
 
 
 if __name__ == '__main__':

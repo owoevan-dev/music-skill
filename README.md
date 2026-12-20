@@ -57,7 +57,7 @@ Safety is part of it: the skill tells the agent to install or enable a plugin on
 
 The plugin interface (version 1) is experimental until 1.0 and may still change; 1.0 freezes it.
 
-> **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.16. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
+> **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.17. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## The model matters
 

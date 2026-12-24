@@ -102,7 +102,7 @@ def zones_of(config_file, bank, bank_no, program):
     """The (keys, velocities) of each zone pair that sounds in a configured preset (pairs), merged where equal: what a
     note may be written on and how hard it may be played to sound (a preset may give a key a sample at some velocities
     only: start's placeholder at velocity 64 was silent on one of 90-127)."""
-    configured = banks(config_file)
+    configured = banks(config_file, [bank])
     if bank not in configured:
         raise ValueError(
             f'No configured bank is named {files.one_line(bank)!r}; the configuration names {", ".join(sorted(configured))}'
@@ -136,9 +136,10 @@ def read(path):
     return _read(os.path.abspath(path), (s.st_mtime_ns, s.st_size))
 
 
-def banks(config_file):
+def banks(config_file, names=()):
     """The configured banks, name -> path: `default` and the named ones (soundfonts), their paths read as the
-    configuration gives them (not hashed: nothing is played)."""
+    configuration gives them (not hashed: nothing is played); and each plugin bank `names` names (`<plugin>:<bank>`),
+    fetched on the user's word and verified (pluginbank.view), which an unqualified search never reads."""
     config = files.read_json(os.path.abspath(config_file))
     if not isinstance(config, dict):
         raise ValueError(f'{config_file}: a configuration is a JSON object')
@@ -152,18 +153,32 @@ def banks(config_file):
     out.update(
         {name: e['path'] for name, e in (config.get('soundfonts') or {}).items() if isinstance(e, dict) and 'path' in e}
     )
+    qualified = {n for n in names if isinstance(n, str) and ':' in n}
+    if qualified:
+        from . import pluginbank, plugins
+
+        snap = plugins.current() or plugins.snapshot_for(Path(config_file))
+        viewed = pluginbank.view(config, qualified, snap)
+        out.update({n: viewed['soundfonts'][n]['path'] for n in qualified if n in viewed['soundfonts']})
     return out
 
 
-def sfz_rows(config_file, words):
+def sfz_rows(config_file, words, qualified=()):
     """The configured SFZ instruments (`sfz_instruments`, registered with add-sfz) every word matches, in its
     registered name, its main file's path or the words "sfz" and "sfizz": each with the keys its regions cover as
     registration read them, whether a region-choosing opcode was left unread (then the keys are uncertain), and the
-    spellings a part and an audition take (one just registered was not found)."""
+    spellings a part and an audition take (one just registered was not found).  `qualified`: a plugin's sfizz banks
+    by their qualified names, read through the bank view (pluginbank.view), and they alone."""
     from . import sfizz
 
     config = files.read_json(os.path.abspath(config_file))
     table = config.get('sfz_instruments') if isinstance(config, dict) else None
+    if qualified and isinstance(config, dict):
+        from . import pluginbank, plugins
+
+        snap = plugins.current() or plugins.snapshot_for(Path(config_file))
+        viewed = pluginbank.view(config, set(qualified), snap).get('sfz_instruments') or {}
+        table = {n: viewed[n] for n in qualified if n in viewed}
     out = []
     for name, entry in sorted((table or {}).items()) if isinstance(table, dict) else ():
         if not isinstance(entry, dict) or not isinstance(entry.get('main'), str):
@@ -224,6 +239,23 @@ def vst3_rows(config_file, words):
     return out
 
 
+def _refuse_unfetched(config, config_file, words):
+    """Refuse a search whose words name a bank that an enabled plugin gives and this configuration has not fetched
+    (test-pack:piano), with the line that fetches it (the search told of no such preset, and not of the fetch)."""
+    from . import pluginbank, plugins
+
+    words = [w for w in words if plugins.split(w)]
+    if not words:
+        return
+    try:
+        snap = plugins.snapshot_for(plugins.registry_config(config_file))
+    except (OSError, ValueError):
+        return
+    given = [w for w in words if snap is not None and w in snap._banks]
+    if given:
+        pluginbank.view(config, given[:1], snap)
+
+
 def search(config_file, words, bank=None):
     """The presets every word matches (in the preset's name, its family or its bank's name, without regard to case),
     by bank, bank number and program, in every configured bank or in `bank` alone (then words may be none).  A word
@@ -237,11 +269,38 @@ def search(config_file, words, bank=None):
         raise ValueError(f'instruments takes one bank number and program at a time, not {" and ".join(numbers)}')
     patch = tuple(int(x) for x in numbers[0].split(':')) if numbers else None
     words = [w for w in words if w not in numbers]
+    # a plugin's fetched bank named by its qualified name among the words (test-pack:piano): searched as `bank`, a
+    # SoundFont through the bank view, an sfizz bank as its SFZ instrument (a search by that name found neither)
+    from . import pluginbank
+
+    config = files.read_json(os.path.abspath(config_file))
+    records = pluginbank.section(config) if isinstance(config, dict) else {}
+    named = [w for w in words if w in records]
+    if bank is None:
+        _refuse_unfetched(config, config_file, [w for w in words if w not in records])
+    only_sfz = None
+    if bank is None and len(named) == 1:
+        if records[named[0]].get('plays') == 'sfizz':
+            only_sfz = named[0]
+        else:
+            bank = named[0]
+        words = [w for w in words if w != named[0]]
+    if only_sfz is not None:
+        sfz = sfz_rows(config_file, words, qualified=[only_sfz])
+        return {
+            'count': len(sfz),
+            'every_word': True,
+            'words': len(words),
+            'presets': [],
+            'sfz': sfz,
+            'vst3': [],
+            'note': f'A part plays it with "sfizz": {{"instrument": "{only_sfz}"}} (schema-sounds.md).',
+        }
     if not words and patch is None and bank is None:
         raise ValueError(
             "instruments takes one or more words: a part of a preset's name (violin), a family (strings) or a bank (vsco)"
         )
-    configured = banks(config_file)
+    configured = banks(config_file, [bank] if bank else ())
     if bank is not None and bank not in configured:
         raise ValueError(
             f'No configured bank is named {files.one_line(bank)!r}; the configuration names {", ".join(sorted(configured))}'

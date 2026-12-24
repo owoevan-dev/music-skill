@@ -5,6 +5,7 @@ selfcheck.checks' work folder, configuration, judging helpers and bank fixture, 
 render's project, cache and render.  selfcheck runs the checks in its one order (ROSTER, and with a configuration
 ROSTER_CONFIG).  Paths are the scripts folder's (SCRIPTS), as they were when these checks lived in selfcheck.py."""
 
+import contextlib
 import json
 import numpy as np
 import os
@@ -926,6 +927,28 @@ def files_never_overwrite_or_write_through(S):
     stage = fs.staging_folder(target)
     (stage / 'bank.sf2').write_bytes(b'v2')
     assert fs.install_tree(stage, target) == [] and (target / 'bank.sf2').read_bytes() == b'v2' and not stage.exists()
+    # One of its own marked read-only (0.17 left a bank so), which Windows replaces no more than another's, gives way; one
+    # with a second name would lose the mark there too, so it goes as another's does: aside, or it stays where its bytes
+    # are the new one's.
+    if os.name == 'nt':
+        import stat
+
+        bank, second, marked = target / 'bank.sf2', d / 'second_name.sf2', lambda p: not os.access(p, os.W_OK)
+        for data, shared in ((b'v3', False), (b'v4', True), (b'v3', True)):
+            if shared and not second.exists():
+                os.link(bank, second)
+            os.chmod(bank, stat.S_IREAD)
+            stage = fs.staging_folder(target)
+            (stage / 'bank.sf2').write_bytes(data)
+            moved = fs.install_tree(stage, target)
+            assert bank.read_bytes() == data and len(moved) == (data == b'v4'), (data, moved)
+            assert marked(bank) == (shared and not moved), (data, moved)
+            assert not shared or marked(second) and second.read_bytes() == b'v3', (data, moved)
+            if moved:
+                assert os.path.samefile(moved[0], second)
+                os.replace(moved[0], bank)  # (as it was before, for the last case)
+                fs.register(target, [bank])
+        os.chmod(bank, stat.S_IWRITE)  # (so that this folder can be removed)
     # A files.json of someone else's where an install records its files (another program's list, the user's own)
     # is set aside and named, not written over by the record.
     other = d / 'theirs'
@@ -1354,6 +1377,59 @@ def journal_proves_a_stopped_run(S):
         'short_writes_finished': True,
         'nested_journal_kept': True,
     }
+
+
+@contextlib.contextmanager
+def syncs_seen():
+    """{a file's name: for each time a file took it, whether all its bytes were on the disk by then} of the files this
+    process writes meanwhile (musiclib.files.staged)."""
+    from musiclib import files as fs
+
+    synced, named = {}, {}
+    fsync, replace, publish_new = os.fsync, fs.replace, fs.publish_new
+
+    def seen(fd):
+        fsync(fd)
+        s = os.fstat(fd)
+        synced[s.st_ino] = s.st_size
+
+    def put(how):
+        def run(src, dst):
+            s = os.lstat(src)
+            named.setdefault(Path(dst).name, []).append(synced.get(s.st_ino) == s.st_size)
+            return how(src, dst)
+
+        return run
+
+    os.fsync, fs.replace, fs.publish_new = seen, put(replace), put(publish_new)
+    try:
+        yield named
+    finally:
+        os.fsync, fs.replace, fs.publish_new = fsync, replace, publish_new
+
+
+def outputs_on_the_disk_before_their_names(S):
+    """A project saved by its script, the first time and over an earlier one, a configuration and any new file a command
+    writes are on the disk before they take their names: a computer that lost its power soon after a save has left a
+    song.json of the right size with nothing in it.  A render's own records are not waited for."""
+    from musiclib import files as fs
+    from musiclib.builder import Song
+
+    d = S['work'] / 'on_the_disk'
+    d.mkdir()
+    song = Song('On the disk', bars=2, tempo=120)
+    song.section('a', 2, 'x')
+    song.part('keys', 'harmony', engine='synth', synth={'preset': 'warm_pad'}).note(1, 1, 60, 1)
+    with syncs_seen() as named:
+        song.save(d / 'song.json')
+        song.save(d / 'song.json')
+        fs.save_config(d / 'config.json', {'a': 1}, '--output')
+        with fs.staged(d / 'notes.csv', 'w', encoding='utf-8', new=True) as f:
+            f.write('id,on\n')
+        save_json(d / 'record.json', {'a': 1})
+    want = {'song.json': [True, True], 'config.json': [True], 'notes.csv': [True], 'record.json': [False]}
+    assert named == want, named
+    return {'on_the_disk_first': 4}
 
 
 def writers_leave_whole_files_when_a_write_fails(S):
@@ -2690,6 +2766,441 @@ def clean_takes_reviews_and_lists_only_what_goes(S):
     return {'cases': 37}
 
 
+def staging_left_by_no_error_and_no_ctrl_c(S):
+    """A staging file or folder the setup makes is gone after an error or a Ctrl-C (0.17's triage, for 0.18): each of the
+    three archive installers hands its unpacked folder on inside its cleanup, so an error at the handoff (a destination
+    that cannot be made, a link found in it) leaves none; a file system that refuses a new file's mode leaves neither the
+    file nor its descriptor; a name found taken is left to whoever has it; a Ctrl-C as any system call of making a staging
+    folder or file returns undoes that step, and so does a second one soon after it, or an error in that call's place; one
+    in the very moment an installer's own staging folder is made, or while it is removed, leaves none of it; and the two
+    setup scripts end a Ctrl-C with one line, not Python's traceback."""
+    import errno
+    import io
+    import subprocess
+    import sys
+    import tarfile
+    import threading
+    import zipfile
+    from concurrent.futures import ThreadPoolExecutor
+
+    import bootstrap
+    import fetch_soundbanks
+    from musiclib import files as fs
+
+    scripts = Path(__file__).resolve().parents[1]
+    work = S['work'] / 'staging_cases'
+    work.mkdir()
+    payload = b'sample'
+    zpath = work / 'a.zip'
+    with zipfile.ZipFile(zpath, 'w') as z:
+        z.writestr('pack/a.txt', payload)
+    archives = {}
+    for name, mode in (('gz', 'w:gz'), ('xz', 'w:xz')):
+        archives[name] = work / f'a.tar.{name}'
+        with tarfile.open(archives[name], mode) as tz:
+            info = tarfile.TarInfo('pack/a.txt')
+            info.size = len(payload)
+            tz.addfile(info, io.BytesIO(payload))
+
+    def leftovers(folder):
+        return sorted(
+            p.name for p in folder.iterdir() if p.name.startswith('.') and p.name.endswith(('.extract', '.part'))
+        )
+
+    # a destination that cannot be made (a file where its folder would be): bootstrap's two installers
+    for name, install, archive in (
+        ('zip', bootstrap.safe_extract, zpath),
+        ('gz', bootstrap.safe_extract_tar, archives['gz']),
+    ):
+        here = work / f'dest_{name}'
+        here.mkdir()
+        (here / 'target').write_bytes(b'a file, not a folder')
+        try:
+            install(archive, here / 'target')
+            raise AssertionError(f'{name}: a target that is a file took the archive')
+        except OSError:
+            pass
+        assert leftovers(here) == [], (name, leftovers(here))
+    # a link found in the destination as the files are handed on: all three installers
+    real = fs.no_links
+
+    def found_link(folder):
+        raise ValueError(f'{folder}: a link in it (a stand-in)')
+
+    fs.no_links = found_link
+    try:
+        for name, install in (
+            ('zip', lambda d: bootstrap.safe_extract(zpath, d)),
+            ('gz', lambda d: bootstrap.safe_extract_tar(archives['gz'], d)),
+            ('xz', lambda d: fetch_soundbanks.extract(archives['xz'], 'tar.xz', ['pack/a.txt'], d)),
+        ):
+            here = work / f'link_{name}'
+            here.mkdir()
+            try:
+                install(here / 'target')
+                raise AssertionError(f'{name}: a link in the destination passed')
+            except ValueError as e:
+                assert 'a link in it' in str(e), e
+            assert leftovers(here) == [], (name, leftovers(here))
+    finally:
+        fs.no_links = real
+    # a folder that may not be written: the refusal is the error, at once (Python's own temporary names are tried for ever
+    # there on Windows, and a video asked for beside such a folder never came to an end); a taken name is drawn again,
+    # and a hundred taken say so; the folder is its user's alone
+    real_mkdir, asked = os.mkdir, []
+
+    def standing(error, times):
+        def mkdir(path, *a, **k):
+            if not str(path).endswith('.extract'):
+                return real_mkdir(path, *a, **k)
+            assert a == (0o700,) and not k, (a, k)
+            if len(asked) >= times:
+                return real_mkdir(path, *a)
+            asked.append(str(path))
+            assert len(asked) <= 100, 'a refusal was taken for a name that is taken'
+            raise error(errno.EACCES, 'a stand-in', str(path))
+
+        return mkdir
+
+    here = work / 'refused'
+    here.mkdir()
+    for error, times, tries in ((PermissionError, 1000, 1), (FileExistsError, 1000, 100), (FileExistsError, 2, 2)):
+        asked.clear()
+        os.mkdir = standing(error, times)
+        try:
+            made, said = fs.staging_folder(here / 'target'), None
+        except error as e:
+            made, said = None, str(e)
+        finally:
+            os.mkdir = real_mkdir
+        assert len(asked) == tries, asked
+        if times == 1000:
+            assert said and ('No free name' in said) == (error is FileExistsError), (made, said)
+            assert leftovers(here) == [], leftovers(here)
+        else:
+            assert made.parent == here.resolve() and len({made.name, *map(os.path.basename, asked)}) == 3, (made, asked)
+            assert made.name.startswith('.target.') and leftovers(here) == [made.name], leftovers(here)
+    # a file system that refuses a new file's mode (POSIX: fchmod): no descriptor and no empty .part left
+    seen = []
+    had = hasattr(fs.os, 'fchmod')
+    real_mode, real_fchmod = fs.FILE_MODE, getattr(fs.os, 'fchmod', None)
+
+    def refused(fd, mode):
+        seen.append(fd)
+        raise PermissionError(errno.EPERM, 'this file system refuses a mode (a stand-in)')
+
+    here = work / 'mode'
+    here.mkdir()
+    fs.FILE_MODE, fs.os.fchmod = 0o644, refused
+    try:
+        try:
+            fs.new_file(here / 'take.wav')
+            raise AssertionError('a refused mode passed')
+        except PermissionError:
+            pass
+    finally:
+        fs.FILE_MODE = real_mode
+        if had:
+            fs.os.fchmod = real_fchmod
+        else:
+            del fs.os.fchmod
+    assert seen and list(here.iterdir()) == [], list(here.iterdir())
+    try:
+        os.fstat(seen[0])
+        raise AssertionError("the new file's descriptor was left open")
+    except OSError:
+        pass
+    # a name found taken stays whose it is, noted as not the run's, and another is made; a hundred taken say so; and one the
+    # system refuses for another reason (on Windows, a file whose removal is still waited for) keeps the file it names
+    here = work / 'taken'
+    here.mkdir()
+    theirs = here / '.take.wav.aaaaaaaaaaaa.part'
+    theirs.write_bytes(b'theirs')
+    real_name, real_open = fs.secrets.token_hex, fs.os.open
+
+    def in_use(*given, **more):
+        raise PermissionError(errno.EACCES, 'this name is in use (a stand-in)')
+
+    try:
+        names = iter(('a' * 12, 'b' * 12))
+        fs.secrets.token_hex = lambda n: next(names)
+        with fs.journaled(here):
+            fd, made = fs.new_file(here / 'take.wav')
+            os.close(fd)
+        assert made.name == '.take.wav.bbbbbbbbbbbb.part' and list(fs.proofs(here)[0]) == [made.name], fs.proofs(here)
+        fs.secrets.token_hex = lambda n: 'a' * 12
+        S['rejects_with'](FileExistsError, lambda: fs.new_file(here / 'take.wav'))
+        fs.os.open = in_use
+        S['rejects_with'](PermissionError, lambda: fs.new_file(here / 'take.wav'))
+    finally:
+        fs.secrets.token_hex, fs.os.open = real_name, real_open
+    assert theirs.read_bytes() == b'theirs'
+    # a file another program holds open, as a virus scanner holds one just written, is removed once that lets go (Windows
+    # refuses it until then): for up to a second as it is dropped, again as the program ends, and named if still held
+    if os.name == 'nt':
+        here = work / 'held'
+        for name, wait, late in (('soon', 0.4, False), ('late', None, True)):
+            folder = here / name / '.x.extract'
+            (folder / 'deep').mkdir(parents=True)
+            kept = [folder / 'deep' / 'half.fxp', here / name / '.x.part']
+            for p in kept:
+                p.write_bytes(b'half')
+            readers = [open(p, 'rb') for p in kept]
+            close = lambda: [r.close() for r in readers]
+            timer = threading.Timer(wait or 0, close) if wait else None
+            if timer:
+                timer.start()
+            fs.remove_tree(folder)
+            fs.drop(kept[0])  # in that folder, which stands for it
+            fs.drop(kept[1])
+            assert sorted(fs.left()) == (sorted([folder, kept[1]]) if late else []), (name, fs.left())
+            assert folder.exists() == late and kept[1].exists() == late, name
+            close()
+            assert fs.left() == [] and list((here / name).iterdir()) == [], (name, fs.left())
+        # a file dropped alone is waited for as a folder is: gone as `drop` returns, not as the program ends
+        alone = here / '.y.part'
+        alone.write_bytes(b'half')
+        reader = open(alone, 'rb')
+        threading.Timer(0.4, reader.close).start()
+        fs.drop(alone)
+        assert not alone.exists() and fs.left() == [], fs.left()
+        # and a cleanup around another's does not wait a second time for a file the first could not remove, nor for the
+        # folder it lies in; another file held in it is waited for (one held for a moment stayed after a first had taken
+        # the whole wait); the folders to go with it go once it does
+        folder, shared, waits, real_sleep = here / 'twice' / '.z.extract', here / 'shared', [], fs.time.sleep
+        folder.mkdir(parents=True)
+        shared.mkdir()
+        (folder / 'half.fxp').write_bytes(b'half')
+        fs.time.sleep = waits.append
+        try:
+            with open(folder / 'half.fxp', 'rb'):
+                fs.remove_tree(folder, (shared,))
+                once = len(waits)
+                fs.remove_tree(folder)
+                fs.drop(folder / 'half.fxp')
+                assert fs.left() == [folder], fs.left()
+                fs.remove_tree(folder.parent)
+                assert fs.left() == [folder.parent] and len(waits) == once > 0, (fs.left(), once, waits)
+                (folder / 'late.fxp').write_bytes(b'half')
+                late = open(folder / 'late.fxp', 'rb')
+                fs.time.sleep = lambda s: (waits.append(s), len(waits) == once + 2 and late.close())
+                fs.remove_tree(folder)
+                there = [p.name for p in folder.iterdir()]
+                assert there == ['half.fxp'] and len(waits) == once + 2, (there, once, waits)
+        finally:
+            fs.time.sleep = real_sleep
+        assert fs.left() == [], fs.left()
+        assert not folder.parent.exists() and not shared.exists(), list(here.iterdir())
+    # what a writer or a copy that fails had begun is gone
+    here = work / 'failed'
+    here.mkdir()
+
+    def cut_short():
+        with fs.staged_path(here / 'take.wav') as temp:
+            temp.write_bytes(b'half')
+            raise OSError(errno.ENOSPC, 'the disk is full (a stand-in)')
+
+    for fails in (cut_short, lambda: fs.stage_copy(here / 'absent.wav', here / 'take.wav')):
+        S['rejects_with'](OSError, fails)
+        assert list(here.iterdir()) == [], list(here.iterdir())
+    # a Ctrl-C as each system call of a step returns, where a signal that came meanwhile is taken, alone and with a
+    # second one up to five calls later (in a process of its own): KeyboardInterrupt comes out, nothing hidden is left and
+    # SIGINT has Python's own handler again.  A name given back after its file was closed was left so, and a file whose
+    # descriptor no file object had yet.  The same of an error in each call's place; and in a thread, or under a handler
+    # of the program's own, a step takes no signal over
+    probe = (
+        'import os, signal, sys\n'
+        'from pathlib import Path\n'
+        'sys.path.insert(0, sys.argv[1])\n'
+        'from musiclib import files\n'
+        'from concurrent.futures import ThreadPoolExecutor\n'
+        'work, close, calls, presses, broken = Path(sys.argv[2]), os.close, [0], set(), set()\n'
+        'def watched(real, fails=True):\n'
+        '    def call(*a, **k):\n'
+        '        refused = fails and calls[0] + 1 in broken\n'
+        '        given = None if refused and real is not close else real(*a, **k)\n'
+        '        calls[0] += 1\n'
+        '        if refused:\n'
+        '            raise OSError(5, "a stand-in")\n'
+        '        if calls[0] in presses:\n'
+        '            signal.raise_signal(signal.SIGINT)\n'
+        '        return given\n'
+        '    return call\n'
+        'def saved(target):\n'
+        '    with files.staged(target, new=True) as out:\n'
+        '        out.write(b"x")\n'
+        'def written(target):\n'
+        '    with files.staged_path(target, new=True) as path:\n'
+        '        Path(path).write_bytes(b"x")\n'
+        'steps = {\n'
+        '    "a folder": files.staging_folder,\n'
+        '    "a file": lambda target: close(files.new_file(target)[0]),\n'
+        '    "a name": files.stage_name,\n'
+        '    "saved": saved,\n'
+        '    "written": written,\n'
+        '}\n'
+        'def run(step, at, wrong=()):\n'
+        '    here = work / str(len(os.listdir(work)))\n'
+        '    here.mkdir()\n'
+        '    calls[0] = 0\n'
+        '    presses.update(at)\n'
+        '    broken.update(wrong)\n'
+        '    try:\n'
+        '        step(here / "target")\n'
+        '        stopped = False\n'
+        '    except KeyboardInterrupt:\n'
+        '        stopped = True\n'
+        '    except OSError:\n'
+        '        stopped = "an error"\n'
+        '    presses.clear()\n'
+        '    broken.clear()\n'
+        '    made = calls[0]\n'
+        '    own = signal.getsignal(signal.SIGINT) is signal.default_int_handler\n'
+        '    return made, (stopped, [x for x in os.listdir(here) if x.startswith(".")], own)\n'
+        'for name in ("mkdir", "open", "close", "unlink", "rmdir", "lstat"):\n'
+        '    setattr(os, name, watched(getattr(os, name)))\n'
+        'signal.signal, signal.getsignal = watched(signal.signal, False), watched(signal.getsignal, False)\n'
+        'tried = 0\n'
+        'for name, step in steps.items():\n'
+        '    whole = run(step, ())[0]\n'
+        '    for first in range(1, whole + 1):\n'
+        '        for later in range(6):\n'
+        '            tried += 1\n'
+        '            got = run(step, {first, first + later})[1]\n'
+        '            if got != (True, [], True):\n'
+        '                print(name, first, later, got)\n'
+        '        stopped, left, own = run(step, (), {first})[1]\n'
+        '        if not own or stopped and (stopped != "an error" or left):\n'
+        '            print(name, first, "an error", stopped, left, own)\n'
+        '    with ThreadPoolExecutor(1) as pool:\n'
+        '        pool.submit(run, step, ()).result()\n'
+        '    mine = signal.signal(signal.SIGINT, print) and signal.getsignal(signal.SIGINT)\n'
+        '    run(step, ())\n'
+        '    if signal.getsignal(signal.SIGINT) is not mine:\n'
+        '        print(name, "took the handler of the program over")\n'
+        '    signal.signal(signal.SIGINT, signal.default_int_handler)\n'
+        'print("tried", tried)\n'
+    )
+    here = work / 'every_call'
+    here.mkdir()
+    r = subprocess.run(
+        [sys.executable, '-E', '-B', '-c', probe, str(scripts), str(here)],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
+    )
+    lines = r.stdout.strip().splitlines()
+    presses = int(lines[-1].split()[1]) if lines and lines[-1].startswith('tried ') else 0
+    assert len(lines) == 1 and presses >= 90, (lines[:6], r.stderr[-600:])
+    # a Ctrl-C while a staging folder is removed (as the first of its three files is gone), after a first one or after an
+    # ordinary error, is held until the folder is gone and then obeyed, in each installer: it left the folder in part;
+    # one the moment an installer has made its own staging folder leaves none (the fifty Surge patches: broken_setups), and
+    # one as a lite bank made here frees its staging name leaves no file
+    probe = (
+        'import json, os, signal, sys\n'
+        'from pathlib import Path\n'
+        'scripts, work, case, first = Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:]\n'
+        'sys.path.insert(0, str(scripts))\n'
+        'import fetch_soundbanks, soundbank\n'
+        'from musiclib import files, pluginstall, sf3, trusted\n'
+        'def again(frame, event, arg):\n'
+        '    if event == "c_return" and arg is os.unlink and frame.f_code.co_filename.endswith("shutil.py"):\n'
+        '        sys.setprofile(None)\n'
+        '        signal.raise_signal(signal.SIGINT)\n'
+        'def half(folder):\n'
+        '    for n in range(3):\n'
+        '        (Path(folder) / f"half_{n}").write_bytes(b"x")\n'
+        '    sys.setprofile(again)\n'
+        '    raise KeyboardInterrupt if first == "stopped" else OSError("an ordinary error")\n'
+        'def making(path, *a, real=os.mkdir, **k):\n'
+        '    real(path, *a, **k)\n'
+        '    if first == "made" and Path(path).parent.name == ".staging":\n'
+        '        signal.raise_signal(signal.SIGINT)\n'
+        'os.mkdir = making\n'
+        'def freeing(frame, event, arg):\n'
+        '    if event == "c_call" and arg is os.unlink and frame.f_code.co_name == "convert_lite":\n'
+        '        sys.setprofile(None)\n'
+        '        signal.raise_signal(signal.SIGINT)\n'
+        'def lite(target):\n'
+        '    sf3.has_encoder = lambda ffmpeg: True\n'
+        '    sys.setprofile(freeing)\n'
+        '    fetch_soundbanks.convert_lite(work / "full.sf2", target, {"sha256": ""}, 5, "ffmpeg")\n'
+        'config = work / "config.json"\n'
+        'config.write_text("{}", encoding="utf-8")\n'
+        'soundbank.cut_sources = lambda manifest, source, partial: half(partial)\n'
+        'fetch_soundbanks.fetch = lambda url, archive, **more: half(archive.parent)\n'
+        'pluginstall.assemble = lambda source, staging, folder=None: half(staging)\n'
+        'trusted.fetch, trusted.extract = (lambda *a: None), (lambda archive, what, staging: half(staging))\n'
+        'lock = json.loads((scripts.parent / "references" / "soundbank-lock.json").read_text(encoding="utf-8"))\n'
+        'split = {**next(x for x in lock["builds"] if x.get("notes")), "files": []}\n'
+        'recipe = {"source": {"url": "https://github.com/x/y.zip", "format": "zip", "size": 1, "sha256": "0" * 64}}\n'
+        'made = work / "made"\n'
+        'made.mkdir()\n'
+        'run = {\n'
+        '    "notes": lambda: fetch_soundbanks.install_split(split, made, True),\n'
+        '    "bank": lambda: fetch_soundbanks.fetch_plugin_bank("p:x", recipe, "p@1.0.0", made),\n'
+        '    "plugin": lambda: pluginstall.add(str(work), config, work / "out.json", into=made),\n'
+        '    "trusted": lambda: trusted.install("sfizz", made, config, work / "out.json", yes=True, system_key="windows-x86_64"),\n'
+        '    "lite": lambda: lite(made / ".staging" / "bank-lite.sf3"),\n'
+        '}[case]\n'
+        'try:\n'
+        '    run()\n'
+        'except KeyboardInterrupt:\n'
+        '    print("interrupted", sys.getprofile() is None)\n'
+        'print(sorted(p.name for p in made.rglob("*") if p.name.startswith("half_") or ".staging" in p.parts[:-1]))\n'
+        'print((made / ".staging").exists())\n'
+    )
+
+    def pressed(case):
+        here = work / '_'.join(('pressed', *case))
+        here.mkdir()
+        r = subprocess.run(
+            [sys.executable, '-E', '-B', '-X', 'utf8', '-c', probe, str(scripts), str(here), *case],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+        )
+        return r.stdout.strip().splitlines(), r.stderr[-600:]
+
+    cases = [(case, first) for case in ('notes', 'bank', 'plugin', 'trusted') for first in ('stopped', 'error')]
+    cases += [(case, 'made') for case in ('bank', 'plugin', 'trusted', 'lite')]
+    with ThreadPoolExecutor(4) as pool:
+        for case, got in zip(cases, pool.map(pressed, cases)):
+            # (the trusted tools' folder keeps its .staging, empty, as it keeps its .receipts; the lite bank's is this
+            # check's own, where the listing looks)
+            assert got[0] == ['interrupted True', '[]', str(case[0] in ('trusted', 'lite'))], (case, got)
+    # the setup scripts end a Ctrl-C with one line and exit 130 (before, Python's traceback), and with a line more for what
+    # they could not remove, as after an error
+    stop = (
+        'import argparse, runpy, sys\n'
+        'def stopped(*a, **k):\n'
+        '    raise KeyboardInterrupt if sys.argv[1] == "stopped" else OSError("an ordinary error")\n'
+        'argparse.ArgumentParser.parse_args = stopped\n'
+        'sys.path.insert(0, sys.argv[2])\n'
+        'from musiclib import files\n'
+        'files.left = lambda: ["half.part"] if len(sys.argv) > 4 else []\n'
+        'sys.argv = [sys.argv[3], *sys.argv[1:]]\n'
+        'runpy.run_path(sys.argv[0], run_name="__main__")\n'
+    )
+    for script in ('bootstrap.py', 'fetch_soundbanks.py'):
+        for ending, code, words in (('stopped', 130, 'STOPPED: a Ctrl-C'), ('error', 2, 'ERROR: an ordinary error')):
+            for held in ([], ['held']):
+                r = subprocess.run(
+                    [sys.executable, '-E', '-B', '-c', stop, ending, str(scripts), str(scripts / script), *held],
+                    capture_output=True,
+                    text=True,
+                    encoding='utf-8',
+                    errors='replace',
+                    cwd=scripts,
+                )
+                lines = r.stderr.splitlines()
+                assert r.returncode == code and lines and lines[0].startswith(words), (script, r.returncode, lines[-9:])
+                assert [x.split(' | ')[0] for x in lines[1:]] == ['LEFT half.part'] * len(held), (script, lines)
+    return {'handoffs': 3, 'presses': presses, 'removals': len(cases), 'scripts': 2}
+
+
 # The checks of this area by name: CHECKS whatever the configuration, CONFIG_CHECKS only with one.
 CHECKS = {
     'clean_takes_reviews_and_lists_only_what_goes': clean_takes_reviews_and_lists_only_what_goes,
@@ -2700,6 +3211,7 @@ CHECKS = {
     'files_never_overwrite_or_write_through': files_never_overwrite_or_write_through,
     'journal_proves_a_stopped_run': journal_proves_a_stopped_run,
     'writers_leave_whole_files_when_a_write_fails': writers_leave_whole_files_when_a_write_fails,
+    'outputs_on_the_disk_before_their_names': outputs_on_the_disk_before_their_names,
     'run_stops_its_program_when_stopped': run_stops_its_program_when_stopped,
     'clean_and_runs_never_share_a_folder': clean_and_runs_never_share_a_folder,
     'render_refuses_a_linked_output': render_refuses_a_linked_output,
@@ -2707,5 +3219,6 @@ CHECKS = {
     'shared_reports_name_folders_relatively': shared_reports_name_folders_relatively,
     'selfcheck_work_must_be_new_or_empty': selfcheck_work_must_be_new_or_empty,
     'render_folders_are_read_without_links': render_folders_are_read_without_links,
+    'staging_left_by_no_error_and_no_ctrl_c': staging_left_by_no_error_and_no_ctrl_c,
 }
 CONFIG_CHECKS = {}

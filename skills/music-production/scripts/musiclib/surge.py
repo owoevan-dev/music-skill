@@ -51,6 +51,29 @@ TAIL_S = 4.0
 RATE = 48000
 _presets = None
 _catalog = None
+# A plugin's own patch, as the render's resolver (plugins.resolve, outside the synthesis closure) verified it in this
+# process: its path-free token, `plugin-patch:<SHA-256>.<its entry>` (token_of), to its measured row and its file.
+# Only the token and the row's hash, role, transpose and fallback reach a part or a key; the file is read from here alone,
+# by locate.  A token a project writes is refused where the project is read or saved (plugins.refuse_tokens).
+RESOLVED = {}
+TOKEN = re.compile(r'plugin-patch:[0-9a-f]{64}\.[0-9a-f]{12}')
+
+
+def token_of(name, sha256, role, transpose, fallback):
+    """The token of a plugin's own patch: its file's SHA-256, then twelve hex digits of a hash of its entry (its name,
+    `<plugin>:<id>`, and how it plays the file: its role, transpose and fallback), so two entries that play one file have a
+    token each, in one plugin or in two, whether they play it alike or not (one token for both gave both parts the name,
+    the figures and the way of playing of whichever entry was resolved last)."""
+    import hashlib
+
+    entry = hashlib.sha256(json.dumps([name, role, transpose, fallback]).encode('utf-8')).hexdigest()[:12]
+    return f'plugin-patch:{sha256}.{entry}'
+
+
+def called(name):
+    """A patch's name as a score writes it: a plugin's own by its entry (`<plugin>:<id>`), where the playing copy holds
+    the render's token; any other as it is.  What a report or a message prints is this name."""
+    return RESOLVED[name]['name'] if isinstance(name, str) and name in RESOLVED else name
 
 
 class Unavailable(Exception):
@@ -79,6 +102,18 @@ def entry(name):
     if curated:
         return {**curated, 'folder': 'patches'}
     found = catalog().get(name)
+    if not found and isinstance(name, str) and name in RESOLVED:  # a plugin's own patch, resolved in this process
+        row = RESOLVED[name]
+        return {
+            'patch': None,
+            'sha256': row['sha256'],
+            'transpose': row.get('transpose', 0),
+            'fallback': row['fallback'],
+            'role': row['role'],
+            'folder': 'plugin',
+            # the file the resolver checked by its hash (None: a finished render's project read as data)
+            'file': row.get('file'),
+        }
     if not found:
         return None
     measured = found.get('measured') or {}
@@ -93,6 +128,15 @@ def entry(name):
         'role': found['role'],
         'folder': 'catalog',
     }
+
+
+def row(name):
+    """A patch's measured row (role, flags, wheel, per-note routes, measured figures): the catalog's, or a plugin's
+    own patch resolved in this process; None for a curated name or neither."""
+    found = catalog().get(name)
+    if found is None and isinstance(name, str) and name in RESOLVED:
+        return RESOLVED[name]
+    return found
 
 
 def validate(track):
@@ -492,6 +536,14 @@ def locate(cfg, track):
     from .played import file_hash
 
     found = entry(track['surge']['preset'])
+    own = None
+    if found['folder'] == 'plugin':
+        # a plugin's own patch: its file, verified by the resolver, checked again before anything else, so a changed one
+        # stops the part where its fallback would have played another sound under the patch's name
+        own = Path(RESOLVED[track['surge']['preset']]['file'])
+        if not own.is_file() or file_hash(own) != found['sha256']:
+            name = called(track['surge']['preset'])
+            raise ValueError(f'{track["id"]}: the plugin patch {name} changed since it was checked')
     surge, board = cfg.get('surge'), cfg.get('pedalboard')
     if not surge or not board:
         raise Unavailable('Surge XT is not installed (bootstrap.py installs it unless --no-surge)')
@@ -511,6 +563,8 @@ def locate(cfg, track):
             'pedalboard is not the package bootstrap.py installed (a file is changed, added or missing); '
             'run bootstrap.py again'
         )
+    if own is not None:
+        return plugin, pylib, own
     if found['folder'] == 'catalog' and not surge.get('catalog'):
         raise Unavailable(
             'the full Surge XT patch set is not installed (bootstrap.py installs it unless --no-surge-catalog)'

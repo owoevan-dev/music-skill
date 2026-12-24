@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import tempfile
 from functools import lru_cache
+from inspect import signature
 from pathlib import Path, PurePosixPath
 import numpy as np
 from musiclib import files, sf2, wavfile
@@ -853,6 +854,46 @@ def step3_fields(layer, where):
     env = layer.get('envelope')
     if isinstance(env, dict) and 'delay' in env and not (real(env['delay']) and 0 <= env['delay'] <= 100):
         raise ValueError(f"{where}: the envelope's `delay` is seconds from 0 to 100")
+    if layer.get('declick') is not None:
+        _declick_fields(layer['declick'], where, real)
+
+
+def _declick_fields(dc, where, real):
+    """A layer's `declick`: options of find_clicks for the clicks the build looks for itself, or alone the `places` the
+    recipe names, by take.  (A wrong one ended in a traceback, some of them after the layers before had been read.)"""
+    if not isinstance(dc, dict):
+        raise ValueError(f'{where}: `declick` is an object: {{}} or options of its search for clicks, or its `places`')
+    if 'places' not in dc:
+        options = list(signature(find_clicks).parameters)[2:]
+        for name, v in dc.items():
+            if name not in options or not real(v):
+                raise ValueError(
+                    f'{where}: `declick` takes a number for each of {", ".join(options)}, or `places` alone; it has {name!r}: {v!r}'
+                )
+        return
+    if len(dc) > 1:
+        raise ValueError(f'{where}: `declick` takes no option beside `places`: with them it looks for no clicks itself')
+    if not isinstance(dc['places'], dict):
+        raise ValueError(
+            f'{where}: `declick`\'s `places` names takes, each by its file without the ending: {{"<take>": [[from, to], ...]}}'
+        )
+    for take, places in dc['places'].items():
+        if not isinstance(places, list) or not all(
+            isinstance(p, list)
+            and len(p) == 2
+            and real(p[0])
+            and p[0] >= 0
+            and (p[1] is None or (real(p[1]) and p[0] < p[1]))
+            for p in places
+        ):
+            raise ValueError(
+                f'{where}: `declick` gives {take!r} its places as [[from, to], ...], seconds of the recording, the first '
+                f'below the other or null in its place (the take ends there); it is {places!r}'
+            )
+        if any(b is None or (places[-1][1] is None and b > places[-1][0]) for _, b in places[:-1]):
+            raise ValueError(
+                f'{where}: `declick` ends {take!r} with a place that is not its last, or that another reaches past: {places!r}'
+            )
 
 
 def naming(spec):
@@ -1827,22 +1868,23 @@ def find_clicks(x, rate, after=0.15, share=0.4, rise_db=6.0, strength_db=6.0, al
     return spans
 
 
-def declick(x, rate, spans, margin_db=1.5, reference=4):
+def declick(x, rate, spans, margin_db=1.5, reference=4, frame=CLICK_FRAME):
     """Repair `spans` ([start, end, ...] in samples) of `x` (n, channels).  In the frames that reach into a span, each
     bin is held to its level interpolated, in log power, between the `reference` frames just before the span and
     just after it, plus `margin_db`, with its phase kept (the gain is shared by the channels, so the stereo image
     stays).  A ringing partial holds its level across the span and passes; the click's added noise does not.  The
     reference level is a median over frames, divided by ln 2 for a noise-like bin's mean power.  Samples the changed
     frames do not reach stay as they were, bit for bit."""
+    hop = frame // (CLICK_FRAME // CLICK_HOP)
     y = np.array(x, copy=True)
     lift = math.log(10 ** (margin_db / 10) / math.log(2))
     for s0, s1, *_ in spans:
-        a0 = max(0, s0 - (reference + 2) * CLICK_FRAME)
-        a1 = min(len(x), s1 + (reference + 2) * CLICK_FRAME)
+        a0 = max(0, s0 - (reference + 2) * frame)
+        a1 = min(len(x), s1 + (reference + 2) * frame)
         seg = np.asarray(x[a0:a1], dtype=np.float64)
-        X, win, size = _stft(seg, CLICK_FRAME, CLICK_HOP)
-        st = np.arange(len(X)) * CLICK_HOP - CLICK_FRAME
-        en = st + CLICK_FRAME
+        X, win, size = _stft(seg, frame, hop)
+        st = np.arange(len(X)) * hop - frame
+        en = st + frame
         inside = np.flatnonzero((en > s0 - a0) & (st < s1 - a0))
         before = np.flatnonzero((en <= s0 - a0) & (st >= 0))[-reference:]
         behind = np.flatnonzero((st >= s1 - a0) & (en <= len(seg)))[:reference]
@@ -1855,15 +1897,61 @@ def declick(x, rate, spans, margin_db=1.5, reference=4):
         for t in inside:
             limit = np.exp(lb + (la - lb) * (st[t] - cb) / (ca - cb) + lift)
             X[t] *= np.sqrt(np.minimum(1.0, limit / np.maximum(P[t], 1e-30)))[:, None]
-        frames = np.fft.irfft(X, n=CLICK_FRAME, axis=1) * win[None, :, None]
+        frames = np.fft.irfft(X, n=frame, axis=1) * win[None, :, None]
         out = np.zeros((size, seg.shape[1]))
         for t in range(len(frames)):
-            out[t * CLICK_HOP : t * CLICK_HOP + CLICK_FRAME] += frames[t]
+            out[t * hop : t * hop + frame] += frames[t]
         # A periodic Hann window (the product of the two square roots) sums to frame / (2 hop) at that hop.
-        out = out[CLICK_FRAME : CLICK_FRAME + len(seg)] / (CLICK_FRAME / (2 * CLICK_HOP))
+        out = out[frame : frame + len(seg)] / (frame / (2 * hop))
         w0, w1 = max(0, st[inside[0]]), min(len(seg), en[inside[-1]])
         y[a0 + w0 : a0 + w1] = out[w0:w1]
     return y
+
+
+def repair_frame(named, rate):
+    """The frame a place the recipe names is mended in: four periods of the note or more, a power of two from CLICK_FRAME
+    to 8192 (which holds four of a piano's lowest key at 48 kHz, and fewer of a low key's at 96).  In a shorter one a low
+    note's partials share a bin and beat there, once a period, and the bin would be held to whatever moment of the beat lies
+    beside the place."""
+    periods = 4 * rate / (440.0 * 2 ** ((named - 69) / 12))
+    return min(8192, max(CLICK_FRAME, 2 ** math.ceil(math.log2(periods))))
+
+
+def mend_places(x, rate, places, start, named, name):
+    """The places a recipe names in the take of file `name`, mended as a click is (declick) in the note's own frame:
+    one after the other in the order given, each from the sound the ones before it left (two within a frame of each other,
+    both mended from the first sound, undid one another).  They are seconds of the recording, whose frame `start` is the
+    first of `x`; [from, null] ends the take there, over 50 ms.  Returns the take and what was done to it, as find_clicks
+    gives its spans."""
+    frame = repair_frame(named, rate)
+    beside = frame + 2 * (frame // (CLICK_FRAME // CLICK_HOP))  # what declick needs for two whole frames on a side
+    done = []
+    for a, b in places:
+        s0, s1 = round(a * rate) - start, None if b is None else round(b * rate) - start
+        fault = (
+            f'begins less than {beside / rate:.3f} s into what is kept of the take'
+            if s0 < beside
+            else "lies past the take's end"
+            if s0 >= len(x) or (s1 is not None and s1 > len(x))
+            else f'holds no sample at {rate} Hz'
+            if s1 is not None and s1 <= s0
+            else f'leaves less than {beside / rate:.3f} s after it to mend it by ([{a:g}, null] would end the take there)'
+            if s1 is not None and len(x) - s1 < beside
+            else None
+        )
+        if fault:
+            raise ValueError(
+                f'{name}: the place its recipe names at {a:g} s {fault}; what is kept runs from {start / rate:.3f} to '
+                f'{(start + len(x)) / rate:.3f} s of the recording'
+            )
+        if s1 is None:
+            x = np.array(x[:s0])
+            fade = min(int(0.05 * rate), len(x))
+            x[-fade:] *= np.linspace(1, 0, fade)[:, None]
+        else:
+            x = declick(x, rate, [[s0, s1]], frame=frame)
+        done.append([s0, s0 if s1 is None else s1, None])
+    return x, done
 
 
 def steady_loop(
@@ -2103,19 +2191,19 @@ def _split_pitches(root):
     return {n['file'].replace('\\', '/'): n['cents'] for n in manifest['notes'] if n.get('cents') is not None}
 
 
-def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
-    """Match, load, trim and measure one layer's takes; returns its entries (octave-checked) and per-dynamic medians.
-    `parts`: the layer's template (naming); None for the regular expression of one of the skill's own recipes."""
+def _under(root, rel, what):
+    """A layer's folder below the root ("." is the root itself): a spec from elsewhere named recordings anywhere, which
+    the build then put in the bank."""
+    return Path(root) if rel == '.' else contained(root, rel, what)
+
+
+def _layer_files(layer, parts, root, loaded, receipt=None):
+    """The files a layer loads, before they are laid over the keys: (file, its name's fields, its dynamic) for each one
+    its template (`parts`, by naming; None: the regular expression of one of the skill's own recipes) matches, of its
+    dynamics, round robins and positions.  `receipt` is told which others were passed over."""
     rx = re.compile(layer['pattern']) if parts is None else None
-    # `pitch_source: "split"`: notes cut by `split` keep the pitch measured over their whole steady part, so a low
-    # pedal note that defeats a short YIN excerpt is still tuned.
-    split_cents = _split_pitches(root) if layer.get('pitch_source') == 'split' else None
     mics = layer.get('mics')
-    # A layer's folders are under the root ("." is the root itself): a spec from elsewhere named recordings anywhere,
-    # which the build then put in the bank.
-    under = lambda rel, what: Path(root) if rel == '.' else contained(root, rel, what)
-    folder = under(mics[0]['dir'] if mics else layer['dir'], 'layer dir')
-    entries = []
+    folder = _under(root, mics[0]['dir'] if mics else layer['dir'], 'layer dir')
     # A folder listed once a build (an SFZ's regions share one), and a template of no field, which names one file,
     # says nothing of the folder's others: Meta Piano's 352 regions in one folder wrote 123,552 of them in its receipt.
     listing = loaded.get(('folder', str(folder)))
@@ -2130,7 +2218,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
     for f in listing:
         m = rx.fullmatch(f.name) if rx else template_match(parts, f.name)
         if m is None:  # a template of no field matches with no fields: {}
-            if not literal:
+            if not literal and receipt is not None:
                 receipt['files'].append(
                     {
                         'file': str(f.relative_to(root)),
@@ -2146,10 +2234,44 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             continue
         # Takes named by position rather than pitch (a timpani's tuning letter) get their pitch from `pitches`, a
         # MIDI number with cents measured beforehand; positions left out of it are not used.
-        measured = layer['pitches'].get(g.get('id')) if 'pitches' in layer else None
-        if 'pitches' in layer and measured is None:
-            receipt['files'].append({'file': str(f.relative_to(root)), 'skipped': 'position not in the layer pitches'})
+        if 'pitches' in layer and layer['pitches'].get(g.get('id')) is None:
+            if receipt is not None:
+                receipt['files'].append(
+                    {'file': str(f.relative_to(root)), 'skipped': 'position not in the layer pitches'}
+                )
             continue
+        yield f, g, dyn
+
+
+def _places_name_takes(spec, ways, root, loaded):
+    """Every take a layer's `declick` names places in is one the layer loads: its folder is listed, and no recording of
+    any layer read, before a misspelt take is refused (it would pass unmended and unsaid)."""
+    layers = [
+        (f'preset {p.get("name")!r}, layer {k + 1}', layer)
+        for p in spec['presets']
+        for k, layer in enumerate(p['layers'])
+    ]
+    for (where, layer), parts in zip(layers, ways):
+        places = (layer.get('declick') or {}).get('places')
+        if places:
+            strange = set(places) - {f.stem for f, _, _ in _layer_files(layer, parts, root, loaded)}
+            if strange:
+                raise ValueError(
+                    f'{where}: `declick` names places in {", ".join(sorted(strange)[:5])}, no take the layer loads (each by its '
+                    "file's name without the ending)"
+                )
+
+
+def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
+    """Match, load, trim and measure one layer's takes; returns its entries (octave-checked) and per-dynamic medians.
+    `parts`: the layer's template (naming); None for the regular expression of one of the skill's own recipes."""
+    # `pitch_source: "split"`: notes cut by `split` keep the pitch measured over their whole steady part, so a low
+    # pedal note that defeats a short YIN excerpt is still tuned.
+    split_cents = _split_pitches(root) if layer.get('pitch_source') == 'split' else None
+    mics = layer.get('mics')
+    entries = []
+    for f, g, dyn in _layer_files(layer, parts, root, loaded, receipt):
+        measured = layer['pitches'][g.get('id')] if 'pitches' in layer else None
         named = (
             layer['root']
             if 'root' in layer
@@ -2178,7 +2300,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
         # their manifest with files.read_json, stopped every such build)
         def take_of(mic):
             name = f.name.replace(*mic['name']) if mic.get('name') else f.name
-            there = under(mic['dir'], 'microphone dir')
+            there = _under(root, mic['dir'], 'microphone dir')
             # One name in that folder: a separator, "..", or on Windows a drive ("D:take.wav", which a path joined to
             # it starts from) names another place.
             if (
@@ -2201,6 +2323,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             {'file': f, 'files': takes, 'named': named, 'dyn': dyn, 'rr': g.get('rr') or '1', 'measured': measured}
         )
     if not entries:
+        folder = _under(root, mics[0]['dir'] if mics else layer['dir'], 'layer dir')
         raise ValueError(f'No samples matched {folder.relative_to(root)}')
     # Load, trim, measure pitch and level.
     looped = layer.get('loop') in ('recorded', 'found', 'points')
@@ -2261,6 +2384,9 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
         # note where the high-pass or the loop's pitch follows it, and the measured pitch where the partials the
         # denoiser keeps follow it), so a layer that trims or measures it otherwise loads its own.
         rel = e['file'].relative_to(root).as_posix()
+        # the places the recipe names in this take, mended by its note; a take it names none in, or an empty list, is as
+        # one of a layer with no declick
+        places = dc['places'].get(e['file'].stem) or None if dc is not None and 'places' in dc else None
         cleaned_with = (
             per_take[rel]
             if dn and rel in per_take
@@ -2284,7 +2410,7 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
                 layer.get('loop_repair'),
                 dn,
                 cleaned_with,
-                dc,
+                dc if dc is None or 'places' not in dc else places and {'places': places, 'note': e['named']},
                 hpf,
                 e['named'] if looped or hpf else None,
                 e['measured'] if dn and dn.get('keep_partials_below') else None,
@@ -2362,10 +2488,15 @@ def _load_layer(layer, root, ffmpeg, loaded, receipt, parts=None):
             else:
                 x = x[start:]
             # `declick` (options of find_clicks, {} for its defaults): a take that rings on while the action knocks
-            # (a key let go under the sustain pedal) has the knock repaired before the ring cut is measured.
-            clicks = find_clicks(x, info['rate'], **dc) if dc is not None else []
-            if clicks:
-                x = declick(x, info['rate'], clicks)
+            # (a key let go under the sustain pedal) has the knock repaired before the ring cut is measured.  Or its
+            # `places`, which the recipe names in the recording.
+            clicks = []
+            if places:
+                x, clicks = mend_places(x, info['rate'], places, cut + start, e['named'], e['file'].name)
+            elif dc is not None and 'places' not in dc:
+                clicks = find_clicks(x, info['rate'], **dc)
+                if clicks:
+                    x = declick(x, info['rate'], clicks)
             loop = None
             if layer.get('loop') == 'recorded':
                 if not info.get('loops'):
@@ -3071,8 +3202,10 @@ def _patch_row(e, ids):
 
 def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
     root = Path(root).resolve()  # once: a link below it is refused where the build opens it (contained, unlinked)
-    named = iter(naming(spec))  # every layer's naming checked before any recording is read
+    ways, loaded = naming(spec), {}  # every layer's naming checked before any recording is read
+    named = iter(ways)
     _refuse_misplaced_patch(spec)
+    _places_name_takes(spec, ways, root, loaded)
     patches = {
         id(layer): read_stored_patch(layer['stored_patch'], patch_folder)  # so are the corrections
         for p in spec['presets']
@@ -3087,7 +3220,7 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
         if 'take_from' in layer
     }
     samples, instruments, presets, receipt = [], [], [], {'spec': spec.get('name'), 'files': [], 'layers': []}
-    loaded, stored, unpatched = {}, {}, {}
+    stored, unpatched = {}, {}
     for pspec in spec['presets']:
         layer_targets = []
         first_instrument = len(instruments)
@@ -3364,7 +3497,8 @@ def build(spec, root, output, ffmpeg=None, new=False, patch_folder=None):
                             row['denoised_noise_dbfs'] = e['noise_db']
                             row['noise_measured_from'] = e['noise_from']
                         if e.get('clicks_ms'):
-                            row['declicked_ms'] = e['clicks_ms']  # [start, end, 3-12 kHz rise in dB] after the onset
+                            # [start, end, 3-12 kHz rise in dB, null where the recipe named the place] after the onset
+                            row['declicked_ms'] = e['clicks_ms']
                         if e.get('soft_from'):
                             row['soft_from'] = e['soft_from']
                         # `file` is the take it is made from; the takes it stands in for are named here
@@ -3537,15 +3671,144 @@ def folder_spec(folder, template, name, program, license, dynamics=None, keys='a
     }
 
 
+# Why a region of an SFZ is left out of a SoundFont, which starts every zone of a key as the key is pressed (_started):
+# each reason's words in the printout and the receipt.
+NOT_STARTED = {
+    'end': 'for playing nothing (end=-1, sample=*silence, a velocity curve at 0); one that cut others by group and off_by '
+    'no longer does',
+    'made': 'whose sound the player makes itself (sample=*sine, *noise and the like): a SoundFont holds recordings',
+    'key': 'that no key starts (key=-1, on_loccN: the noise of a pedal, say)',
+    'release': 'for starting as a key is released (trigger=release)',
+    'after': 'for playing only with or after another note (trigger=legato, sw_previous)',
+    'switch': 'for waiting for another key switch (sw_last, sw_down)',
+    'turn': 'for taking a later turn of a round robin or a random choice (seq_position, lorand): the first plays each time',
+    'state': 'for playing only where a controller, the bend, the aftertouch, the program, the channel or the tempo stands '
+    'elsewhere than as the instrument loads (loccN, xfin_loccN and the like)',
+}
+
+
+def sfz_lines(receipt):
+    """What a receipt says that a SoundFont built from an SFZ leaves out or approximates, a line each."""
+    unused = {**receipt['sfz_not_used']['headers'], **receipt['sfz_not_used']['opcodes']}
+    return [
+        ('Not used (the receipt lists them): ' + ', '.join(f'{k} ({n})' for k, n in sorted(unused.items())))
+        if unused
+        else 'Every header and opcode was used.',
+        *receipt['sfz_approximated'],
+    ]
+
+
+def _switch(r, where):
+    """The key switches the region plays with, (lowest, highest), or None where it asks for none; a range (sw_lolast,
+    sw_hilast) stands before a single one, as sfizz takes them."""
+    from musiclib import sfz
+
+    if 'sw_lolast' in r or 'sw_hilast' in r:
+        return sfz.key(r.get('sw_lolast', '0'), where), sfz.key(r.get('sw_hilast', '127'), where)
+    return (sfz.key(r['sw_last'], where),) * 2 if 'sw_last' in r else None
+
+
+def _started(r, where, set_cc, switch, num):
+    """(why a key pressed on the instrument as it loads does not start this region, a key of NOT_STARTED, or None where
+    it does; the share of its level that the controllers' crossfades leave it).  As it loads, by the documentation's
+    pages: each controller at its set_ccN, else 0 (volume 100, pan 64 and expression 127, as General MIDI has them); no
+    bend and no aftertouch, program 0, channel 1, 120 beats a minute; a round robin's counter at 1 and the random number
+    at 0; the last key switch `switch` (None: whichever the region asks for), no other key held or played before.  A value
+    that decides is a number, a key or a word of its page's list, or the region is refused."""
+    from musiclib import sfz
+
+    at = lambda op, default: num(r, op, 0, where, float, -math.inf, math.inf) if op in r else float(default)
+    trigger = r.get('trigger', 'attack').lower()
+    if trigger not in ('attack', 'first', 'legato', 'release', 'release_key'):
+        raise ValueError(f'{where}: trigger={r["trigger"]!r} is none of attack, first, legato, release, release_key')
+    if trigger.startswith('release'):
+        return 'release', 0.0
+    # hikey=-1 (SFZ 2) is a region no key plays; on_loccN and start_loccN take the place of the key's trigger
+    if sfz.none(r.get('hikey')) or any(op.startswith(('on_', 'start_')) and at(op, '-1') >= 0 for op in r):
+        return 'key', 0.0
+    sfz.key(r.get('sw_previous', '0'), where)
+    if trigger == 'legato' or 'sw_previous' in r:
+        return 'after', 0.0
+    asks = _switch(r, where)
+    for op in ('sw_down', 'sw_up', 'sw_lokey', 'sw_hikey'):  # (any key: sw_up holds with none pressed)
+        sfz.key(r.get(op, '0'), where)
+    at('seq_length', '1')  # (any number: its first turn is the first of as many)
+    if 'sw_down' in r or asks and switch is not None and not asks[0] <= switch <= asks[1]:
+        return 'switch', 0.0
+    # (a random number from lorand up to hirand, not at it)
+    if at('seq_position', '1') > 1 or not at('lorand', '0') <= 0 < at('hirand', '1'):
+        return 'turn', 0.0
+    stands = {'bend': 0, 'chanaft': 0, 'polyaft': 0, 'prog': 0, 'chan': 1}
+    if any(not at(f'lo{n}', '-inf') <= v <= at(f'hi{n}', 'inf') for n, v in stands.items()):
+        return 'state', 0.0
+    if not at('lobpm', '0') <= 120 < at('hibpm', 'inf'):  # (from lobpm up to hibpm, not at it)
+        return 'state', 0.0
+    share, curve = 1.0, r.get('xf_cccurve', 'power').lower()
+    if curve not in ('gain', 'power'):
+        raise ValueError(f'{where}: xf_cccurve={r["xf_cccurve"]!r} is none of gain, power')
+    for n in sorted({int(m[1]) for op in r if (m := re.fullmatch(r'(?:xf(?:in|out)_)?(?:lo|hi)cc(\d+)', op))}):
+        if n > 127:  # SFZ 2's own controllers past MIDI's (a note's velocity, its key): not judged
+            continue
+        v = set_cc.get(n, {7: 100, 10: 64, 11: 127}.get(n, 0))
+        if not at(f'locc{n}', '0') <= v <= at(f'hicc{n}', '127'):
+            return 'state', 0.0
+        for edge, d in (('in', '0'), ('out', '127')):
+            a, b = at(f'xf{edge}_locc{n}', d), at(f'xf{edge}_hicc{n}', d)
+            x = 1.0 if v >= b else 0.0 if v <= a else (v - a) / (b - a)
+            if edge == 'out':
+                x = 1.0 if v <= a else 1.0 - x
+            share *= x if curve == 'gain' else math.sqrt(x)
+    return (None, share) if share > 0 else ('state', 0.0)
+
+
+def _loudness(low, high, track, amps):
+    """The share of its level an SFZ region plays each velocity from `low` to `high` at.  Velocity v plays at c of the
+    level: (v/127)^2, or what amp_velcurve_N names (`amps`), a straight line between those points (0 at 0 and 1 at 127
+    where they are not named).  amp_veltrack, 1 for 100 %, takes that much of it, 1 - track * (1 - c); below 0 it turns
+    it over, -track * (1 - c)."""
+    v = np.arange(low, high + 1.0)
+    amps = {0: 0.0, 127: 1.0} | amps if amps else {}
+    c = np.interp(v, sorted(amps), [amps[n] for n in sorted(amps)]) if amps else (v / 127) ** 2
+    return 1 - track + track * c if track >= 0 else -track * (1 - c)
+
+
+def _velocity_curve(low, high, track, amps):
+    """How loud an SFZ region plays velocities `low` to `high` (_loudness, above silence at each), as a SoundFont can hold
+    it: (the layer's fields, the level in dB beside them, the most they depart from the SFZ's in dB, whether a softer note
+    is to sound louder).  SF2 has a concave and a straight curve of any depth to 32,767 cB (a signed 16-bit amount): the
+    nearer of the two is taken, fitted over the range with a level of its own (exact at 0 % and at 100 %).  Neither rises
+    towards the soft notes: velocities that ask for it, on the whole, play at one level."""
+    v = np.arange(low, high + 1.0)
+    wanted = 20 * np.log10(_loudness(low, high, track, amps))
+    # one velocity far under the rest does not bend the curve where it is heard: to the fit, what lies more than 60 dB
+    # under the loudest lies 60 dB under it
+    asked = np.maximum(wanted, wanted.max() - 60)
+    fits = []
+    for curve, away in (('concave', np.log10(127 / v) / 24), ('linear', (127 - v) / 1270)):  # dB for each cB of depth
+        slope = round(float(np.linalg.lstsq(np.stack([-away, np.ones_like(v)], axis=1), asked, rcond=None)[0][0]))
+        # the level is velocity 127's, past the region's end too, and the whole preset is stored under its loudest: a
+        # steep curve far down is held to 30 dB over full
+        depth = min(max(0, slope), round((30 - asked.mean()) / max(away.mean(), 1e-6)), 32767)
+        level = float((asked + depth * away).mean())
+        plays = level - depth * away
+        off = float(np.abs(plays - wanted).max())
+        fits.append((float(np.abs(plays - asked).max()), curve, depth, level, off, slope < 0))
+    _, curve, depth, level, off, falls = min(fits, key=lambda fit: fit[:2])
+    fields = {'velocity_attenuation_cb': depth} | ({'velocity_curve': curve} if curve == 'linear' else {})
+    return fields, level, off, falls
+
+
 def sfz_spec(sfz_path, root, name, program, license):
-    """The spec `soundbank.py sfz` builds and what it could not carry: one preset, one layer a region,
-    its sample by the path below `root` the SFZ names (sfz.read: through no link), its root key (the pitch centre less
-    the transpose and the whole semitones of the tune, the rest as fine tune), keys and velocities (each crossfade a
-    split at its middle), volume as a gain, offset and end as the span kept, the loop (each point the SFZ's, else the
-    file's own), the amplitude envelope, and group and off_by as an exclusive class (SF2's is mutual: a group cut by
-    another cuts it too).  The levels are the SFZ's (none matched, one reference for the preset) and the pitch is the
-    SFZ's (none checked); nothing is trimmed but by the offset.  Each value is read as SFZ writes numbers and held to
-    the range its page of the SFZ documentation gives (a volume of 100000 overflowed)."""
+    """The spec `soundbank.py sfz` builds and what it could not carry: one preset, one layer a region that a key pressed
+    on the instrument as it loads starts (_started: with the others a release take or a second round robin sounded at
+    once), or one for each run of velocities at which its curve leaves a sound, its sample by the path below `root` the
+    SFZ names (sfz.read: through no link), its root key (the pitch centre less the transpose and the whole semitones of
+    the tune, the rest as fine tune), keys and velocities (each crossfade a split at its middle), volume as a gain,
+    amp_veltrack and amp_velcurve_N as a velocity curve, offset and end as the span kept, the loop (each point the SFZ's,
+    else the file's own), the amplitude envelope, and group and off_by as an exclusive class (SF2's is mutual: a group cut
+    by another cuts it too).  The levels are the SFZ's (none matched, one reference for the preset) and the pitch is the
+    SFZ's (none checked); nothing is trimmed but by the offset.  Each value is read as SFZ writes numbers and held to the
+    range its page of the SFZ documentation gives (a volume of 100000 overflowed)."""
     from collections import Counter
     from musiclib import sfz
 
@@ -3564,41 +3827,23 @@ def sfz_spec(sfz_path, root, name, program, license):
     FRAMES = 2**32 - 1  # offset, end and the loop points: the documentation's 0 to 4294967296 sample units
     # group and off_by are numbers (0, the default, is no group and no off_by); a region of no group that another cuts
     # gets a group of its own, so the other regions of group 0 do not cut each other in SF2's mutual classes.
-    parent, groups, silent = {}, [], set()
-
-    def find(g):  # iterative (a chain of 1,100 groups overflowed the recursion), each walk made one step for the next
-        top = g
-        while parent[top] != top:
-            top = parent[top]
-        while parent[g] != top:
-            parent[g], g = top, parent[g]
-        return top
-
-    offs = []
-    for k, r in enumerate(parsed['regions']):
-        where = f'{file}, region {k + 1}'
-        if 'end' in r and num(r, 'end', 0, where, int, -1, FRAMES) == -1:
-            silent.add(k)  # end=-1: a region that does not play (SFZ uses one to cut others)
-            groups.append(None)
-            continue
-        g = num(r, 'group', 0, where, int, -(2**31), 2**31 - 1)
-        off = num(r, 'off_by', 0, where, int, -(2**31), 2**31 - 1)
-        groups.append(('region', k) if off and not g else g)
-        offs.append((k, off))
-    # A class only between groups a playing region belongs to: an off_by naming a group no region plays in cuts nothing
-    # in SFZ, but made a class of its own region, whose notes then cut each other (a chord of one region lost its notes);
-    # a group whose only regions are silent (end=-1) is said in the notes below.
-    playing = {g for g in groups if g is not None and g != 0}
-    for k, off in offs:
-        if off and off in playing:
-            for x in (groups[k], off):
-                parent.setdefault(x, x)
-            a, b = find(groups[k]), find(off)
-            if a != b:
-                parent[a] = b
-    classes = {r_: n + 1 for n, r_ in enumerate(sorted({find(x) for x in parent}, key=str))}
-    if len(classes) > 127:
-        raise ValueError(f'{file}: {len(classes)} groups cut by others; an SF2 instrument holds 127 exclusive classes')
+    parent, groups = {}, []
+    set_cc = {
+        n: num({f'set_cc{n}': v}, f'set_cc{n}', '0', f'{file}, <control>', float, -math.inf, math.inf)
+        for n, v in parsed['set_cc'].items()
+    }
+    # the key switch the instrument loads with; without one it plays nothing until a switch is pressed, and a bank has to
+    # play: its lowest switch is taken then, and said
+    # (a key switch of -1 is none, as sfizz has it)
+    unset = lambda op, v: op.startswith('sw_') and sfz.none(v)
+    regions = [{op: v for op, v in r.items() if not unset(op, v)} for r in parsed['regions']]
+    at = [f'{file}, region {k + 1}' for k in range(len(regions))]
+    # end=-1 or *silence: a region that does not play (SFZ uses one to cut others)
+    silent = {
+        k: 'made' if r.get('made', '*silence') != '*silence' else 'end'
+        for k, r in enumerate(regions)
+        if 'made' in r or 'end' in r and num(r, 'end', 0, at[k], int, -1, FRAMES) == -1
+    }
 
     def split(low, high, r, kind, read, where):
         """A range less the halves of its crossfades: silent up to xfin_lo, full from xfin_hi; full up to xfout_lo,
@@ -3612,24 +3857,88 @@ def sfz_spec(sfz_path, root, name, program, license):
                 low, high = (max(low, (a + b) // 2 + 1), high) if edge == 'in' else (low, min(high, (a + b) // 2))
         return low, high
 
-    layers, notes, splits = [], [], Counter()
-    for k, r in enumerate(parsed['regions']):
-        if k in silent:
+    @lru_cache(maxsize=None)
+    def velocities(k):
+        """Region k's velocities as the SFZ gives them, what its crossfades leave of them, the runs of those at which its
+        curve leaves a sound (one, but where the curve is at 0 somewhere), and that curve (_loudness)."""
+        r, where = regions[k], at[k]
+        vel = lambda r_, op, d: num(r_, op, d, where, int, 0, 127)
+        given = max(1, vel(r, 'lovel', 1)), vel(r, 'hivel', 127)  # velocity 0 is no note-on
+        low, high = split(*given, r, 'vel', vel, where)
+        track = num(r, 'amp_veltrack', 100, where, float, -100, 100) / 100
+        amps = {
+            int(op[13:]): num(r, op, 0, where, float, 0, 1)
+            for op in r
+            if op.startswith('amp_velcurve_') and int(op[13:]) < 128
+        }
+        sounds = low + np.flatnonzero(_loudness(low, high, track, amps) > 0)
+        runs = [(int(x[0]), int(x[-1])) for x in np.split(sounds, np.flatnonzero(np.diff(sounds) > 1) + 1) if len(x)]
+        return given, (low, high), runs if low <= high else [(low, high)], track, amps
+
+    def judged_now(k, switch):  # (why region k is left out, a key of NOT_STARTED, or None; the share of its level left)
+        why, share = (silent[k], 0.0) if k in silent else _started(regions[k], at[k], set_cc, switch, num)
+        return (why, share) if why or velocities(k)[2] else ('end', 0.0)
+
+    named = [r['sw_default'] for r in regions if 'sw_default' in r]
+    switches = [
+        _switch(r, at[k])[0]
+        for k, r in enumerate(regions)
+        if not named and not judged_now(k, None)[0] and _switch(r, at[k])
+    ]
+    pressed = sfz.key(named[-1], f'{file}: sw_default') if named else min(switches, default=None)
+    left_out, shares = Counter(), {}
+
+    def find(g):  # iterative (a chain of 1,100 groups overflowed the recursion), each walk made one step for the next
+        top = g
+        while parent[top] != top:
+            top = parent[top]
+        while parent[g] != top:
+            parent[g], g = top, parent[g]
+        return top
+
+    offs = []
+    for k, r in enumerate(regions):
+        where = at[k]
+        why, share = judged_now(k, pressed)
+        if why:
+            left_out[why] += 1
+            groups.append(None)
             continue
-        where = f'{file}, region {k + 1}'
+        shares[k] = share
+        g = num(r, 'group', 0, where, int, -(2**31), 2**31 - 1)
+        off = num(r, 'off_by', 0, where, int, -(2**31), 2**31 - 1)
+        groups.append(('region', k) if off and not g else g)
+        offs.append((k, off))
+    # A class only between groups a playing region belongs to: an off_by naming a group no region plays in cuts nothing
+    # in SFZ, but made a class of its own region, whose notes then cut each other (a chord of one region lost its notes);
+    # a group whose only regions are silent is said in the notes below.
+    playing = {g for g in groups if g is not None and g != 0}
+    for k, off in offs:
+        if off and off in playing:
+            for x in (groups[k], off):
+                parent.setdefault(x, x)
+            a, b = find(groups[k]), find(off)
+            if a != b:
+                parent[a] = b
+    classes = {r_: n + 1 for n, r_ in enumerate(sorted({find(x) for x in parent}, key=str))}
+    if len(classes) > 127:
+        raise ValueError(f'{file}: {len(classes)} groups cut by others; an SF2 instrument holds 127 exclusive classes')
+
+    layers, notes, splits, rising, falling, unlooped, one_shot = [], [], Counter(), [], [], 0, 0
+    for k in shares:
+        r, where = regions[k], at[k]
         sample = r['sample']
         rel = sample.relative_to(root)
         if '{' in rel.name or '}' in rel.name:
             raise ValueError(f'{where}: a sample whose name holds a brace is not taken ({rel.name})')
         key = lambda op, d: sfz.key(str(r.get(op, d)), where)
-        lo, hi, centre = key('lokey', '0'), key('hikey', '127'), key('pitch_keycenter', '60')
-        vel = lambda r_, op, d: num(r_, op, d, where, int, 0, 127)
-        lovel, hivel = max(1, vel(r, 'lovel', 1)), vel(r, 'hivel', 127)  # velocity 0 is no note-on
+        lo = 0 if sfz.none(r.get('lokey')) else key('lokey', '0')
+        hi, centre = key('hikey', '127'), key('pitch_keycenter', '60')
         # A crossfade (xfin_ rising from silence, xfout_ falling to it) becomes a split at its middle: SF2 has none, and
         # layers left overlapping both sound there at full level (Meta Piano's four velocity groups overlapped by 16).
-        was = (lo, hi, lovel, hivel)
+        given, (lovel, hivel), runs, track, amps = velocities(k)
+        was = (lo, hi, *given)
         lo, hi = split(lo, hi, r, 'key', lambda r_, op, d: sfz.key(str(r_.get(op, d)), where), where)
-        lovel, hivel = split(lovel, hivel, r, 'vel', vel, where)
         if not (lo <= hi and lovel <= hivel):
             raise ValueError(
                 f'{where}: keys {lo}-{hi} and velocities {lovel}-{hivel} are no ranges'
@@ -3648,16 +3957,19 @@ def sfz_spec(sfz_path, root, name, program, license):
             'root': centre - whole,
             'keys': [lo, hi],
             'dynamics': ['default'],
-            'velocity': {'default': [lovel, hivel]},
+            'velocity': {'default': list(runs[0])},
             'pitch_check': False,
             'match_notes': False,
             'onset_db': None,
             'max_correction_cents': 50,
+            'full_scale': True,  # a soft layer keeps its recording's own floor, however far its level goes down
         }
         if shift - 100 * whole:
             layer['tune_cents'] = shift - 100 * whole
         if 'volume' in r:  # the documentation's -144.6 to 6, and up to the +24 some players take
             layer['gain'] = 10 ** (num(r, 'volume', 0, where, float, -144.6, 24) / 20)
+        if shares[k] < 1:  # what a controller's crossfade leaves it as the instrument loads
+            layer['gain'] = layer.get('gain', 1.0) * shares[k]
         if 'offset' in r or 'end' in r:
             start, end = num(r, 'offset', 0, where, int, 0, FRAMES), num(r, 'end', FRAMES - 1, where, int, -1, FRAMES)
             if not start <= end:
@@ -3690,9 +4002,7 @@ def sfz_spec(sfz_path, root, name, program, license):
             if mode == 'loop_sustain':
                 layer['loop_mode'] = 'sustain'
         elif not mode and points != [None, None]:
-            notes.append(
-                f'{where}: loop_start or loop_end with no loop_mode, and no loop in {rel.name}: played unlooped, as SFZ has it'
-            )
+            unlooped += 1
         env = {
             n: num(r, f'ampeg_{n}', 0, where, float, 0, 100)
             for n in ('delay', 'attack', 'hold', 'decay', 'release')
@@ -3705,18 +4015,44 @@ def sfz_spec(sfz_path, root, name, program, license):
             layer['envelope'] = env
         if groups[k] in parent:
             layer['exclusive_class'] = classes[find(groups[k])]
-        if mode == 'one_shot':
-            notes.append(f'{where}: one_shot plays as the note is held (SF2 has no one-shot mode)')
-        layers.append(layer)
+        one_shot += mode == 'one_shot'
+        if track == 1 and not amps:  # (at 100 % SF2's own curve is SFZ's)
+            layers.append(layer)
+            continue
+        fits = [_velocity_curve(*run, track, amps) for run in runs]
+        for run, (fields, level, *_) in zip(runs, fits):
+            gain = layer.get('gain', 1.0) * 10 ** (level / 20)
+            layers.append({**layer, 'velocity': {'default': list(run)}, **fields, 'gain': gain})
+        for offs, which in ((rising, False), (falling, True)):  # (a region may have runs of both)
+            if any(falls is which for *_, falls in fits):
+                offs.append(max(off for *_, off, falls in fits if falls is which))
+    several = lambda n: f'{n} region{"s" * (n > 1)}'
+    notes += [f'{several(left_out[why])} left out {words}' for why, words in NOT_STARTED.items() if left_out[why]]
+    if rising and max(rising) >= 0.05:
+        notes.append(
+            f'velocity curves (amp_veltrack, amp_velcurve_N) of {several(len(rising))}: within {max(rising):.1f} dB of them where built as a curve'
+        )
+    if falling:
+        notes.append(
+            f"{several(len(falling))} louder as the note is softer (amp_veltrack below 0, amp_velcurve_N): played at one level there, within {max(falling):.1f} dB of the SFZ's"
+        )
+    if unlooped:
+        notes.append(
+            f'{several(unlooped)} with loop_start or loop_end, no loop_mode and no loop in the sample: played unlooped, as SFZ has it'
+        )
+    if one_shot:
+        notes.append(
+            f'{several(one_shot)} with loop_mode=one_shot: played as the note is held (SF2 has no one-shot mode)'
+        )
+    if switches:
+        notes.append(
+            f'no sw_default: the articulation of key switch {pressed}, the lowest, is taken (the instrument plays none until one is pressed)'
+        )
     if not layers:
-        raise ValueError(f'{file} holds no region that plays')
+        raise ValueError('; '.join([f'{file} holds no region that plays as a key is pressed', *notes]))
     for (kind, a, b, c, d), n in sorted(splits.items()):
         notes.append(
-            f'{n} region{"s" * (n > 1)} of {kind} {a}-{b} play {kind} {c}-{d}: each crossfade is a split at its middle (SF2 has no crossfade)'
-        )
-    if silent:
-        notes.append(
-            f'{len(silent)} region{"s" * (len(silent) > 1)} with end=-1, which do not play, left out (one that cuts others by group and off_by no longer does)'
+            f'{several(n)} of {kind} {a}-{b} play {kind} {c}-{d}: each crossfade is a split at its middle (SF2 has no crossfade)'
         )
     spec = {
         'name': name,
@@ -3724,7 +4060,12 @@ def sfz_spec(sfz_path, root, name, program, license):
         'copyright': latin1(license),
         'presets': [{'name': name, 'program': program, 'level_reference': 'preset', 'layers': layers}],
     }
-    return spec, {'not_used': parsed['not_used'], 'approximated': notes}
+    # what was judged above is used, and the <control>'s set_ccN of each controller asked about; one past MIDI's 127 is not
+    read = {op for r in parsed['regions'] for op in r}
+    judged = {op for op in read if not (m := re.search(r'(?:cc|curve_)(\d+)$', op)) or int(m[1]) < 128}
+    judged |= {f'set_cc{m[1]}' for op in judged if (m := re.search(r'cc(\d+)$', op)) and int(m[1]) in set_cc}
+    unused = {op: n for op, n in parsed['not_used']['opcodes'].items() if op not in judged}
+    return spec, {'not_used': parsed['not_used'] | {'opcodes': unused}, 'approximated': notes}
 
 
 def main():
@@ -3846,15 +4187,12 @@ def main():
             license=args.license, sfz_spec=spec, sfz_not_used=left['not_used'], sfz_approximated=left['approximated']
         )
         save_json(args.receipt, receipt, new=True)
-        unused = {**left['not_used']['headers'], **left['not_used']['opcodes']}
+        zones = len(spec['presets'][0]['layers'])  # (a region its velocity curve silences in between makes two)
         print(
             files.joined(
                 [
-                    f'Built {args.output}: preset {args.name!r} at program {args.program}, {len(spec["presets"][0]["layers"])} regions.',
-                    ('Not used (the receipt lists them): ' + ', '.join(f'{k} ({n})' for k, n in sorted(unused.items())))
-                    if unused
-                    else 'Every header and opcode was used.',
-                    *left['approximated'],
+                    f'Built {args.output}: preset {args.name!r} at program {args.program}, {zones} zone{"s" * (zones > 1)}.',
+                    *sfz_lines(receipt),
                     licence_lines(args.license, args.receipt),
                 ]
             )

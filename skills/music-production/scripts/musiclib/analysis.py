@@ -225,15 +225,18 @@ def log_log_slope(mono, rate=RATE, block=256):
 STEEPER_THAN_GENRE = 0.3
 
 
-def published_genre(p):
+def published_genre(p, played=None):
     """The published spectrum measurement that governs the piece's mix axis (style-maps.json, `published_mix`): the
     governing entry's own, else its family's.  None without a style, or where the entry or family has none (an entry
-    may set {"slope": null, "why_none": ...})."""
+    may set {"slope": null, "why_none": ...}).  A plugin's measurement is taken only from the version the render played:
+    `played`, the render's report.plugins (0.18), names it, and none played where it marks the plugin `unavailable`; a
+    render before 0.18 played its pin."""
     from . import plugins, styles
 
     reg = styles.registry()
     try:
-        entry = styles.governing(styles.parse(p.get('style'), reg), 'mix')
+        # a plugin's entry these maps do not hold is read for its form (plugins.parse_style) and checked below
+        entry = styles.governing(plugins.parse_style(p.get('style')), 'mix')
     except ValueError:
         # a plugin's entry that this command's maps do not hold (a render read as data): the mix axis is read
         # from the entry that governs it alone, where the maps hold that one; another axis's borrowed entry does not take
@@ -245,7 +248,7 @@ def published_genre(p):
         entry = borrow.get('mix', raw.get('primary')) if isinstance(borrow, dict) else None
         if not isinstance(entry, str) or entry not in reg['styles']:
             return None
-    if entry is None:
+    if entry is None or entry not in reg['styles']:
         return None
     spec = reg['styles'][entry]
     if 'published_mix' in spec:
@@ -261,6 +264,12 @@ def published_genre(p):
             plugins.current(),
             (p.get('plugins') or {}).get(q[0]) if isinstance(p.get('plugins'), dict) else None,
         )
+        if isinstance(played, dict):  # the report names the version that played, the pinned one or another
+            row = played.get(q[0])
+            # a row marked unavailable lists the version enabled then, which could not be used and played nothing: its
+            # reference is no measure of this render (re-enabling a dependency later gave a render made without the
+            # plugin its genre)
+            pin = row.get('enabled') if isinstance(row, dict) and not row.get('unavailable') else None
         held = snap.plugins.get(q[0]) if snap is not None else None
         if (
             held is None
@@ -566,13 +575,24 @@ def doublings(p, lo, hi, share=0.6, leads=(), clock=None):
     parts of role melody where one plays there (a verse tune on two horns read 8.6 dB under a trumpet that only answers it).
     One of them that holds a note across [lo, hi) sounds there, though it starts nothing, by the note as played where
     `clock` is given (a gate carries it past what is written, or ends it before); doubling is still read by onsets."""
+    from . import clips
+
     leads = {leads} if isinstance(leads, str) else set(leads or ())
-    plays = lambda t: any(lo <= n['on'] < hi for n in t['notes'])
+    heard = lambda t: clips.sounding(t, clock or Clock(p), lo, hi).sure
+    # a part that plays audio files plays and sounds where its clips do (a held recording included); it starts no
+    # note, so it is never read as doubling one
+    plays = lambda t: heard(t) if clips.audio_part(t) else any(lo <= n['on'] < hi for n in t['notes'])
     if clock is None:
-        sounds = lambda t: any(n['on'] < hi and n['on'] + n['duration'] > lo for n in t['notes'])
+        sounds = lambda t: (
+            heard(t) if clips.audio_part(t) else any(n['on'] < hi and n['on'] + n['duration'] > lo for n in t['notes'])
+        )
     else:
         start, stop = clock.seconds(lo), clock.seconds(hi)
-        sounds = lambda t: any(n['start_seconds'] < stop and n['end_seconds'] > start for n in sounded(t, clock))
+        sounds = lambda t: (
+            heard(t)
+            if clips.audio_part(t)
+            else any(n['start_seconds'] < stop and n['end_seconds'] > start for n in sounded(t, clock))
+        )
     melody = [t for t in p['tracks'] if t['id'] in leads and sounds(t)] or [
         t for t in p['tracks'] if t.get('role') == 'melody' and plays(t)
     ]
@@ -628,7 +648,8 @@ MARGIN_DB = {'bass': 3, 'countermelody': 3}
 def balance(p, levels, group):
     """Non-melody parts within MARGIN_DB (6 dB by default) of the loudest melody-group stem, loudest first."""
     roles = {t['id']: t.get('role') for t in p['tracks']}
-    drums = {t['id'] for t in p['tracks'] if t.get('drums')}
+    recorded_kit = lambda t: t['engine'] == 'clips' and t.get('role') == 'drums'  # (its `drums` may be left out)
+    drums = {t['id'] for t in p['tracks'] if t.get('drums') or recorded_kit(t)}
     lead = max((levels[t] for t in group if t in levels and levels[t] > -90), default=None)
     out = []
     if lead is None:
@@ -665,7 +686,16 @@ def region_names(sections, bar_spans):
 
 def analyze(render_dir, bar_spans=(), reference=None):
     """`bar_spans`: (name, first bar, last bar), 1-based and inclusive, measured like the sections.  `reference`:
-    (name, measures) from load_reference."""
+    (name, measures) from load_reference.  A part that plays audio files is read by the spans the render saved
+    (clip_spans.json): no clip file is opened."""
+    from . import clips
+
+    with clips.reading(None, saved=clips.saved_spans(render_dir)):
+        return _analyze(render_dir, bar_spans, reference)
+
+
+def _analyze(render_dir, bar_spans=(), reference=None):
+    """analyze, inside its reading of the render's clip spans."""
     render_dir = Path(render_dir)
     # a folder that is no render is named as such, as compare names it (it stopped on a missing file)
     if not render_dir.is_dir():  # (a round folder is taken to its render/ by the command, studio.render_folder)
@@ -815,7 +845,7 @@ def analyze(render_dir, bar_spans=(), reference=None):
             '2017): check the bass and pads against the cymbals and leads, and compare with a reference of the '
             'genre (--reference).'
         )
-    genre = published_genre(p)
+    genre = published_genre(p, report.get('plugins') if 'plugins' in report else None)
     if genre is not None and here['tonal_balance']['slope_log_log_100hz_10khz'] is not None:
         mine = here['tonal_balance']['slope_log_log_100hz_10khz']
         genre = {**genre, 'master_slope': mine, 'difference': round(mine - genre['slope'], 3)}

@@ -312,8 +312,8 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
     fetch(entry, item['hosts'], archive, offline)
     target = runtime / ident
     staging = runtime / '.staging' / secrets.token_hex(8)
-    staging.mkdir()
     try:
+        staging.mkdir()
         extract(archive, entry['extract'], staging)
         binary = staging / Path(*entry['executable'].split('/'))
         if not files.regular_file(binary) or _sha(binary) != entry['executable_sha256']:
@@ -330,10 +330,9 @@ def install(ident, runtime, config, output, yes=False, archive_cache=None, offli
                 )
         else:
             # the extracted folder becomes the item's folder whole (the member's own top folder kept inside it)
-            os.rename(staging, target)
+            files.move_new(staging, target)
     finally:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        files.remove_tree(staging)
     receipt = runtime / '.receipts' / f'{ident}.json'
     record = {
         'kind': 'music-skill trusted install',

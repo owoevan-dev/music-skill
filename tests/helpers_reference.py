@@ -32,6 +32,14 @@ MODULES = {
         '([development-and-groove.md](development-and-groove.md)).'
     ),
     'harmony': 'Chord symbols as `song.harmony` and `review` read them.',
+    'plugins': (
+        "A plugin's function a composition script calls, where the user enabled its code ([plugins.md](plugins.md)); the "
+        "module's other names are the plugin interface's own working parts."
+    ),
+    'clips': (
+        "A clip of an audio file for a part that plays audio files ([schema-sounds.md](schema-sounds.md)); the module's "
+        "other names are the engine's own working parts."
+    ),
     'blocks': (
         "A drum groove, a bass line or an accompaniment as notes to start from, from the piece's own settings and "
         'seed ([building-blocks.md](building-blocks.md)).'
@@ -61,6 +69,8 @@ HELPERS = {
         'name',
     ],
     'expression': ['apply', 'swell'],
+    'plugins': ['call'],
+    'clips': ['clip'],
     'voicing': ['voice_lead', 'chord_tones', 'GivenUp'],
     'harmony': ['parse'],
     'blocks': [
@@ -68,6 +78,7 @@ HELPERS = {
         'drums',
         'bass',
         'accompaniment',
+        'pattern',
         'candidates',
         'add',
         'slides',
@@ -93,6 +104,9 @@ INTERNAL = {
     'harmony': {'timeline', 'chord_at'},
     'blocks': {'statistics'},
 }
+# Modules of which the pages give a few names only: their other public names are the module's own working parts (the
+# plugin interface's registry, validators and readers), never called by a composition script.
+FEW = {'plugins', 'clips'}
 # The values the helpers' arguments take, given by name in the docstrings.
 VALUES = {
     'harmony': [
@@ -188,7 +202,10 @@ def cells(value):
 
 
 # The pages: what every script calls on the first, the blocks (the largest module, called by some pieces) on their own.
-PAGES = {'compose-helpers.md': ['builder', 'expression', 'voicing', 'harmony'], 'compose-helpers-blocks.md': ['blocks']}
+PAGES = {
+    'compose-helpers.md': ['builder', 'expression', 'voicing', 'harmony', 'plugins', 'clips'],
+    'compose-helpers-blocks.md': ['blocks'],
+}
 # the pages whose docstrings cite a work (builder.py: the guardrail at the moment of writing)
 CITING = ('compose-helpers.md',)
 TITLES = {
@@ -211,7 +228,7 @@ def pages(skill=SKILL):
         lines = [TITLES[page], '']
         if page == 'compose-helpers.md':
             lines += [
-                'The helpers of `musiclib.builder`, `expression`, `voicing` and `harmony`: each call with every argument and its '
+                'The helpers of `musiclib.builder`, `expression`, `voicing` and `harmony`, `plugins.call` and `clips.clip`: each call with every argument and its '
                 'default, and what its docstring says. Read the helper you are about to call. A script imports them as '
                 "`from musiclib.builder import Song` or `from musiclib import expression`, with the skill's `scripts` folder on "
                 'its path, as the script `studio.py start` writes does. `musiclib.blocks` (a drum groove, a bass line or an '
@@ -283,6 +300,9 @@ def unlisted(skill=SKILL):
     problems = []
     for module, names in HELPERS.items():
         public = set(public_names(module_tree(skill, module)))
+        if module in FEW:  # the names given must be there; the rest are the module's own
+            problems += [f'{module}.{n}: listed, and not in the module' for n in sorted(set(names) - public)]
+            continue
         listed = set(names) | INTERNAL[module]
         problems += [
             f'{module}.{n}: public, and neither on a page nor declared a working part' for n in sorted(public - listed)

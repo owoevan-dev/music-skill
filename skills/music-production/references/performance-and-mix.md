@@ -8,7 +8,7 @@ Contents: [Tested baseline and its boundaries](#tested-baseline-and-its-boundari
 
 ## Tested baseline and its boundaries
 
-The pinned baseline is FluidSynth 2.6.3, FFmpeg 9.0.2 and the MuseScore MS Basic SF3 on Windows x64. Linux and macOS use the system FluidSynth and FFmpeg (6.0 or newer); the selfcheck there runs in CI, and results from other binary versions can differ slightly in samples. The engine imports NumPy only; it needs no DAW, account, plugin GUI or audio library.
+The pinned baseline is FluidSynth 2.6.4, FFmpeg 9.0.2 and the MuseScore MS Basic SF3 on Windows x64. Linux and macOS use the system FluidSynth and FFmpeg (6.0 or newer); the selfcheck there runs in CI, and results from other binary versions can differ slightly in samples. The engine imports NumPy only; it needs no DAW, account, plugin GUI or audio library.
 
 Controlled probes of the default bank: velocity changes the MS Basic piano's sound and level; CC64 at 64 or above is a sustain switch, with no continuous half-pedalling; string CC11 mainly changes gain, with no multisampled dynamic crossfade or sampled legato. Do not present a volume swell as bowing realism. A preset that renders notes is not certified for every register or articulation: for an essential instrument, render a short range, velocity and CC probe before writing the piece around it.
 
@@ -74,7 +74,7 @@ A project with `"performance": {"version": 2}` (what `studio.py start` writes fr
   - Where the line would leave the copy invalid (two strikes of one key two ticks apart played on one tick, a piece of 30 minutes made longer), it is withdrawn and `effective.json` says why.
   - No tempo point is written: the score's MIDI and a Surge part's synced parameters keep the written tempo, while the composition MIDI, the audio, `analyze` and the piano roll follow the line.
 - **Swells on sustained parts** (`swells`): a part on a sustained preset (not a spiccato, pizzicato, staccato or marcato one, nor a struck or plucked instrument) whose program has two or more recorded dynamics in its bank moves through them as its velocities rise and fall, as a sample library's long articulations take their dynamics along the mod wheel: its `performance.dynamics` becomes the curve of its performed velocities, each note on one recorded take (`dynamics_mode` "take"), its level and tone following the curve. Not where the part writes its own dynamics, CC1 or crossfade legato, plays reversed, has a `key_map` or is played by string.
-- **The piano** (`piano`): a part on a piano preset (by its name in its bank: the default bank's Grand Piano to FM Electric Piano, programs 0-5, vcsl's Grand Steinway B, the Osiris pianos, the Upright Piano, the TX81Z FM pianos; never a program number on another bank) is pedalled as the method books' legato pedal: the pedal lifts at each change of chord symbol in `harmony` (or, with no harmony, of the part's lowest note) and goes down again 60 ms later (at the next note, where that comes sooner), up when its last key is released as played (a gate shortens it) and in a section on the grid, never pressed on or after such a section's first beat; not where the part writes its own CC64.
+- **The piano** (`piano`): a part on a piano preset (by its name in its bank: the default bank's Grand Piano to FM Electric Piano, programs 0-5, vcsl's Grand Steinway B, the Osiris pianos, the Upright Piano, the TX81Z FM pianos, and in this skill's own bank `piano_salamander` the Salamander Grand; never a program number on another bank) is pedalled as the method books' legato pedal: the pedal lifts at each change of chord symbol in `harmony` (or, with no harmony, of the part's lowest note) and goes down again 60 ms later (at the next note, where that comes sooner), up when its last key is released as played (a gate shortens it) and in a section on the grid, never pressed on or after such a section's first beat; not where the part writes its own CC64.
   - In a melody or lead part the top note of each chord gains 8 velocity steps times the piece's depth over the others, unless they already differ by 8.
   - The 60 ms and the 8 steps are this skill's choice.
 - **The drums** (`drums`): on a drum machine or a kit that follows the General MIDI drum map (the default bank's Standard, Room, Power, Electronic, TR-808, Jazz and Brush kits), the backbeat sits a hair behind the beat: snares on beats 2 and 4 4 ms late in rock and pop in 4/4, 8 ms on beat 3 in half-time rock, 3 ms in funk; and in rock and pop the off-beat closed hi-hats sit 10 velocity steps under the others where a section's hats share one velocity (accents you wrote stay).
@@ -105,33 +105,33 @@ Use pan to separate parts while keeping a stable centre: the most prominent part
 
 ## A bright pop piano
 
-Measured here: the same figure (a C5–E5–G5 chord and eighths up to C6) on every piano in the banks, with its spectral
-centroid and the share of its energy above 2 kHz. The recording chosen and the touch changed the brightness more than EQ
-did. The table is what each recording measured, not a choice among them: the piano to use is the Steinway
-([piano-and-chamber.md](piano-and-chamber.md)), for what the brighter recordings carry beside their brightness, and the
-touch and the equalizer below are how it is made brighter.
+Measured here (0.18, every row by one program): the same figure (a C5–E5–G5 chord and eighths up to C6) on every piano in
+the banks, with its spectral centroid and the share of its energy above 2 kHz. The table is what each recording measured,
+not a choice among them: the piano to use is the Salamander ([piano-and-chamber.md](piano-and-chamber.md)), and the touch
+and the equalizer below are how it is made brighter.
 
 | Piano | Centroid at velocity 110 | Above 2 kHz | Velocity 50 → 110 |
 |---|---|---|---|
-| FM piano (`vcsl_keys` 0:4, an electric piano) | 2253 Hz | 36% | 993 → 2253 Hz |
-| Upright (`vsco_colors` 0:0) | 959 Hz | 7.6% | 709 → 959 Hz |
-| Upright Yamaha (`vcsl_keys` 0:3) | 936 Hz | 6.7% | 713 → 936 Hz |
-| Grand Kawai (`vcsl_keys` 0:1) | 820 Hz | 2.7% | 676 → 820 Hz |
-| GM Bright Acoustic, Acoustic Grand (default 0:1, 0:0) | 762, 721 Hz | 0.8%, 0.3% | small |
-| Grand Steinway B (`vcsl` 0:0) | 747 Hz | 1.1% | 707 → 747 Hz |
-| Osiris, dampers down or pedal (`piano_osiris`) | 627–643 Hz | 0% | small |
+| FM piano (`vcsl_keys` 0:4, an electric piano) | 2263 Hz | 40% | 972 → 2263 Hz |
+| Grand Steinway B (`vcsl` 0:0) | 845 Hz | 3.8% | 695 → 845 Hz |
+| Grand Kawai (`vcsl_keys` 0:1) | 773 Hz | 2.9% | 663 → 773 Hz |
+| Upright (`vsco_colors` 0:0) | 764 Hz | 2.3% | 673 → 764 Hz |
+| GM Bright Acoustic, Acoustic Grand (default 0:1, 0:0) | 752, 706 Hz | 2.0%, 1.2% | 703 → 752, 649 → 706 Hz |
+| Upright Yamaha (`vcsl_keys` 0:3) | 745 Hz | 2.0% | 665 → 745 Hz |
+| Salamander Grand (`piano_salamander` 0:0) | 719 Hz | 1.8% | 678 → 719 Hz |
+| Upright Knight (`vcsl_keys` 1:3) | 685 Hz | 0.7% | 613 → 685 Hz |
+| Osiris, pedal or dampers down (`piano_osiris`) | 620, 611 Hz | 0% | 593 → 620, 553 → 611 Hz |
 
-- **The recording.** The Kawai is the brightest grand and grows brighter with velocity across its four dynamics; the
-  uprights are brighter still; Osiris is the darkest.
-- **The touch.** The banks' brighter layers sound at higher velocities: from velocity 80 to 110 the Kawai's centroid
-  rose 51 Hz.
-- **EQ.** On the Kawai at velocity 110, −2 dB at 300 Hz (the boxy, muddy region) with +1.5 dB at 1.6 kHz and +2.5 dB
-  at 4 kHz (`mix.eq` [[300, -2], [1600, 1.5], [4000, 2.5]]) raised the centroid 77 Hz, about 9%. A further +3 dB at
-  12 kHz added 5 Hz: a piano has little energy that high (0.1% above 5 kHz), and Mike Senior found such a boost
-  brought out the hammers' hardness. His pop-piano treatment in Sound On Sound used two broad 1 dB moves, a cut at
-  255 Hz and a lift at 1.6 kHz, and a cut of a couple of dB in the 200–400 Hz "danger zone".
-- **Compression** evens the part (4:1 gave his melodic hook a "more chiming" quality) but lowered the centroid a
-  little here: set it for evenness, not brightness.
+- **The touch.** A harder blow is brighter: from velocity 80 to 110 the Salamander's centroid rose 23 Hz, the Kawai's 48,
+  the Steinway's 94.
+- **EQ.** On the Salamander at velocity 110, −2 dB at 300 Hz (the boxy, muddy region) with +1.5 dB at 1.6 kHz and +2.5 dB
+  at 4 kHz (`mix.eq` [[300, -2], [1600, 1.5], [4000, 2.5]]) raised the centroid 46 Hz, about 6%, twice what 30 steps of
+  velocity did, and the share above 2 kHz from 1.8 to 3.0%. A further +3 dB at 12 kHz added 2 Hz: a piano has little energy
+  that high (0.02% above 5 kHz), and Mike Senior found such a boost brought out the hammers' hardness. His pop-piano
+  treatment in Sound On Sound used two broad 1 dB moves, a cut at 255 Hz and a lift at 1.6 kHz, and a cut of a couple of dB
+  in the 200–400 Hz "danger zone".
+- **Compression** evens the part (4:1 gave his melodic hook a "more chiming" quality) but moved the centroid by 1% here: set
+  it for evenness, not brightness.
 - The master chain adds its own presence and air (3.2 kHz, 10 kHz shelf) to the whole mix.
 
 ## Brightness and air

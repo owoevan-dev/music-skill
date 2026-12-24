@@ -10,14 +10,19 @@ Tape's degrade, the spring reverb's chaos and knock, the noise waveforms, the co
 stem's receipt (`varies`).  A chain that does not render the same to the sample each time it runs (the table's `repeat`:
 `varies`, or `rounding` where Tape's start differs below -120 dBFS) runs once for the part's audio into it: its output is
 kept in the part's cache entry, where the headphone version and later renders take it again until that audio or the chain
-changes, so that a varying part is one take.  Every chain processes 4 s of silence before the part, so that what the plugin smooths or settles has settled (Tape's start differs
-per process until it has), part one's thirteen types 4 blocks, as before, so
-that their modulation stands where it did at the first note.  The host's report is checked against the chain asked (the type,
-the algorithm, every control and the value it shows): a report that does otherwise is a failed run, never a receipt.  A chain
-runs after the part's noise gate, EQ,
-effects and compressor, before its width and static pan (render.process_stem); after it the host removes any DC offset
-(a first-order high-pass at 5 Hz), and the part is brought back to the level it entered the chain at, so that the chain
-itself leaves the part's level as it found it (the receipt says by how much the chain had changed it).  Where Surge XT Effects is not installed
+changes, so that a varying part is one take.
+
+Before the part each effect processes silence: 4 s where it smooths or settles what it is set to (Tape's start differs per
+process until it has), 4 blocks in the other types of 0.11's first part, so that their modulation stands where it did at the
+first note.  The delay is one of these and settles too (its time glides from the type's own 250 ms to the one set, which moved
+the first repeat): for those 4 s its modulation stands at no depth and one turn a second, so that it ends where it began,
+and it then runs as set for the 4 blocks (the table's `preroll_s` and `preroll_with`).
+
+The host's report is checked against the chain asked (the type, the algorithm, every control and the value it shows): a
+report that does otherwise is a failed run, never a receipt.  A chain runs after the part's noise gate, EQ, effects and
+compressor, before its width and static pan (render.process_stem); after it the host removes any DC offset (a first-order
+high-pass at 5 Hz), and the part is brought back to the level it entered the chain at, so that the chain itself leaves the
+part's level as it found it (the receipt says by how much the chain had changed it).  Where Surge XT Effects is not installed
 or its files do not match their hashes, the part plays without its chain, and the stem's receipt, the render's report and its
 printed summary say so; this is apart from a Surge instrument part's own fallback preset.  Nothing here runs GPL code: the
 host is a separate program that exchanges files.
@@ -130,20 +135,20 @@ def host_chain(track):
                 }
             )
             continue
-        params = {}
-        for name, p in spec['params'].items():
-            value = given.get(name, p['default'])
-            params[p['plugin']] = value if 'values' in p else {'unit': p['unit'], 'value': float(value)}
+        asked = lambda p, value: value if 'values' in p else {'unit': p['unit'], 'value': float(value)}
+        params = {p['plugin']: asked(p, given.get(name, p['default'])) for name, p in spec['params'].items()}
         for plugin_name, fixed in spec.get('fixed', {}).items():
             params[plugin_name] = fixed
-        out.append(
-            {
-                'type': spec['surge'],
-                'type_raw': spec['raw'],
-                'params': params,
-                **({'preroll_s': spec['preroll_s']} if spec.get('preroll_s') else {}),
+        out.append({'type': spec['surge'], 'type_raw': spec['raw'], 'params': params})
+        if spec.get('preroll_s'):
+            out[-1]['preroll_s'] = spec['preroll_s']
+        if spec.get('preroll_with'):
+            meanwhile = {
+                p['plugin']: asked(p, spec['preroll_with'][n])
+                for n, p in spec['params'].items()
+                if n in spec['preroll_with']
             }
-        )
+            out[-1]['preroll_with'] = meanwhile
     return out
 
 

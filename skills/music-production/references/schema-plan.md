@@ -63,6 +63,7 @@ Every field is optional and a section may be left out: the plan holds what you c
 - `harmony` is `faster`, `slower` or `same` against the section before (chord changes a bar, as the review's glance counts them).
 - `dynamics` is `louder`, `softer` or `same` against the section before (the mean written velocity of every note begun in the section, all its parts together; 3 counts; levels and automation of the mix are not read);
 - `dynamics` may also be `builds` or `fades` (values of `dynamics`, not fields of their own), read within the section alone, a first one too: the mean written velocity of the notes begun in its last quarter (in beats) against its first quarter's, 3 counting either way, and a quarter without notes leaves it unread.
+- No velocity and no register is read from a recording: where a part that plays audio files sounds in what `dynamics` compares, and for its own `register`, the commitment is neither kept nor asked about (`unread` in score_review.json says why); nor is one that hangs on whether a recording whose file does not tell its length still sounds there.
 - A plan section's `feel` (version 2), `"grid"` or `"free"`, keeps the section on the grid or plays it a little more freely (performance-and-mix.md, The performance by default).
 - Its `intensity`, a number from 0 to 1, is how intense you plan the section to be: a round sets the planned arc beside the level its render measures in each section (`arc` in round.json), as a description, never a question.
 - `identity` and `differs` are your words and are compared with nothing; the high point's `means` are shown and judged by nothing, since a high point need not be more parts or more notes.
@@ -103,7 +104,9 @@ Optional `harmony`, `decisions`, `authorship` and `revision_history` retain comp
 
 ## `plugins`
 
-Optional `plugins` (0.14) records the version of each plugin the project's references name (a style entry, a synth part's `synth.preset` written `<plugin>:<name>`): `{"<name>": {"version": "0.1.0", "manifest_sha256": "<64 hex>", "source": "<repository URL>", "commit": "<40 hex or null>"}}` (a plugin added from a local folder has `null` for both: its manifest's SHA-256 pins it, and no folder of the machine is written into the project).
+Optional `plugins` (0.14) records the version of each plugin the project's references name (a style entry, a synth part's `synth.preset` written `<plugin>:<name>`): `{"<name>": {"version": "0.1.0", "manifest_sha256": "<64 hex>", "source": "<repository URL>", "commit": "<40 hex or null>", "folder": "<its folder in the repository, where it was taken from one>", "kept": {...}}}` (a plugin added from a local folder has `null` for both: its manifest's SHA-256 pins it, and no folder of the machine is written into the project).
 
-- A composition script declares it with `song.pin(...)`; `validate` refuses a plugin reference without one, and a command whose configuration enables another version stops and names both ([plugins.md](plugins.md)).
+- A composition script declares it with `song.pin(...)`; `validate` refuses a plugin reference without one ([plugins.md](plugins.md#projects-record-their-plugins)).
+- `kept` (0.18): `{"synth_presets": {"<preset>": {...}}}`, the patch of each of the plugin's presets the project names, as the pinned version gives it, each checked as a synth patch; `Song.save` with a configuration, `start` and `plugin pin` write it.
+- A command whose configuration enables another version reads it, with a warning naming both; where the plugin is missing or not usable, a style entry is read for its form (the checks it governs not asked) and a preset part plays its kept patch, with a warning; `validate` prints such a warning, `review` and `render` keep it, and `profile` and `export-midi` go on without one. A preset part with no kept patch stops the command ([plugins.md](plugins.md#projects-record-their-plugins)).
 - A pin is data: it installs and enables nothing.

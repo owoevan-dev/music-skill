@@ -1,7 +1,7 @@
 """A part's synthesis file at one tempo, for FluidSynth.
 
 FluidSynth's player counts its place in whole ticks and whole milliseconds, and at every tempo event it starts counting
-afresh from that place (fluid_midi.c, 2.6.3: fluid_player_callback and fluid_player_update_tempo), so each event leaves a
+afresh from that place (fluid_midi.c, 2.6.4: fluid_player_callback and fluid_player_update_tempo), so each event leaves a
 small rounding behind and the roundings add up.  Measured (the projects of four examples with a part added): under tempo
 lines of 857 to 1,656 points a part ended 18 to 35 ms ahead of the clock or 11 ms behind it, while the parts the skill
 places itself (the drum machine, the synthesizers, Surge XT) keep to the clock within a millisecond.  So a sampled and a

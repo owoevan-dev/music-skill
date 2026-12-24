@@ -33,13 +33,13 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 |---|---|
 | 從需求一路做到母帶的完整流程 | 輸入一句話就直接生成音訊的工具 |
 | 每個音都能改的專案檔，以及 MIDI 和分軌 | 會唱歌、會寫歌詞的工具（目前只做器樂） |
-| 每首曲子的樂譜都會檢查、混音都會量測，軟體本身也有約 300 項自動測試 | 會跟你說「這首很好聽」的東西：好不好聽，要人聽了才算 |
+| 每首曲子的樂譜都會檢查、混音都會量測，軟體本身也有超過 350 項自動測試 | 會跟你說「這首很好聽」的東西：好不好聽，要人聽了才算 |
 | 可以用插件、VST3、SFZ 擴充的平台 | 只能用內建音色的封閉工具 |
 
 ## 它能做什麼
 
 - **作曲**：鋼琴、管弦樂、搖滾、爵士、電子、lo-fi、遊戲和動漫配樂，各有對應的寫法指南。最長 30 分鐘、64 個聲部，可以換拍號、改速度。每首曲子都從隨機抽出的十二個詞開始：agent 把這些詞和你的需求連成一個場景，用它決定你沒說到的部分，所以同一個需求做兩次，出來的曲子也會比較不像。你也可以自己給詞，或乾脆不要。
-- **音色**：31 套取樣音色庫（鋼琴、管弦樂、樂團、世界樂器……）、內建的合成器和鼓機，還有 Surge XT 和它的 3,008 個音色。0.14 起，也能接上你自己的 VST3 樂器和效果器，或直接演奏 SFZ 音色庫。
+- **音色**：32 套取樣音色庫（鋼琴、管弦樂、樂團、世界樂器……）、內建的合成器和鼓機，還有 Surge XT 和它的 3,008 個音色。0.14 起，也能接上你自己的 VST3 樂器和效果器，或直接演奏 SFZ 音色庫；0.18 起，還能把你自己的錄音和音效放進曲子裡。
 - **演奏**：不是機器那種死板的節奏。每個樂手在時間和力度上都會有起伏，和弦裡的音不會同時按下，主旋律可以圓滑奏，吉他可以推弦。
 - **混音與母帶**：匯流排、殘響、側鏈、跟著速度走的延遲、濾波掃頻，Surge XT 的效果和其中 75 種 Airwindows 演算法都能用，最後依你設定的目標響度做母帶。
 - **檢查**：`review` 抓樂譜的問題（刺耳的音程、平行五八度、和計畫對不上的地方），`analyze` 量響度和頻譜，`compare` 告訴你兩版之間到底改了哪裡。
@@ -49,15 +49,15 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 從這一版開始，music-skill 不再只是一套固定的工具，而是可以長出更多東西的平台。
 
-- **自製插件**：曲風包、合成器音色包、處理工具都能做成插件，放在你自己的 GitHub 庫，別人一行指令就能裝。想再進一步，也可以做會執行程式的插件，例如把渲染結果做成影片。做法在 [plugins.md](skills/music-production/references/plugins.md)，範本在 [plugin-example](skills/music-production/references/plugin-example/)。
+- **自製插件**：曲風包、合成器和 Surge XT 的音色、音色庫的下載配方、現成的編制、節奏型和處理工具都能做成插件，放在你自己的 GitHub 庫，別人一行指令就能裝。想再進一步，也可以做會執行程式的插件：例如把渲染結果做成影片的指令；0.18 起，還可以是幫忙寫音符的函式、檢查樂譜時多問的問題，或是樂器和效果器。做法在 [plugins.md](skills/music-production/references/plugins.md)，範本在 [plugin-example](skills/music-production/references/plugin-example/)。
 - **接上你自己的 VST3**（目前只在 Windows 上實測過）：手上的 VST3 合成器和效果器可以接進來試。agent 聽不到聲音，所以會先跑一次相容性檢查，量出有沒有不發聲的音、是不是差了一個八度、彎音範圍對不對，再交給 `review` 把關。見 [setup.md](skills/music-production/references/setup.md#vst3-instruments)。
 - **SFZ 音色庫**：網路上有很多免費的 SFZ 鋼琴和管弦樂音色，透過 sfizz 就能直接演奏。見 [setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)。
 
 安全也有顧到：skill 會要求 agent 只在你開口時才安裝或啟用插件；版本是固定的，每個檔案都會核對雜湊；會執行程式的插件裝好後是關的，要用 `--code` 啟用才會跑。不過它一跑起來就是用你自己的權限，沒有沙盒隔離，所以只裝你信得過的作者做的插件。
 
-插件介面（第 1 版）在 1.0 之前還屬實驗性質，之後可能會調整，到 1.0 才會固定下來。
+插件介面（第 1 版）會跟著 skill 一起調整：每次改了什麼、插件作者要跟著改什麼，都寫在[更新紀錄](CHANGELOG.md)。沒有用到插件的曲子，不管你裝了哪些插件，渲染結果都一樣。
 
-> **題外話**：維護者原本只打算做到 0.6～0.8 就推出 1.0，結果每次一個版本還沒做完，就又冒出新想法，就這樣一路做到了 0.17。會支援自製插件，也是因為維護者手上還有一大堆點子：全塞進 music-skill 的話，大概要做到 0.30 以上，而且會變得太臃腫，所以先把擴充的空間留好，之後可以各自獨立做。有興趣的話，也歡迎做自己喜歡的插件；等 music-skill 更穩定之後，接受 Pull Request 的範圍也會逐步放寬（目前的範圍見 [CONTRIBUTING.md](CONTRIBUTING.md)）。
+> **題外話**：維護者原本只打算做到 0.6～0.8 就推出 1.0，結果每次一個版本還沒做完，就又冒出新想法，就這樣一路做到了 0.18。會支援自製插件，也是因為維護者手上還有一大堆點子：全塞進 music-skill 的話，大概要做到 0.30 以上，而且會變得太臃腫，所以先把擴充的空間留好，之後可以各自獨立做。有興趣的話，也歡迎做自己喜歡的插件；等 music-skill 更穩定之後，接受 Pull Request 的範圍也會逐步放寬（目前的範圍見 [CONTRIBUTING.md](CONTRIBUTING.md)）。
 
 ## 模型很重要
 
@@ -96,7 +96,7 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
    /plugin install music-skill@music-skill
    ```
 
-   Codex CLI：`codex plugin marketplace add owoevan-dev/music-skill`，再 `codex plugin add music-skill@music-skill`。其他 agent：`npx skills add owoevan-dev/music-skill`。
+   Codex CLI：`codex plugin marketplace add owoevan-dev/music-skill`，再 `codex plugin add music-skill@music-skill`。其他 agent：`npx skills add owoevan-dev/music-skill`。Codex 的模型目前不肯自己寫音符，見[在哪裡跑](#install)。
 2. 請 agent 幫你裝渲染工具和音色庫。它會照[安裝](#install)一節的指令做：大約下載 4 GB，在我們的測試電腦上，之後約五分鐘就裝好。
 3. 用平常的話點一首曲子：
 
@@ -164,7 +164,7 @@ MIDI 檔帶著音符和演奏指令，但沒有聲音：聽起來如何，要看
 <details>
 <summary><b>安裝</b></summary>
 
-**在哪裡跑。** 在你自己的電腦上，透過能執行指令的 agent 使用；Claude Code 和 Codex 都測過。安裝時要連一次網，之後會留著它的資料夾給下次用，大小從約 1 GB 到裝滿所有音色庫的約 12 GB。claude.ai 的對話和 Cowork 還沒測過；離線、或每次對話都會重設的沙盒沒辦法保留安裝。
+**在哪裡跑。** 在你自己的電腦上，透過能執行指令的 agent 使用，在 Claude Code 測過。在 Codex 裡裝得起來，指令也能跑，但我們在 2026 年 12 月 24 日試的四個模型都不肯自己寫音符，要人改用 OpenAI 的 Sound 插件，所以目前沒辦法在那裡做新曲子。我們同一天也試過，下面這些在 Codex 裡還是能做：改一首現成曲子的音量和樂器再重新渲染，以及幫一段錄音混音、做母帶。安裝時要連一次網，之後會留著它的資料夾給下次用，大小從約 1 GB 到裝齊所有音色庫的約 15 GB。claude.ai 的對話和 Cowork 還沒測過；離線或每次對話都會重設的沙盒，沒辦法保留已安裝的環境。
 
 **Claude Code**
 
@@ -218,15 +218,15 @@ python skills/music-production/scripts/bootstrap.py --system --runtime <folder>/
 
 macOS 上 Homebrew 的 `ffmpeg` 沒辦法輸出遊戲循環的 Ogg 版本（`loop.ogg`）。需要的話請執行 `brew install ffmpeg-full`，並在 bootstrap 指令加上 `--ffmpeg "$(brew --prefix ffmpeg-full)/bin/ffmpeg"`。
 
-接著下載音色庫（本專案建好的版本）：三十一個全裝約下載 3.6 GB、安裝後約 8 GB；除非加上 `--delete-sources`，下載的檔案會留在 runtime 資料夾，所以請預留約 12 GB。`--only orchestra`、`band`、`world` 或 `examples`（範例曲用到的）可以只裝一組，也能直接寫音色庫名稱（`--only vcsl,rusty`）；專案用到還沒裝的音色庫時，會停下來告訴你安裝指令。加上 `--from-source` 會改從各發布者的原始取樣自己建；加上 `--tier lite` 則改裝精簡版（以 Ogg Vorbis 壓縮，三十一個總共下載約 1.6 GB、安裝後約 1 GB；FreePats 的六套在安裝時才轉成精簡版，用 Linux、macOS 系統的 FFmpeg 可能轉不出鎖定的版本，那時會維持完整版），是為了省空間的有損版本，預設仍是完整版。
+接著下載音色庫（本專案建好的版本）：三十二個全裝約下載 4 GB、安裝後約 10 GB；除非加上 `--delete-sources`，下載的檔案會留在 runtime 資料夾，所以請預留約 14 GB。`--only orchestra`、`band`、`world` 或 `examples`（範例曲用到的）可以只裝一組，也能直接寫音色庫名稱（`--only vcsl,rusty`）；專案用到還沒裝的音色庫時，會停下來告訴你安裝指令。加上 `--from-source` 會改從各發布者的原始取樣自己建；加上 `--tier lite` 則改裝精簡版（以 Ogg Vorbis 壓縮，三十二個總共下載約 1.7 GB、安裝後約 1.2 GB；FreePats 的六套在安裝時才轉成精簡版，用 Linux、macOS 系統的 FFmpeg 可能轉不出鎖定的版本，那時會維持完整版），是為了省空間的有損版本，預設仍是完整版。
 
 ```
 python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/local-config.json --runtime <folder>/.runtime --output <folder>/local-config.studio.json
 ```
 
-不需要 GPU、帳號或音訊模型。所有檔案都從發布者或本專案自己的 release 下載，並用鎖定的 SHA-256 核對。
+不需要 GPU、帳號或音訊模型。安裝程式下載的工具和音色庫都來自發布者或本專案自己的 release，下載後會核對鎖定的雜湊值。
 
-**它執行什麼、下載什麼、傳送什麼**：skill 執行的是它的 Python 腳本、FluidSynth、FFmpeg，以及有安裝時的 Surge XT，全部在你的電腦上跑，渲染不用連網；你另外加入的話，還有你在設定檔中指定的 VST3 外掛和 `sfizz_render`，以及你允許執行程式的插件（`plugin enable --code`）的指令，它們以你的權限執行。skill 自己的下載程式只從 github.com 和 GitHub 的下載主機（api.github.com、raw.githubusercontent.com、objects.githubusercontent.com、release-assets.githubusercontent.com，以及插件壓縮檔所在的 codeload.github.com：skill 會要求 agent 只在你開口時才用 `plugin add` 下載插件、用 `install` 下載可信任清單上的項目）下載工具和音色庫，從 PyPI 的檔案主機（files.pythonhosted.org）下載 Surge XT 用的 pedalboard wheel；只有從原始錄音建置音色庫時，才會連到愛荷華大學的 theremin.music.uiowa.edu。它會拒絕轉址到其他主機。安裝程式會以鎖定的大小和 SHA-256 核對 pedalboard 的 wheel，再讓 pip 離線安裝這個檔案；NumPy 透過 pip 下載，除非你替 pip 設定了其他套件索引，否則來自 PyPI。它不傳送任何東西：沒有遙測、沒有帳號、不上傳（[PRIVACY.md](PRIVACY.md)）。
+**它執行什麼、下載什麼、傳送什麼**：skill 執行的是它的 Python 腳本、FluidSynth、FFmpeg，以及有安裝時的 Surge XT，全部在你的電腦上跑，渲染不用連網；你另外加入的話，還有你在設定檔中指定的 VST3 外掛和 `sfizz_render`，以及你允許執行程式的插件（`plugin enable --code`）的程式：它的指令，還有 0.18 起的函式、檢查問題、樂器和效果器；這些都以你的權限執行。skill 自己的下載程式只從 github.com 和 GitHub 的下載主機（api.github.com、raw.githubusercontent.com、objects.githubusercontent.com、release-assets.githubusercontent.com，以及插件壓縮檔所在的 codeload.github.com：skill 會要求 agent 只在你開口時才用 `plugin add` 下載插件、用 `install` 下載可信任清單上的項目）下載工具和音色庫，從 PyPI 的檔案主機（files.pythonhosted.org）下載 Surge XT 用的 pedalboard wheel；只有從原始錄音建置音色庫時，才會連到愛荷華大學的 theremin.music.uiowa.edu。它會拒絕轉址到其他主機。唯一的例外是插件的音色庫：`plugin fetch` 只在你開口時，從配方指定的主機（作者自己的網站）下載，並接受它透過 HTTPS 轉往的主機，每一個都會列出。安裝程式會以鎖定的大小和 SHA-256 核對 pedalboard 的 wheel，再讓 pip 離線安裝這個檔案；NumPy 透過 pip 下載，除非你替 pip 設定了其他套件索引，否則來自 PyPI。它不傳送任何東西：沒有遙測、沒有帳號、不上傳（[PRIVACY.md](PRIVACY.md)）。
 
 </details>
 
@@ -262,21 +262,21 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 | 樂器 | 音色庫 | 授權 |
 |---|---|---|
-| 鋼琴與鍵盤 | VCSL（Versilian Studios）的 Steinway B、Kawai 平台鋼琴、直立鋼琴、大鍵琴、Yamaha TX81Z FM 音色和管風琴；Versilian Studios 和 Karoryfer Samples 的 Osiris Piano，分別錄了踩與不踩延音踏板的版本 | CC0 |
+| 鋼琴與鍵盤 | Alexander Holm 的 [Salamander Grand Piano V3](https://rytmenpinne.wordpress.com/sounds-and-such/salamander-grandpiano/)，以十六種力度錄下的 Yamaha C5，取自 sfzinstruments 專案的 [FLAC 版](https://github.com/sfzinstruments/SalamanderGrandPiano)，由本專案修剪、調齊音量，錄到腳步聲與碰撞聲的地方也做了修補；VCSL（Versilian Studios）的 Steinway B、Kawai 平台鋼琴、直立鋼琴、大鍵琴、Yamaha TX81Z FM 音色和管風琴；Versilian Studios 和 Karoryfer Samples 的 Osiris Piano，分別錄了踩與不踩延音踏板的版本 | CC0；Salamander：作者於 2022 年聲明為公有領域，之前是 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | 管弦樂 | VSCO 2 Community Edition（Versilian Studios）的弦樂（含分部、震音與撥奏）、銅管、長號、低音號、低音提琴、木管、短笛和鐘琴；VCSL 的豎琴、木槌類打擊樂、管鐘、定音鼓和管弦打擊樂；愛荷華大學電子音樂工作室的法國號、低音長號、單簧管、長笛、獨奏弦樂和打擊樂 | CC0；愛荷華：可自由用於任何用途，沒有限制 |
 | 樂團 | FreePats FSBS 電吉他（兩種破音、一種乾淨音色，以及拾音器直錄）；Bass YR 撥片與指彈貝斯，取樣由 Andrea Biasior 錄製；Karoryfer Samples 的 Big Rusty Drums、五弦貝斯、撥奏低音提琴、弧頂爵士吉他、上低音薩克斯風和低音號；Karoryfer Lecolds 與 bigcat instruments 的獨奏大提琴；愛荷華大學電子音樂工作室的尼龍弦古典吉他 | CC0；愛荷華：可自由用於任何用途，沒有限制 |
 | 獨奏與世界樂器 | VCSL 的次中音薩克斯風、saxello、直笛、陶笛、口琴、民謠豎琴、越南箏（đàn tranh）、psaltery（撥弦齊特琴）、卡林巴、巴拉風和世界打擊樂；二胡；次中音鋼鼓；人聲「啊」 | CC0；鋼鼓：Unlicense |
 | 合成器 | 內建的合成器與鼓機；Surge XT 和它的 3,008 個原廠與第三方音色（其中五十個經量測挑選）、Surge XT Effects，選用、預設安裝 | 內建：MIT；Surge XT 與 Surge XT Effects：GPL-3.0-or-later，由獨立的 GPL 程式執行 |
 | 其他樂器 | MuseScore MS Basic | MIT |
 
-錄音音色庫都是 CC0、可以自由用於任何用途（愛荷華大學的錄音），或已經捐給公有領域（鋼鼓），用它們做的音樂不用署名。Surge XT 和 Surge XT Effects 是 GPL-3.0-or-later，只在本專案獨立的 GPL 程式裡執行（`surge_host.py`、`surgefx_host.py`，當成 VST3 外掛用時則是一般宿主程式 `vst3_host.py`）；GPL 規範的是程式本身，不是它們演奏出來的音樂。MS Basic 是其他聲部退而使用的 General MIDI 音色庫，採用 MIT：複製或改作這個音色庫時要保留它的聲明，用它演奏的音樂同樣不用署名。你自己加的音色庫、VST3 和 SFZ 保留它們各自的授權。來源和我們對各項授權的解讀列在 [THIRD_PARTY.md](THIRD_PARTY.md)。
+安裝程式提供的錄音音色庫，有的是 CC0，有的可以自由用於任何用途（愛荷華大學的錄音），有的由作者聲明為公有領域（Salamander 鋼琴和鋼鼓）；照我們的理解，用它們做的音樂都不用署名。Surge XT 和 Surge XT Effects 是 GPL-3.0-or-later，只在本專案獨立的 GPL 程式裡執行（`surge_host.py`、`surgefx_host.py`，當成 VST3 外掛用時則是一般宿主程式 `vst3_host.py`）；GPL 規範的是程式本身，不是它們演奏出來的音樂。MS Basic 是其他聲部備用的 General MIDI 音色庫，採用 MIT：複製或改作這個音色庫時要保留它的聲明，用它演奏的音樂同樣不用署名。你自己加的音色庫、VST3 和 SFZ 仍適用它們各自的授權。來源和我們對各項授權的解讀列在 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
 </details>
 
 <details>
 <summary><b>效果如何</b></summary>
 
-`selfcheck.py` 共有 321 項檢查（沒有渲染設定時為 249 項），從 MIDI 來回轉換、壓縮檔安全，到實際渲染都有。舉例來說：測試曲只改一個音時，只有一個聲部重新合成，`compare` 也只在受影響的檔案裡、從那個音開始找到差異；響度量測對 BS.1770 的標準測試音讀出 −3.01 LUFS。CI 會在 Ubuntu、macOS 和 Windows 上跑這些檢查，包括實際渲染。
+`selfcheck.py` 共有 362 項檢查（沒有渲染設定時為 278 項），從 MIDI 來回轉換、壓縮檔安全，到實際渲染都有。舉例來說：測試曲只改一個音時，只有一個聲部重新合成，`compare` 也只在受影響的檔案裡、從那個音開始找到差異；響度量測對 BS.1770 的標準測試音讀出 −3.01 LUFS。CI 會在 Ubuntu、macOS 和 Windows 上跑這些檢查，包括實際渲染。
 
 不過音樂好不好聽是另一回事，只有實際聽了才知道。上面那九首曲子，就是這個 repo 最好的證據。
 
@@ -285,11 +285,11 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 <details>
 <summary><b>常見問題</b></summary>
 
-**做出來的音樂可以用在影片、遊戲或商業作品嗎？** 可以。skill 和它安裝的音色庫對你做出來的東西沒有任何要求，也都不需要署名。GPL 授權的程式（FFmpeg、Surge XT、Surge XT Effects）規範的是程式本身，不是經過它們處理的音樂。至於你對 agent 幫你寫的音樂有沒有著作權，要看你所在地的法律，以及你參與了多少。
+**做出來的音樂可以用在影片、遊戲或商業作品嗎？** 如果用的是標準安裝提供的工具和音色庫，就可以，也不必註明用了 music-skill 或它安裝的音色庫。你自己加入的錄音、樂器或插件，請看它們各自的條款，並附上它們要求的署名。專案裡如果有別人的檔案或預設音色，分享之前請先確認可以分享。FFmpeg、Surge XT 和 Surge XT Effects 的 GPL 授權規範的是程式本身，不是經過它們處理的音樂。至於你對 agent 幫你寫的音樂有沒有著作權，要看你所在地的法律，以及你參與了多少。
 
-**哪些 agent 可以用？** 能載入 Agent Skills、又能執行 Python 的都可以：Claude Code 和 Codex CLI（用 plugin 安裝），以及透過 `npx skills` 安裝的其他 agent。
+**哪些 agent 可以用？** 能載入 Agent Skills、能執行 Python、也會自己寫音符的都可以：Claude Code（用 plugin 安裝），以及其他 agent（用 `npx skills` 安裝）。Codex CLI 也能用 plugin 安裝，但它的模型目前不肯寫音符（見[在哪裡跑](#install)）。
 
-**需要網路或 GPU 嗎？** 只有安裝時需要網路，渲染在 CPU 上離線進行。skill 不會把你的專案檔傳給任何人；你的 agent 會把它讀到的內容送給它自己的模型。
+**需要網路或 GPU 嗎？** 不需要 GPU。只有安裝時，以及你之後要求下載東西（插件、音色庫）時需要網路；渲染在 CPU 上離線進行。skill 不會把你的專案檔傳給任何人；你的 agent 會把它讀到的內容送給它自己的模型。另外，你允許執行程式碼的插件和你加入的 VST3 外掛是獨立的程式，可能會自己連網。
 
 **可以用自己的樂器嗎？** 可以，而且方法不只一種：SF2 音色庫（`studio.py add-soundfont`）、你自己的 VST3 樂器和效果器（`studio.py add-vst3`）、SFZ 音色庫（透過 sfizz，`studio.py add-sfz`），或你自己錄的取樣（`soundbank.py folder` 一個指令就能做成音色庫）。自己加的東西保留它原本的授權，發表作品前記得確認。
 
@@ -336,4 +336,4 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 ## 授權
 
-本專案自己的程式碼與文件採用 [MIT](LICENSE) 授權（下面列出的三個宿主程式除外）；第三方資料、對它們的量測結果和引用的片段保留各自的條款，列在 [THIRD_PARTY.md](THIRD_PARTY.md)。範例的錄音與樂曲以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 釋出到公有領域。第三方工具和音色庫保留各自的授權，不包含在這個 repo 裡：工具從發布者下載，三十一個音色庫預設從本專案的 release 下載，其中二十五個以發布者的取樣建置，六個是 FreePats 的原檔重新打包。`skills/music-production/scripts/surge_host.py` 和 `surgefx_host.py` 採用 GPL-3.0-or-later，與它們執行的 Surge XT、Surge XT Effects 相同；執行你設定的 VST3 外掛的一般宿主程式 `vst3_host.py` 也是（載入它們的 pedalboard 是 GPL-3.0）。VST 是 Steinberg Media Technologies GmbH 的註冊商標。範例的圖是程式直接從各自的專案檔畫出來的，圖中文字用 Noto Sans TC（SIL Open Font License）；logo 的文字是將 Noto Serif TC（SIL Open Font License）轉成外框。
+本專案自己的程式碼與文件採用 [MIT](LICENSE) 授權（下面列出的三個宿主程式除外）；第三方資料、對它們的量測結果和引用的片段保留各自的條款，列在 [THIRD_PARTY.md](THIRD_PARTY.md)。範例的錄音與樂曲以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 釋出到公有領域。第三方工具和音色庫保留各自的授權，不包含在這個 repo 裡：工具從發布者下載，三十二個音色庫預設從本專案的 release 下載，其中二十六個以發布者的取樣建置，六個是 FreePats 的原檔重新打包。`skills/music-production/scripts/surge_host.py` 和 `surgefx_host.py` 採用 GPL-3.0-or-later，與它們執行的 Surge XT、Surge XT Effects 相同；執行你設定的 VST3 外掛的一般宿主程式 `vst3_host.py` 也是（載入它們的 pedalboard 是 GPL-3.0）。VST 是 Steinberg Media Technologies GmbH 的註冊商標。範例的圖是程式直接從各自的專案檔畫出來的，圖中文字用 Noto Sans TC（SIL Open Font License）；logo 的文字是將 Noto Serif TC（SIL Open Font License）轉成外框。

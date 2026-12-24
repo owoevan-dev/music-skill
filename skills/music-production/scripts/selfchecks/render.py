@@ -1133,6 +1133,12 @@ def draft_tail_note(S):
     quiet = rendering.tail_state(falling(20, -80))
     assert quiet['more_seconds_estimated'] is None and quiet['last_50ms_dbfs'] < -60, quiet
     assert rendering.tail_state(np.zeros((10, 2), dtype=np.float32))['more_seconds_estimated'] is None
+    # recordings that play on past the end are named, not a longer tail asked for
+    cut = rendering.tail_state(falling(20, -50), ['rec.clips[0] (rain.wav)', 'fx.clips[2] (sea.ogg)'])
+    named = summary.tail_line({'delivery_needs': ['tail_quiet'], 'tail': cut})
+    assert (
+        'Rec.clips[0] (rain.wav), fx.clips[2] (sea.ogg) still play where the file ends' in named and 'more' not in named
+    ), named
     told = summary.tail_line({'delivery_needs': ['tail_quiet'], 'tail': s})
     assert (
         'still sounds at its end' in told

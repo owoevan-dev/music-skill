@@ -124,7 +124,27 @@ class Roll:
         # one line each: a valid name or title holding a line break stopped Pillow's measure
         self.title = ' '.join(p['title'].split())
         self.parts = []
+        from . import clips
+
+        saved, recorded = clips.saved_spans(render), 0  # the clips' spans as the render saved them; no clip file opened
         for t in p['tracks']:
+            if clips.audio_part(
+                t
+            ):  # a part that plays audio files: its clips as spans, on a row of the lane of its own
+                recorded += 1
+                spans = sorted((a, b, -recorded) for a, b, _ in saved.get(t['id'], []))
+                self.parts.append(
+                    {
+                        'name': ' '.join((t.get('name') or t['id']).split()),
+                        'class': CLASS[bus_of(t)],
+                        'lane': True,
+                        'hits': False,
+                        'notes': spans,
+                        'starts': [x[0] for x in spans],
+                        'longest': max([LANE_HIT_S] + [e - s for s, e, _ in spans]),
+                    }
+                )
+                continue
             # a kit's hits are short marks in the lane; noise there sounds as long as it is written (a riser of
             # seconds was drawn and lit for 90 ms), and so does a kit played backwards, each
             # note a swell over its written span (a reversed crash was drawn as a hit)
@@ -461,22 +481,10 @@ def still(render, at, output, width=1280, height=720):
 
 
 def encoders(ffmpeg):
-    flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0
-    try:
-        out = subprocess.run(
-            [ffmpeg, '-hide_banner', '-encoders'],
-            capture_output=True,
-            text=True,
-            errors='replace',
-            stdin=subprocess.DEVNULL,
-            creationflags=flags,
-            timeout=30,
-        )
-    except subprocess.TimeoutExpired:  # not a TimeoutError: it went past the command's handler as a traceback
-        raise ValueError(
-            f'{ffmpeg} did not list its encoders within 30 seconds; check the FFmpeg the configuration names'
-        ) from None
-    return {line.split()[1] for line in out.stdout.splitlines() if len(line.split()) > 1 and line.startswith(' ')}
+    from . import audio
+
+    said = audio.asked(ffmpeg, '-encoders').splitlines()
+    return {line.split()[1] for line in said if len(line.split()) > 1 and line.startswith(' ')}
 
 
 def fit_size(encode, vbr, limit, tries=3):

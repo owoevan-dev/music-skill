@@ -238,6 +238,10 @@ keys, a pluck, a guitar or an organ. A slow pad never reaches its level on a sta
 and backbeat steps (empty with a `pattern`, which has them itself), `typical`. Keep it in the project's decisions. `musiclib.expression` (with `drift='time'`) adds
 the player's drift afterwards, and `review` reads the result as it reads every part.
 
+A block's notes begin at the piece's first bar. One for a passage further on is moved before it is added: the quarter
+notes of the bars before that passage go onto each note's `on`, `(bar - 1) * meter[0] * 4 / meter[1]` of them where the
+meter does not change.
+
 Under meters that change by bar (`clock.meters`), pass them to the block, `meters=project['clock']['meters']`, with
 `meter` the first bar's: it is made run by run, each run of one meter with that meter and laid from its first bar,
 so that every bar is as long as its meter. Each run is a block of its own: its phrases and fills count from its

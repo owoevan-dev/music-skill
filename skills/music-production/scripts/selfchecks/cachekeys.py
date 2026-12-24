@@ -11,6 +11,7 @@ import contextlib
 import copy
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -171,7 +172,8 @@ READS = {
     'characters': {'audio', 'codekey', 'files', 'layered', 'makeover', 'model', 'render', 'sf2', 'sms'},
     'sms': set(),
     'makeover': {'sms'},
-    'sf2': {'files'},
+    # (audio.asked, whether an FFmpeg lists libvorbis: a no ends the reading of a compressed sample, and nothing is kept)
+    'sf2': {'audio', 'files'},
     'surgefx': {'audio', 'codekey', 'files', 'model', 'played', 'surge'},
     'vst3': {'audio', 'codekey', 'files', 'midi', 'model', 'surge'},
     'audio': {'files', 'played', 'steady', 'vinyl'},
@@ -293,7 +295,7 @@ ONWARD = {'audio.level_of', 'audio.rms', 'audio.write_wav'}  # the part on its w
 
 def a_key_reads_the_code_and_not_the_words(S):
     work = S['work']
-    from musiclib import codekey
+    from musiclib import clips, codekey, plugengine
 
     one = lambda s: codekey.digest_of(s if isinstance(s, bytes) else s.encode('utf-8'))
     wrong = [w for w, a, b in ALIKE if one(a) != one(b)] + [w for w, a, b in UNLIKE if one(a) == one(b)]
@@ -310,6 +312,13 @@ def a_key_reads_the_code_and_not_the_words(S):
     first = codekey.code_digest(f)
     f.write_text('x = 2\n', encoding='utf-8')
     assert codekey.code_digest(f) == first == one('x = 1\n') and codekey.code_digest(str(f)) == first
+    # no module takes its own code by its bytes, or a comment would make again what it keys (a part that plays audio files
+    # and a plugin's instrument were)
+    assert clips.code() == codekey.code_digest(clips.__file__), 'clips.code reads the words'
+    assert plugengine.code() == codekey.code_digest(plugengine.__file__), 'plugengine.code reads the words'
+    modules = sorted(Path(codekey.__file__).parent.glob('*.py'))
+    by_bytes = [p.name for p in modules if re.search(r'__file__\)*\.read_bytes', p.read_text(encoding='utf-8'))]
+    assert len(modules) > 50 and not by_bytes, by_bytes
     return {'alike': len(ALIKE), 'unlike': len(UNLIKE)}
 
 

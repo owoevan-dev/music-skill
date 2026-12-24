@@ -12,7 +12,7 @@ own and are named with every difference they decide."""
 
 import statistics
 
-from . import views
+from . import clips, views
 from .model import Clock
 
 REGISTER_STEP = 2  # semitones the middle pitch of a part must move for `higher` or `lower` (ours)
@@ -168,6 +168,27 @@ def _velocity(p, lo, hi):
     return sum(out) / len(out) if out else None
 
 
+def _recorded(p, clock, *spans):
+    """Why the dynamics between these pairs of beats are not read, where a part that plays audio files sounds in one of
+    them, or may (its loudness is in no note: review's own comparison of the sections' energy is withheld there too), or
+    None."""
+    heard = {t['id']: [clips.sounding(t, clock, a, b) for a, b in spans] for t in p['tracks'] if clips.audio_part(t)}
+    parts = [part for part, rows in heard.items() if any(x.sure for x in rows)]
+    if not parts:
+        unsure = [part for part, rows in heard.items() if any(x.more for x in rows)]
+        return _untold(*unsure) if unsure else None
+    return f'{", ".join(parts)} play{"s" if len(parts) == 1 else ""} audio files there: no velocity is read from a recording'
+
+
+def _untold(*parts):
+    """Why a commitment that hangs on whether these parts still sound in a section is not read (views' `unsure`)."""
+    one = len(parts) == 1
+    return (
+        f'whether {", ".join(parts)} sound{"s" if one else ""} there is not known: the file of a clip begun before '
+        'does not tell how long it is (a trim on the clip would)'
+    )
+
+
 def compare(p, clock=None):
     """The plan read against the score, or None for a project without one:
 
@@ -177,10 +198,10 @@ def compare(p, clock=None):
     A commitment is one statement that can be read: the set of parts that sound, the part that leads, each part that
     answers, each part's register, the harmony's pace, the dynamics.  `kept` names those the score holds; `differs`
     lists the others as {'what', 'planned', 'found', 'text'}; `unread` those that cannot be read, with the reason (a
-    first section has no section before it; a project without `harmony` has no pace).  `what_differs` is the plan's
-    own sentence on the section, carried along and not compared.  Where a section names the part that `leads`,
-    `lead_top_line` describes that part's top line there (its median pitch; a description, never a commitment).
-    Where it names parts that carry the lead in turn (a list of spans), each span is a commitment
+    first section has no section before it; a project without `harmony` has no pace; a recording has no velocity).
+    `what_differs` is the plan's own sentence on the section, carried along and not compared.  Where a section names the
+    part that `leads`, `lead_top_line` describes that part's top line there (its median pitch; a description, never a
+    commitment).  Where it names parts that carry the lead in turn (a list of spans), each span is a commitment
     `leads <part> <section>.<n>`, kept where the part sounds in the span (an attack, or a note held into it), and
     `lead_spans` describes each: its id, part, written bounds, attacks and top-line median (unread where the part only
     holds a note there); a span that cannot be placed in its section is a difference that says why."""
@@ -265,7 +286,8 @@ def compare(p, clock=None):
             return f'{part} is not a part of the project' if part not in tracks else None
 
         if 'sounds' in entry:
-            planned, found = list(entry['sounds']), sorted(sounding)
+            unsure = sorted(x for x, r in sounding.items() if r.get('unsure'))
+            planned, found = list(entry['sounds']), sorted(x for x in sounding if x not in unsure)
             silent = [x for x in planned if x not in sounding]
             extra = [x for x in found if x not in planned]
             said = []
@@ -280,15 +302,18 @@ def compare(p, clock=None):
             rest = [f'planned to sound and silent: {", ".join(real)}'] * bool(real) + [
                 f'sounding and not in the plan: {", ".join(extra)}'
             ] * bool(extra)
-            settle(
-                'sounds',
-                not silent and not extra,
-                planned,
-                found,
-                '; '.join(said),
-                [x for x in silent if x not in tracks],
-                '; '.join(rest),
-            )
+            if unsure and not said:
+                row['unread'].append({'what': 'sounds', 'why': _untold(*unsure)})
+            else:
+                settle(
+                    'sounds',
+                    not said,
+                    planned,
+                    found,
+                    '; '.join(said),
+                    [x for x in silent if x not in tracks],
+                    '; '.join(rest),
+                )
         lead = entry.get('leads')
         if isinstance(lead, str) and lead in tracks:
             middle = _top_line_median(tracks[lead], lo, hi)
@@ -298,14 +323,19 @@ def compare(p, clock=None):
             ('answers', list(entry.get('answers') or [])),
         ):
             for part in parts:
+                if sounding.get(part, {}).get('unsure'):
+                    row['unread'].append({'what': f'{what} {part}', 'why': _untold(part)})
+                    continue
                 attacks = sounding.get(part, {}).get('attacks', 0)
+                # a recording held across the section: its own attacks are not read, so none is said to be missing
+                audio_held = bool(sounding.get(part, {}).get('audio') and sounding[part].get('held_in'))
                 verb = 'lead' if what == 'leads' else 'answer'
                 why = absent(part) or (
                     f'{part} only holds notes begun earlier' if part in sounding else f'{part} is silent'
                 )
                 settle(
                     f'{what} {part}',
-                    attacks > 0,
+                    attacks > 0 or audio_held,
                     part,
                     attacks,
                     f'{part} is planned to {verb} and has no attack in the section ({why})',
@@ -334,10 +364,22 @@ def compare(p, clock=None):
                     continue
                 a, b = x['beats']
                 notes = tracks[part]['notes']
-                attacks = sum(1 for n in notes if a - EPS <= n['on'] < b - EPS)
-                held = any(n['on'] < a - EPS and n['on'] + n['duration'] > a + EPS for n in notes)
-                described.update(attacks=attacks, median_pitch=_top_line_median(tracks[part], a, b))
-                if not attacks and held:
+                if clips.audio_part(
+                    tracks[part]
+                ):  # a clip starting in the span is an attack, one sounding across it held
+                    heard = clips.sounding(tracks[part], clock, a, b)
+                    attacks, held = len(heard.attacks), heard.held
+                    described.update(attacks=attacks, median_pitch=None)
+                    described.update({'at_least': True} if heard.more else {})
+                    described['median_unread'] = f'{part} plays audio files: no pitch is read from a recording'
+                    if heard.more and not heard.sure:
+                        row['unread'].append({'what': what, 'why': _untold(part)})
+                        continue
+                else:
+                    attacks = sum(1 for n in notes if a - EPS <= n['on'] < b - EPS)
+                    held = any(n['on'] < a - EPS and n['on'] + n['duration'] > a + EPS for n in notes)
+                    described.update(attacks=attacks, median_pitch=_top_line_median(tracks[part], a, b))
+                if not attacks and held and 'median_unread' not in described:
                     described['median_unread'] = f'{part} only holds a note begun before the span'
                 settle(
                     what,
@@ -350,6 +392,11 @@ def compare(p, clock=None):
             what = f'register {part} {word}'
             if absent(part):
                 settle(what, False, word, None, absent(part), [part])
+                continue
+            if clips.audio_part(tracks[part]):
+                row['unread'].append(
+                    {'what': what, 'why': f'{part} plays audio files: no register is read from a recording'}
+                )
                 continue
             here = _middle(tracks[part], lo, hi)
             earlier = None
@@ -395,7 +442,10 @@ def compare(p, clock=None):
                 # beats against those of its first
                 q = (hi - lo) / 4
                 first, last = _velocity(p, lo, lo + q), _velocity(p, hi - q, hi)
-                if first is None or last is None:
+                recorded = _recorded(p, clock, (lo, lo + q), (hi - q, hi))
+                if recorded:
+                    row['unread'].append({'what': what, 'why': recorded})
+                elif first is None or last is None:
                     row['unread'].append(
                         {'what': what, 'why': 'a quarter of the section without notes has no written dynamics'}
                     )
@@ -414,7 +464,10 @@ def compare(p, clock=None):
                 row['unread'].append({'what': what, 'why': 'the first section has none before it'})
             else:
                 here, earlier = _velocity(p, lo, hi), _velocity(p, span[before][1], span[before][2])
-                if here is None or earlier is None:
+                recorded = _recorded(p, clock, (lo, hi), (span[before][1], span[before][2]))
+                if recorded:
+                    row['unread'].append({'what': what, 'why': recorded})
+                elif here is None or earlier is None:
                     row['unread'].append({'what': what, 'why': 'a section without notes has no written dynamics'})
                 else:
                     moved = here - earlier
@@ -579,12 +632,13 @@ def describe(compared):
     unread = sum(len(s['unread']) for s in compared['sections'])
     hp = compared['high_point']
     line = (
-        f'Plan: the score holds {kept} of the {n} commitment{"s" if n != 1 else ""} the plan states'
+        f'Plan: the score holds {kept} of the {n} commitment{"s" if n != 1 else ""} '
+        + ('that can be read off it' if unread else 'the plan states')
         if n
         else 'Plan: it states no commitment that can be read off the score'
     )
     if unread:
-        line += f'; {unread} cannot be read'
+        line += f'; {unread} more cannot be' if n else f'; {unread} cannot be read'
     if hp and hp.get('section') and hp.get('means'):
         line += f'. High point: {hp["section"]}, by {hp["means"]} (shown, not judged)'
     return line + '.'

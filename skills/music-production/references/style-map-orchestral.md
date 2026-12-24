@@ -54,7 +54,7 @@ Tuneful, balanced phrases over a homophonic accompaniment, in forms that set key
 | `form` | sonata form, rondo, minuet and trio, theme and variations, the first-movement concerto form | UM 5.4.1; OMT, Sonata Form, Rondo |
 | `mix` | crescendos and decrescendos; contrasting dynamics and articulations | UM 5.4.1 |
 
-- **In this skill**: [orchestration.md](orchestration.md), VSCO 2 CE and Iowa strings and winds, the Steinway and the
+- **In this skill**: [orchestration.md](orchestration.md), VSCO 2 CE and Iowa strings and winds, the Salamander piano and the
   other pianos. `review` asks about parallel fifths and octaves, the rule of independent voices this style keeps
   (OMT, First-Species Counterpoint).
 - **Variants**: the string quartet; the solo sonata with piano.

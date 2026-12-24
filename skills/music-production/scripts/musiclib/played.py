@@ -12,15 +12,16 @@ from pathlib import Path
 TPQ = 960
 
 
-def save_json(path, value, new=False):
+def save_json(path, value, new=False, sync=None):
     """Write JSON whole (musiclib.files.staged): a reader never sees half a file, two writers never share a temporary
     file, and nothing already at a temporary name is written through.  With `new`, an output found free beforehand is
-    never put in the place of one that took the name meanwhile (files.publish_new)."""
+    never put in the place of one that took the name meanwhile (files.publish_new).  With `sync` (as `new` unless given)
+    its bytes are on the disk before it takes its name: a project saved over an earlier one asks for it."""
     from .files import write_json
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(path, value, new=new)
+    write_json(path, value, new=new, sync=sync)
 
 
 def digest(value):

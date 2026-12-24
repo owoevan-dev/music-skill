@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 import re
 import statistics
-from . import files, harmony
+from . import clips, files, harmony
 from .instruments import key_ranges, pairs
 from .model import Clock, TPQ, bend_curve, curve_at, kit_patch, performed, save_json, sounded, tick_of, validate
 
@@ -49,19 +49,27 @@ def tempo_range(p, entry, spec):
     """The piece's main tempo against the range its style entry's source gives (`tempo_bpm` in style-maps.json): the
     written tempo most notes start under, as a synced part follows it (surge.part_tempo).  In a closed range a half- or
     double-time reading inside it counts as inside (this project's reading: trap is programmed in half time, WP Trap
-    music); a range open at one end is read as written, as doubling would always reach it."""
+    music); a range open at one end is read as written, as doubling would always reach it.  The clip starts and loop
+    repeats of a part that plays audio files are attacks among them, each under the tempo it begins with; `unsure` where
+    another tempo may be the main one, as many of them there not being known (clips.attack_beats)."""
     from .surge import part_tempo
 
-    bpm = part_tempo(p, {'notes': [n for t in p['tracks'] for n in t['notes']]})
+    clock, tempo = Clock(p), sorted(p['clock']['tempo'])
+    heard = [clips.attack_beats(t, clock, [b for b, _ in tempo]) for t in p['tracks'] if clips.audio_part(t)]
+    starts = [{'on': a} for beats, _ in heard for a in beats]
+    bpm = part_tempo(p, {'notes': [n for t in p['tracks'] for n in t['notes']] + starts})
     lo, hi = spec['range']
     inside = lambda x: (lo is None or x >= lo) and (hi is None or x <= hi)
     readings = (bpm, bpm * 2, bpm / 2) if lo is not None and hi is not None else (bpm,)
+    ends = [b for b, _ in tempo[1:]] + [math.inf]
+    others = {v for _, more in heard for a, b in more for (at, v), end in zip(tempo, ends) if at < b and a < end}
     return {
         'entry': entry,
         'bpm': bpm,
         'range': [lo, hi],
         'source': spec['source'],
         'inside': any(inside(x) for x in readings),
+        **({'unsure': True} if others - {bpm} else {}),
     }
 
 
@@ -151,9 +159,8 @@ def unpitched(t):
     if t['engine'] == 'surge':
         from . import surge
 
-        return 'no clear pitch' in (
-            (surge.catalog().get(str((t.get('surge') or {}).get('preset', ''))) or {}).get('flags') or ()
-        )
+        # the catalog's row, or a plugin's own patch's as it was measured (surge.row)
+        return 'no clear pitch' in ((surge.row(str((t.get('surge') or {}).get('preset', ''))) or {}).get('flags') or ())
     if t['engine'] == 'synth':
         from .synth import patch_of
 
@@ -1175,6 +1182,19 @@ def _arrival(name):
     return not n.startswith('pre') and any(w in n for w in ARRIVALS)
 
 
+def _clip_bar_contents(t, clock):
+    """{bar: what a part that plays audio files sounds in it}: each clip span there by its file's hash, its offset from
+    the bar's start and its edits (clips.content), and the bar's meter; two recordings, or one at another offset, are
+    never alike."""
+    out = {}
+    for b in range(clock.bar_index(clock.total_beats - 1e-9) + 1):
+        lo, hi = clock.bar_beat(b), clock.bar_beat(b + 1)
+        c = clips.content(t, clock, lo, hi)
+        if c:
+            out[b] = (tuple(clock.meter_of(b)),) + c
+    return out
+
+
 def _bar_contents(t, clock):
     """{bar: the part's written notes in it as (position, pitch, length)}; performance (velocity, timing) left out, so
     a bar changes only when its notes do.  With `clock.meters` a bar's contents carry its meter too: bars of two meters
@@ -1194,14 +1214,25 @@ def _bar_contents(t, clock):
 
 
 def _energy(p, clock):
-    """Per section: written notes per bar, the parts that play, the mean performed velocity."""
+    """Per section: written notes per bar, the parts that play, the mean performed velocity; `audio`, the parts that
+    play audio files sounding there (by their clips' spans: among the parts, with no notes or velocity added);
+    `audio_unsure`, those of them that may, a clip's file not telling how long it is."""
     rows = []
     for s in p['sections']:
         lo, hi = clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])
         parts = []
+        audio, unsure = [], []
         count = 0
         vel = []
         for t in p['tracks']:
+            if clips.audio_part(t):
+                heard = clips.sounding(t, clock, lo, hi)
+                if heard.sure:
+                    parts.append(t['id'])
+                    audio.append(t['id'])
+                elif heard.more:
+                    unsure.append(t['id'])
+                continue
             notes = [n for n in t['notes'] if lo <= n['on'] < hi]
             if notes:
                 parts.append(t['id'])
@@ -1214,6 +1245,8 @@ def _energy(p, clock):
                 'notes_per_bar': round(count / max(s['bars'], 1), 2),
                 'parts': parts,
                 'mean_velocity': round(statistics.mean(vel), 1) if vel else 0,
+                **({'audio': audio} if audio else {}),
+                **({'audio_unsure': unsure} if unsure else {}),
             }
         )
     return rows
@@ -1294,10 +1327,15 @@ def repetition(
     within 3.  Moderate novelty is liked best (Chmiel and Schubert 2017): questions, not faults.  The numbers are ours,
     set on the project's early pieces (style-maps.json); a style's map entry may give its own."""
     bars = p['clock']['bars']
-    contents = {t['id']: _bar_contents(t, clock) for t in p['tracks'] if t['notes']}
+    # a part that plays audio files by what it sounds in each bar (its clips' files, offsets and edits)
+    contents = {
+        t['id']: _clip_bar_contents(t, clock) if clips.audio_part(t) else _bar_contents(t, clock)
+        for t in p['tracks']
+        if t['notes'] or clips.audio_part(t)
+    }
     found = []
     for t in p['tracks']:
-        if not t['notes']:
+        if t['id'] not in contents:
             continue
         bc = contents[t['id']]
         best = (0, 0, 0)
@@ -1310,7 +1348,7 @@ def repetition(
                     e += 1
                 if e - b > best[0]:
                     best = (e - b, b, period)
-        perc = unpitched(t)
+        perc = unpitched(t) or (clips.audio_part(t) and t.get('role') == 'drums')  # a recorded kit
         if best[0] >= (percussion_loop_bars if perc else pitched_loop_bars):
             found.append(
                 {
@@ -1420,7 +1458,9 @@ def repetition(
             + (len(b['parts']) < len(a['parts']))
             + (b['mean_velocity'] < a['mean_velocity'])
         )
-        if _arrival(b['section']) and not _arrival(a['section']) and lower >= lower_measures:
+        # where a part that plays audio files sounds, or may, energy is not compared from notes and velocity alone
+        heard = any(x.get(k) for x in (a, b) for k in ('audio', 'audio_unsure'))
+        if _arrival(b['section']) and not _arrival(a['section']) and lower >= lower_measures and not heard:
             weak.append(
                 {
                     'section': b['section'],
@@ -1431,7 +1471,8 @@ def repetition(
                 }
             )
         if (
-            a['notes_per_bar']
+            not heard
+            and a['notes_per_bar']
             and set(a['parts']) == set(b['parts'])
             and abs(b['notes_per_bar'] / a['notes_per_bar'] - 1) < density_share
             and abs(b['mean_velocity'] - a['mean_velocity']) < velocity
@@ -1537,6 +1578,9 @@ def _attack_kinds_by_bar(onsets, end, clock):
     return out
 
 
+LINE_ROLES = ('melody', 'countermelody', 'harmony', 'rhythm', 'bass', 'texture')  # the parts whose pushes are read
+
+
 def stiffness(p, clock, block_share=0.9, min_chords=8):
     """Where the parts move as blocks: chord parts (three or more pitch classes, power chords left out) that strike and
     release at least `block_share` of their chords together, the voices never moving apart, when the chords are held
@@ -1545,13 +1589,35 @@ def stiffness(p, clock, block_share=0.9, min_chords=8):
     share of its attacks that are syncopated (the last attack before a stronger position that is itself left without an
     attack, held over or rested: Longuet-Higgins and Lee 1984; in 6/8, 9/8 and 12/8 the beats are dotted, _meter) and of those that anticipate a downbeat or half-bar by
     an eighth or less, the push of pop, rock and J-pop (Tan, Lustig and Temperley 2019).  Medium syncopation is the most
-    groove-inducing (Witek et al. 2014); none at all in melody and accompaniment is asked about, as a question of style."""
+    groove-inducing (Witek et al. 2014); none at all in melody and accompaniment is asked about, as a question of style.
+    A part that plays audio files gives its clip starts and loop repeats as attacks (`audio`): one that anticipates a
+    downbeat or half-bar is a push; a recording's own attacks are not read, so where one of a line role sounds, no
+    pushes anywhere is not said."""
     bpb = clock.beats_per_bar
     blocks = []
     parts = {}
     end = p['clock']['bars'] * bpb if clock.uniform else clock.total_beats
     meter = _meter(p)
+    heard_lines = False
+    # the downbeats and the half-bars, on which an attack within a hair before them falls
+    strong = [
+        clock.bar_beat(b) + x for b in range(p['clock']['bars']) for x in (0, _meter_of(clock.meter_of(b))[1] or 0)
+    ]
     for t in p['tracks']:
+        if clips.audio_part(t):
+            beats, more = clips.attack_beats(t, clock, sorted(set(strong)))
+            starts = sorted({round(a, 4) for a in beats if a < end - 1e-9})
+            if starts:
+                push = sum(1 for _, _, q in attack_kinds(starts, bpb, meter, end, clock) if q)
+                parts[t['id']] = {
+                    'role': t.get('role'),
+                    'attacks': len(starts),
+                    'downbeat_pushes_pct': round(100 * push / len(starts), 1),
+                    'audio': True,
+                    **({'at_least': True} if more else {}),  # (a loop's repeats, its file not telling its length)
+                }
+            heard_lines = heard_lines or bool((beats or more) and t.get('role') in LINE_ROLES)
+            continue
         if not t['notes'] or unpitched(t):
             continue
         by_on = defaultdict(list)
@@ -1584,10 +1650,8 @@ def stiffness(p, clock, block_share=0.9, min_chords=8):
             'syncopated_pct': round(100 * sync / len(onsets), 1),
             'downbeat_pushes_pct': round(100 * push / len(onsets), 1),
         }
-    lines = [
-        v for v in parts.values() if v['role'] in ('melody', 'countermelody', 'harmony', 'rhythm', 'bass', 'texture')
-    ]
-    no_push = bool(lines) and all(v['downbeat_pushes_pct'] == 0 for v in lines)
+    lines = [v for v in parts.values() if v['role'] in LINE_ROLES]
+    no_push = bool(lines) and all(v['downbeat_pushes_pct'] == 0 for v in lines) and not heard_lines
     return {'block_chord_parts': blocks, 'parts': parts, 'no_pushes_anywhere': no_push}
 
 
@@ -1622,11 +1686,16 @@ def _verse_like(name):
 def _witness_parts(p, config=None):
     """The witnesses of an arrival: [(part, None)] for each bass part (its bars read as attack positions, its pitches
     ignored) and [(part, roles)] for each kit whose roles are known (kits.roles: a drum machine, or a kit on the trusted
-    General MIDI list where the configuration says which bank it plays); any other kit is no witness."""
+    General MIDI list where the configuration says which bank it plays); any other kit is no witness.  A bass that plays
+    audio files witnesses by its clip starts; a recorded kit is no witness (its drums' roles are not known)."""
     from . import audio, kits
 
     out = []
     for t in p['tracks']:
+        if clips.audio_part(t):
+            if t.get('role') == 'bass':
+                out.append((t, None))
+            continue
         if not t['notes']:
             continue
         if t.get('role') == 'bass' and not unpitched(t):
@@ -1647,15 +1716,28 @@ def _witness_parts(p, config=None):
 def _witness_moves(t, roles, first, second, clock):
     """Whether a witness changes between two sections: the commonest bar of each (the bass's attack positions, or the
     kit's (role, position) pairs, on profile's grid) differs, and each takes at least half its section's bars.  A part
-    absent from either section, or without such a bar, says nothing (False)."""
+    absent from either section, or without such a bar, says nothing (False).  A bass that plays audio files: its clip
+    starts and loop repeats as its attack positions, each in the bar it begins with; where not all of them in the two
+    sections are known it may change (True), and nothing is asked that rests on its not changing."""
     from .profile import tick
+
+    starts = None
+    if clips.audio_part(t):
+        bars = clock.bar_index(clock.total_beats - 1e-9) + 1
+        beats, more = clips.attack_beats(t, clock, [clock.bar_beat(b) for b in range(bars)])
+        edges = [(clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])) for s in (first, second)]
+        if any(a < hi and b > lo for a, b in more for lo, hi in edges):
+            return True
+        starts = [{'on': a} for a in beats]
 
     def commonest(s):
         bars = []
         for b in range(s['start_bar'], s['start_bar'] + s['bars']):
             lo, hi = clock.bar_beat(b), clock.bar_beat(b + 1)
             here = [
-                n for n in t['notes'] if lo - 1e-9 <= n['on'] < hi - 1e-9 and (roles is None or n['pitch'] in roles)
+                n
+                for n in (t['notes'] if starts is None else starts)
+                if lo - 1e-9 <= n['on'] < hi - 1e-9 and (roles is None or n['pitch'] in roles)
             ]
             bars.append(
                 frozenset(
@@ -1894,8 +1976,10 @@ def outside_keys(st):
     )
 
 
-# The acoustic pianos of the banks other than the Steinway grand (vcsl 0:0), by bank, bank number and program; 'default'
-# is a SoundFont part that names no bank, on the General MIDI bank every installation has.
+# The pianos every piano part is played on, the first that is installed: by bank, each at 0:0.
+MAIN_PIANOS = {'piano_salamander': 'Salamander grand', 'vcsl': 'Steinway grand'}
+# The acoustic pianos of the banks other than those two, by bank, bank number and program; 'default' is a SoundFont part that
+# names no bank, on the General MIDI bank every installation has.
 OTHER_PIANOS = {
     ('piano_osiris', 0, 0): 'the Osiris piano',
     ('piano_osiris', 1, 0): 'the Osiris piano recorded with the pedal held',
@@ -1922,16 +2006,18 @@ def identifier(kind, *names):
     return qid
 
 
+def ours(font):
+    """Whether a configured bank, by its entry, is one of the project's builds: its `version` says `build b...`, as
+    fetch_soundbanks.py and soundbank.py write it, and it lists no `presets`, as an entry of add-soundfont always does,
+    whatever version it was given."""
+    return isinstance(font, dict) and str(font.get('version', '')).startswith('build b') and 'presets' not in font
+
+
 def own_banks(config):
     """The names of a configuration's banks that are the project's own, whose presets are known: a named bank that is
-    one of the project's builds (its `version` says `build b...`, as fetch_soundbanks.py and soundbank.py write it),
-    and 'default' where the default bank is the one the setup installs (runtime-lock.json), a General MIDI bank.  A
-    bank someone configured themselves may hold anything at any program."""
-    names = {
-        name
-        for name, e in (config.get('soundfonts') or {}).items()
-        if isinstance(e, dict) and str(e.get('version', '')).startswith('build b')
-    }
+    one of the project's builds (`ours`), and 'default' where the default bank is the one the setup installs
+    (runtime-lock.json), a General MIDI bank.  A bank someone configured themselves may hold anything at any program."""
+    names = {name for name, e in (config.get('soundfonts') or {}).items() if ours(e)}
     lock = Path(__file__).resolve().parents[2] / 'references' / 'runtime-lock.json'
     try:
         pinned = {
@@ -1948,14 +2034,15 @@ def own_banks(config):
 
 
 def piano_choice(p, installed):
-    """A question for each piano part played on another piano than the Steinway grand, where `installed` (the names of
-    the configured banks) has the Steinway's bank: [(identifier, text)].  The Steinway is the piano for every piano
-    part (piano-and-chamber.md); another is kept on the user's word or for a sound the piece is built on, and a
-    decision beginning with the identifier says which.  Parts without notes, drum parts and parts with a key map are
-    left out, and so is everything where the bank is not installed: there is nothing to move the part to.  `installed`
-    is own_banks(config): program 0 of a default bank that someone configured themselves may be an organ, and was
-    asked about as the Acoustic Grand."""
-    if 'vcsl' not in installed:
+    """A question for each piano part played on another piano than MAIN_PIANOS, where `installed` (own_banks(config)) has the
+    bank of one of them: [(identifier, text)].  The first of them installed is the piano for every piano part
+    (piano-and-chamber.md); a part on the other is not asked about, and a third is kept on the user's word or for a sound the
+    piece is built on, and a decision beginning with the identifier says which.  Parts without notes, drum parts and parts
+    with a key map are left out, and so is everything where neither bank is installed: there is nothing to move the part to.
+    Only the project's own banks are read: program 0 of a default bank that someone configured themselves may be an organ,
+    and was asked about as the Acoustic Grand."""
+    main = next((b for b in MAIN_PIANOS if b in installed), None)
+    if main is None:
         return []
     asked = []
     for t in p['tracks']:
@@ -1969,7 +2056,7 @@ def piano_choice(p, installed):
             asked.append(
                 (
                     identifier('piano', t['id']),
-                    f'{t["id"]}: plays {name} ({bank} {b}:{pr}). The piano for every piano part is the Steinway grand ("soundfont": "vcsl", bank 0, program 0; piano-and-chamber.md): move the part to it, and make it brighter or closer in the mix, not by changing the piano. Keep this one only where the user asked for it or the piece is built on its own sound (a worn upright for lo-fi or a bar room, the closeness of the Osiris in slow, sparse music), and say which in a decision that begins "{identifier("piano", t["id"])}: ".',
+                    f'{t["id"]}: plays {name} ({bank} {b}:{pr}). The piano for every piano part is the {MAIN_PIANOS[main]} ("soundfont": "{main}", bank 0, program 0; piano-and-chamber.md): move the part to it, and make it brighter or closer in the mix, not by changing the piano. Keep this one only where the user asked for it or the piece is built on its own sound (a worn upright for lo-fi or a bar room, the closeness of the Osiris in slow, sparse music), and say which in a decision that begins "{identifier("piano", t["id"])}: ".',
                 )
             )
     return asked
@@ -2063,14 +2150,15 @@ def sound_of(t, config=None):
             s = sound_of(surge.fallback_track(t))
             return {
                 **s,
-                'what': f'{s["what"]} (the fallback of the Surge patch {name}, which this configuration does not play)',
+                'what': f'{s["what"]} (the fallback of the Surge patch {surge.called(name)}, which this configuration '
+                'does not play)',
             }
         curated = surge.presets()['presets'].get(name)
         # its own figures (its transpose may differ from the catalog's copy of its file): no decay measured
         if curated is not None:
             attack, decays = (curated.get('measured') or {}).get('attack_s'), None
         else:
-            e = surge.catalog().get(name) or {}
+            e = surge.row(name) or {}
             m = e.get('measured') or {}
             attack = m.get('attack_s')
             decays = None if m.get('hold_end_db') is None else 'decays' in (e.get('character') or '').split(', ')
@@ -2082,13 +2170,13 @@ def sound_of(t, config=None):
         # lists what it moves; a curated patch's is not listed) plays it otherwise (verb_pad's wheel takes its amplitude
         # attack from about 0.9 s to 0.52 s).
         wheel = any(c == 1 and v > 0 for _, c, v in ((t.get('performance') or {}).get('cc') or []))
-        moves = (surge.catalog().get(name) or {}).get('wheel') if curated is None else None
+        moves = (surge.row(name) or {}).get('wheel') if curated is None else None
         # And they are of one note at velocity 100: a patch whose envelopes a note's velocity, its key or another source
         # that differs from note to note moves (the catalog's per_note; a curated patch's is its file's in the catalog, and
         # a patch with none listed counts as one that has) sounds otherwise on a part's other notes (bright_pad's velocity
         # shortens its attack, so that a 0.275 s note at 127 passes half its level).
         twin = (
-            surge.catalog().get(name)
+            surge.row(name)
             if curated is None
             else next((e for e in surge.catalog().values() if e.get('sha256') == curated.get('sha256')), None)
         )
@@ -2102,10 +2190,12 @@ def sound_of(t, config=None):
         ):
             attack = decays = None
         return {
-            'what': f'the Surge patch {name}',
+            'what': f'the Surge patch {surge.called(name)}',
             'attack_s': attack,
             'decays': decays,
-            'from': "measured on the catalog's held probe note",
+            'from': 'measured by its plugin on a held probe note'
+            if name in surge.RESOLVED
+            else "measured on the catalog's held probe note",
             'track': t,
         }
     if t['engine'] == 'synth':
@@ -2149,6 +2239,9 @@ def surge_plays(config, found):
         return False
     if not binary.is_file() or not (_Path(board['path']) / 'pedalboard').is_dir():
         return False
+    # a plugin's own patch lies in neither folder: the file its resolver checked by its hash
+    if found['folder'] == 'plugin':
+        return bool(found.get('file')) and _Path(found['file']).is_file()
     # a field left out: the fallback, not an error
     folder = s.get('catalog') if found['folder'] == 'catalog' else s.get('patches')
     return bool(folder) and (_Path(folder) / found['patch']).is_file()
@@ -2304,8 +2397,8 @@ def answer_fields(text):
 
 
 def places(summary, qid):
-    """The digest of where what an answered question counts lies now (place_digest), or None for a question that names
-    its place in its own words."""
+    """The digest of where what an answered question of the core's counts lies now (place_digest), or None for a question
+    that names its place in its own words.  (Of a plugin's, review() digests the text.)"""
     kind = qid.split(':', 1)[0]
     if kind.startswith('outside_chord.'):
         return (
@@ -2485,9 +2578,19 @@ def _review_sections(p, clock, summary):
     for s in p['sections']:
         lo = clock.bar_beat(s['start_bar'])
         hi = clock.bar_beat(s['start_bar'] + s['bars'])
-        tracks = []
+        tracks, unsure, fewer = [], [], False
         roles = Counter()
         for t in p['tracks']:
+            if clips.audio_part(t):  # active by its clips' spans, its clip starts among the onsets
+                heard = clips.sounding(t, clock, lo, hi)
+                if heard.sure:
+                    tracks.append(t['id'])
+                elif heard.more:
+                    unsure.append(t['id'])
+                if heard.attacks:
+                    roles[t.get('role')] += len(heard.attacks)
+                fewer = fewer or heard.more
+                continue
             notes = [n for n in t['notes'] if lo <= n['on'] < hi]
             if notes:
                 tracks.append(t['id'])
@@ -2499,6 +2602,10 @@ def _review_sections(p, clock, summary):
                 'end_seconds': round(clock.seconds(hi), 3),
                 'active_tracks': tracks,
                 'onsets_by_role': dict(roles),
+                # the parts that play audio files and may sound there, and whether more of their clips may begin there
+                # than are counted: a clip's file does not tell how long it is
+                **({'audio_unsure': unsure} if unsure else {}),
+                **({'onsets_at_least': True} if fewer else {}),
             }
         )
 
@@ -2673,7 +2780,7 @@ def _review_tempo(p, summary, put, styles, ask):
         tr = summary['tempo_range'] = tempo_range(p, entry, spec)
         lo, hi = tr['range']
         span = f'{lo:g}-{hi:g} BPM' if hi is not None else f'{lo:g} BPM or more'
-        if not tr['inside'] and ask('tempo_range'):
+        if not tr['inside'] and not tr.get('unsure') and ask('tempo_range'):
             put(
                 'tempo_range',
                 f'The piece runs at {tr["bpm"]:g} BPM, outside the {span} the source of {entry} gives ({tr["source"]}){", and so does its half or double time" if hi is not None else ""}. If the tempo is meant, record why in decisions; a tempo outside the range can make the music read as another style (style-maps.md).',
@@ -2700,11 +2807,33 @@ def _review_texture(p, clock, summary, put, L, ask):
     from .profile import melody_in, top_line
 
     line = top_line([n for t in p['tracks'] if t.get('role') == 'melody' for n in t['notes']])
+    recorded = [t for t in p['tracks'] if t.get('role') == 'melody' and clips.audio_part(t)]
     summary['melody_sections'] = []
     for s in p['sections']:
-        m = melody_in(line, clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars']), clock)
-        summary['melody_sections'].append({'section': s['id'], **(m or {})})
-        if m and ask('restatement') and m['bars_compared'] >= L('restatement')['min_bars'] and m['bars_restated'] == 0:
+        lo, hi = clock.bar_beat(s['start_bar']), clock.bar_beat(s['start_bar'] + s['bars'])
+        m = melody_in(line, lo, hi, clock)
+        # a recorded melody sounding in the section, or that may: the written melody's figures are kept as the written
+        # one's, and nothing is asked of a melody that is partly a recording
+        rows = {t['id']: clips.sounding(t, clock, lo, hi) for t in recorded}
+        heard = [part for part, x in rows.items() if x.sure]
+        unsure = [part for part, x in rows.items() if x.more and not x.sure]
+        summary['melody_sections'].append(
+            {
+                'section': s['id'],
+                **(m or {}),
+                **({'written_melody_only': True} if heard or unsure else {}),
+                **({'recorded_melody': heard} if heard else {}),
+                **({'recorded_unsure': unsure} if unsure else {}),
+            }
+        )
+        if (
+            m
+            and not heard
+            and not unsure
+            and ask('restatement')
+            and m['bars_compared'] >= L('restatement')['min_bars']
+            and m['bars_restated'] == 0
+        ):
             put(
                 identifier('restatement', s['id']),
                 f'{s["id"]}: none of its {m["bars_compared"]} melody bars restates the rhythm and shape of an earlier one. Pop sections often state an idea and restate it before departing (Summach 2011), as a classical sentence repeats its basic idea (Caplin 1998); if this section should have such an idea, state it and restate it, varied or sequenced (climax-and-melody.md).',
@@ -2743,7 +2872,13 @@ def _review_glides(p, clock, put):
 
 
 def _review_sounds(p, config, playable, clock, summary, put, L, ask):
-    """The questions that need the configuration: notes far from their samples, the banks' own ranges and layers."""
+    """What cannot render, a clips part's files first (they need no configuration), and the questions that need the
+    configuration: notes far from their samples, the banks' own ranges and layers."""
+    files_wrong = clips.problems(playable)
+    if files_wrong:
+        summary['cannot_render'] = files_wrong
+        for m in files_wrong:
+            put('cannot_render', 'Cannot render: ' + m)
     if config is not None:
         from . import surge
 
@@ -2810,7 +2945,7 @@ def _review_sounds(p, config, playable, clock, summary, put, L, ask):
         from . import audio, layered
 
         # (of the copy the render plays, every engine's: a passage's own sound, set after it was cut, is what renders)
-        cannot = summary['cannot_render'] = [
+        cannot = [
             m
             for t in playable['tracks']
             if t['engine'] == 'soundfont'
@@ -2824,6 +2959,7 @@ def _review_sounds(p, config, playable, clock, summary, put, L, ask):
             + vst3_engine.part_problems(config, t)
             if m
         ]
+        summary['cannot_render'] = files_wrong + cannot
         for m in cannot:
             put('cannot_render', 'Cannot render: ' + m)
         # a vst3 part is asked about notes vst3 check found silent in the part's own performance, played
@@ -3033,7 +3169,7 @@ def _review_unchanging(p, config, clock, summary, put, styles, L, ask, rep):
     # between the sections compared (_witnessed); the setting rides in the family's check, which keeps its `ask`
     unchanging_params = dict(L('unchanging_part'))
     witness_styles = unchanging_params.pop('witnesses', ())
-    form_entry = styles.governing(styles.parse(p.get('style')), 'form') if witness_styles else None
+    form_entry = styles.governing(summary['style'], 'form') if witness_styles else None
     for a in summary['views']['accompaniment'] if ask('unchanging_part') else ():
         f = unchanging(a, order=[s['id'] for s in p['sections']], **unchanging_params)
         if not f or a['part'] in looped:
@@ -3070,19 +3206,23 @@ def _review_treatment(p, summary, put, styles, L, ask):
     # second part; treatment): the view (views.treatment) is there for every piece; the question is asked of no family until
     # a rule passes its calibration, since an
     # entry may concern one instrument of a role.  Where asked: not of a part without notes or a part whose effects are not
-    # read (a Surge XT part's preset, a VST3 instrument's state, the plugins of mix.vst3_fx), and not before the piece
-    # is treated at all (no part with any tool beyond its level, pan and sends, nor any VST3 effect, as at an early review).
+    # read (a Surge XT part's preset, a VST3 instrument's state, the plugins of mix.vst3_fx and mix.plugin_fx), and not
+    # before the piece is treated at all (no part with any tool beyond its level, pan and sends, nor any such effect, as
+    # at an early review).
     # Its identifier names the part, the kind and the family: a decision answers that alone.
     tv = summary['views']['treatment']
     if ask('treatment_part') and tv['style']:
         family = styles.registry()['styles'][tv['style']].get('family') or tv['style'].split('/', 1)[0]
         notes = {t['id']: bool(t['notes']) for t in p['tracks']}
         treated = any(
-            set(r['tools']) - {'mix.reverb_send', 'mix.delay_send', 'mix.highpass', 'mix.lowpass'} or r.get('vst3_fx')
+            set(r['tools']) - {'mix.reverb_send', 'mix.delay_send', 'mix.highpass', 'mix.lowpass'}
+            or r.get('vst3_fx')
+            or r.get('plugin_fx')
             for r in tv['parts']
         )
+        unread = ('preset_effects', 'plugin_effects', 'vst3_fx', 'plugin_fx')
         for r in tv['parts'] if treated else ():
-            if not notes.get(r['part']) or r.get('preset_effects') or r.get('plugin_effects') or r.get('vst3_fx'):
+            if not notes.get(r['part']) or any(r.get(k) for k in unread):
                 continue
             for d in r['documented']:
                 if d['how'] != L('treatment_part').get('how', 'usual') or d.get('none') or d['has']:
@@ -3104,7 +3244,204 @@ def _review_association(p, put):
         put(qid, asked)
 
 
-def review(p, out, config=None):
+PLUGIN_REVIEW_S = 120  # a plugin's review questions take this long at most (the skill's bound)
+MAX_PLUGIN_QUESTIONS = 200
+
+
+def _review_plugins(p, played, config, put, summary, named=None):
+    """The review questions of the plugins the project pins whose `review` use the user enabled, each through
+    the skill's runner (musiclib/pluginrun.py) after the core's checks and before any file is written; the folder they
+    go to was claimed by the command that made it (review's, round's).  A crash, an overrun or a malformed list leaves
+    every core result and is named under `plugin_problems`; a pin whose plugin is missing, off or without the use
+    enabled is named under `not_asked`, with how to have it (plugins.to_have): of a plugin that the pin alone names
+    nothing else is said, since the piece opens and sounds without it.  `named`: the plugins the project as written
+    names, whose presets `p` holds resolved.  Returns {plugin: its checked questions}, kept in the review's folder."""
+    from . import pluginrun, plugins
+
+    record = p.get('plugins') if isinstance(p.get('plugins'), dict) else {}
+    named = plugins.references(p) if named is None else named
+    snap = plugins.current()
+    asked = {}
+    for name in sorted(record):
+        held = snap.plugins.get(name) if snap is not None else None  # no snapshot: no configuration was given
+        pin = record[name] if isinstance(record[name], dict) else {}
+        # the pinned version's own manifest, where that version is installed here: one without questions loses none
+        was = snap and snap.manifest_of(f'{name}@{pin.get("version")}', pin.get('manifest_sha256'))
+        asks = 'review' in plugins.code_uses(was) if was else None
+        if held is None or held.problems:
+            why = 'no configuration is given' if snap is None else 'this configuration does not enable it'
+            if held is not None:
+                why = f'{held.key}, enabled here, cannot be used: {held.problems[0][1]}'
+            if asks is not False:
+                why += plugins.to_have(snap, name, pin) if pin else ''
+                summary.setdefault('not_asked', []).append({'plugin': name, 'why': why})
+            continue
+        if 'review' not in plugins.code_uses(held.manifest or {}):
+            # it asks none: said where another version is read than the one pinned and that one does, or may (not
+            # installed here, and the pin alone names the plugin: its questions may be what the pin is for)
+            state, _, why = plugins.availability(name, pin) if pin else (None, None, None)
+            if state == 'other' and (asks or (asks is None and name not in named)):
+                why = f'{held.key}, enabled here in place of the one pinned ({pin.get("version")}: {why}), asks none'
+                why += plugins.to_have(snap, name, pin)
+                summary.setdefault('not_asked', []).append({'plugin': name, 'why': why})
+            continue
+        if 'review' not in held.code_uses:
+            why = 'its review use is not enabled; '
+            why += f"{plugins.enable_line(held.key + ' --code')} enables it, on the user's word"
+            if asks is not False:
+                summary.setdefault('not_asked', []).append({'plugin': name, 'why': why})
+            continue
+        try:
+            rows = _plugin_questions(p, played, config if config is not None else _enabling_config(played), held)
+        except (OSError, ValueError, pluginrun.Cancelled) as e:
+            summary.setdefault('plugin_problems', []).append(
+                {'plugin': held.key, 'problem': files.one_line(str(e))[:500]}
+            )
+            continue
+        for row in rows:
+            put(f'{name}.{row["id"]}', row['text'])
+        asked[name] = rows
+    return asked
+
+
+def _enabling_config(played):
+    """The configuration a plugin's questions are made with where the review was given none of its own: the one that
+    enables the plugin, whose file the registry was read from (MUSIC_SKILL_CONFIG names it).  Asked without it a plugin
+    was told neither the timing nor the instruments, asked less, and nobody was told.  None for a registry of no file."""
+    from . import audio, pluginbank, plugins
+
+    path = plugins.current().config
+    return None if path is None else pluginbank.view(audio.load_config(path), pluginbank.named(played))
+
+
+def _plugin_questions(p, played, config, held):
+    """One plugin's questions, checked whole before any is put.  The job holds the score as written, its presets
+    resolved (`score`), and apart the performance as the render plays it (`performance`: perform.effective on the copy
+    the render plays, a prepared passage's own, with the configuration; null without one, so a plugin never judges
+    timing it was not given), and of each of its parts what no field of the two says (`parts`, null without one too):
+    the name its bank gives the preset it plays (a bank numbers its presets as it likes: program 0 is a guitar in one
+    of guitars) and its notes in seconds, as the render starts and ends them.  Its result.json holds `questions`: at
+    most 200, each {"id": "<kind>:<target>", "text"} and no other field, each id once, the kind lower-case letters,
+    digits and hyphens, the target holding no colon, no space (as identifier() spells one) and no character a section's
+    or a note's id may not hold (files.id_fault)."""
+    from . import audio, characters, layered, perform, pluginrun, plugins
+
+    performance = parts = None
+    if config is not None:
+        fonts = {t['id']: audio.soundfont_for(config, t)[1] for t in played['tracks'] if t['engine'] == 'soundfont'}
+        performance = perform.effective(played, fonts, config)[0]
+        clock = Clock(performance)
+        names = {i: layered.preset_names(font['path']) for i, font in fonts.items()}
+        parts = {
+            t['id']: {
+                # as the render routes it: a drum part plays the kit at its program, not the preset of bank 0 there
+                'preset': names.get(t['id'], {}).get(characters.patch_of(t)),
+                'notes': [
+                    {
+                        'id': n['id'],
+                        'on': round(n['start_seconds'], 6),
+                        'off': round(n['end_seconds'], 6),
+                        'pitch': n['pitch'],
+                        'velocity': n['velocity'],
+                    }
+                    for n in sounded(t, clock)
+                ],
+            }
+            for t in performance['tracks']
+        }
+    timeout = min(PLUGIN_REVIEW_S, held.manifest.get('timeout_s') or PLUGIN_REVIEW_S)
+
+    def no_files(rel, path):
+        return 'review returns its questions in result.json and no files'
+
+    job = {'score': p, 'performance': performance, 'parts': parts}
+    with pluginrun.run(held.name, 'review', job, timeout, no_files) as (result, _):
+        rows = result.get('questions')
+    if not isinstance(rows, list) or len(rows) > MAX_PLUGIN_QUESTIONS:
+        raise ValueError(f'result.json holds questions: a list of at most {MAX_PLUGIN_QUESTIONS}')
+    seen = set()
+    for row in rows:
+        qid = row.get('id') if isinstance(row, dict) else None
+        kind, colon, target = qid.partition(':') if isinstance(qid, str) else ('', '', '')
+        if (
+            not isinstance(row, dict)
+            or set(row) != {'id', 'text'}
+            or not (isinstance(row['text'], str) and 0 < len(row['text']) <= 2000)
+            or not re.fullmatch(r'[a-z0-9-]{1,40}', kind)
+            or not colon
+            or not target
+            or len(target) > 200
+            or ':' in target
+            or any(c.isspace() for c in target)
+            or files.id_fault(target)
+            or qid in seen
+        ):
+            raise ValueError(
+                'a question is {"id": "<kind>:<target>", "text"}, each id once, the target with no colon, space or '
+                'control character' + plugins.beyond(row, 'id', 'text') + ': ' + files.one_line(str(row))[:200]
+            )
+        seen.add(qid)
+    return [{'id': r['id'], 'text': files.one_line(r['text'])} for r in rows]
+
+
+# The kinds of question the core asks (each identifier's part before a dot and a colon): a plugin's own questions are
+# put as `<plugin>.<kind>:<target>`, so a plugin named as one of these is refused review questions of its own (an
+# identifier of its could otherwise be one of the core's).
+QUESTION_KINDS = frozenset(
+    {
+        'amp_level',
+        'arrivals_thinner',
+        'association',
+        'bend',
+        'builtin_preset',
+        'cannot_render',
+        'chord_symbols_unread',
+        'clash',
+        'expression_preset',
+        'glide_accent',
+        'highpass',
+        'literal_returns',
+        'loop_seam',
+        'low_intervals',
+        'melody_durations',
+        'melody_velocities',
+        'moving_low',
+        'outside_chord',
+        'outside_keys',
+        'parallels',
+        'peak_level',
+        'piano',
+        'plan',
+        'pushes',
+        'repetition',
+        'restatement',
+        'sections_alike',
+        'sound_attack',
+        'sound_decay',
+        'static_texture',
+        'stiffness',
+        'tempo_range',
+        'transposed_samples',
+        'treatment',
+        'unchanging',
+        'vertical',
+        'vst3_bend_range',
+        'vst3_octave',
+        'vst3_silent',
+        'widespread_lowpass',
+    }
+)
+
+
+def review_written(p, out, config=None, warnings=()):
+    """The review of a project as written, as `review` and `round` make it: its plugins' presets resolved, `warnings` those
+    of its validation, which the resolved copy's no longer shows."""
+    from . import plugins
+
+    return review(plugins.resolve(p), out, config, warnings, plugins.references(p))
+
+
+def review(p, out, config=None, warnings=(), named=None):
     playable = p  # the copy the render plays (a prepared passage's own), for the checks of what sounds
     prep = (p.get('performance') or {}).get('prepared')
     if isinstance(prep, dict) and isinstance(prep.get('authored'), dict):
@@ -3126,6 +3463,14 @@ def review(p, out, config=None):
         'prompts': [],
         'not_a_perceptual_quality_score': True,
     }
+    if p is not playable:
+        # a passage's clips as its copy plays them: they are cut on the played clock, the written score's on its own
+        # (that score validated as it is, above)
+        heard = {t['id']: t['clips'] for t in playable['tracks'] if clips.audio_part(t)}
+        p = {**p, 'tracks': [{**t, 'clips': heard[t['id']]} if t['id'] in heard else t for t in p['tracks']]}
+    # the authored project's warnings (a plugin missing or of another version), which the copy review reads, its presets
+    # resolved, no longer shows (P1: taken before resolution)
+    summary['validation']['warnings'] = list(dict.fromkeys([*warnings, *summary['validation']['warnings']]))
     questions = summary['questions'] = []
     answered = summary['answered'] = []
     reasons = [d for d in p.get('decisions', []) if isinstance(d, str)]
@@ -3159,13 +3504,17 @@ def review(p, out, config=None):
             reason_of.setdefault(head, reason.strip())  # the first decision for an identifier is the one kept
     # Each check's limits come from the style maps: the entry governing the check's axis, else the default, which is
     # marked 'ours' where the project set the number itself (styles.py; style-maps.json).
-    from . import styles
+    from . import plugins, styles
 
     lims = styles.limits(p)
     L = lambda c: lims[c]['params']
-    ask = lambda c: lims[c]['ask']
-    summary['style'] = styles.parse(p.get('style'))
+    # a check whose style entry this command cannot read (its plugin missing) is not asked: its limit is unknown
+    ask = lambda c: lims[c]['ask'] and 'unapplied' not in lims[c]
+    summary['style'] = plugins.parse_style(p.get('style'))
     summary['limits'] = styles.summary(lims)
+    unread = [{'check': c, **r['unapplied']} for c, r in lims.items() if 'unapplied' in r]
+    if unread:  # check by check, with the entry and why (a project naming no plugin has no such key)
+        summary['not_applied'] = unread
     csv_rows = []
     _review_parts(p, config, clock, ears, headphones, summary, put, L, ask, csv_rows)
     _review_sections(p, clock, summary)
@@ -3182,6 +3531,7 @@ def review(p, out, config=None):
     _review_unchanging(p, config, clock, summary, put, styles, L, ask, rep)
     _review_treatment(p, summary, put, styles, L, ask)
     _review_association(p, put)
+    asked_by_plugins = _review_plugins(p, playable, config, put, summary, named)
     # Everything is composed before the first file is written, and what was written is recorded whatever stops the
     # review, so clean can take it (a failure part way left two files and no record).
     lines = [
@@ -3208,10 +3558,14 @@ def review(p, out, config=None):
     ]
     arrangement = '\n'.join(lines) + '\n'
     try:
+        # what a plugin's question counts lies in its text alone: an answered one whose text has changed has moved
+        texts = {f'{name}.{r["id"]}': r['text'] for name, rows in asked_by_plugins.items() for r in rows}
         for a in answered:
-            where_now = places(summary, a['id'])
+            where_now = place_digest([], texts[a['id']]) if a['id'] in texts else places(summary, a['id'])
             if where_now:
                 a['places'] = where_now
+        for name, rows in asked_by_plugins.items():  # each plugin's checked questions, kept beside the review's own
+            save_json(out / f'plugin_questions_{name}.json', rows)
         save_json(out / 'score_review.json', summary)
         # A text cell a spreadsheet would read as a formula (one starting with =, +, -, @, a tab or a carriage
         # return) gets a leading apostrophe, as OWASP's CSV injection guidance advises: a project's names stay text.
@@ -3225,7 +3579,8 @@ def review(p, out, config=None):
         with files.staged(out / 'arrangement.md', 'w', encoding='utf-8') as f:
             f.write(arrangement)
     finally:
-        files.register(
-            out, [out / n for n in ('score_review.json', 'notes.csv', 'arrangement.md') if (out / n).is_file()]
-        )
+        names = ['score_review.json', 'notes.csv', 'arrangement.md'] + [
+            f'plugin_questions_{n}.json' for n in asked_by_plugins
+        ]
+        files.register(out, [out / n for n in names if (out / n).is_file()])
     return summary

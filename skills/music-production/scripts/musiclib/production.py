@@ -48,7 +48,14 @@ def duck(stem, project, track, clock):
     from .played import performed
 
     keys = set(spec.get('keys') or [])  # (`null`, like none written, is every key: it stopped here with a traceback)
-    hits = sorted({round(e['start_seconds'], 6) for e in performed(source, clock) if not keys or e['pitch'] in keys})
+    if source.get('engine') == 'clips':  # a part that plays audio files: its clips' starts and loop repeats
+        from . import clips
+
+        hits = sorted({round(a, 6) for a, _, _, attack in clips.spans(source, clock) if attack})
+    else:
+        hits = sorted(
+            {round(e['start_seconds'], 6) for e in performed(source, clock) if not keys or e['pitch'] in keys}
+        )
     n = len(stem)
     floor = 10 ** (-spec.get('depth_db', 6) / 20)
     attack, hold, release = (
@@ -315,6 +322,12 @@ def validate(project, track):
             raise ValueError(f'{track["id"]}: duck.by names another part')
         number(d.get('depth_db', 6), 0, 30, 'duck depth dB')
         keys = d.get('keys')
+        source = next(t for t in project['tracks'] if t['id'] == d['by'])
+        if keys and source.get('engine') == 'clips':
+            raise ValueError(
+                f'{track["id"]}: duck.by names {d["by"]}, a part that plays audio files, which has no keys: it ducks at '
+                "its clips' starts and loop repeats, so leave out duck.keys"
+            )
         # (an empty list, like no `keys` at all, is every key of that part, as it always was)
         if keys is not None and not (
             isinstance(keys, list)

@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Surge XT host: plays one part through the Surge XT plugin with pedalboard and writes a 32-bit float WAV.
 
-Unlike the rest of the skill (MIT), this program is GPL-3.0-or-later, the licence of the two programs it loads.  The
-skill runs it as a separate program and exchanges only files with it: a job file in (the plugin, the patch, the
-part's timed MIDI events, its macros and bend range), a WAV out.  No GPL code runs in the skill's own processes.
+Unlike the rest of the skill (MIT), this program is GPL-3.0-or-later: it loads Surge XT (GPL-3.0-or-later) and
+pedalboard (GPL-3.0).  The skill runs it as a separate program and exchanges only files with it: a job file in (the
+plugin, the patch, the part's timed MIDI events, its macros and bend range), a WAV out.  No GPL code runs in the
+skill's own processes.
 
 It uses one helper from the skill, musiclib.surge.with_patch (MIT, which this licence allows), to write the patch
 into the plugin's saved state.  Surge loads that patch on its first audio block and sets its parameters from it there,
 so a silent block is played first; the part's macros and bend range (both scenes, up and down, in semitones) are set
-after it, then the events play.
+after it, then the events play.  A job may ask for the same playing again (`again`, a file for each: studio.py plugin
+measure): the patch is then loaded afresh in the same process, as the catalog's patches were measured.
 
 Speed: pedalboard describes every parameter of a plugin it loads by asking for its text at 1001 points (twice when the
 first answers look wrong), and goes through that description again whenever a plugin attribute such as `raw_state`
@@ -73,26 +75,34 @@ def main(job_file):
         named = None
     state = next((k.__dict__['raw_state'] for k in type(synth).__mro__ if 'raw_state' in k.__dict__), None)
     patch = Path(job['patch']).read_bytes()
-    if state is not None:
-        state.__set__(synth, with_patch(state.__get__(synth), patch))
-    else:
-        synth.raw_state = with_patch(synth.raw_state, patch)
-    synth([], duration=512 / rate, sample_rate=rate, num_channels=2, buffer_size=512, reset=True)
+    base = state.__get__(synth) if state is not None else synth.raw_state
 
     def set_raw(name, value):
         (named[name] if named else synth.parameters[name]).raw_value = value
 
-    for k, v in job['macros'].items():
-        set_raw(f'm{k}', float(v))
-    for scene in 'ab':
-        for way in ('up', 'down'):
-            set_raw(f'{scene}_pitch_bend_{way}_range', job['bend_range'] / 24)
-    events = [(bytes.fromhex(data), seconds) for data, seconds in job['events']]
-    out = synth(events, duration=job['duration'], sample_rate=rate, num_channels=2, buffer_size=512, reset=False)
-    x = np.asarray(out, dtype=np.float32).T[job['trim'] :]
-    if not np.isfinite(x).all():
-        raise SystemExit('non-finite samples')
-    write_float_wav(job['out'], x, rate)
+    def play(path):
+        if state is not None:
+            state.__set__(synth, with_patch(base, patch))
+        else:
+            synth.raw_state = with_patch(base, patch)
+        synth([], duration=512 / rate, sample_rate=rate, num_channels=2, buffer_size=512, reset=True)
+        for k, v in job['macros'].items():
+            set_raw(f'm{k}', float(v))
+        for scene in 'ab':
+            for way in ('up', 'down'):
+                set_raw(f'{scene}_pitch_bend_{way}_range', job['bend_range'] / 24)
+        events = [(bytes.fromhex(data), seconds) for data, seconds in job['events']]
+        out = synth(events, duration=job['duration'], sample_rate=rate, num_channels=2, buffer_size=512, reset=False)
+        x = np.asarray(out, dtype=np.float32).T[job['trim'] :]
+        if not np.isfinite(x).all():
+            raise SystemExit('non-finite samples')
+        write_float_wav(path, x, rate)
+
+    play(job['out'])
+    for path in job.get('again', ()):  # every note off first, as the catalog's measurement did between its playings
+        off = [(bytes([0xB0, 123, 0]), 0.0)]
+        synth(off, duration=0.1, sample_rate=rate, num_channels=2, buffer_size=512, reset=True)
+        play(path)
 
 
 if __name__ == '__main__':

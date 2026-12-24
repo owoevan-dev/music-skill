@@ -72,8 +72,9 @@ def answered_moved(old, reviewed):
     text begins with its count now counts more (`was` and `now`), any other has different figures (both None).  A
     decision goes on answering its question whatever comes later, so a fault of the same kind stayed out of sight (four
     runs of 0.9.1: 0 questions over 19 collisions).  Counts, figures and places (review.place_digest) are compared and not
-    the wording, so a question reworded by a new version has not moved.  One the round before neither asked nor answered is
-    a finding come back under its decision (`was` 0)."""
+    the wording, so a question reworded by a new version has not moved; a plugin's question alone is compared by its text,
+    whose digest stands for its places, since nothing else says what the plugin found.  One the round before neither asked
+    nor answered is a finding come back under its decision (`was` 0)."""
     count = lambda text: int(m.group(1)) if (m := re.match(r'(\d+)\b', text)) else None
     figures = lambda text: re.findall(r'\d+(?:\.\d+)?', text)
     # (a record may have been edited)
@@ -185,7 +186,7 @@ def revision_round(
     from .audio import load_config
     from .compare import clip as make_clip, compare
     from .render import render, stopped
-    from .review import review
+    from .review import review_written
 
     output = Path(output)
     files.fresh(output, 'outputs never overwrite, so choose a new folder')
@@ -217,7 +218,9 @@ def revision_round(
         if last > p['clock']['bars']:
             raise ValueError(f'--span {name}:{first}-{last}: the piece has {p["clock"]["bars"]} bars')
     region_names([s['id'] for s in p['sections']], spans)  # so would it two regions of one name
-    cfg = load_config(config_file)
+    from . import pluginbank  # the plugin banks the piece names, verified once for the round's render and review
+
+    cfg = pluginbank.view(load_config(config_file), pluginbank.named(p))
     ref = load_reference(reference, cfg) if reference else None  # a bad reference fails before the render
     lap('validate')
     output.mkdir(parents=True)
@@ -234,7 +237,7 @@ def revision_round(
         # render re-read the file, so an edit saved meanwhile was rendered and not reviewed.  It is written into the
         # round's folder and rendered from there, and the record holds its digest.
         snapshot = output / 'round_input.json'
-        save_json(snapshot, p)
+        save_json(snapshot, p, sync=True)
         files.register(output, [snapshot])
         record = {
             'kind': KIND,
@@ -261,12 +264,15 @@ def revision_round(
 
             files.register(output, vst3.copy_states(p, Path(project_file).resolve().parent, output))
             step = 'review'
-            from . import plugins
 
             # vst3 check's profiles where --profiles names them, for review alone (no command set the
             # configuration's vst3_profiles, and review had no option for them); the render reads no profile
             seen = {**cfg, 'vst3_profiles': str(profiles)} if profiles and isinstance(cfg, dict) else cfg
-            reviewed = review(plugins.resolve(p), output / 'review', seen)  # a plugin preset read as it plays
+            from . import clips
+
+            # a plugin preset read as it plays; the warnings of the project as written; a clips part's lengths beside it
+            with clips.reading(Path(project_file).resolve().parent, score=p):
+                reviewed = review_written(p, output / 'review', seen, validation['warnings'])
             record['questions'] = len(reviewed['prompts'])
             changed = since(reviewed, before)
             if changed is not None:
@@ -287,6 +293,7 @@ def revision_round(
                 jobs=jobs,
                 draft=True,
                 config=cfg,
+                clips_base=Path(project_file).resolve().parent,  # a clips part's files, beside the project
             )
             # the render's own status; the round's is written only once its last stage is done
             # (a round whose analysis failed was left as DRAFT_PASS beside its failed step)

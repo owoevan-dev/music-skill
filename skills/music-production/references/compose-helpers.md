@@ -1,6 +1,6 @@
 # The helpers a composition script calls
 
-The helpers of `musiclib.builder`, `expression`, `voicing` and `harmony`: each call with every argument and its default, and what its docstring says. Read the helper you are about to call. A script imports them as `from musiclib.builder import Song` or `from musiclib import expression`, with the skill's `scripts` folder on its path, as the script `studio.py start` writes does. `musiclib.blocks` (a drum groove, a bass line or an accompaniment as notes to start from) is on [compose-helpers-blocks.md](compose-helpers-blocks.md).
+The helpers of `musiclib.builder`, `expression`, `voicing` and `harmony`, `plugins.call` and `clips.clip`: each call with every argument and its default, and what its docstring says. Read the helper you are about to call. A script imports them as `from musiclib.builder import Song` or `from musiclib import expression`, with the skill's `scripts` folder on its path, as the script `studio.py start` writes does. `musiclib.blocks` (a drum groove, a bass line or an accompaniment as notes to start from) is on [compose-helpers-blocks.md](compose-helpers-blocks.md).
 
 These pages are written from the docstrings in `scripts/musiclib/` (the repository's `tests/helpers_reference.py`), so they say what the code says.
 
@@ -8,6 +8,8 @@ These pages are written from the docstrings in `scripts/musiclib/` (the reposito
 - `musiclib.expression`: [`apply`](#expressionapply), [`swell`](#expressionswell)
 - `musiclib.voicing`: [`voice_lead`](#voicingvoice_lead), [`chord_tones`](#voicingchord_tones), [`GivenUp`](#voicinggivenup)
 - `musiclib.harmony`: [`parse`](#harmonyparse)
+- `musiclib.plugins`: [`call`](#pluginscall)
+- `musiclib.clips`: [`clip`](#clipsclip)
 
 ## `musiclib.builder`
 
@@ -29,7 +31,7 @@ outside a range (7) arose there (a guardrail at the moment of writing: SWE-agent
     song = Song('Harbour Lights', bars=16, tempo=96, config='config.json')
     song.section('verse', 8, 'the tune alone')
     song.section('chorus', 8, 'the tune with the band')
-    piano = song.part('piano', 'harmony', 'vcsl 0:0')    # bank and patch, or words: 'steinway'
+    piano = song.part('piano', 'harmony', 'piano_salamander 0:0')    # bank and patch, or words: 'salamander'
     piano.chord(1, 1, ['C3', 'E3', 'G3'], 4, velocity=64)
     lead = song.part('lead', 'melody', 'iowa_winds 0:73')   # the alto flute: words must find one preset
     lead.note(1, 2, 'E5', 1.5)                         # bar 1, beat 2, for a beat and a half
@@ -79,7 +81,8 @@ keys given as (lowest, highest) where they matter.  `mix` adds to a level of -24
 'piano'): where the part names no preset (`instrument`, or the fields `soundfont` or `patch`), the piece's own among
 the presets the guides give as equivalents for the style that governs the project's timbre (musiclib/variety.py),
 drawn from the title and this id, and with or without one a small colour (`mix.eq` on three bands) unless `mix`
-gives an EQ; a non-Steinway piano records the decision review asks for.
+gives an EQ; for a piano the first that is installed of the Salamander, the Steinway and the setup's General MIDI
+piano, in lo-fi an upright where one is installed, with the decision review asks for.
 
 ### `builder.Song.harmony`
 
@@ -136,13 +139,15 @@ building source text: "<question_id>: <text>".
 ### `builder.Song.pin`
 
 ```python
-song.pin(name, version, manifest_sha256, source=None, commit=None)
+song.pin(name, version, manifest_sha256, source=None, commit=None, folder=None)
 ```
 
 Declare the version of a plugin this piece uses: the line `studio.py plugin list` prints for an
 enabled plugin.  The script declares its pins, so a run of it keeps them (a pin kept only in the earlier song.json was
-lost when the script built a fresh project); save writes `plugins` from these
-alone.  Changing a pin is editing this line: a pin never moves by itself.
+lost when the script built a fresh project); save writes `plugins` from these.  One save moves a pin, and says
+so: with a configuration (Song(..., config=...)) that enables another usable version of a plugin whose synth
+presets the piece plays, song.json records that version and its patches, and save warns with the line that keeps
+the script in step.  Any other change of a pin is an edit of this line.
 
 ### `builder.Song.validated`
 
@@ -328,6 +333,40 @@ only before a note name, so the quality 6/9 keeps its slash (C6/9, C6/9/E; it wa
 | Name | For | Values |
 |---|---|---|
 | `harmony.QUALITIES` | the chord qualities a symbol may name after its root (`C`, `Cm7`, `C6/9`); a slash and a note name add a bass | none (a major triad), `maj`, `M`, `m`, `min`, `-`, `5`, `6`, `m6`, `7`, `maj7`, `M7`, `m7`, `min7`, `-7`, `mMaj7`, `mmaj7`, `9`, `maj9`, `M9`, `m9`, `add9`, `madd9`, `6/9`, `69`, `11`, `m11`, `13`, `maj13`, `m13`, `sus2`, `sus4`, `sus`, `7sus4`, `7sus`, `9sus4`, `dim`, `o`, `dim7`, `o7`, `m7b5`, `ø`, `ø7`, `aug`, `+`, `7#5`, `+7`, `7b5`, `7b9`, `7#9`, `7#11`, `maj7#11`, `7b13`, `9#11`, `maj9#11`, `maj13#11`, `6/9#11`, `69#11`, `13sus`, `13sus4` |
+
+## `musiclib.plugins`
+
+A plugin's function a composition script calls, where the user enabled its code ([plugins.md](plugins.md)); the module's other names are the plugin interface's own working parts.
+
+### `plugins.call`
+
+```python
+plugins.call(plugin, function, /, config=None, **args)
+```
+
+Run a plugin's function for a composition script and return what it returned, checked as a block's result is
+({'notes': [{'on', 'duration', 'pitch', 'velocity'}], 'record': {...}}, which blocks.add takes); the record names
+the plugin, its version and the function.  The plugin is the one the configuration enables with its `functions` use
+(plugin enable --code, on the user's word); it runs through the skill's runner (musiclib/pluginrun.py) in a
+process of its own, so nothing of it is imported into the script's (an import would write bytecode into its folder,
+whose files are checked by their hashes).  The script pins nothing by this: the notes are saved in its score, and
+the render needs no plugin for them.  `args` are the function's, each by its name, as its declaration types them.
+
+## `musiclib.clips`
+
+A clip of an audio file for a part that plays audio files ([schema-sounds.md](schema-sounds.md)); the module's other names are the engine's own working parts.
+
+### `clips.clip`
+
+```python
+clips.clip(folder, file, bar=None, beat=1, seconds=None, **edits)
+```
+
+A clip for a clips part (song.part(id, role, engine='clips', clips=[...])): the file `file`, a path inside
+`folder` (the project's, the composition script's own: Path(__file__).parent) with "/" between its folders, its
+SHA-256 read from the file as it is now; placed at `bar` and `beat` (from 1, on the played clock) or at `seconds`;
+with `gain_db`, `fade_in`, `fade_out` (seconds), `trim` ([start, end] seconds of the file) and `loop` ({"until":
+{"bar": n, "beat": b}}) as given.  Copy the file into the project first (clips/ is the guide's name).
 
 ## Sources
 

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Surge XT Effects host: runs one part's audio through a chain of Surge XT Effects with pedalboard.
 
-Unlike the rest of the skill (MIT), this program is GPL-3.0-or-later, the licence of the two programs it loads, as
-surge_host.py is.  The skill runs it as a separate program and exchanges only files with it: a job file and the part's
-audio in (32-bit float, interleaved stereo, raw), the processed audio and a report out.  No GPL code runs in the skill's
-own processes.
+Unlike the rest of the skill (MIT), this program is GPL-3.0-or-later, as surge_host.py is: it loads Surge XT
+Effects (GPL-3.0-or-later) and pedalboard (GPL-3.0).  The skill runs it as a separate program and exchanges only files
+with it: a job file and the part's audio in (32-bit float, interleaved stereo, raw), the processed audio and a report
+out.  No GPL code runs in the skill's own processes.
 
 How a type is chosen.  Surge XT Effects runs one effect per instance; pedalboard reads a plugin's parameter names once,
 when it loads it or when its state is set.  So for each effect an instance is loaded, its type set by raw value
@@ -32,10 +32,13 @@ plugin's parameters, not its dictionary, where two knobs whose labels differ onl
 knob's label is checked against the job's before it is set, and the job sets every knob (the skill's table gives Airwindows'
 own defaults).
 
-Before the part, an effect whose job asks for a pre-roll (`preroll_s`: the types 0.11's second part adds and Airwindows)
-processes that much silence after its controls are set: Surge smooths a knob's change over time, and Tape's start differs per
-process until it has processed about two seconds of audio (research/effects-0.11/surgefx-params.md); part one's types keep
-4 blocks, so that their modulation stands where it did at the first note.
+Before the part, an effect whose job asks for a pre-roll (`preroll_s`: the types 0.11's second part adds, Airwindows and the
+delay) processes that much silence after its controls are set: Surge smooths a knob's change over time, the delay's time glides
+to the one set, and Tape's start differs per process until it has processed about two seconds of audio
+(research/effects-0.11/surgefx-params.md); the other types of part one keep 4 blocks, so that their modulation stands where it
+did at the first note.  The controls the job names in `preroll_with` hold the values given there for that silence, then
+their own for 4 blocks more: the delay's modulation at no depth and one turn a second, which is back where it began after
+each whole second.
 
 The licence text is in ../LICENSES/GPL-3.0-or-later.txt.
 
@@ -211,13 +214,16 @@ def main(job_file):
             if name not in params:
                 raise SystemExit(f'{fx["type"]} has no parameter {name!r} (it has {", ".join(sorted(params))})')
         # every text table first, from the type's own state, then every value set
-        chosen = {
-            name: raw_for(name, live_ranges(params[name]), params[name].label, want)
-            for name, want in fx['params'].items()
-        }
-        for name, raw in chosen.items():
+        texts = {name: live_ranges(params[name]) for name in fx['params']}
+        raws = lambda values: {n: raw_for(n, texts[n], params[n].label, want) for n, want in values.items()}
+        chosen, meanwhile = raws(fx['params']), raws(fx.get('preroll_with', {}))
+        for name, raw in {**chosen, **meanwhile}.items():
             params[name].raw_value = raw
         warm(unit, rate, silence, float(fx.get('preroll_s', 0)))
+        if meanwhile:
+            for name in meanwhile:
+                params[name].raw_value = chosen[name]
+            warm(unit, rate, silence, 0)
         shown = {name: str(params[name].string_value) for name in fx['params']}
         x = unit.process(x.astype(np.float32), rate, reset=False)
         report.append({'type': fx['type'], 'shown': shown})

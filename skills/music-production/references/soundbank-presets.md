@@ -57,6 +57,7 @@ A track selects one with `soundfont` and `patch` ([schema-sounds.md](schema-soun
 | `vcsl` | 128:48 | Orchestra Kit (a drum part: keys below) | 27–86 | 1–5 per piece |
 | `bass_darkblack` | 0:33 | Bass darkblack (ghost notes at velocities 1–24) | B0–E4 | 2 ghost + 4, round robins |
 | `bass_darkblack` | 1:33 | Bass darkblack Staccato | B0–E4 | 1 + round robins |
+| `piano_salamander` | 0:0 | Salamander Grand | A0–C8 | 16 |
 | `piano_osiris` | 0:0 | Osiris Piano (dampers down) | A0–C8 | 2 |
 | `piano_osiris` | 1:0 | Osiris Piano Pedal (recorded with the pedal held) | A0–C8 | 2 |
 | `cello_bigcat` | 0:42 | Cello (looped sustain, delayed vibrato) | C2–C6 | 4 + bow directions |

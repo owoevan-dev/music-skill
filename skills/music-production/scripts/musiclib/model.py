@@ -30,6 +30,20 @@ from .played import (  # noqa: F401
     wheel_events,
 )
 
+# What can play a part.
+ENGINES = (
+    'soundfont',
+    'additive',
+    'noise',
+    'synth',
+    'drum_synth',
+    'surge',
+    'sfizz',
+    'vst3',
+    'plugin',
+    'clips',
+)
+
 # Effects a part takes in mix.effects (a stated limit, CWE-770; the most any project held was one).
 MAX_EFFECTS = 8
 # The types mix.effects takes: the first three since 0.7, tremolo and flanger since 0.11 (FFmpeg's, measured smooth on a held
@@ -87,6 +101,9 @@ def check_meter(meter):
 # Fields each object may carry.  Validation lists any other field as a warning with the nearest known name, since a
 # misspelt optional field would otherwise do nothing; free-text fields (a section's `intent`, a note's `phrase`)
 # can go on sections and notes, which are not checked.
+# a part's configured bank (`soundfont`) or SFZ instrument: a name of the configuration, or a plugin's bank fetched on the
+# user's word, `<plugin>:<bank>` (the configuration holds it apart, pluginbank.py; never a name of `soundfonts`)
+BANK_NAME = r'[a-z][a-z0-9_]{0,47}|[a-z0-9][a-z0-9-]{1,39}:[a-z][a-z0-9_]{0,47}'
 KNOWN = {
     'project': {
         'schema',
@@ -183,8 +200,25 @@ KNOWN = {
         'character',
         'sfizz',
         'vst3',
+        'plugin',
+        'clips',
     },
     'sfizz': {'instrument', 'comment'},
+    'plugin part': {'engine', 'settings', 'comment'},  # a code plugin's instrument (plugengine.py)
+    'clip': {
+        'file',
+        'sha256',
+        'at',
+        'gain_db',
+        'fade_in',
+        'fade_out',
+        'fade_in_from',
+        'fade_out_to',
+        'trim',
+        'loop',
+        'comment',
+    },  # clips.py
+    'plugin fx': {'effect', 'settings', 'comment'},
     'vst3': {'plugin', 'state', 'sound', 'comment'},
     'vst3 fx': {'plugin', 'state', 'sound', 'comment'},
     'character': {'words', 'params', 'toward', 'makeover', 'purpose', 'seed', 'comment'},  # characters.py
@@ -238,6 +272,7 @@ KNOWN = {
         'noise_gate',
         'surge_fx',
         'vst3_fx',
+        'plugin_fx',
     },
     'noise gate': {'threshold_db', 'range_db', 'attack_ms', 'release_ms', 'comment'},
     'eq band': {'type', 'hz', 'db', 'q', 'comment'},
@@ -688,10 +723,11 @@ def _validate_project(p, effective):
     if 'brief' in p:
         text(p['brief'], 'brief')
     # the plugins the project's references name, against its pins and the configuration's snapshot (plugins.py):
-    # a reference that cannot be used stops here, before anything is read from the plugin.
+    # a reference that cannot be used stops here, before anything is read from the plugin; a plugin missing whose
+    # references can do without it, and another version enabled than the one pinned, are warnings.
     from . import plugins
 
-    plugins.check_project(p)
+    plugins.check_project(p, warnings)
     # The style on the style maps: an entry, or a primary entry with entries borrowed for some axes (styles.py).
     if 'style' in p:
         plugins.parse_style(p['style'])
@@ -1065,9 +1101,17 @@ def character_shape(tid, t):
     characters.fields(tid, c)
 
 
-def _track_sound(t, warnings):
-    """A track's engine and sound: the fields each engine takes, and no other engine's."""
+def _track_sound(t, warnings, record=None):
+    """A track's engine and sound: the fields each engine takes, and no other engine's.  `record`: the project's
+    plugin pins, whose kept patches stand in for a plugin's preset the configuration does not hold."""
     tid = t['id']
+    if t.get('engine') == 'clips':  # written by hand, the two fields it keeps empty are the ones left out
+        played = t.get('performance')
+        if 'notes' not in t or not isinstance(played, dict) or 'notes' not in played:
+            raise ValueError(
+                f'{tid}: a part that plays audio files is written with "notes": [] and "performance": {{"notes": {{}}}}, '
+                'both empty, beside its "clips"'
+            )
     shape(t['performance'], dict, f'{tid}.performance')
     shape(t['mix'], dict, f'{tid}.mix')
     for n in shape(t['notes'], list, f'{tid}.notes'):
@@ -1078,10 +1122,23 @@ def _track_sound(t, warnings):
         )
     for x in shape(t['performance']['notes'], dict, f'{tid}.performance.notes').values():
         shape(x, dict, f'each entry of {tid}.performance.notes')
-    if t['engine'] not in ('soundfont', 'additive', 'noise', 'synth', 'drum_synth', 'surge', 'sfizz', 'vst3'):
-        raise ValueError(
-            f'{tid}: engine {t["engine"]!r} is none of soundfont, additive, noise, synth, drum_synth, surge, sfizz and vst3'
-        )
+    if t['engine'] not in ENGINES:
+        named = f'{", ".join(ENGINES[:-1])} and {ENGINES[-1]}'
+        raise ValueError(f'{tid}: engine {t["engine"]!r} is none of {named}')
+    if t['engine'] == 'clips':
+        # audio files in the project's folder, placed on the played clock (clips.py); their files are checked where a
+        # command knows that folder
+        from . import clips
+
+        clips.validate_part(t)
+        for k, c in enumerate(t['clips']):
+            unknown_fields(c, 'clip', f'{tid}.clips[{k}]', warnings)
+    if t['engine'] == 'plugin':
+        # a code plugin's instrument, by <plugin>:<engine>; played only where the user enabled its engines use
+        from . import plugengine
+
+        plugengine.validate_part(t)
+        unknown_fields(t['plugin'], 'plugin part', f'{tid}.plugin', warnings)
     if t['engine'] == 'vst3':
         # a configured VST3 instrument by its name, its sound a saved state by its SHA-256 (studio.py vst3 setup)
         spec = t.get('vst3')
@@ -1106,25 +1163,27 @@ def _track_sound(t, warnings):
         if (
             not isinstance(spec, dict)
             or not isinstance(spec.get('instrument'), str)
-            or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', spec['instrument'])
+            or not re.fullmatch(BANK_NAME, spec['instrument'])
         ):
             raise ValueError(
-                f'{tid}: an sfizz part names its instrument: "sfizz": {{"instrument": "<a name studio.py add-sfz registered>"}}'
+                f'{tid}: an sfizz part names its instrument: "sfizz": {{"instrument": "<a name studio.py add-sfz registered>"}}, '
+                "or a plugin's bank (<plugin>:<bank>, fetched with studio.py plugin fetch)"
             )
         unknown_fields(spec, 'sfizz', f'{tid}.sfizz', warnings)
     if t['engine'] == 'synth':
         # a plugin's preset is validated as the part plays it, its patch resolved (plugins.track_for_validation)
         from . import synth, plugins
 
-        synth.validate(plugins.track_for_validation(t))
+        synth.validate(plugins.track_for_validation(t, record))
     if t['engine'] == 'drum_synth':
         from . import drums
 
         drums.validate(t)
     if t['engine'] == 'surge':
-        from . import surge
+        from . import plugins, surge
 
-        surge.validate(t)
+        # a plugin's own patch by the token the render plays it by; a token a project writes is refused
+        surge.validate(plugins.surge_for_validation(t))
     if 'kit' in t and t['engine'] != 'drum_synth':
         raise ValueError(f'{t["id"]}: "kit" belongs to engine "drum_synth"')
     if 'synth' in t and t['engine'] != 'synth':
@@ -1135,6 +1194,10 @@ def _track_sound(t, warnings):
         raise ValueError(f'{t["id"]}: "sfizz" belongs to engine "sfizz"')
     if 'vst3' in t and t['engine'] != 'vst3':
         raise ValueError(f'{t["id"]}: "vst3" belongs to engine "vst3"')
+    # (0.18's fields: a project of an earlier version was only told of such a field, and plays)
+    for field in ('plugin', 'clips'):
+        if field in t and t['engine'] != field:
+            warnings.append(f'{t["id"]}: "{field}" belongs to engine "{field}"; it has no effect here')
     if not isinstance(t.get('drums', False), bool):
         raise ValueError(f'{tid}: drums is true or false, got {t.get("drums")!r}')
     if 'reverse' in t:
@@ -1148,11 +1211,12 @@ def _track_sound(t, warnings):
             raise ValueError(f'{t["id"]}: a reverse part renders each note on its own; at most 64 notes')
     # Render-side sound selection; the score/MIDI export keeps program, bank and authored pitches.
     if 'soundfont' in t and (
-        t['engine'] != 'soundfont'
-        or not isinstance(t['soundfont'], str)
-        or not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', t['soundfont'])
+        t['engine'] != 'soundfont' or not isinstance(t['soundfont'], str) or not re.fullmatch(BANK_NAME, t['soundfont'])
     ):
-        raise ValueError(f'{t["id"]}: soundfont must name a configured SoundFont (soundfont engine only)')
+        raise ValueError(
+            f'{t["id"]}: soundfont must name a configured SoundFont, or a bank a plugin gives (<plugin>:<bank>, fetched with '
+            'studio.py plugin fetch) (soundfont engine only)'
+        )
     if 'patch' in t:
         if t['engine'] != 'soundfont' or not isinstance(t['patch'], dict) or set(t['patch']) - {'bank', 'program'}:
             raise ValueError(f'{t["id"]}: patch takes bank/program')
@@ -1555,6 +1619,13 @@ def _track_mix(p, t, total, warnings, tid):
             if 'sound' in slot and not (isinstance(slot['sound'], str) and 0 < len(slot['sound']) <= 100):
                 raise ValueError(f'{where}.sound is a label of up to 100 characters')
             unknown_fields(slot, 'vst3 fx', where, warnings)
+    if mix.get('plugin_fx') is not None:
+        # a code plugin's effects on the part's chain, after the VST3 effects' place (plugengine.py)
+        from . import plugengine
+
+        plugengine.validate_fx(t)
+        for k, slot in enumerate(mix['plugin_fx']):
+            unknown_fields(slot, 'plugin fx', f'{tid}.mix.plugin_fx[{k}]', warnings)
     prev = -1
     for beat, db in mix.get('automation', []):
         number(beat, 0, total, f'{tid} automation beat')
@@ -1566,7 +1637,11 @@ def _track_mix(p, t, total, warnings, tid):
 
 def _track(p, t, c, total, clock, warnings):
     """One track's checks (validate); returns its note count."""
-    tid, hi, lo = _track_sound(t, warnings)
+    tid, hi, lo = _track_sound(t, warnings, p.get('plugins'))
+    if t['engine'] == 'clips':  # each clip's place in the piece, on its clock
+        from . import clips
+
+        clips.places_check(t, clock)
     tid, events = _track_notes(t, c, total, warnings, hi, lo)
     _track_performance(p, t, total, tid)
     _track_mix(p, t, total, warnings, tid)
@@ -1594,4 +1669,7 @@ def load_project(path):
         raise ValueError(f'{path} cannot be read: this account has no permission to read it') from None
     p = loads(data)  # UTF-8 with or without a byte order mark, UTF-16 or UTF-32, as files.read_json
     validate(p)
+    from .plugins import refuse_tokens
+
+    refuse_tokens(p)  # a project as written: the render's own names stand in playing copies alone
     return p

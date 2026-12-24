@@ -352,14 +352,15 @@ def swells_by_default(S):
 
     bank = S['xf_bank']()
 
-    def piece(version=2, **pad_fields):
+    def piece(version=2, chord=(60,), **pad_fields):
         s = Song(
             'Swells', bars=4, tempo=90, tail_seconds=2, **({'performance': {'version': 2}} if version == 2 else {})
         )
         s.section('a', 4)
         pad = s.part('pad', 'harmony', engine='soundfont', program=48)
         for k, v in enumerate((50, 70, 95, 60)):
-            pad.note(1 + k, 1, 60, 4, v)
+            for pitch in chord:
+                pad.note(1 + k, 1, pitch, 4, v)
         s.project['tracks'][0].update(pad_fields)
         return s.project
 
@@ -420,6 +421,8 @@ def swells_by_default(S):
                     {'name': 'Piccolo staccato', 'program': 74, 'layers': [layer]},
                     {'name': 'Concert Harp', 'program': 46, 'layers': [layer]},
                     {'name': 'Glockenspiel', 'program': 9, 'layers': [layer], 'dynamic_layers': {'bank': 16}},
+                    {'name': 'Salamander Grand', 'program': 1, 'layers': [layer], 'dynamic_layers': {'bank': 16}},
+                    {'name': 'Salamander Grand', 'program': 2, 'layers': [layer]},
                 ],
             },
             bank.parent / 'xf_source',
@@ -446,6 +449,33 @@ def swells_by_default(S):
         swells.single_dynamic(mixed, {t['id']: {'path': str(bank.parent / 'xf_plain.sf2')} for t in mixed['tracks']})
         == []
     )
+    # A piano takes the pedal and no curve.  The Salamander is told by its preset's name in this skill's own banks alone,
+    # whole or lite, as the installer writes one: in a bank of the user's own that has a preset of that name (add-soundfont's
+    # entry lists the presets), whatever its version says, a part plays as before
+    for entry, piano in (
+        ({'version': 'build b1'}, True),
+        ({'version': 'build b1 lite (Ogg Vorbis quality 6, from the SF2 0123456789abcdef)'}, True),
+        ({'version': '3.0', 'presets': [[0, 1, 'Salamander Grand']]}, False),
+        ({'version': 'build b1', 'presets': [[0, 1, 'Salamander Grand']]}, False),
+        ({}, False),
+    ):
+        fonts = {'pad': {'path': str(two), **entry}}
+        got = ' '.join(perform.effective(piece(program=1), fonts)[1]['applied'].get('pad', []))
+        assert ('piano (pedal' in got, 'swells (' in got) == (piano, not piano), (entry, got)
+        # and so in a passage an audition plays, whose part takes the defaults of the sound it is tried on
+        passage, tried = piece(program=1), {'depth': 1.0, 'off': [], 'applied': {}, 'skipped': {}}
+        perform.part_defaults(passage, passage['tracks'][0], fonts, tried)
+        assert ' '.join(tried['applied'].get('pad', [])) == got, (entry, got, tried)
+        # a melody's top voice stands out of its chords as it does on the other pianos
+        sung, record = perform.effective(piece(program=1, chord=(60, 64, 67), role='melody'), fonts)
+        sung = sung['tracks'][0]
+        struck = [sung['performance']['notes'][n['id']]['velocity'] for n in sung['notes']]
+        above = [top - max(low, mid) for low, mid, top in zip(struck[::3], struck[1::3], struck[2::3])]
+        steps = round(8 * record['depth']) if piano else 0
+        assert above == [steps] * 4 and (steps > 4 or not piano), (entry, record['depth'], struck)
+        # with one recorded dynamic it is described as a sustained preset is, or passed by as a piano
+        named = [x['part'] for x in swells.single_dynamic(piece(program=2), fonts)]
+        assert named == ([] if piano else ['pad']), (entry, named)
     told = sm.review(
         {'title': 'Swells', 'tracks': [], 'sections': [], 'prompts': [], 'one_recorded_dynamic': one}, bank.parent
     )
@@ -1442,7 +1472,7 @@ def fixes_of_review_b012g(S):
     cut moved draws its recording at its tick in the piece.  And a Surge sound auditioned on a
     saved passage keeps the note the pedal held into it (Surge takes the pedal), a synth sound drops it."""
     from excerpt import extract, extract_played, recut
-    from musiclib import perform, piano, variation
+    from musiclib import perform, piano, plugins, variation
     from musiclib.builder import Song
     from musiclib.played import Clock as PlayedClock, performed
 
@@ -1458,6 +1488,11 @@ def fixes_of_review_b012g(S):
     # 1 and 2: Surge takes the pedal; a part played backwards does not
     surge_piece = pedal_piece(engine='surge', surge={'preset': 'juno_60_strings'})
     assert 'held' in {n['id'] for n in extract(surge_piece, 2, 1)['tracks'][0]['notes']}
+    # so does a plugin's instrument, which is given the pedal in its MIDI (an organ held by it was cut to silence)
+    coded = pedal_piece(engine='plugin', plugin={'engine': 'organ-pack:reed'})
+    coded['plugins'] = {'organ-pack': {'version': '0.1.0', 'manifest_sha256': '0' * 64}}
+    with plugins.reading('pins'):
+        assert {n['id'] for n in extract(coded, 2, 1)['tracks'][0]['notes']} == {'held', 'own'}
     backwards = pedal_piece(engine='soundfont', program=0)
     backwards['tracks'][0]['reverse'] = True
     assert {n['id'] for n in extract(backwards, 2, 1)['tracks'][0]['notes']} == {'own'}

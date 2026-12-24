@@ -88,6 +88,8 @@ PATTERN_VOICES = {
     'tom_low': 'tom_low',
 }
 PUSHES = ('none', 'phrase', 'changes')
+# what an accent of a plugin's pattern adds to a hit's velocity, after the dynamics (the skill's choice)
+ACCENT = 10
 # MuseScore 3's MIDI velocities for the dynamic markings (MuseScore handbook, "Soundfont, MIDI velocity and
 # instruments.xml").  Bass and accompaniment play at intensity's place between pp and ff; a probable hit one marking
 # softer; a ghost note at ppp.
@@ -264,11 +266,16 @@ def _within(notes, end):
     return notes
 
 
+def _struck(n):
+    """The moment and the key a note is struck on: what tells two notes apart."""
+    return round(n['on'] * 960), n['pitch']
+
+
 def _unique(notes):
     """One note per key and onset (validate refuses a key struck twice at once): the louder stays."""
     best = {}
     for n in notes:
-        k = (round(n['on'] * 960), n['pitch'])
+        k = _struck(n)
         if k not in best or n['velocity'] > best[k]['velocity']:
             best[k] = n
     return sorted(best.values(), key=lambda n: (n['on'], n['pitch']))
@@ -562,6 +569,7 @@ def drums(
     programmed=False,
     pattern=None,
     meters=None,
+    config=None,
 ):
     """Notes for a drum part: {'notes': [{'on', 'duration', 'pitch', 'velocity'}], 'record': what was chosen}.
 
@@ -576,20 +584,34 @@ def drums(
     - `variation` (complexity if not given): how often a bar of the phrase departs from the groove and by how many
       kicks, the quantile of the drummers' (0, the most repetitive; 1, the most varied).
     Each may be one value or one per section id, as Drummer's settings belong to a region.  `seed` comes from
-    `seed(title)`.  `rolls` (0 to 1) adds trap's hi-hat rate changes on sixteenth pulses (beats.md); `phrase_bars` is
-    the cycle the bars vary over; `programmed` gives each drum one velocity, as a step sequencer does.
+    `seed(title)`.  None of these but `variation` has a default: a call without one (None) stops and names it.  `rolls`
+    (0 to 1) adds trap's hi-hat rate changes on sixteenth pulses (beats.md); `phrase_bars` is the cycle the bars vary
+    over; `programmed` gives each drum one velocity, as a step sequencer does.
 
     `pattern` writes the groove on a step sequencer's grid instead of the layers: {voice: one bar}, a voice of
     PATTERN_VOICES and a bar of `steps` characters (sixteenths; twelve in 6/8), x a hit, o a probable hit taken with
     complexity's probability (drawn per bar of the phrase), . a rest.  backbeat, kick, pulse and cymbal are then left
-    out; fills, intensity, the drummers' velocities and `programmed` apply as before, and so does `variation`, which adds
-    kicks of its own in some bars of the phrase: phrase_bars=1, with fills=0, plays the pattern alone, its probable hits
-    the same in every bar of one complexity (variation=0, the drummers' most repetitive, still adds some in dance,
-    afrocuban, latin_shuffle and neworleans).
+    out, and seed, feel, complexity, intensity and fills given as ever; fills, intensity, the drummers' velocities and
+    `programmed` apply as before, and so does `variation`, which adds kicks of its own in some bars of the phrase:
+    phrase_bars=1, with fills=0, plays the pattern alone, its probable hits the same in every bar of one complexity
+    (variation=0, the drummers' most repetitive, still adds some in dance, afrocuban, latin_shuffle and neworleans).
+
+    `pattern` may also name a plugin's pattern (`<plugin>:<id>`, with `config=`): its voices, each one of PATTERN_VOICES,
+    played as an inline pattern is, in bars of its own meter only, each hit its accent marks raised by ACCENT.
 
     `meters`, a project's `clock.meters`, makes the block run by run over bars of several meters (_by_runs)."""
     if meters is not None:  # (the parameters alone are the locals here)
         return _by_runs(drums, 'drums', dict(locals()))
+    named, accents = None, {}
+    if isinstance(pattern, str):
+        entry = _pack_pattern(pattern, config, meter, 'drums')
+        unknown = sorted(set(entry['voices']) - set(PATTERN_VOICES))
+        if unknown:
+            raise ValueError(
+                f'drums: the pattern {pattern!r} names voices drums does not play ({", ".join(unknown)}); its voices are '
+                + ', '.join(PATTERN_VOICES)
+            )
+        named, pattern, accents = pattern, dict(entry['voices']), entry['accents']
     if pattern is not None:
         if backbeat is not None or kick is not None or pulse is not None or cymbal is not None:
             raise ValueError('drums: a pattern replaces backbeat, kick, pulse and cymbal; leave them out')
@@ -648,6 +670,7 @@ def drums(
     for b in range(bars):
         starts.append(b if b == 0 or names[b] != names[b - 1] else starts[b - 1])
     maps, notes, grooves, typical = {}, [], {}, set()
+    marked = set()  # the moments and keys a named pattern's accents fall on (_struck)
     for b in range(bars):
         f = per['feel'][b]
         T = statistics()['feels'][f]
@@ -766,6 +789,8 @@ def drums(
                 for s, ch in enumerate(line):
                     if s < fill_from and (ch == 'x' or (ch == 'o' and draws[i][s] < cx)):
                         hit(s, PATTERN_VOICES[voice], voice, 0.5 if voice in ('open_hat', 'crash') else 0.25)
+                        if voice in accents and accents[voice][s] == '>':
+                            marked.add(_struck(notes[-1]))
         for s, drum, v in fill:
             notes.append({'on': at + s / STEPS, 'duration': 0.25, 'pitch': DRUM_KEYS[drum], 'velocity': v})
         if fill and b + 1 < bars and r.random() < T['fills']['crash_after']:
@@ -778,6 +803,11 @@ def drums(
                 }
             )
     notes = _within(_unique(notes), bars * bar_q)
+    # the accents once each key's one note is chosen (raised before it, a crash of the pattern beat the longer one a fill
+    # ends on, and the accent shortened the note)
+    for n in notes:
+        if _struck(n) in marked:
+            n['velocity'] = _raised(n['velocity'])
     first = grooves[next(iter(grooves))]
     kick_steps = sorted(set(first['kicks'][0]) | set(first['kicks'][1]))
     return {
@@ -789,6 +819,7 @@ def drums(
             'bars': bars,
             'feel': sorted(set(per['feel'])),
             'pattern': pattern,
+            **({'pattern_from': named} if named else {}),
             'grooves': len(grooves),
             'typical': sorted(typical),
             'kick_steps': kick_steps,
@@ -921,6 +952,59 @@ def _scale(chord):
     return {(chord['root'] + i) % 12 for i in SCALES[name]}
 
 
+def pattern(ref, voice=None, config=None):
+    """A plugin's rhythm pattern (`<plugin>:<id>`, from the configuration where the plugin is enabled, or the
+    registry a command holds): its voices, {voice: one bar of x, o and .}; with `voice`, that voice's bar.  `bass`,
+    `accompaniment` and `drums` take the same name as `pattern=` (with `config=`) and play it with its accents."""
+    entry = _pack_pattern(ref, config, None, 'pattern')
+    if voice is None:
+        return dict(entry['voices'])
+    if voice not in entry['voices']:
+        raise ValueError(f'the pattern {ref!r} has the voices {", ".join(sorted(entry["voices"]))}')
+    return entry['voices'][voice]
+
+
+def _pack_pattern(ref, config, meter, block):
+    """A plugin's pattern for a block: its entry from the configuration given, else from the registry a command holds;
+    refused where its meter is not the bars' (3/4 and 6/8 both have twelve steps: the meter decides)."""
+    from . import plugins
+
+    snap = plugins.snapshot_for(Path(config)) if config else plugins.current()
+    if snap is None:
+        raise ValueError(
+            f"{block}: the pattern {ref!r} is a plugin's: give config= naming a configuration where it is enabled"
+        )
+    entry = snap.pattern(ref)
+    if meter is not None and tuple(entry['meter']) != tuple(int(x) for x in meter):
+        raise ValueError(
+            f'{block}: the pattern {ref!r} is a bar of {entry["meter"][0]}/{entry["meter"][1]}, and these bars are '
+            f'{meter[0]}/{meter[1]}: a pattern plays only in bars of its own meter'
+        )
+    return entry
+
+
+def _one_voice(entry, ref, voice, block):
+    """The voice of a plugin's pattern a bass or comping part plays: the one named, or the entry's only one."""
+    if voice is None and len(entry['voices']) != 1:
+        raise ValueError(
+            f'{block}: the pattern {ref!r} has the voices {", ".join(sorted(entry["voices"]))}: name one as pattern_voice='
+        )
+    voice = voice if voice is not None else next(iter(entry['voices']))
+    if voice not in entry['voices']:
+        raise ValueError(f'{block}: the pattern {ref!r} has the voices {", ".join(sorted(entry["voices"]))}')
+    return voice
+
+
+def _raised(velocity):
+    """An accented hit's velocity: raised by ACCENT, held within 1-127."""
+    return min(127, max(1, round(velocity + ACCENT)))
+
+
+def _accented(velocity, accents, step):
+    """A hit's velocity with its accent, where the mask marks the step."""
+    return _raised(velocity) if accents and accents[step] == '>' else velocity
+
+
 def _pattern(pattern, steps, block):
     if (
         not isinstance(pattern, str)
@@ -934,6 +1018,21 @@ def _pattern(pattern, steps, block):
             'main and probable accents'
         )
     return pattern
+
+
+def _block_pattern(pattern, voice, config, meter, steps, figure, block):
+    """(the bar a bass or comping part plays with figure 'pattern', its accents or None): an inline bar as before, or a
+    plugin's pattern (`<plugin>:<id>`) of the bars' meter, its one voice or the one `voice` names."""
+    from . import plugins
+
+    if isinstance(pattern, str) and plugins.split(pattern):
+        entry = _pack_pattern(pattern, config, meter, block)
+        chosen = _one_voice(entry, pattern, voice, block)
+        # the voice chosen holds what an inline bar must (a voice of rests alone passed where the inline bar is refused)
+        return _pattern(entry['voices'][chosen], steps, block), entry['accents'].get(chosen)
+    if voice is not None:
+        raise ValueError(f"{block}: pattern_voice names a voice of a plugin's pattern (pattern='<plugin>:<id>')")
+    return (_pattern(pattern, steps, block) if figure == 'pattern' else None), None
 
 
 def _phrase_ends(bars, phrase_bars, share, r):
@@ -993,6 +1092,8 @@ def bass(
     phrasing=None,
     phrase_bars=4,
     meters=None,
+    pattern_voice=None,
+    config=None,
 ):
     """Notes for a bass line under `chords` (one symbol per bar, or per bar a list of (beat, symbol), the beats counted
     from 0 at the bar's first, one less than song.changes() gives, and each under the bar's length).
@@ -1009,7 +1110,10 @@ def bass(
     - 'walking': quarter notes, the root on beat 1, chord and scale tones by step on 2 and 3, and before a change a
       half step above or below the next root or its fifth (jazz-and-funk.md);
     - 'pattern': the rhythm of `pattern`, a bar of sixteenths: x a hit, o a probable hit (complexity is its
-      probability, drawn again in each bar of the phrase), . a rest; the chord's root on each hit.
+      probability, drawn again in each bar of the phrase), . a rest; the chord's root on each hit.  `pattern` may also
+      name a plugin's (`<plugin>:<id>`, with `config=`), and `pattern_voice` its voice where it has several.
+    `seed`, `figure`, `complexity`, `intensity`, `low`, `high`, `push` and `fills` have no default: a call without one
+    (None) stops and names it.
     `push` ('none', 'phrase', 'changes'): the note of a change struck an eighth early and held over it, at every change
     or at the first of each phrase.  `fills` (0 to 1): the probability that a phrase end's last beat (two beats above
     complexity 0.5) runs to a half step from the next root in eighths (sixteenths above 0.5).  Complexity is also the
@@ -1041,7 +1145,7 @@ def bass(
         raise ValueError('bass: figure "kick" needs the drums result as kick=')
     m, steps, weights, beat = _grid(meter)
     bar_q = m[0]
-    pat = _pattern(pattern, steps, 'bass') if figure == 'pattern' else None
+    pat, accents = _block_pattern(pattern, pattern_voice, config, meter, steps, figure, 'bass')
     changes = _changes(chords, bar_q)
     end = len(chords) * bar_q
     r = _rng(seed, 'bass', figure)
@@ -1061,6 +1165,7 @@ def bass(
         octave = root + 12 if root + 12 <= high else root
         nxt = parse(changes[k + 1][1]) if k + 1 < len(changes) else None
         local = []  # (on, pitch, velocity)
+        unaccented = {}  # on -> a pattern's hit's velocity before its accent: what the octaves' draws read
         if figure in ('root', 'root_fifth'):
             for a, z in _bars_in(start, stop, bar_q):
                 local.append((a, root, level))
@@ -1108,10 +1213,17 @@ def bass(
                 for s, ch in enumerate(pat):
                     on = bar_index * bar_q + s / STEPS
                     if a - 1e-9 <= on < z - 1e-9 and (ch == 'x' or (ch == 'o' and draws[s] < complexity)):
-                        local.append((on, root, level if ch == 'x' else soft))
+                        unaccented[on] = level if ch == 'x' else soft
+                        local.append((on, root, _accented(unaccented[on], accents, s)))
         if octaves:
+            # read with each hit's velocity before its accent, so an accent changes a velocity alone (read after it, an
+            # accented ghost drew an octave, moved its pitch and every later draw)
             local = [
-                (t, p + 12 if j and v != ghost and p + 12 <= high and r.random() < octaves else p, v)
+                (
+                    t,
+                    p + 12 if j and unaccented.get(t, v) != ghost and p + 12 <= high and r.random() < octaves else p,
+                    v,
+                )
                 for j, (t, p, v) in enumerate(local)
             ]
         # Into the next chord: in a walking line a half step above or below its root, or its fifth (jazz-and-funk.md);
@@ -1224,6 +1336,8 @@ def accompaniment(
     phrasing=None,
     phrase_bars=4,
     meters=None,
+    pattern_voice=None,
+    config=None,
 ):
     """Notes for a keyboard, guitar or pad part under `chords` (as for `bass`), its pitches from `voice_lead`.
 
@@ -1247,7 +1361,9 @@ def accompaniment(
     - 'batida': the bossa nova guitar's beat, in 4/4 the chord on beats 1 and 2 and the "and" of 3 (in 2/4 both eighths
       of beat 1 and the second sixteenth of beat 2: Wikipedia, Bossa nova), an eighth long; a pushed chord rings over
       the bar line; the thumb's bass is the bass block's ('bossa') or keep_root's;
-    - 'pattern': the rhythm of `pattern` (as for `bass`), the whole voicing on each hit.
+    - 'pattern': the rhythm of `pattern` (as for `bass`, a plugin's too), the whole voicing on each hit.
+    `seed`, `figure`, `complexity`, `intensity`, `low`, `high`, `voices` and `push` have no default: a call without one
+    (None) stops and names it.
     `push` as for `bass`.  `melody` and `bass` give those parts' notes ({'on', 'duration', 'pitch'}): the voicing stays
     a minor third under the melody's lowest pitch in each chord and clear of its pitches (`voice_lead` ceilings and
     against), and with `answer` (on whenever either is given, unless answer=False) the optional hits of 'alternating' and
@@ -1273,7 +1389,7 @@ def accompaniment(
 
     m, steps, weights, beat = _grid(meter)
     bar_q = m[0]
-    pat = _pattern(pattern, steps, 'accompaniment') if figure == 'pattern' else None
+    pat, accents = _block_pattern(pattern, pattern_voice, config, meter, steps, figure, 'accompaniment')
     changes = _changes(chords, bar_q)
     end = len(chords) * bar_q
     spans = [(s, changes[k + 1][0] if k + 1 < len(changes) else end) for k, (s, _) in enumerate(changes)]
@@ -1412,8 +1528,10 @@ def accompaniment(
                     if a - 1e-9 <= on < z - 1e-9 and not (begin < start and abs(on - start) < 1e-9):
                         attacks.append((on, chord, level, 0.5))
         elif figure == 'pattern':
-            if begin < start:
-                attacks.append((begin, chord, level, None))
+            if begin < start:  # the change's own step struck early: its accent goes with it
+                attacks.append(
+                    (begin, chord, _accented(level, accents, int(round(start % bar_q * STEPS)) % steps), None)
+                )
             for a, z in _bars_in(start, stop, bar_q):
                 bar_index = int(np.floor(a / bar_q + 1e-9))
                 draws = _rng(seed, 'comp-pattern', bar_index % phrase_bars).random(steps)
@@ -1424,7 +1542,7 @@ def accompaniment(
                     if ch == 'x' or (
                         ch == 'o' and int(np.floor(on * 2 + 1e-9)) not in struck and draws[s] < complexity
                     ):
-                        attacks.append((on, chord, level if ch == 'x' else soft, None))
+                        attacks.append((on, chord, _accented(level if ch == 'x' else soft, accents, s), None))
     attacks.sort(key=lambda a: a[0])
     out = [{'on': t, 'duration': d, 'pitch': p, 'velocity': v} for t, d, p, v in held]
     for j, (t, pitches, v, fixed) in enumerate(attacks):
@@ -1510,13 +1628,14 @@ def articulate(notes, ratio):
 
 def add(track, result, prefix, gate=None):
     """Put a block's notes into a project track: ids `prefix`0, 1, ..., each note's velocity (and `gate`, if given)
-    under performance.notes."""
+    under performance.notes.  An id already taken is refused before any note is put in."""
     taken = {n['id'] for n in track.setdefault('notes', [])}
-    perf = track.setdefault('performance', {}).setdefault('notes', {})
-    for k, n in enumerate(result['notes']):
-        nid = f'{prefix}{k}'
+    ids = [f'{prefix}{k}' for k in range(len(result['notes']))]
+    for nid in ids:
         if nid in taken:
             raise ValueError(f'note id {nid} is taken in track {track.get("id")}; choose another prefix')
+    perf = track.setdefault('performance', {}).setdefault('notes', {})
+    for nid, n in zip(ids, result['notes']):
         track['notes'].append({'id': nid, 'on': n['on'], 'duration': n['duration'], 'pitch': n['pitch']})
         perf[nid] = {'velocity': n['velocity'], **({'gate': gate} if gate is not None else {})}
     return track

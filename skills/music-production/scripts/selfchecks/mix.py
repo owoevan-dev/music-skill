@@ -9,6 +9,7 @@ import copy
 import json
 import numpy as np
 import shutil
+import subprocess
 from make_example import example
 from musiclib import audio, midi, model
 from musiclib.model import Clock, file_hash, performed, save_json, validate
@@ -3480,6 +3481,44 @@ def a_headphone_version_places_every_part(S):
         ordinary = dict(graphs)
     finally:
         audio.ffmpeg, audio.graph_file, audio.write_wav, audio.afir_options = kept_g
+    # what FFmpeg is asked for a mix, a loop and a video (its version, a filter's options, its encoders) may take as long as
+    # any other run of it: a render on a computer whose processors were all taken ended at half a minute, in a traceback
+    # (and so would the setup, before it wrote the configuration)
+    import bootstrap
+    import fetch_soundbanks
+    from musiclib import loop, roll, sf2, sf3
+
+    limits = []
+
+    def slow(argv, **k):
+        limits.append(([a for a in argv[1:] if a != '-hide_banner'], k['timeout']))
+        raise subprocess.TimeoutExpired(argv, k['timeout'])
+
+    held, run, slow_one = (audio._GRAPH, audio._AFIR), subprocess.run, {'ffmpeg': {'path': 'a slow one'}}
+    (work / 'slow_tool').write_bytes(b'')
+    try:
+        audio._GRAPH, audio._AFIR, subprocess.run = {}, {}, slow
+        for ask in (
+            lambda: audio.graph_file(slow_one, work / 'asked.txt', 'x'),
+            lambda: audio.afir_options(slow_one),
+            lambda: loop.has_vorbis(slow_one),
+            lambda: roll.encoders('a slow one'),
+            # (no answer was read as "it has none": a clip's Ogg lost its last 16 ms, a lite bank was not to be had)
+            lambda: sf2.has_libvorbis('a slow one'),
+            lambda: sf3.has_encoder('a slow one'),
+            lambda: bootstrap.has_vorbis('a slow one'),
+            lambda: bootstrap.system_tool('ffmpeg', work / 'slow_tool'),
+        ):
+            S['rejects_with'](TimeoutError, ask)
+        # (the first tar asked, wherever this system has it, and a sound bank's archive)
+        for ask in (fetch_soundbanks.archive_tool, lambda: fetch_soundbanks._run(['tar', '-tf', 'x.7z'])):
+            S['rejects_with'](ValueError, ask)
+    finally:
+        (audio._GRAPH, audio._AFIR), subprocess.run = held, run
+    asked = ['-version', '-h filter=afir', '-encoders', '-encoders', '-decoders', '-encoders', '-encoders', '-version']
+    tar = [(['--version'], 1800), (['-tf', 'x.7z'], 1800)]
+    assert limits == [*((args.split(), audio.RUN_SECONDS) for args in asked), *tar], limits
+    assert audio.RUN_SECONDS >= 600
     assert (
         len(two_ears['inputs']) == len(ordinary['inputs']) == 4 + len(mixbus.SPACES)
         and all('mixin' in i for i in two_ears['inputs'][:4])
@@ -5538,7 +5577,78 @@ def effects_table_matches_the_plugin(S):
         )
         dry[name] = audio.read_wav(here / f'dry_{name}.wav')[0]
     assert np.array_equal(dry['exciter'], dry['fracture']), float(np.max(np.abs(dry['exciter'] - dry['fracture'])))
-    return {'effects': len(effects), 'runs': runs, 'an_end_is_the_end': True}
+    # the delay's first repeat falls at the time set: the host gives it four seconds of silence first (the table's
+    # preroll_s), as it gives the types that settle; a control glides to the value set, and with the four blocks the
+    # other types of 0.11's first part keep, a 311.65 ms delay's first repeat came at 295.57 ms (0.18's design, round a);
+    # each side at its own
+    times = (311.65, 342)
+    delay = [{'type': 'delay', 'params': {'delay_time_left': times[0], 'delay_time_right': times[1]}}]
+    delay[0]['params'].update(feedback_eq_feedback=0, output_mix=100)
+    n0, width = int(0.2 * audio.RATE), 480  # a 10 ms burst of 1 kHz at 0.2 s
+    burst = (np.sin(2 * np.pi * 1000 * np.arange(width) / audio.RATE) * np.hanning(width) * 0.5).astype(np.float32)
+    x = np.zeros(int(1.5 * audio.RATE), np.float32)
+    x[n0 : n0 + width] = burst
+    audio.write_wav(here / 'burst.wav', np.stack([x, x], axis=1))
+    surgefx.apply(
+        here / 'burst.wav',
+        here / 'echo.wav',
+        {'id': 'echo', 'mix': {'level_mode': 'active_rms', 'surge_fx': delay}},
+        cfg,
+        here / 'stems',
+        here / 'logs',
+    )
+
+    def after(path, starts):
+        """How long after each burst its repeat comes, in ms: [the left ones, the right ones]."""
+        sides = []
+        for y in np.array(audio.read_wav(path)[0], dtype=np.float64).T:
+            c, sides = np.correlate(y, burst.astype(np.float64), mode='valid'), [*sides, []]
+            for n in starts:
+                i = n + int(np.argmax(c[n : n + 24000]))
+                a, b, d = c[i - 1], c[i], c[i + 1]
+                at = i + 0.5 * (a - d) / (a - 2 * b + d)  # the peak between samples (a parabola through three)
+                sides[-1].append((at - n) / audio.RATE * 1000)
+        return sides
+
+    # (the plugin's time stops up to 0.06 % short of where it is going: 32-bit steps of a ten-thousandth of the way)
+    first_ms = [float(side[0]) for side in after(here / 'echo.wav', [n0])]
+    assert all(abs(got - want) < 0.1 + 0.0006 * want for got, want in zip(first_ms, times)), first_ms
+    # and its modulation stands where it would without that silence, which a modulated delay's echoes tell: those of bursts at
+    # 2.6 and 4.7 s come after the same times as with the four blocks alone, to the sample (at 1.7 turns a second no silence
+    # of a few whole seconds is a number of whole turns; two seconds of it moved a slower one's echoes by 1.8 ms).  Under a
+    # slow one the plugin's time stops for seconds a little short of where it is going, elsewhere than when it was still on
+    # its way from 250 ms at the first note: within 0.13 % of the time (0.31 ms at 342), which the release says
+    long = np.zeros(int(5.5 * audio.RATE), np.float32)
+    starts = [n0, int(2.6 * audio.RATE), int(4.7 * audio.RATE)]
+    for n in starts:
+        long[n : n + width] = burst
+    audio.write_wav(here / 'bursts.wav', np.stack([long, long], axis=1))
+    plain, echoes = copy.deepcopy(surgefx.table()), {}
+    for key in ('preroll_s', 'preroll_with'):
+        plain['types']['delay'].pop(key, None)
+    held = surgefx._table
+    try:
+        for speed, depth in ((1.7, 50), (0.01, 12)):
+            delay[0]['params'].update(modulation_rate=speed, modulation_depth=depth)
+            for name, given in (('settled', held), ('four blocks', plain)):
+                surgefx._table = given
+                out = here / f'echoes_{len(echoes)}.wav'
+                track = {'id': f'echoes{len(echoes)}', 'mix': {'level_mode': 'active_rms', 'surge_fx': delay}}
+                surgefx.apply(here / 'bursts.wav', out, track, cfg, here / 'stems', here / 'logs')
+                echoes[name, speed] = after(out, starts)
+    finally:
+        surgefx._table = held
+    for speed, far in ((1.7, 0), (0.01, 0.0013)):  # (as a part of the time, and a hundredth of a millisecond read)
+        for side, want in enumerate(times):
+            new, old = echoes['settled', speed][side], echoes['four blocks', speed][side]
+            assert all(abs(a - b) <= far * want + 0.01 for a, b in zip(new[1:], old[1:])), (speed, side, new, old)
+            assert abs(new[0] - want) < 2 < want - old[0], (speed, side, new, old)
+    return {
+        'effects': len(effects),
+        'runs': runs,
+        'an_end_is_the_end': True,
+        'delay_first_repeats_ms': [round(ms, 2) for ms in first_ms],
+    }
 
 
 def rules_1_master_stops_a_stalled_gain_and_trims_a_last_peak(S):

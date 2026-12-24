@@ -19,7 +19,7 @@ One page of the project schema; [schema.md](schema.md) holds what every project 
 | [`compressor`](#compressor), [`noise_gate`](#noise_gate) | dynamics |
 | [`effects`](#effects) | chorus, phaser, bitcrush, tremolo, flanger |
 | [`wow_flutter`, `filter_sweep`, `saturate`, `gate`, `delay`, `duck`](#production-tools) | the production tools |
-| [`surge_fx`](#surge_fx), [`vst3_fx`](#vst3_fx) | Surge XT's effects and the Airwindows algorithms; VST3 effects |
+| [`surge_fx`](#surge_fx), [`vst3_fx`](#vst3_fx), [`plugin_fx`](#plugin_fx) | Surge XT's effects and the Airwindows algorithms; VST3 effects; a code plugin's effects |
 | [`amp`](#amp) | a guitar or bass amplifier |
 | [`move`](#move), [`around`](#around) | a part that moves across the stereo image; its place in the headphone version |
 
@@ -36,7 +36,7 @@ One page of the project schema; [schema.md](schema.md) holds what every project 
 With `rules: 2`, optional `c80_db` (−5 to 25): the clarity of the mix (C80: in the response the mix gives its parts, the energy within 80 ms of the direct sound over the energy after it, in dB, at mid frequencies).
 
 - The spaces' returns move together by the one gain that gives the mix that clarity, however far from where the sends were written (30 dB at most). No gain takes a mix under the clarity of its space alone: +9.4 dB for `room`, −2.2 for `plate`, −6.3 for `hall`, −10.3 for `church` (measured on the skill's own responses).
-- It is worked out from the project file and the spaces' impulse responses: each part counts by its `level_dbfs`, the time its notes sound and its send. That time is the time the part's renderer holds a note: a slur counts as the one note it sounds as, a mono synth line to the end of the note that owns the voice, a drum hit dropped by `key_map` not at all, and a part played backwards for its written spans.
+- It is worked out from the project file and the spaces' impulse responses: each part counts by its `level_dbfs`, the time its notes (or its clips) sound and its send. That time is the time the part's renderer holds a note: a slur counts as the one note it sounds as, a mono synth line to the end of the note that owns the voice, a drum hit dropped by `key_map` not at all, and a part played backwards for its written spans.
 - Some part must send to a reverb (`reverb_db`), or the project is refused.
 - Barron (2013) recommends −2 to +2 dB for concert halls; a fughetta for harpsichord and strings written with the orchestral guide's starting sends has +16 dB, far on the clear side. The number compares the balance of early and late sound with a hall's and says nothing else of a hall.
 - Which to ask for depends on the piece and where it will be heard: [orchestration.md](orchestration.md#how-near-the-orchestra-is-heard).
@@ -155,7 +155,7 @@ Production tools on a part's processed stem (musiclib/production.py), in this or
 3. `saturate` (0–1, tanh at 4× oversampling, loudness kept; from 0.11 also `{"drive": 0–1, "curve": "atan"|"alg"|"tanh"|"erf"}`, on the same path, drive 0.5 and tanh by default, so `{}` saturates: four rounded curves from the softest knee, `atan`, through `alg` and `tanh` to the firmest, `erf`; a drive of 0 is no saturation in either form);
 4. `gate` `{"pattern": "x.x.xx.x", "step_beats": 0.25, "depth_db": 60}` (a pattern of up to 64 steps, `step_beats` 0.03125–4, `depth_db` 3–90; an excerpt adds `phase_beats`, where the pattern stands at its first beat, so the passage gates as it did in the piece);
 5. `delay` `{"beats": 0.0625–8, "feedback": 0–0.9, "send_db": −40–0, "ping_pong": true|false, "highpass": 20–5000, "lowpass": 500–20000}` (left out: 0.75, 0.35, −12, false, and the filters at 300 and 6000 Hz), each echo landing that many beats later on the tempo map (to the sample at one tempo, near it where the tempo changes on the way; one due in the file's last 10 ms may be cut short or lost);
-6. `duck` `{"by": part id, "keys": [36], "depth_db": 0–30, "attack_ms": 0–50, "hold_ms": 0–500, "release_ms": 0–2000}` (left out: every key, 6, 4, 20, 160), the part pulled down on each of that part's notes, as a sidechain compressor keyed by the kick does.
+6. `duck` `{"by": part id, "keys": [36], "depth_db": 0–30, "attack_ms": 0–50, "hold_ms": 0–500, "release_ms": 0–2000}` (left out: every key, 6, 4, 20, 160), the part pulled down on each of that part's notes (on each start and loop repeat of a part that plays audio files, which takes no `keys`), as a sidechain compressor keyed by the kick does.
 
 ### `surge_fx`
 
@@ -175,6 +175,14 @@ Production tools on a part's processed stem (musiclib/production.py), in this or
 - after the slots the same 5 Hz high-pass and the return to the entering level as `surge_fx`;
 - the receipt's `vst3_fx` gives each slot's reported latency and first output (nothing is moved for an effect's timing), `level_change_db` and `repeat`.
 - A part takes `surge_fx` or `vst3_fx`, not both, in this build.
+
+### `plugin_fx`
+
+`plugin_fx` (0.18): one to eight effects of plugins that run code, `[{"effect": "<plugin>:<name>", "settings": {...}}, ...]`, in their order, after the place of `surge_fx` and `vst3_fx` and before the width and the static pan; each an effect a plugin declares (`provides.engines`), played only where the user enabled its `engines` use, its settings the fields the effect declares, of their JSON types. The project pins the plugin.
+
+- after the slots the part is returned to the level it entered at, as after `vst3_fx`; a chain that leaves it silent stops the render;
+- its identity (each slot's plugin, manifest, engine and settings) enters the processed stem's key, and its output is kept in the part's cache entry under that identity and the samples entering it, so a change before it (an EQ) makes it again and keeps the take;
+- the receipt's and `report.json`'s `plugin_fx` give the slots, `level_change_db`, whether the kept take was used and `repeat`; [plugins.md](plugins.md#part-engines-and-effects).
 
 ### `amp`
 

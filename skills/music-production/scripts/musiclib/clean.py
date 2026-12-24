@@ -42,7 +42,7 @@ import re
 from contextlib import suppress
 from pathlib import Path
 
-from . import files
+from . import clips, files
 from .files import linked, real_folder as _folder, regular_file as _file
 
 HEX64 = re.compile(r'[0-9a-f]{64}')
@@ -265,6 +265,37 @@ def keys_played(render_dir):
         if all(isinstance(t, dict) and isinstance(t.get('id'), str) and t['id'] in named for t in tracks)
         else None
     )
+
+
+def clip_files(root, folders, units, projects=()):
+    """Every file a part that plays audio files names, of every project clean finds in `root`: each JSON file of the
+    folder and its folders outside the tools' own (and each kept render's project) that holds `tracks`, read as large as
+    a project may be, its clips' paths taken from its own folder.  clean never removes one of them."""
+    out = set()
+    for f in [root, *folders]:
+        if any(u == f or u in f.parents for u in units):
+            continue
+        try:
+            listed = sorted(f.iterdir())
+        except OSError:
+            continue
+        candidates = [c for c in listed if c.suffix.lower() == '.json' and not linked(c) and _file(c)]
+        for c in candidates + [Path(x) for x in projects if x and f == root]:
+            st = files.lstat(c)  # None: gone meanwhile
+            if st is None or st.st_size > files.MAX_PROJECT:
+                continue
+            try:
+                # a file someone else may have made: a link, one over the bound or one nested too deeply is passed over
+                # (json.loads of a deep array raised RecursionError, and clean stopped)
+                q = files.read_json(c, files.MAX_PROJECT)
+            except (OSError, ValueError):
+                continue
+            for t in clips.every_part(q):
+                if t.get('engine') == 'clips' and isinstance(t.get('clips'), list):
+                    for clip in t['clips']:
+                        if isinstance(clip, dict) and isinstance(clip.get('file'), str):
+                            out.add(Path(c).parent.joinpath(*clip['file'].split('/')).resolve())
+    return frozenset(out)
 
 
 def _plan(folder, kind, record, inner, entries=()):
@@ -492,7 +523,8 @@ def clean(folder, keep, remove=False):
         for f, why in busy.items():
             kind, record = listed.pop(f)
             left.append({'kind': kind, 'path': rel(f), 'title': piece(f, kind, record)[0], 'why': why})
-        return _remove(root, kept, used, folders, units, caches, listed, left, held, remove, rel)
+        protect = clip_files(root, folders, units, [pr for _, _, _, pr in kept])
+        return _remove(root, kept, used, folders, units, caches, listed, left, held, remove, rel, protect)
     finally:
         for f, fd in held.items():  # the folders holding listed ones, and any a failure left held
             files.release(f, fd)
@@ -526,7 +558,7 @@ def _hold(units, listed, remove):
     return held, {f: why for f, why in busy.items() if f in listed}
 
 
-def _remove(root, kept, used, folders, units, caches, listed, left, held, remove, rel):
+def _remove(root, kept, used, folders, units, caches, listed, left, held, remove, rel, protect=frozenset()):
     """The listed folders' plans, and with `remove` their removal, each folder under its lock (`held`), which is let
     go as soon as that folder is done."""
     # Every folder named by a cache key that holds anything, with the tool folder nearest above it.  None goes with that folder's
@@ -577,6 +609,12 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
         f: _plan(f, kind, record, [u for u in units if u != f and f in u.parents], within.get(f, ()))
         for f, (kind, record) in listed.items()
     }
+    for plan in plans.values():  # a file a project's clips name stays, whatever a record says (clip_files)
+        named = [(x, st) for x, st in plan['take'] if Path(x).resolve() in protect]
+        if named:
+            plan['take'] = [t for t in plan['take'] if t not in named]
+            plan['stay'] += [x for x, _ in named]
+            plan['bytes'] -= sum(st.st_size for st in (files.lstat(x) for x, _ in named) if st is not None)
     # a kept round is named by its own folder, which stays whole with its render (it printed the render inside it)
     report = {
         'folder': str(root),
@@ -603,6 +641,10 @@ def _remove(root, kept, used, folders, units, caches, listed, left, held, remove
                     'why': 'it holds files renders did not write there, or that changed since',
                 }
             )
+            continue
+        if any(p.resolve() in protect for p in contents):
+            why = "a project's clips name a file in it: copy that file into the project (clips/)"
+            report['left_alone'].append({'kind': 'cache entry', 'path': rel(e), 'title': None, 'why': why})
             continue
         size = sum(files.lstat(p).st_size for p in contents)
         if remove and not _remove_entry(e, report, rel):

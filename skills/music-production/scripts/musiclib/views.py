@@ -69,12 +69,29 @@ def parts_by_section(p, clock=None):
     """Per section, the parts that sound in it: {'section', 'bars', 'parts': {part: {...}}}.  For a part: `attacks`
     (notes that begin in the section), `held_in` (notes begun before it that still sound in it), `notes_per_bar` (of
     the attacks), `low` and `high` (the pitches sounding, for a pitched part) and `velocity` (the mean performed
-    velocity of the attacks).  A part with neither an attack nor a held note in the section is left out."""
+    velocity of the attacks).  A part with neither an attack nor a held note in the section is left out.  A part that
+    plays audio files (clips) is read by its clips' spans: `attacks` the clip starts and loop repeats there, `held_in` 1
+    where a clip begun earlier still sounds, `audio` True, and no notes, register or velocity.  Where the file of one
+    does not tell how long it is, `unsure`: nothing is sure to sound there, and something may; or `at_least`: what is
+    counted does, and there may be more."""
+    from . import clips
+
     clock = clock or Clock(p)
     rows = []
     for name, lo, hi, bars in spans(p, clock):
         parts = {}
         for t in p['tracks']:
+            if clips.audio_part(t):
+                heard = clips.sounding(t, clock, lo, hi)
+                if heard.sure or heard.more:
+                    parts[t['id']] = {
+                        'role': t.get('role'),
+                        'attacks': len(heard.attacks),
+                        'held_in': int(heard.held),
+                        'audio': True,
+                        **({'at_least' if heard.sure else 'unsure': True} if heard.more else {}),
+                    }
+                continue
             inside = [n for n in t['notes'] if n['on'] < hi - EPS and n['on'] + n['duration'] > lo + EPS]
             if not inside:
                 continue
@@ -97,8 +114,8 @@ def parts_by_section(p, clock=None):
 
 
 def part_sets(rows):
-    """The set of parts sounding in each section, in the sections' order."""
-    return [tuple(sorted(r['parts'])) for r in rows]
+    """The set of parts sounding in each section, in the sections' order (those that may not, `unsure`, left out)."""
+    return [tuple(sorted(n for n, x in r['parts'].items() if not x.get('unsure'))) for r in rows]
 
 
 def _identity(chord, symbol):
@@ -412,16 +429,18 @@ def treatment(p):
     the entries are, where the style's family borrows it for the role).  `stand_ins`: its tools of the
     skill's own that stand in for a plugin's where Surge XT Effects is missing, each with the plugin tools its catalog entry
     names (effectscatalog.stands_in).  A Surge XT part's preset may carry effects of its own (`preset_effects`), and so may
-    a VST3 instrument's state (`plugin_effects`), which are not read.  `vst3_fx`: the plugins of the part's
-    mix.vst3_fx, in order; they are no tools of the catalog and their kinds are not read (a part
-    with a VST3 delay was shown as without one).  A description: what a style documents is no rule for every
+    a VST3 instrument's state (`plugin_effects`), which are not read.  `vst3_fx` and `plugin_fx`: the plugins of the part's
+    mix.vst3_fx and the effects of its mix.plugin_fx, in order; they are no tools of the catalog and their kinds are not
+    read (a part with a VST3 delay was shown as without one).  A description: what a style documents is no rule for every
     part (an entry may concern one instrument of the role, as an electric piano's tremolo does), and nothing here asks."""
-    from . import effectscatalog, styles
+    from . import effectscatalog, plugins, styles
 
     try:
-        entry = styles.governing(styles.parse(p.get('style')), 'mix')
+        entry = styles.governing(plugins.parse_style(p.get('style')), 'mix')
     except ValueError:
         entry = None  # (validation refuses a style that is not an entry; a view never stops a review)
+    if entry is not None and entry not in styles.registry()['styles']:
+        entry = None  # a plugin's entry these maps do not hold (its plugin missing): no treatment is read for it
     rows = []
     for t in p['tracks']:
         ids = effectscatalog.part_tools(t)
@@ -429,7 +448,7 @@ def treatment(p):
         documented, _, lent = (
             effectscatalog.treatments(entry, t.get('role')) if entry and t.get('role') else ([], None, None)
         )
-        fx3 = vst3_slots(t)
+        fx3, coded = vst3_slots(t), slots_of(t, 'plugin_fx', 'effect')
         rows.append(
             {
                 'part': t['id'],
@@ -447,6 +466,7 @@ def treatment(p):
                 **({'preset_effects': True} if t.get('engine') == 'surge' else {}),
                 **({'plugin_effects': True} if t.get('engine') == 'vst3' else {}),
                 **({'vst3_fx': fx3} if fx3 else {}),
+                **({'plugin_fx': coded} if coded else {}),
                 **({'borrowed_from': lent} if lent else {}),
                 'documented': [
                     {
@@ -465,14 +485,19 @@ def treatment(p):
     return {'style': entry, 'parts': rows}
 
 
-def vst3_slots(t):
-    """The plugins a part's mix.vst3_fx names, in order (a slot written without one counts as nothing)."""
-    slots = (t.get('mix') or {}).get('vst3_fx')
+def slots_of(t, chain, name):
+    """What the slots of a part's `mix.<chain>` name in their field `name`, in order (a slot without one is nothing)."""
+    slots = (t.get('mix') or {}).get(chain)
     return (
-        [s['plugin'] for s in slots if isinstance(s, dict) and isinstance(s.get('plugin'), str)]
+        [s[name] for s in slots if isinstance(s, dict) and isinstance(s.get(name), str)]
         if isinstance(slots, list)
         else []
     )
+
+
+def vst3_slots(t):
+    """The plugins a part's mix.vst3_fx names, in order."""
+    return slots_of(t, 'vst3_fx', 'plugin')
 
 
 def views(p):
@@ -495,11 +520,16 @@ WIDE = 14  # sections a table shows side by side; a piece with more is shown in 
 
 def _cell(row):
     """A part's cell for a section: its notes per bar there, `held` where it only holds notes begun earlier, `.` where
-    it is silent."""
+    it is silent; for a part that plays audio files, `audio` where a clip starts there (`held` where one begun earlier
+    sounds on, `?` where it may)."""
     if row is None:
         return '.'
+    if row.get('unsure'):
+        return '?'
     if not row['attacks']:
         return 'held'
+    if row.get('audio'):
+        return 'audio'
     n = row['notes_per_bar']
     return f'{n:.0f}' if n >= 9.5 else f'{n:.1f}'.rstrip('0').rstrip('.')
 
@@ -512,7 +542,17 @@ def describe(v):
         return ''
     lines = [
         'The score at a glance (counted from the project; a description, not a judgement).',
-        'Parts by section: notes a bar; `held`: only notes begun earlier still sound; `.`: silent.',
+        'Parts by section: notes a bar; `held`: only notes begun earlier still sound; `.`: silent'
+        + (
+            '; `audio`: a clip of a part that plays audio files starts there (`held`: one begun earlier sounds on'
+            + (
+                '; `?`: it may, its file not telling how long it is).'
+                if any(r.get('unsure') for x in rows for r in x['parts'].values())
+                else ').'
+            )
+            if any(r.get('audio') for x in rows for r in x['parts'].values())
+            else '.'
+        ),
     ]
     parts = {}
     for r in rows:
@@ -531,7 +571,7 @@ def describe(v):
             lines.append(
                 f'  {f"{n} ({parts[n]})":{label}}' + ''.join(f'{_cell(r["parts"].get(n)):>{width}}' for r in block)
             )
-        lines.append(f'  {"sounding":{label}}' + ''.join(f'{len(r["parts"]):>{width}}' for r in block))
+        lines.append(f'  {"sounding":{label}}' + ''.join(f'{len(x):>{width}}' for x in part_sets(block)))
     sets = part_sets(rows)
     lines.append(
         f'  {len(set(sets))} different set{"s" if len(set(sets)) != 1 else ""} of parts over {len(rows)} sections.'
@@ -590,16 +630,16 @@ def treatment_lines(t):
     style = one_line(str(t['style'])) if t['style'] else None
     lines = ["Processing by part (the processing catalog's tools, and their kinds):"]
     for r in t['parts']:
-        fx3 = r.get('vst3_fx') or []
-        used = ', '.join(i.split('.', 1)[1] for i in r['tools']) or ('' if fx3 else 'nothing beyond its level and pan')
-        plugged = (
-            (
-                f'{" and " if used else ""}the VST3 effect{"s" if len(fx3) > 1 else ""} {", ".join(one_line(str(x)) for x in fx3)} '
-                '(mix.vst3_fx, whose kinds are not read)'
-            )
-            if fx3
-            else ''
+        chains = [
+            f'the {whose} effect{"s" if len(slots) > 1 else ""} {", ".join(one_line(str(x)) for x in slots)} '
+            f'(mix.{chain}, whose kinds are not read)'
+            for chain, whose in (('vst3_fx', 'VST3'), ('plugin_fx', 'plugin'))
+            if (slots := r.get(chain))
+        ]
+        used = ', '.join(i.split('.', 1)[1] for i in r['tools']) or (
+            '' if chains else 'nothing beyond its level and pan'
         )
+        plugged = (' and ' if used and chains else '') + ' and '.join(chains)
         lines.append(
             f'  {one_line(r["part"])} ({one_line(str(r["role"]))}): {used}'
             + (f' [{", ".join(r["kinds"])}]' if r['kinds'] else '')

@@ -73,8 +73,16 @@ def governing(style, axis):
 
 def limits(project, reg=None):
     """Each check's limits for this project: {check: {'axis', 'params', 'ask', 'origin', 'source', 'set_by'}}, where
-    `set_by` names the entry (or family) whose limit replaced the default, or is None."""
+    `set_by` names the entry (or family) whose limit replaced the default, or is None.  A check governed by an entry
+    these maps do not hold, a plugin's whose plugin this command cannot read (plugins.unresolved_styles), keeps the
+    default and is marked `unapplied` with the entry and the reason: review does not ask it, since the entry's own
+    limit for it is unknown."""
+    from . import plugins
+
     reg = reg or registry()
+    unresolved = plugins.unresolved_styles(project.get('style'), reg)
+    if unresolved:  # read for their form alone, as plugins.parse_style reads them
+        reg = {**reg, 'styles': {**reg['styles'], **{e: {'family': e.split('/')[0]} for e in unresolved}}}
     style = parse(project.get('style'), reg)
     out = {}
     for check, spec in reg['checks'].items():
@@ -87,7 +95,9 @@ def limits(project, reg=None):
             'set_by': None,
         }
         entry = governing(style, spec.get('axis'))
-        if entry is not None:
+        if entry in unresolved:
+            row['unapplied'] = {'entry': entry, 'reason': unresolved[entry]}
+        elif entry is not None:
             family = reg['styles'][entry].get('family') or entry.split('/')[0]
             for owner, checks in (
                 (entry, reg['styles'][entry].get('checks', {})),

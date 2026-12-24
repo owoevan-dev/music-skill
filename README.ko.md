@@ -33,13 +33,13 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 |---|---|
 | 요청부터 마스터까지 이어지는 완전한 제작 과정 | 문장 하나를 넣으면 바로 오디오를 생성하는 도구 |
 | 모든 음을 고칠 수 있는 프로젝트 파일과 MIDI, 스템 | 노래하거나 가사를 쓰는 도구(지금은 기악만) |
-| 곡마다 하는 악보 검토와 믹스 측정, 소프트웨어 자체의 자동 테스트 약 300가지 | ‘좋은 곡이에요’라고 말해 주는 것: 좋은지는 사람이 들어 봐야 압니다 |
+| 곡마다 하는 악보 검토와 믹스 측정, 소프트웨어 자체의 자동 테스트 350가지 이상 | ‘좋은 곡이에요’라고 말해 주는 것: 좋은지는 사람이 들어 봐야 압니다 |
 | 플러그인, VST3, SFZ로 확장할 수 있는 플랫폼 | 내장 음색만 쓸 수 있는 닫힌 도구 |
 
 ## 할 수 있는 것
 
 - **작곡**: 피아노, 관현악, 록, 재즈, 일렉트로닉, lo-fi, 게임과 애니메이션 음악마다 작곡 가이드가 있습니다. 최대 30분, 64개 파트까지 쓸 수 있고 박자와 템포도 바꿀 수 있습니다. 모든 곡은 무작위로 뽑은 단어 열두 개에서 시작합니다. 에이전트가 그 단어들과 요청을 하나의 장면으로 엮고, 요청이 정하지 않은 것은 그 장면이 정하므로, 같은 요청으로 만든 두 곡도 덜 비슷해집니다. 단어를 직접 주거나, 단어 없이 만들 수도 있습니다.
-- **음색**: 샘플링 음원 31종(피아노, 관현악, 밴드, 세계 악기……), 내장 신시사이저와 드럼 머신, 그리고 Surge XT와 3,008개 프리셋. 0.14부터는 내 VST3 악기와 이펙트, SFZ 음원도 그대로 쓸 수 있습니다.
+- **음색**: 샘플링 음원 32종(피아노, 관현악, 밴드, 세계 악기……), 내장 신시사이저와 드럼 머신, 그리고 Surge XT와 3,008개 프리셋. 0.14부터는 내 VST3 악기와 이펙트, SFZ 음원도 그대로 쓸 수 있고, 0.18부터는 내가 녹음한 소리와 효과음을 곡 안에 넣을 수도 있습니다.
 - **연주**: 기계처럼 딱딱한 리듬이 아닙니다. 연주자마다 타이밍과 세기가 조금씩 흔들리고, 화음의 음은 동시에 울리지 않으며, 멜로디는 레가토로, 기타는 벤딩으로 연주할 수 있습니다.
 - **믹싱과 마스터링**: 버스, 리버브, 사이드체인, 템포에 맞춘 딜레이, 필터 스윕, Surge XT의 이펙트와 그 안의 75가지 Airwindows 알고리즘을 쓸 수 있고, 마지막에는 정한 목표 음량을 기준으로 마스터링합니다.
 - **검사**: `review`는 악보의 문제(귀에 거슬리는 음정, 평행 5도·8도, 계획과 맞지 않는 곳)를 묻고, `analyze`는 음량과 스펙트럼을 재며, `compare`는 두 버전 사이에 무엇이 바뀌었는지 알려 줍니다.
@@ -49,15 +49,15 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 이번 버전부터 music-skill은 정해진 도구 모음이 아니라, 계속 자랄 수 있는 플랫폼이 되었습니다.
 
-- **플러그인 만들기**: 스타일 팩, 신시사이저 프리셋 팩, 처리 도구를 모두 플러그인으로 만들어 내 GitHub 저장소에 두면, 다른 사람이 명령 하나로 설치할 수 있습니다. 더 나아가 프로그램을 실행하는 플러그인(예: 렌더링 결과를 영상으로 만드는 것)도 만들 수 있습니다. 만드는 법은 [plugins.md](skills/music-production/references/plugins.md)에, 템플릿은 [plugin-example](skills/music-production/references/plugin-example/)에 있습니다.
+- **플러그인 만들기**: 스타일 팩, 신시사이저와 Surge XT 프리셋, 음원을 내려받는 레시피, 악기 편성, 리듬 패턴, 처리 도구를 모두 플러그인으로 만들어 내 GitHub 저장소에 두면, 다른 사람이 명령 하나로 설치할 수 있습니다. 더 나아가 프로그램을 실행하는 플러그인도 만들 수 있습니다. 렌더링 결과를 영상으로 만드는 명령이 한 예이고, 0.18부터는 음표 쓰기를 돕는 함수, 악보 검토에서 따로 던지는 질문, 악기와 이펙트도 만들 수 있습니다. 만드는 법은 [plugins.md](skills/music-production/references/plugins.md)에, 템플릿은 [plugin-example](skills/music-production/references/plugin-example/)에 있습니다.
 - **내 VST3 연결하기**(지금까지는 Windows에서만 실제로 시험했습니다): 가지고 있는 신시사이저와 이펙트를 쓸 수 있습니다. 에이전트는 소리를 들을 수 없으므로, 먼저 호환성 검사를 해서 소리가 안 나는 음이 있는지, 한 옥타브 어긋나지 않았는지, 피치 벤드 범위가 맞는지를 잰 다음 `review`에 넘깁니다. [setup.md](skills/music-production/references/setup.md#vst3-instruments)를 보세요.
 - **SFZ 음원**: 무료 SFZ 피아노와 관현악 음원이 많이 있고, sfizz로 그대로 연주할 수 있습니다. [setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)를 보세요.
 
 안전도 챙겼습니다. 스킬은 에이전트에게 당신이 요청할 때만 플러그인을 설치하거나 켜도록 합니다. 버전은 고정되고, 모든 파일은 해시로 확인합니다. 프로그램을 실행하는 플러그인은 처음에는 꺼져 있고, `--code`로 켜야만 실행됩니다. 켠 플러그인은 당신의 권한으로 실행되고 샌드박스가 없으므로, 믿을 수 있는 작성자의 플러그인만 설치하세요.
 
-플러그인 인터페이스(버전 1)는 1.0 전까지는 실험 단계라 바뀔 수 있으며, 1.0에서 고정됩니다.
+플러그인 인터페이스(버전 1)는 스킬과 함께 바뀝니다. 무엇이 바뀌었고 플러그인 작성자가 무엇을 고쳐야 하는지는 그때마다 [변경 기록](CHANGELOG.md)에 적습니다. 플러그인을 쓰지 않는 곡은 어떤 플러그인을 설치해 두었든 똑같이 렌더링됩니다.
 
-> **덧붙이는 이야기**: 메인테이너는 원래 0.6~0.8쯤에서 1.0으로 넘어갈 생각이었지만, 매번 한 버전을 다 끝내기도 전에 새로운 아이디어가 떠올라서 어느새 0.17까지 왔습니다. 직접 만든 플러그인을 지원하게 된 것도 같은 이유입니다. 메인테이너에게는 아이디어가 아직 많이 남아 있는데, 전부 music-skill에 넣으면 0.30을 넘길 때까지 이어질 테고 너무 무거워질 것입니다. 그래서 나중에 따로 만들 수 있도록 확장할 자리를 먼저 마련했습니다. 관심이 있다면 원하는 플러그인을 자유롭게 만들어 보세요. music-skill이 더 안정되면 받아들이는 Pull Request의 범위도 차츰 넓혀 갈 예정입니다(현재 범위는 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다).
+> **덧붙이는 이야기**: 메인테이너는 원래 0.6~0.8쯤에서 1.0으로 넘어갈 생각이었지만, 매번 한 버전을 다 끝내기도 전에 새로운 아이디어가 떠올라서 어느새 0.18까지 왔습니다. 직접 만든 플러그인을 지원하게 된 것도 같은 이유입니다. 메인테이너에게는 아이디어가 아직 많이 남아 있는데, 전부 music-skill에 넣으면 0.30을 넘길 때까지 이어질 테고 너무 무거워질 것입니다. 그래서 나중에 따로 만들 수 있도록 확장할 자리를 먼저 마련했습니다. 관심이 있다면 원하는 플러그인을 자유롭게 만들어 보세요. music-skill이 더 안정되면 받아들이는 Pull Request의 범위도 차츰 넓혀 갈 예정입니다(현재 범위는 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다).
 
 ## 모델이 중요합니다
 
@@ -96,7 +96,7 @@ Claude Opus 5.5가 xhigh effort로, 0.12.0 출시 전 버전을 써서 만든 �
    /plugin install music-skill@music-skill
    ```
 
-   Codex CLI에서는 `codex plugin marketplace add owoevan-dev/music-skill` 다음에 `codex plugin add music-skill@music-skill`. 다른 에이전트에서는 `npx skills add owoevan-dev/music-skill`.
+   Codex CLI에서는 `codex plugin marketplace add owoevan-dev/music-skill` 다음에 `codex plugin add music-skill@music-skill`. 다른 에이전트에서는 `npx skills add owoevan-dev/music-skill`. 현재 Codex 모델은 음표를 써 달라는 요청을 거절합니다([실행되는 곳](#install)).
 2. 에이전트에게 렌더링 도구와 음원 설치를 부탁합니다. [설치](#install)의 명령을 실행하며, 내려받기는 약 4 GB이고 저희 테스트 컴퓨터에서는 그 뒤로 약 5분 걸렸습니다.
 3. 평소 말투로 곡을 부탁합니다.
 
@@ -166,7 +166,7 @@ MIDI 파일에는 음표와 연주 지시가 들어 있지만 소리는 없습�
 <details>
 <summary><b>설치</b></summary>
 
-**실행되는 곳.** 자신의 컴퓨터에서, 그곳에서 명령을 실행할 수 있는 에이전트를 통해 사용합니다. Claude Code와 Codex에서 테스트했습니다. 설정에는 인터넷 연결이 한 번 필요하고, 그 폴더는 이후 세션을 위해 남습니다. 크기는 약 1 GB부터 모든 음원을 설치했을 때의 약 12 GB까지입니다. claude.ai 채팅과 Cowork에서는 테스트하지 않았습니다. 오프라인이거나 대화마다 초기화되는 샌드박스에서는 설정을 유지할 수 없습니다.
+**실행되는 곳.** 자신의 컴퓨터에서 명령을 실행할 수 있는 에이전트를 통해 사용합니다. Claude Code에서 테스트했습니다. Codex에서는 설치되고 명령도 실행되지만, 2026년 12월 24일에 시험한 네 모델 모두 음표를 써 달라는 요청을 거절하고 OpenAI의 Sound 플러그인을 쓰라고 안내했으므로, 지금은 Codex에서 새 곡을 만들 수 없습니다. 같은 날 시험해 보니, 완성된 곡의 음량과 악기를 바꿔 다시 렌더링하는 일과 녹음을 믹스하고 마스터링하는 일은 Codex에서도 가능했습니다. 설정에는 인터넷 연결이 한 번 필요하고, 설치 폴더는 다음 세션에서도 쓸 수 있도록 남습니다. 크기는 약 1 GB부터 모든 음원을 설치했을 때의 약 15 GB까지입니다. claude.ai 채팅과 Cowork에서는 테스트하지 않았습니다. 오프라인이거나 대화마다 초기화되는 샌드박스에서는 설정을 유지할 수 없습니다.
 
 **Claude Code**
 
@@ -222,15 +222,15 @@ python skills/music-production/scripts/bootstrap.py --system --runtime <folder>/
 
 macOS의 Homebrew `ffmpeg`는 게임 루프의 Ogg 파일(`loop.ogg`)을 만들 수 없습니다. 필요하면 `brew install ffmpeg-full`을 실행하고 bootstrap에 `--ffmpeg "$(brew --prefix ffmpeg-full)/bin/ffmpeg"`를 추가하세요.
 
-이어서 음원을 받습니다(이 프로젝트에서 구성한 것). 31종 모두 내려받기는 약 3.6 GB, 설치 후 약 8 GB입니다. `--delete-sources`를 붙이지 않으면 내려받은 파일이 runtime 폴더에 남으므로 약 12 GB의 여유 공간을 확보하세요. `--only orchestra`, `band`, `world`, `examples`(예제 곡에 쓰인 음원)로 묶음별로, 또는 음원 이름(`--only vcsl,rusty`)으로 따로 설치할 수 있습니다. 설치하지 않은 음원을 쓰는 프로젝트는 그 음원을 설치하는 명령을 알려 주고 멈춥니다. `--from-source`를 붙이면 배포처의 원본 샘플로 직접 구성합니다. `--tier lite`를 붙이면 각 음원의 경량판을 대신 설치합니다. 샘플을 하나씩 Ogg Vorbis로 인코딩해 SoundFont 안에 담은 것으로, 31종 모두 내려받기는 약 1.6 GB, 설치 후 약 1 GB입니다. FreePats 음원 6종의 경량판은 설치할 때 그 자리에서 변환합니다. Windows 설정이 고정하는 FFmpeg로는 잠긴 해시와 일치하지만, Linux와 macOS 시스템의 FFmpeg로는 일치하지 않을 수 있고, 그때는 전체판을 그대로 씁니다(경량판이 잠긴 해시와 맞지 않는 음원은 모두 마찬가지입니다). 공간을 아끼기 위한 손실 압축 사본이므로 기본값은 그대로 전체판입니다.
+이어서 음원을 받습니다(이 프로젝트에서 구성한 것). 32종 모두 내려받기는 약 4 GB, 설치 후 약 10 GB입니다. `--delete-sources`를 붙이지 않으면 내려받은 파일이 runtime 폴더에 남으므로 약 14 GB의 여유 공간을 확보하세요. `--only orchestra`, `band`, `world`, `examples`(예제 곡에 쓰인 음원)로 묶음별로, 또는 음원 이름(`--only vcsl,rusty`)으로 따로 설치할 수 있습니다. 설치하지 않은 음원을 쓰는 프로젝트는 그 음원을 설치하는 명령을 알려 주고 멈춥니다. `--from-source`를 붙이면 배포처의 원본 샘플로 직접 구성합니다. `--tier lite`를 붙이면 각 음원의 경량판을 대신 설치합니다. 샘플을 하나씩 Ogg Vorbis로 인코딩해 SoundFont 안에 담은 것으로, 32종 모두 내려받기는 약 1.7 GB, 설치 후 약 1.2 GB입니다. FreePats 음원 6종의 경량판은 설치할 때 그 자리에서 변환합니다. Windows 설정이 고정하는 FFmpeg로는 잠긴 해시와 일치하지만, Linux와 macOS 시스템의 FFmpeg로는 일치하지 않을 수 있고, 그때는 전체판을 그대로 씁니다(경량판이 잠긴 해시와 맞지 않는 음원은 모두 마찬가지입니다). 공간을 아끼기 위한 손실 압축 사본이므로 기본값은 그대로 전체판입니다.
 
 ```
 python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/local-config.json --runtime <folder>/.runtime --output <folder>/local-config.studio.json
 ```
 
-GPU도, 계정도, 오디오 모델도 필요 없습니다. 모든 파일은 배포처나 이 프로젝트의 릴리스에서 내려받고, 고정된 SHA-256으로 확인합니다.
+GPU도, 계정도, 오디오 모델도 필요 없습니다. 설치 과정에서 내려받는 도구와 음원은 모두 배포처나 이 프로젝트의 릴리스에서 가져오며, 고정된 해시로 확인합니다.
 
-**실행하는 것, 가져오는 것, 보내는 것**: 스킬은 Python 스크립트, FluidSynth, FFmpeg와 설치되어 있다면 Surge XT를 실행하며, 모두 사용자의 컴퓨터에서 동작하고 렌더링은 오프라인으로 합니다. 사용자가 추가했다면 설정 파일에 지정한 VST3 플러그인과 `sfizz_render`, 코드 실행을 켠 music-skill 플러그인(`plugin enable --code`)의 명령도 실행하며, 이것들은 사용자의 권한으로 실행됩니다. 스킬 자체의 다운로더는 도구와 음원을 github.com과 GitHub의 다운로드 호스트(api.github.com, raw.githubusercontent.com, objects.githubusercontent.com, release-assets.githubusercontent.com, 그리고 플러그인 압축 파일이 있는 codeload.github.com. 스킬은 에이전트에게 `plugin add`와, 신뢰 목록의 항목을 받는 `install`을 사용자가 요청할 때만 실행하도록 합니다)에서, Surge XT용 pedalboard wheel을 PyPI의 파일 호스트(files.pythonhosted.org)에서, 그리고 음원을 원본 녹음에서 빌드할 때만 아이오와 대학교의 theremin.music.uiowa.edu에서만 받으며, 다른 호스트로의 리디렉션은 거부합니다. 설치 프로그램은 pedalboard wheel을 고정된 크기와 SHA-256으로 확인한 뒤 pip가 그 파일을 오프라인으로 설치하게 합니다. NumPy는 pip로 받으며, pip에 다른 패키지 인덱스를 설정하지 않았다면 PyPI에서 받습니다. 아무것도 보내지 않습니다. 텔레메트리도, 계정도, 업로드도 없습니다([PRIVACY.md](PRIVACY.md)).
+**실행하는 것, 가져오는 것, 보내는 것**: 스킬은 Python 스크립트, FluidSynth, FFmpeg와 설치되어 있다면 Surge XT를 실행하며, 모두 사용자의 컴퓨터에서 동작하고 렌더링은 오프라인으로 합니다. 사용자가 추가했다면 설정 파일에 지정한 VST3 플러그인과 `sfizz_render`, 코드 실행을 켠 music-skill 플러그인(`plugin enable --code`)의 코드(명령, 그리고 0.18부터는 함수, 검토 질문, 악기, 이펙트)도 실행하며, 이것들은 사용자의 권한으로 실행됩니다. 스킬 자체의 다운로더는 도구와 음원을 github.com과 GitHub의 다운로드 호스트(api.github.com, raw.githubusercontent.com, objects.githubusercontent.com, release-assets.githubusercontent.com, 그리고 플러그인 압축 파일이 있는 codeload.github.com. 스킬은 에이전트에게 `plugin add`와, 신뢰 목록의 항목을 받는 `install`을 사용자가 요청할 때만 실행하도록 합니다)에서, Surge XT용 pedalboard wheel을 PyPI의 파일 호스트(files.pythonhosted.org)에서, 그리고 음원을 원본 녹음에서 빌드할 때만 아이오와 대학교의 theremin.music.uiowa.edu에서만 받으며, 다른 호스트로의 리디렉션은 거부합니다. 유일한 예외는 플러그인의 음원으로, `plugin fetch`가 사용자가 요청할 때만 레시피가 지정한 호스트(작성자 자신의 사이트)에서 받고, 그 호스트가 HTTPS로 넘겨주는 호스트도 하나하나 표시하며 받아들입니다. 설치 프로그램은 pedalboard wheel을 고정된 크기와 SHA-256으로 확인한 뒤 pip가 그 파일을 오프라인으로 설치하게 합니다. NumPy는 pip로 받으며, pip에 다른 패키지 인덱스를 설정하지 않았다면 PyPI에서 받습니다. 아무것도 보내지 않습니다. 텔레메트리도, 계정도, 업로드도 없습니다([PRIVACY.md](PRIVACY.md)).
 
 </details>
 
@@ -276,21 +276,21 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 모든 파일은 배
 
 | 악기 | 음원 | 라이선스 |
 |---|---|---|
-| 피아노와 건반 | VCSL(Versilian Studios)의 Steinway B, Kawai 그랜드 피아노, 업라이트 피아노, 하프시코드, Yamaha TX81Z FM 음색, 파이프 오르간; Versilian Studios와 Karoryfer Samples의 Osiris Piano(서스테인 페달을 밟은 녹음과 밟지 않은 녹음) | CC0 |
+| 피아노와 건반 | Alexander Holm의 [Salamander Grand Piano V3](https://rytmenpinne.wordpress.com/sounds-and-such/salamander-grandpiano/)(16단계 세기로 녹음한 Yamaha C5. sfzinstruments 프로젝트의 [FLAC 판](https://github.com/sfzinstruments/SalamanderGrandPiano)을 이 프로젝트에서 다듬고 음량을 맞추고, 발소리나 부딪히는 소리가 섞인 부분을 손질한 것); VCSL(Versilian Studios)의 Steinway B, Kawai 그랜드 피아노, 업라이트 피아노, 하프시코드, Yamaha TX81Z FM 음색, 파이프 오르간; Versilian Studios와 Karoryfer Samples의 Osiris Piano(서스테인 페달을 밟고 녹음한 것과 밟지 않고 녹음한 것) | CC0; Salamander: 만든 사람이 2022년에 퍼블릭 도메인으로 선언, 그전에는 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | 오케스트라 | VSCO 2 Community Edition(Versilian Studios)의 스트링(파트별, 트레몰로, 피치카토 포함), 브라스, 트롬본, 튜바, 더블베이스, 목관, 피콜로, 글로켄슈필; VCSL의 하프, 건반 타악기, 튜블러 벨, 팀파니, 관현악 타악기; 아이오와 대학교 전자음악 스튜디오의 호른, 베이스 트롬본, 클라리넷, 플루트, 솔로 현악기, 타악기 | CC0; 아이오와: 용도에 제한 없이 자유롭게 사용 가능 |
 | 밴드 | FreePats FSBS 일렉트릭 기타(디스토션 2종, 클린 1종, 픽업 직접 녹음 1종); Bass YR 피크와 핑거(샘플 녹음: Andrea Biasior); Karoryfer Samples의 Big Rusty Drums, 5현 베이스, 피치카토 더블베이스, 아치톱 기타, 바리톤 색소폰, 튜바; Karoryfer Lecolds와 bigcat instruments의 솔로 첼로; 아이오와 대학교 전자음악 스튜디오의 나일론 줄 클래식 기타 | CC0; 아이오와: 용도에 제한 없이 자유롭게 사용 가능 |
 | 솔로와 세계 악기 | VCSL의 테너 색소폰, 색셀로, 리코더, 오카리나, 하모니카, 포크 하프, 베트남 쟁(đàn tranh), 프살테리, 칼림바, 발라폰, 세계 타악기; 얼후; 테너 스틸 팬; 노래하는 "아" | CC0; 스틸 팬: Unlicense |
 | 신시사이저 | 내장 신시사이저와 드럼 머신; Surge XT와 팩토리·서드파티 패치 3,008개(그중 50개는 측정으로 고른 것), Surge XT Effects(선택 사항, 기본 설치) | 내장: MIT; Surge XT와 Surge XT Effects: GPL-3.0-or-later, 별도의 GPL 프로그램으로 실행 |
 | 그 밖의 악기 | MuseScore MS Basic | MIT |
 
-녹음 음원은 모두 CC0이거나, 용도에 제한 없이 자유롭게 쓸 수 있거나(아이오와 대학교 녹음), 퍼블릭 도메인으로 공개된 것(스틸 팬)이라서, 이 음원으로 만든 음악에는 출처 표기가 필요 없습니다. Surge XT와 Surge XT Effects는 GPL-3.0-or-later이며, 이 프로젝트의 별도 GPL 프로그램 안에서만 실행됩니다. `engine: surge` 파트와 `mix.surge_fx` 체인에서는 `surge_host.py`와 `surgefx_host.py` 안에서, VST3 플러그인으로 설정했을 때는 사용자가 설정하는 모든 VST3 플러그인과 마찬가지로 범용 호스트 `vst3_host.py` 안에서 실행됩니다. GPL이 적용되는 것은 프로그램 자체이지, 그것이 연주한 음악이 아닙니다. MS Basic은 다른 파트가 대신 쓰는 General MIDI 음원으로 MIT입니다. 그 고지는 음원 자체의 복제나 개작에 함께 두는 것이며, 그것으로 연주한 음악에는 출처 표기가 필요 없습니다. 출처와 각 라이선스에 대한 저희의 해석은 [THIRD_PARTY.md](THIRD_PARTY.md)에 있습니다.
+설치 프로그램으로 설치할 수 있는 녹음 음원은 모두 CC0이거나, 용도에 제한 없이 자유롭게 쓸 수 있거나(아이오와 대학교 녹음), 만든 사람이 퍼블릭 도메인으로 선언한 것(Salamander 피아노와 스틸 팬)이라서, 이 음원으로 만든 음악에는 출처 표기가 필요 없다고 저희는 해석합니다. Surge XT와 Surge XT Effects는 GPL-3.0-or-later이며, 이 프로젝트의 별도 GPL 프로그램 안에서만 실행됩니다. `engine: surge` 파트와 `mix.surge_fx` 체인에서는 `surge_host.py`와 `surgefx_host.py` 안에서, VST3 플러그인으로 설정했을 때는 사용자가 설정하는 모든 VST3 플러그인과 마찬가지로 범용 호스트 `vst3_host.py` 안에서 실행됩니다. GPL이 적용되는 것은 프로그램 자체이지, 그것이 연주한 음악이 아닙니다. MS Basic은 다른 파트가 대신 쓰는 General MIDI 음원이며, MIT 라이선스입니다. 그 고지는 음원 자체의 복제본이나 개작본에 함께 넣어야 하며, 그것으로 연주한 음악에는 출처 표기가 필요 없습니다. 출처와 각 라이선스에 대한 저희의 해석은 [THIRD_PARTY.md](THIRD_PARTY.md)에 있습니다.
 
 </details>
 
 <details>
 <summary><b>어디까지 되나요</b></summary>
 
-`selfcheck.py`에는 321가지 검사(렌더링 설정이 없으면 249가지)가 있으며, MIDI 왕복 변환과 압축 파일 안전성부터 실제 렌더링까지 포함합니다. 예를 들어 테스트용 곡에서 음 하나를 고치면 그 파트만 다시 합성되고 `compare`가 그 음부터, 영향이 닿은 파일에서만 차이를 찾는지, 예전의 단일 리버브 믹스가 이전 릴리스를 비트 단위로 재현하는지, 라우드니스 측정이 BS.1770 기준 음을 −3.01 LUFS로 읽는지 확인합니다. CI에서는 Ubuntu(FluidSynth 2.3, FFmpeg 6.1), macOS(FluidSynth 2.6, FFmpeg 9.0), Windows(고정 버전 FluidSynth 2.6.3, FFmpeg 9.0.2와 Surge XT)에서 렌더링을 포함해 이 검사들을 실행합니다.
+`selfcheck.py`에는 362가지 검사(렌더링 설정이 없으면 278가지)가 있으며, MIDI 왕복 변환과 압축 파일 안전성부터 실제 렌더링까지 포함합니다. 예를 들어 테스트용 곡에서 음 하나를 고치면 그 파트만 다시 합성되고 `compare`가 그 음부터, 영향이 닿은 파일에서만 차이를 찾는지, 예전의 단일 리버브 믹스가 이전 릴리스를 비트 단위로 재현하는지, 라우드니스 측정이 BS.1770 기준 음을 −3.01 LUFS로 읽는지 확인합니다. CI에서는 Ubuntu(FluidSynth 2.3, FFmpeg 6.1), macOS(FluidSynth 2.6, FFmpeg 9.0), Windows(고정 버전 FluidSynth 2.6.4, FFmpeg 9.0.2와 Surge XT)에서 렌더링을 포함해 이 검사들을 실행합니다.
 
 음악으로서 좋은지는 다른 문제이고, 직접 들어 봐야만 알 수 있습니다. 위의 곡들이 이 저장소가 보여 줄 수 있는 가장 좋은 증거입니다.
 
@@ -299,11 +299,11 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 모든 파일은 배
 <details>
 <summary><b>자주 묻는 질문</b></summary>
 
-**만든 음악을 영상, 게임, 상업 작품에 써도 되나요?** 이 스킬과 스킬이 설치하는 음원은 만든 결과물에 아무것도 요구하지 않습니다. 음원은 모두 출처 표기가 필요 없습니다. 추가 음원은 CC0이거나 용도 제한 없이 쓸 수 있고, MS Basic의 MIT 라이선스도 그것으로 연주한 음악에는 아무것도 요구하지 않습니다. GPL 프로그램(FFmpeg, Surge XT, Surge XT Effects)이 적용되는 것은 프로그램 자체이지 그것을 거친 음악이 아닙니다. 에이전트가 써 준 음악에 당신의 저작권이 생기는지는 사는 나라의 법과 당신이 얼마나 손을 댔는지에 달려 있습니다.
+**만든 음악을 영상, 게임, 상업 작품에 써도 되나요?** 표준 설치로 만든 음악이라면 됩니다. music-skill이나 스킬이 설치하는 음원의 출처를 표기하지 않아도 됩니다. 직접 추가한 녹음, 악기, 플러그인은 각각의 이용 조건을 확인하고, 요구하는 출처 표기를 함께 실어 주세요. 다른 사람의 파일이나 프리셋이 들어 있는 프로젝트를 공유하기 전에는 공유해도 되는지 확인하세요. MS Basic으로 연주한 음악에는 MIT 라이선스에 따른 의무가 없습니다. FFmpeg, Surge XT, Surge XT Effects의 GPL은 프로그램 자체에 적용될 뿐, 그 프로그램을 거친 음악에는 적용되지 않습니다. 에이전트가 써 준 음악의 저작권을 갖게 되는지는 거주하는 나라의 법과 곡을 만드는 데 얼마나 기여했는지에 달려 있습니다.
 
-**어떤 에이전트에서 쓸 수 있나요?** Agent Skills를 불러오고 Python을 실행할 수 있는 에이전트라면 됩니다. Claude Code와 Codex CLI(플러그인), 그리고 `npx skills`로 설치한 다른 에이전트.
+**어떤 에이전트에서 쓸 수 있나요?** Agent Skills를 불러오고 Python을 실행할 수 있으며 음표를 직접 쓰는 에이전트라면 됩니다. Claude Code에서는 플러그인으로, 다른 에이전트에서는 `npx skills`로 이 스킬을 설치하면 됩니다. Codex CLI에도 플러그인으로 설치되지만, 현재 그 모델은 음표를 써 달라는 요청을 거절합니다([실행되는 곳](#install)).
 
-**인터넷이나 GPU가 필요한가요?** 인터넷은 설치할 때만 필요하고, 렌더링은 CPU에서 오프라인으로 돌아갑니다. 스킬은 프로젝트 파일을 누구에게도 보내지 않습니다. 에이전트는 읽은 내용을 자기 모델에 보냅니다.
+**인터넷이나 GPU가 필요한가요?** GPU는 필요 없습니다. 인터넷은 설치할 때와 나중에 요청한 다운로드(플러그인, 음원)에만 필요하고, 렌더링은 CPU에서 오프라인으로 돌아갑니다. 스킬은 프로젝트 파일을 누구에게도 보내지 않습니다. 에이전트는 읽은 내용을 자기 모델에 보냅니다. 또 코드 실행을 켠 플러그인이나 직접 추가한 VST3 플러그인은 별도의 프로그램이라 스스로 인터넷에 접속할 수 있습니다.
 
 **내 악기를 쓸 수 있나요?** 네, 방법이 여러 가지입니다. SF2 음원(`studio.py add-soundfont`), 내 VST3 악기와 이펙트(`studio.py add-vst3`), sfizz를 통한 SFZ 음원(`studio.py add-sfz`), 직접 녹음한 소리(`soundbank.py folder`가 명령 하나로 음원을 만듭니다). 추가한 것은 각자의 라이선스를 따르니, 작품을 공개하기 전에 확인하세요.
 
@@ -350,4 +350,4 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 모든 파일은 배
 
 ## 라이선스
 
-이 프로젝트 자체의 코드와 문서는 아래에 적은 세 플러그인 호스트를 제외하고 [MIT](LICENSE)입니다. 서드파티 데이터, 그 측정값, 인용한 발췌문은 각자의 조건을 따르며 [THIRD_PARTY.md](THIRD_PARTY.md)에 정리되어 있습니다. 예제 녹음과 곡은 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)으로 퍼블릭 도메인에 공개합니다. 서드파티 도구와 음원은 각자의 라이선스를 따르며 이 저장소에는 포함하지 않습니다. 도구는 배포처에서, 음원 31종은 기본적으로 이 프로젝트의 릴리스에서 내려받습니다(25종은 배포처의 샘플로 구성, 6종은 FreePats 파일을 그대로 다시 묶은 것). `skills/music-production/scripts/surge_host.py`와 `surgefx_host.py`는 그것들이 실행하는 Surge XT, Surge XT Effects와 같은 GPL-3.0-or-later이며, 사용자가 설정한 VST3 플러그인을 실행하는 범용 호스트 `vst3_host.py`도 같습니다(이들을 불러오는 pedalboard는 GPL-3.0). 예제 그림은 각 프로젝트 파일에서 코드로 그린 것이고(그림의 글자는 Noto Sans TC, SIL Open Font License), 로고의 글자는 Noto Serif TC(SIL Open Font License)를 아웃라인으로 바꾼 것입니다. VST는 Steinberg Media Technologies GmbH의 등록 상표입니다.
+이 프로젝트 자체의 코드와 문서는 아래에 적은 세 플러그인 호스트를 제외하고 [MIT](LICENSE)입니다. 서드파티 데이터, 그 측정값, 인용한 발췌문은 각자의 조건을 따르며 [THIRD_PARTY.md](THIRD_PARTY.md)에 정리되어 있습니다. 예제 녹음과 곡은 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)으로 퍼블릭 도메인에 공개합니다. 서드파티 도구와 음원은 각자의 라이선스를 따르며 이 저장소에는 포함하지 않습니다. 도구는 배포처에서, 음원 32종은 기본적으로 이 프로젝트의 릴리스에서 내려받습니다(26종은 배포처의 샘플로 구성, 6종은 FreePats 파일을 그대로 다시 묶은 것). `skills/music-production/scripts/surge_host.py`와 `surgefx_host.py`는 그것들이 실행하는 Surge XT, Surge XT Effects와 같은 GPL-3.0-or-later이며, 사용자가 설정한 VST3 플러그인을 실행하는 범용 호스트 `vst3_host.py`도 같습니다(이들을 불러오는 pedalboard는 GPL-3.0). 예제 그림은 각 프로젝트 파일에서 코드로 그린 것이고(그림의 글자는 Noto Sans TC, SIL Open Font License), 로고의 글자는 Noto Serif TC(SIL Open Font License)를 아웃라인으로 바꾼 것입니다. VST는 Steinberg Media Technologies GmbH의 등록 상표입니다.

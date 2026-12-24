@@ -33,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, files
+from . import audio, clips, files
 from .measure import fast_length
 from .model import Clock, load_project
 
@@ -179,6 +179,11 @@ def project_changes(a, b):
         if v
     }
     ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
+
+    def clip_at(c0, c1):  # a clip's place: the new one's, or the removed one's on the clock before
+        c, clock = (c1, cb) if c1 is not None else (c0, ca)
+        return at(clock, clips.start_beat(c, clock))
+
     if set(tb) - set(ta):
         out['tracks_added'] = [i for i in tb if i not in ta]
     if set(ta) - set(tb):
@@ -190,7 +195,17 @@ def project_changes(a, b):
         nx, ny = {n['id']: n for n in x['notes']}, {n['id']: n for n in y['notes']}
         vx, vy = px.get('notes', {}), py.get('notes', {})
         entry = {
-            'instrument': _diff(x, y, skip=('notes', 'performance', 'mix', 'name')),
+            'instrument': _diff(x, y, skip=('notes', 'performance', 'mix', 'name', 'clips')),
+            # a part that plays audio files: each clip added, removed or changed, at its place
+            'clips': [
+                {
+                    'clip': k,
+                    'at': clip_at(c0, c1),
+                    'change': 'added' if c0 is None else 'removed' if c1 is None else 'changed',
+                    **({'fields': _diff(c0, c1)} if c0 is not None and c1 is not None else {}),
+                }
+                for k, c0, c1 in clips.changed(x, y)
+            ],
             'mix': _diff(x['mix'], y['mix']),
             'performance': _diff(px, py, skip=('notes',)),
             'notes_added': [
@@ -694,6 +709,11 @@ def project_lines(changes, limit=20):
         for k in ('instrument', 'mix', 'performance'):
             if k in e:
                 lines.append(f'{tid} {k}: ' + ', '.join(f'{f} {v[0]} -> {v[1]}' for f, v in e[k].items()))
+        for c in e.get('clips', []):
+            lines.append(
+                f'{tid} clip {c["clip"]} {c["change"]} at {c["at"]}'
+                + (': ' + ', '.join(f'{f} {v[0]} -> {v[1]}' for f, v in c['fields'].items()) if c.get('fields') else '')
+            )
         for n in e.get('notes_changed', []):
             lines.append(
                 f'{tid} note {n["id"]} at {n["at"]}: '
@@ -785,10 +805,12 @@ def compare(before, after, differences=None):
 
 
 def first_change(result):
-    """Where the first change of the master starts, in seconds (or of the premix): its first passage that is more than
-    the parts' level moves, else its first passage."""
+    """Where a change is first heard, in seconds: the first passage of the mix before mastering that is more than the
+    parts' level moves, or of the master where that mix has none (only the mastering changed); else the first passage of
+    either.  The mix goes first because a master brought to its loudness anew can differ from its start (a recording cut
+    to under half was looked for at the piece's opening)."""
     for real_only in (True, False):
-        for group, name in (('master', 'master'), ('premix', 'premix')):
+        for group, name in (('premix', 'premix'), ('master', 'master')):
             passages = result['files'].get(group, {}).get(name, {}).get('passages') or []
             passages = [p for p in passages if not (real_only and p.get('follows_part_levels'))]
             if passages:
@@ -823,6 +845,9 @@ def changed_anchor(a, b):
                 found.append(n['on'])
             elif _plays(nx[i]) != _plays(n) or _plays(vx.get(i)) != _plays(vy.get(i)):
                 found.append(min(nx[i]['on'], n['on']))
+        ca, cb = (Clock(a), Clock(b)) if clips.changed(ta[tid], tb[tid]) else (None, None)
+        for _, c0, c1 in clips.changed(ta[tid], tb[tid]):  # a clip removed, added or changed, at its start
+            found.append(min(clips.start_beat(c, k) for c, k in ((c0, ca), (c1, cb)) if c is not None))
     return min(found) if found else None
 
 
@@ -846,6 +871,8 @@ def changed_place(a, b):
                 found.append(where(cb, n['on']))
             elif _plays(nx[i]) != _plays(n) or _plays(vx.get(i)) != _plays(vy.get(i)):
                 found.append(min(where(ca, nx[i]['on']), where(cb, n['on'])))
+        for _, c0, c1 in clips.changed(ta[tid], tb[tid]):  # a clip removed, added or changed, at its start
+            found.append(min(where(k, clips.start_beat(c, k)) for c, k in ((c0, ca), (c1, cb)) if c is not None))
     return min(found) if found else None
 
 
@@ -882,13 +909,23 @@ def clip_window(before, after, anchor, lead_in=1.5):
     return written, (before.seconds(written), after.seconds(written))
 
 
+def clip_starts(before, after, start, seconds=8.0, lead_in=1.5):
+    """(the (bar, beat) both excerpts start before, their written starts, their times): from the earliest changed note's
+    or clip's place, as clip_window_at has them; or (None, None, times), both `lead_in` before `start`, where the change
+    is first heard (first_change), where no note or clip changed, or where that is past the middle of an excerpt from its
+    place (a held note or a recording that ends otherwise is heard to change long after it starts)."""
+    anchor = changed_place(written_score(before['project']), written_score(after['project']))
+    if anchor is not None:
+        written, starts = clip_window_at(played_clock(before), played_clock(after), anchor, lead_in)
+        if start <= max(starts) + seconds / 2:
+            return anchor, written, starts
+    return None, None, (max(0.0, start - lead_in),) * 2
+
+
 def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
-    """Old then new: a span of both masters from one written position before the first change, each as long as the span
-    (silence where a master is silent or ends), brought to the same integrated loudness by one gain where both can be
-    measured, 0.8 s apart, as an MP3 (FFmpeg measures and encodes it).  Where notes changed the clips start where
-    clip_window_at puts them from the earliest changed note's bar and beat, each at its own time on its render's played
-    clock; where
-    none did (a mix edit, a new part, a retake) both start `lead_in` before the first change of the master's audio."""
+    """Old then new: a span of both masters from one written position before the first change (clip_starts), each as long
+    as the span (silence where a master is silent or ends), brought to the same integrated loudness by one gain where
+    both can be measured, 0.8 s apart, as an MP3 (FFmpeg measures and encodes it)."""
     out = Path(out)
     if files.occupied(out):  # in any form, a dangling link included
         raise ValueError(f'{out} exists; outputs never overwrite, so choose a new path')
@@ -896,11 +933,7 @@ def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
     if start is None:
         return None
     before, after = load(result['before']), load(result['after'])
-    anchor = changed_place(written_score(before['project']), written_score(after['project']))
-    if anchor is not None:
-        written, starts = clip_window_at(played_clock(before), played_clock(after), anchor, lead_in)
-    else:
-        written, starts = None, (max(0.0, start - lead_in),) * 2
+    anchor, written, starts = clip_starts(before, after, start, seconds, lead_in)
     n = int(seconds * RATE)
     work = out.parent / (out.stem + '_work')
     work.mkdir(parents=True, exist_ok=False)

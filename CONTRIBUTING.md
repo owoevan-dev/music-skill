@@ -73,9 +73,12 @@ Everything the skill runs is in `skills/music-production/scripts/`. `studio.py` 
 | `clean`, and every file the tools write | `clean.py`, `files.py` | `files.py` |
 | `doctor`, `configure`, `add-soundfont`, and the setup (`scripts/bootstrap.py`, `scripts/fetch_soundbanks.py`) | `bankcheck.py`, `sf2.py`, `audio.py` | `setup.py`, `banks.py` |
 | Building a bank (`scripts/soundbank.py`) | `sf2.py`, `sf3.py`, `sfz.py`, `wavfile.py` | `banks.py` |
-| `plugin`, `install`, `run`, `add-sfz`, `add-tool`, `add-vst3`, `vst3` | `plugins.py`, `pluginstall.py`, `trusted.py`, `coderun.py`, `sfizz.py`, `vst3.py`, `vst3check.py`, and the host programs `scripts/vst3_host.py`, `scripts/surge_host.py`, `scripts/surgefx_host.py` | `plugins.py` |
+| A part that plays audio files | `clips.py` | `clips.py` |
+| `plugin`, `install`, `run`, `add-sfz`, `add-tool`, `add-vst3`, `vst3` | `plugins.py`, `pluginstall.py`, `pluginbank.py`, `patchmeasure.py`, `trusted.py`, `coderun.py`, `pluginrun.py`, `plugengine.py`, `sfizz.py`, `vst3.py`, `vst3check.py`, and the host programs `scripts/vst3_host.py`, `scripts/surge_host.py`, `scripts/surgefx_host.py` | `plugins.py` |
 
 A check's name says what it holds true, and `selfcheck.py` lists them all in the order they run (`ROSTER`, and `ROSTER_CONFIG` for those that need a renderer). A check is a function of `S` (the work folder, the configuration, the judging helpers and the bank fixture, and with a renderer the example project, its cache and `render`), named in its area's `CHECKS`, or in `CONFIG_CHECKS` when it needs a renderer: a new check is that function, its line there and its name in the roster. It also changes the number of checks the selfcheck runs: with a renderer always, and without one where it is placed in `ROSTER`. `tests/test_repository.py` keeps the two at its top (`CHECKS`, `CHECKS_WITH_A_RENDERER`), and this page, AGENTS.md and each README give them: the tests fail until all of them agree, naming the first page that does not. A few are named after the review that brought their cases, such as `fixes_of_review_p014a`: the name is a label the reports and `--only` use, and nothing more.
+
+`selfchecks/matrix.py` holds one piece with a part of every engine and everything a plugin can give a piece, and takes it through every command. A new command, engine or thing a plugin provides fails the selfcheck until the tables at the top of that file name it: the engine or the thing gets a part of the piece, and the command goes among those that take a piece, which are run on it, or those that take none. A cell the skill refuses is listed with the words of its refusal.
 
 The render cache names what it keeps by the code that made it, as Python parses that code (`codekey.py`). A comment, a docstring or a layout changed in a file therefore reuses a user's parts, and a changed statement in a module that makes a sound has them made again. `selfchecks/cachekeys.py` holds the list of the modules every synthesized part's name stands on (`CLOSURE`) and the table of what each name is made of. The renderer takes a new module in by itself where one of those imports it; add it to the list too, or a check fails and names it. The other names (of a character's bank, of the takes of effects and plugins, of a plugin's measurement) hold their few files one by one, and a check fails where one of those comes to import another module (`READS`): if it shapes what is kept, it goes into the name. No name holds the other files of `scripts/`, so a module of `musiclib/` does not import one (the check holds that too, and lists the two that do, for what shapes no sound).
 
@@ -101,9 +104,9 @@ python -m pytest -q tests
 The skill's own checks are among those tests, and they also run alone, into a new or empty folder:
 
 ```bash
-python skills/music-production/scripts/selfcheck.py --work <new folder>                          # 249 checks without a renderer, about five minutes
+python skills/music-production/scripts/selfcheck.py --work <new folder>                          # 278 checks without a renderer, about five minutes
 python skills/music-production/scripts/selfcheck.py --work <new folder> --only "review_*"        # the checks whose names match, and those they need first
-python skills/music-production/scripts/selfcheck.py --work <new folder> --config <config.json>   # with a renderer: 321 checks, 20 to 40 minutes
+python skills/music-production/scripts/selfcheck.py --work <new folder> --config <config.json>   # with a renderer: 362 checks, 20 to 40 minutes
 ```
 
 CI also reads the code with [Ruff](https://docs.astral.sh/ruff/), for a name that is not defined, which Python says only when the line runs, and for an import or a variable that nothing uses, which it never says, and it holds every function to the number of statements `ruff.toml` allows, the longest one's when the rule came in, rounded up to the next ten: none grows past that. The code has one layout, the one Ruff's formatter gives it. `ruff.toml` has the settings for both, and a finding, or a file laid out another way, fails the check. Another version may find other things or lay the code out another way, so install the one CI has:

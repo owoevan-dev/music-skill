@@ -10,6 +10,7 @@ import copy
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
@@ -256,7 +257,8 @@ sys.path.insert(0, str(scripts))
 import bootstrap
 
 real = bootstrap.catalog_doc()
-small = case in ('single403', 'complete', 'corrupt')
+gone = case in ('outage', 'between', 'flicker', 'eight')  # the connection lost
+small = gone or case in ('single403', 'complete', 'corrupt')
 if small:  # 128 patches whose words this process can give: the first 128 of the catalog's paths, each b'sample'
     data = b'sample'
     digest = hashlib.sha256(data).hexdigest()
@@ -268,6 +270,11 @@ else:
 listed = len(doc['presets'])
 tries, lock, handed, all_handed, waiting = [], threading.Lock(), [], threading.Event(), threading.Event()
 pressed, after_press, busy, ends, refusals = [], [], [], [], []
+order, dropped, came = {}, [], []  # each patch's place among those tried; the tries that met no connection; what came
+stopped = threading.Event()  # the setup gave the rest up
+# How many patches have ended as the setup's thread is given them, and the lost ones it is done with. The cases about a
+# lost connection wait on these: the order the setup sees is then the case's own, however busy the computer is.
+ended, turn = {'lost': 0, 'arrived': 0, 'in a row': 0, 'given': 0, 'handled': 0}, threading.Condition()
 
 
 def refusal(item):  # a server's refusal with its response, as urllib's error holds it, for the setup to close; kept
@@ -276,6 +283,15 @@ def refusal(item):  # a server's refusal with its response, as urllib's error ho
     with lock:
         refusals.append(error)
     return error
+
+
+def until(ready):  # waits for it, or for the setup to give the rest up
+    with turn:
+        turn.wait_for(lambda: ready() or stopped.is_set(), timeout=60)
+
+
+def is_lost(future):
+    return not future.cancelled() and isinstance(future.exception(), http.client.HTTPException)
 
 
 def wrong_file(archive):
@@ -293,11 +309,25 @@ def stand_in(item, archive):
         if n % 2:
             raise refusal(item)
         return wrong_file(archive)
+    if gone:  # for good after forty patches; from the start, with refusals between; three patches in each four; or eight
+        with lock:
+            at = order.setdefault(item['url'], len(order))
+        if case == 'between' and at % 2:
+            raise refusal(item)
+        four, last = at // 4, at % 4 == 3
+        if case == 'flicker':  # (the fourth arrives once the three before it have ended, the next three begin after it)
+            until(lambda: ended['lost'] >= 3 * four + 3 if last else ended['arrived'] >= four)
+        if case == 'eight' and at >= 8:
+            until(lambda: ended['handled'] >= 8)  # (each after the eight waits for what they decide)
+        if case == 'outage' and at >= 40 or case == 'between' or case == 'flicker' and not last or case == 'eight' and at < 8:
+            dropped.append(four)
+            raise http.client.RemoteDisconnected('dropped here')
     if small:  # the patch itself, but one refused
         if case == 'single403' and n == 64:
             raise refusal(item)
         Path(archive).parent.mkdir(parents=True, exist_ok=True)
         Path(archive).write_bytes(data)
+        came.append(item['url'])
         return
     if case == 'draining':  # one refusal, then slow downloads of wrong files: the rest are still fetched
         if n == 1:
@@ -318,6 +348,18 @@ def stand_in(item, archive):
 
 
 bootstrap._download_once = stand_in
+if gone:  # the waits to try again, short
+    plain_wait = bootstrap.Stop.wait
+    bootstrap.Stop.wait = lambda self, timeout: plain_wait(self, 0.002 if case == 'flicker' else 0.02)
+    plain_set = bootstrap.Stop.set
+
+    def give_up(self):
+        with turn:
+            stopped.set()
+            turn.notify_all()
+        plain_set(self)
+
+    bootstrap.Stop.set = give_up
 
 # One worker held in its cache lookup across the Ctrl-C ('paused'), let go 0.3 s after it: it must begin no try.
 held, release, released = [], threading.Event(), []
@@ -343,6 +385,7 @@ class Counted(bootstrap.ThreadPoolExecutor):  # says when every patch is handed 
         if case == 'worker':
             time.sleep(0.0005)  # a slow hand-over: a worker's own interrupt must not wait for its end
         future = super().submit(*a, **k)
+        future.of = '/' + urllib.parse.quote(a[1]['path'])
         handed.append(1)
         if case == 'submitting' and len(handed) == 50:  # the Ctrl-C while the patches are still being handed over
             pressed.append(time.monotonic())
@@ -356,12 +399,35 @@ class Counted(bootstrap.ThreadPoolExecutor):  # says when every patch is handed 
 bootstrap.ThreadPoolExecutor = Counted
 
 
-class Watched(queue.Queue):  # says when the setup's thread waits for the downloads
+class Watched(queue.Queue):  # says when the setup's thread waits for the downloads, and counts what it is given
+    def put(self, future, *a, **k):
+        if not gone or future.cancelled():
+            return super().put(future, *a, **k)
+        lost = is_lost(future)
+        with turn:
+            # an eighth lost in a row waits for a cached one: a count that a cached one starts again never gets to eight
+            if case == 'between' and lost:
+                turn.wait_for(lambda: ended['in a row'] < 7 or stopped.is_set(), timeout=60)
+            if lost:
+                ended['lost'] += 1
+                ended['in a row'] += 1
+            elif future.exception() is None:
+                ended['arrived'] += any(url.endswith(future.of) for url in came)  # (not the one the cache had)
+                ended['in a row'] = 0
+            super().put(future, *a, **k)
+            turn.notify_all()
+
     def get(self, *a, **k):
         if all_handed.is_set():
             waiting.set()
+        if gone:  # what it was given is handled once it asks for the next
+            with turn:
+                ended['handled'] = ended['given']
+                turn.notify_all()
         try:
-            return super().get(*a, **k)
+            future = super().get(*a, **k)
+            ended['given'] += gone and is_lost(future)
+            return future
         finally:
             if case == 'draining' and after_press and not busy:
                 busy.append(1)  # the setup's thread busy for a second after the Ctrl-C (a slow progress line)
@@ -395,16 +461,17 @@ def press():
         release.set()
 
 
-if small:  # one patch already in the cache: read-only, as a copied folder can hold it, or ('corrupt') of the right
-    # size and wrong bytes
-    first = next(iter(doc['presets'].values()))
-    kept = bootstrap.files.cache_file(work / 'cache', 'surge_patches_all', *Path(first['path']).parts)
-    kept.parent.mkdir(parents=True, exist_ok=True)
-    if case == 'corrupt':
-        kept.write_bytes(b'sampLE')
-    else:
-        kept.write_bytes(data)
-        os.chmod(kept, stat.S_IREAD)
+if small:  # one patch already in the cache: read-only, as a copied folder can hold it, or ('corrupt', and one more in
+    # 'outage', the last, which no try reaches, and in 'flicker' every other one) of the right size and wrong bytes
+    there = list(doc['presets'].values())[: None if case == 'between' else 1 : 2]  # ('between': each second one)
+    for v in there + list(doc['presets'].values())[{'outage': 127, 'flicker': 1}.get(case, 128) :]:
+        kept = bootstrap.files.cache_file(work / 'cache', 'surge_patches_all', *Path(v['path']).parts)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        if case == 'corrupt' or v not in there:
+            kept.write_bytes(b'sampLE')
+        else:
+            kept.write_bytes(data)
+            os.chmod(kept, stat.S_IREAD)
 signal.signal(signal.SIGINT, signal.default_int_handler)
 before = set(threading.enumerate())
 if case in ('waiting', 'open', 'paused', 'draining'):
@@ -453,6 +520,10 @@ print('RESULT ' + json.dumps({
     'tries_before': before_count,
     'late_tries': late,
     'skipped': 'SKIPPED surge_catalog' in said.getvalue(),
+    'line': next((x for x in said.getvalue().splitlines() if x.startswith('SKIPPED surge_catalog')), ''),
+    'patches_tried': len(order),
+    'tries_dropped': len(dropped),
+    'ended': ended,
     'verified': 'VERIFIED surge_catalog' in said.getvalue(),
     'configured': 'catalog' in config['surge'],
     'installed': sum(1 for v in doc['presets'].values() if (installed / v['path']).is_file()),
@@ -467,6 +538,7 @@ print('RESULT ' + json.dumps({
     'busy_ran': bool(busy),
     'open_ends_after_return': sum(1 for t in ends if t > back),
     'cached_valid': cached_valid(),
+    'aside': [p.read_bytes().decode() for p in (work / 'cache').rglob('*.replaced-*')] if small else [],
     'usable': usable(),
     'refusals': len(refusals),
     'responses_open': responses_open,
@@ -681,6 +753,10 @@ def surge_catalog(S):
         'draining',
         'submitting',
         'worker',
+        'outage',
+        'between',
+        'flicker',
+        'eight',
     )
     for case in cases:
         r = subprocess.run(
@@ -707,18 +783,39 @@ def surge_catalog(S):
     # A patch that cannot be had (refused by the server, or not the file the catalog names) skips the catalog and stops
     # nothing else: every other patch is still fetched, into the cache for the next run (one refusal once dropped all
     # but 9 of 3,008, the patches not yet begun). One refusal among patches that all arrive skips it too, and the
-    # staging folder goes though a read-only cached patch was copied into it.
-    # A cached patch of the right size and wrong bytes skips it as well, with no refusal beside it; and a skipped
-    # install publishes no patch.
+    # staging folder goes though a read-only cached patch was copied into it; a skipped install publishes no patch.
     refused, single, corrupt, complete = runs['refused'], runs['single403'], runs['corrupt'], runs['complete']
     assert not refused['interrupted'] and refused['skipped'] and refused['tries'] == listed, refused
     assert refused['refusals'] == (listed + 1) // 2 and single['refusals'] == 1, (refused, single)
-    for run in (single, corrupt):
-        assert run['skipped'] and not run['verified'] and not run['configured'] and run['installed'] == 0, run
-        # every other patch still fetched, and kept in the cache for the next run
-        assert run['tries'] == run['listed'] - 1 and run['cached_valid'] == run['listed'] - 1, run
-    assert complete['verified'] and complete['configured'] and complete['installed'] == complete['listed'], complete
-    assert complete['usable'] == complete['listed'], complete  # each patch read through the configuration
+    assert single['skipped'] and not single['verified'] and not single['configured'] and single['installed'] == 0, (
+        single
+    )
+    # every other patch still fetched, and kept in the cache for the next run
+    assert single['tries'] == single['listed'] - 1 == single['cached_valid'], single
+    # A cached patch of the right size and wrong bytes is set aside, never lost, and fetched again (it was refused at
+    # every run, though the line said that the setup run again fetches what the cache lacks).
+    for run, tries, aside in ((complete, 127, []), (corrupt, 128, ['sampLE'])):
+        assert run['verified'] and run['configured'] and run['installed'] == run['listed'] == 128, run
+        # (usable: each patch read through the configuration)
+        assert run['usable'] == 128 and run['tries'] == tries and run['aside'] == aside, run
+    # A connection lost for good ends the catalog once eight patches in a row have spent their tries on it, whatever the
+    # refusals and the cached patches between them; the line says so, and how many patches the cache keeps for the next
+    # run (each of 3,008 was tried four times, hours of waiting).  One downloaded between them starts the count again, a
+    # damaged one of the cache fetched again too.
+    outage, between, flicker, eight = (runs[case] for case in ('outage', 'between', 'flicker', 'eight'))
+    for run, held in ((outage, 41), (between, 64)):
+        assert run['skipped'] and not run['interrupted'] and run['installed'] == 0, run
+        assert '| 8 patches in a row could not be fetched, the last: dropped here;' in run['line'], run
+        # (counted by their bytes: one the cache holds with others is not kept)
+        assert f'keeps {held} of the 128' in run['line'] and run['cached_valid'] == held, run
+        # at least eight had all four tries, and some patches were never begun
+        assert run['tries_dropped'] >= 32 and run['patches_tried'] < 128 - (1 if held == 41 else 64), run
+    assert flicker['patches_tried'] == 127 and flicker['cached_valid'] == 32, flicker  # each fourth, and the one cached
+    assert flicker['ended']['lost'] == 96 and flicker['ended']['arrived'] == 31, flicker
+    assert '| dropped here;' in flicker['line'] and flicker['aside'] == ['sampLE'] * 127, flicker
+    # the eighth ends it: those begun meanwhile (one a worker) are kept, and no other is begun
+    assert '| 8 patches in a row could not be fetched' in eight['line'] and eight['tries_dropped'] == 32, eight
+    assert eight['patches_tried'] <= 16 and 1 <= eight['cached_valid'] <= 9, eight
     # A Ctrl-C reaches the caller and stops the downloads: while they wait to be tried again (a wait with no time limit
     # is not interrupted on Windows, and the Ctrl-C was taken when a download ended, 21 s on), with a worker held in its
     # cache lookup across it (it begins no try once it goes on), while the others are still fetched after a refusal
@@ -759,7 +856,29 @@ def soundbank_lock(S):
         spec = SCRIPTS.parent / 'references' / item['spec']
         assert len(item['output_sha256']) == 64 and int(item['output_sha256'], 16) >= 0 and spec.is_file(), item['name']
         # each recipe's canonical digest, by which the builder tells the skill's own recipes (their regexes)
-        assert item['spec_digest'] == digest(json.loads(spec.read_text(encoding='utf-8'))), item['name']
+        recipe = json.loads(spec.read_text(encoding='utf-8'))
+        assert item['spec_digest'] == digest(recipe), item['name']
+        # the places it names to be mended are in takes the lock pins and the layer plays, the same in each of its layers
+        lists = []
+        for layer in (layer for p in recipe['presets'] for layer in p['layers']):
+            places = (layer.get('declick') or {}).get('places')
+            if places is not None:
+                lists.append(places)
+                for take in places:
+                    name = f'{take}.flac'
+                    got = re.fullmatch(layer['pattern'], name)
+                    assert got and got['dyn'] in layer['dynamics'], name
+                    assert fs.locked(f'{layer["dir"]}/{name}', item['paths']), name
+        assert all(x == lists[0] for x in lists), item['name']
+        if item['name'] == 'piano_salamander':
+            # and the takes are ones that were recorded: thirty keys from A0, a minor third apart, at sixteen strengths each,
+            # beside the licence (a name that only looked like one of theirs stopped the build, once all was fetched)
+            from soundbank import note_name
+
+            takes = {f'{note_name(21 + 3 * k)}v{v}' for k in range(30) for v in range(1, 17)}
+            assert len(takes) + 1 == item['samples'] and lists and set(lists[0]) < takes, set(lists[0]) - takes
+    # the skill's piano comes with either group: a piano part in both is played on it
+    assert all('piano_salamander' in lock['groups'][g] for g in ('orchestra', 'band'))
     assert not fs.safe_member('../x.sf2') and not fs.safe_member('/abs.sf2') and not fs.safe_member('C:/x.sf2')
     (work / 'crlf.txt').write_bytes(b'line\r\nnext\r\n')
     (work / 'bin.dat').write_bytes(b'\0\r\n')
@@ -1152,6 +1271,7 @@ def relative_banks(S):
     assert (
         done.returncode == 2
         and 'hash mismatch' in done.stderr
+        and '"Moving to another FluidSynth"' in done.stderr  # the steps that keep the rest of the configuration
         and 'Traceback' not in done.stderr
         and not (new / 'rt_unverified').exists()
     ), done.stderr[-300:]
@@ -1163,6 +1283,273 @@ def relative_banks(S):
         'configure_refuses_a_file_that_is_no_bank': True,
         'linked_config_refused': linked_cfg,
     }
+
+
+# One setup with stand-ins for what it fetches and runs (short_downloads), as `python -c SETUP_CASE <scripts> <work>
+# <case>`: a skill folder of its own with small locked lists, a server whose answers the case gives (in place of urllib's
+# opener, so each handler of the setup sees what urllib would raise), and pip and the Surge XT bundle stood in for.  'program'
+# runs bootstrap.py as a program; 'surge' prints one line of JSON, a row for each pass.
+SETUP_CASE = r"""
+import contextlib, hashlib, http.client, importlib.util, io, json, os, runpy, signal, subprocess, sys, time
+import urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+scripts, work, case = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+sys.path.insert(0, str(scripts))
+from selfchecks.setup import fake_board
+
+work.mkdir()
+served, wrong, asked = {}, {}, []
+
+
+def locked(name, data):  # a file the server has, as a lock names it
+    served[name] = data
+    return {'url': 'https://github.com/x/' + name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+class Response(io.BytesIO):
+    def read(self, n=-1):
+        if self.broken:
+            raise http.client.IncompleteRead(b'', 5)  # the connection closed inside a chunk
+        return super().read(n)
+
+
+def again(frame, event, arg):
+    if event == 'c_return' and arg is os.unlink and frame.f_code.co_filename.endswith('shutil.py'):
+        sys.setprofile(None)
+        signal.raise_signal(signal.SIGINT)
+
+
+class Opener:
+    def open(self, request, timeout=None):
+        url = request.full_url
+        name = urllib.parse.unquote(url.rsplit('/', 1)[1])
+        answer = wrong.get(name)
+        asked.append(name)
+        if answer in (404, 503):
+            raise urllib.error.HTTPError(url, answer, 'no such answer', {}, io.BytesIO(b''))
+        if answer == 'lost':
+            raise urllib.error.URLError(ConnectionResetError('lost here'))
+        if answer == 'stopped':  # a Ctrl-C, and another as the first file of the staging folder is gone
+            sys.setprofile(again)
+            raise KeyboardInterrupt
+        r = Response(served[name][::-1] if answer == 'other' else served[name])  # as many bytes, not the lock's
+        r.url, r.broken = url, answer == 'broken'
+        return r
+
+
+urllib.request.build_opener = lambda *handlers: Opener()
+time.sleep = lambda s: None  # the waits to try again
+bundles = {k: ['plugin.bin'] for k in ('darwin', 'linux', 'windows')}
+system = {'version': '0', 'license': 'x', 'system_bundles': {}, 'bundle_binaries': bundles}
+wheel = 'pedalboard-0.0.0-py3-none-any.whl'
+patches = {f'p{n:02}': dict(locked(f'p{n:02}.fxp', b'patch %02d' % n), patch=f'Leads/p{n:02}.fxp') for n in range(50)}
+more = {f'c{n}': dict(locked(f'c{n}.fxp', b'of the catalog %d' % n), path=f'Pads/c{n}.fxp') for n in range(3)}
+lists = {
+    'runtime-lock.json': {
+        'downloads': [dict(locked('bank.sf3', b'a bank'), id='soundfont', filename='bank.sf3', version='0', license='x')],
+        'optional': {
+            'surge_xt': system,
+            'surge_xt_effects': system,
+            'pedalboard': {'version': '0.0.0', 'license': 'x', 'wheels': {wheel: locked(wheel, b'a wheel')}},
+        },
+    },
+    'surge-presets.json': {'source': {'commit': 'c' * 40, 'path': 'x'}, 'presets': patches},
+    'surge-catalog.json': {'origin': {'commit': 'c' * 40, 'path': 'x'}, 'presets': more},
+}
+for folder in ('skill/scripts', 'skill/references', 'Surge XT.vst3', 'Surge XT Effects.vst3'):
+    (work / folder).mkdir(parents=True)
+for name, held in lists.items():
+    (work / 'skill' / 'references' / name).write_text(json.dumps(held), encoding='utf-8')
+for bundle in ('Surge XT.vst3', 'Surge XT Effects.vst3'):
+    (work / bundle / 'plugin.bin').write_bytes(b'a plugin')
+program = work / 'skill' / 'scripts' / 'bootstrap.py'
+program.write_bytes((scripts / 'bootstrap.py').read_bytes())
+given = ['--system', '--fluidsynth', sys.executable, '--ffmpeg', sys.executable]
+
+if case == 'program':  # the default bank's download breaks at every try
+    wrong['bank.sf3'] = 'broken'
+    sys.argv = [str(program), '--runtime', str(work / 'rt'), '--config', str(work / 'config.json'), *given]
+    runpy.run_path(str(program), run_name='__main__')
+    raise SystemExit(0)
+
+spec = importlib.util.spec_from_file_location('bootstrap', program)
+setup = importlib.util.module_from_spec(spec)
+sys.modules['bootstrap'] = setup
+spec.loader.exec_module(setup)
+setup.pip_missing, setup.wheel_tags = lambda: None, lambda: ['py3-none-any']  # (this Python may have no pip)
+setup.system_tool = lambda name, path: {'path': str(path), 'sha256': '0' * 64, 'version': '0'}
+setup.has_vorbis = lambda path: True
+plain_run, plain_effects = subprocess.run, setup.surge_effects
+
+
+def run(argv, **more):
+    if 'pip' not in argv:
+        return plain_run(argv, **more)
+    fake_board(argv[argv.index('--target') + 1])
+    return subprocess.CompletedProcess(argv, 0, '', '')
+
+
+def broken_effects(*a):
+    raise http.client.IncompleteRead(b'', 5)
+
+
+subprocess.run = run
+rows = {}
+for name, runtime, answers, more_args in (
+    ('wheel broken', 'a', {wheel: 'broken'}, []),
+    ('effects broken', 'b', {}, []),
+    ('three of the fifty', 'c', {'p07.fxp': 404, 'p20.fxp': 'other', 'p49.fxp': 404}, []),
+    ('the three, offline', 'c', {}, ['--offline']),
+    ('one damaged, offline', 'c', {}, ['--offline']),
+    ('the three, again', 'c', {}, []),
+    ('lost at the tenth', 'd', {'p10.fxp': 'lost'}, []),
+    ('a server error at the tenth', 'e', {'p10.fxp': 503}, []),
+    ('offline, no wheel', 'f', {wheel: 'lost'}, ['--offline']),
+    ('stopped twice at the tenth', 'g', {'p10.fxp': 'stopped'}, []),
+    ('the bank is another file', 'h', {'bank.sf3': 'other'}, []),
+    ('the wheel is another file', 'i', {wheel: 'other'}, []),
+):
+    wrong.clear()
+    wrong.update(answers)
+    setup.surge_effects = broken_effects if name == 'effects broken' else plain_effects
+    config = work / f'config_{len(rows)}.json'
+    sys.argv = [str(program), '--runtime', str(work / runtime), '--config', str(config), *given, *more_args]
+    sys.argv += ['--surge-vst3', str(work / 'Surge XT.vst3')]
+    if name == 'offline, no wheel':  # the bank alone is in the cache, marked read-only
+        (work / runtime / 'downloads').mkdir(parents=True)
+        (work / runtime / 'downloads' / 'bank.sf3').write_bytes(served['bank.sf3'])
+        (work / runtime / 'downloads' / 'bank.sf3').chmod(0o444)
+    if (work / runtime / 'bank.sf3').is_file():  # installed before, as 0.17 left one from a read-only cache
+        (work / runtime / 'bank.sf3').chmod(0o444)
+    if name == 'one damaged, offline':  # the bank and one patch, each of its size and other bytes
+        for at in ('bank.sf3', 'surge_patches/Leads/p31.fxp'):
+            cached = work / runtime / 'downloads' / at
+            cached.write_bytes(cached.read_bytes()[::-1])
+    asked.clear()
+    said = io.StringIO()
+    stopped = False
+    with contextlib.redirect_stdout(said):
+        try:
+            setup.main()
+        except KeyboardInterrupt:
+            stopped = True
+        except ValueError as e:
+            stopped = str(e)
+        finally:
+            sys.setprofile(None)
+    kept = work / runtime / 'downloads' / 'surge_patches' / 'Leads'
+    rows[name] = {
+        'asked': list(asked),
+        'said': [x for x in said.getvalue().splitlines() if x.startswith(('SKIPPED', 'VERIFIED surge'))],
+        'config': None if stopped else sorted(json.loads(config.read_text(encoding='utf-8'))),
+        'stopped': stopped,
+        'aside': sorted(p.name.split('.replaced-')[0] for p in (work / runtime / 'downloads').rglob('*.replaced-*')),
+        'kept': len(list(kept.glob('p*.fxp'))) if kept.is_dir() else 0,
+        'installed': len(list((work / runtime / 'surge_patches').glob('Leads/p*.fxp'))),
+        'staging': [p.name for p in (work / runtime).glob('.surge_patches*')],
+        'bank': [bool(p.stat().st_mode & 0o200) for p in sorted((work / runtime).rglob('bank.sf3*'))],
+    }
+for p in work.rglob('bank.sf3'):  # (so that this folder can be removed)
+    p.chmod(0o644)
+print('RESULT ' + json.dumps(rows))
+"""
+
+
+def broken_setups(work):
+    """What a setup does with a response that breaks, a patch refused and a connection lost, through its own handlers."""
+    import subprocess
+
+    def case(name):
+        return subprocess.run(
+            [sys.executable, '-B', '-X', 'utf8', '-c', SETUP_CASE, str(SCRIPTS), str(work / f'setup_{name}'), name],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            timeout=180,
+            env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'},
+        )
+
+    # The program: a piece it cannot do without, its response broken at every try, ends it with one line and no
+    # configuration (Python's HTTP library raises an error of its own kind there, which ended it with a traceback).
+    r = case('program')
+    lines = r.stderr.splitlines()
+    assert r.returncode == 2 and len(lines) == 1 and lines[0].startswith('ERROR: IncompleteRead'), (
+        r.returncode,
+        lines[-5:],
+    )
+    assert not (work / 'setup_program' / 'config.json').exists() and r.stdout.count('retrying') == 3, r.stdout[-600:]
+    r = case('surge')
+    said = [x for x in r.stdout.splitlines() if x.startswith('RESULT ')]
+    assert r.returncode == 0 and said, (r.returncode, r.stdout[-500:], r.stderr[-1500:])
+    rows = json.loads(said[0][len('RESULT ') :])
+    whole = ['ffmpeg', 'fluidsynth', 'pedalboard', 'soundfont', 'surge', 'surge_fx']
+    without = ['ffmpeg', 'fluidsynth', 'soundfont']
+    # nothing half made is left, by a Ctrl-C pressed again while the first one's folder is removed too: held until it is
+    # gone (it left the folder in part)
+    assert not any(row['staging'] for row in rows.values()), rows
+    # a bank is put in place by its bytes, writable where the cached one is marked read-only: Windows removes and
+    # replaces no read-only file, so a copy marked so stayed beside it.  One a setup of 0.17 left marked so gives way to
+    # the next one's (every later setup stopped at it).  A download that is not the lock's file is not kept.
+    for name, bank in (
+        ('offline, no wheel', [True, False]),  # (installed, and the cache's own)
+        ('the three, offline', [True, True]),
+        ('the three, again', [True, True, True]),  # (and the damaged one set aside)
+        ('the bank is another file', []),
+    ):
+        assert rows[name]['bank'] == bank, (name, rows[name])
+    row = rows['the bank is another file']
+    assert 'bank.sf3: the download does not match the lock' in row['stopped'] and row['config'] is None, row
+    row = rows['the wheel is another file']
+    assert (
+        row['config'] == without and len(row['said']) == 1 and row['asked'][1:] == ['pedalboard-0.0.0-py3-none-any.whl']
+    ), row
+    assert row['said'][0].startswith('SKIPPED surge_xt | ') and 'does not match the lock' in row['said'][0], row
+    row = rows['stopped twice at the tenth']
+    assert row['config'] is None and row['kept'] == 10 and row['installed'] == 0, row
+    # Surge XT: skipped with its reason, the configuration written without it, nothing after it fetched.
+    row = rows['wheel broken']
+    assert row['config'] == without and row['asked'][1:] == ['pedalboard-0.0.0-py3-none-any.whl'] * 4, row
+    assert len(row['said']) == 1 and row['said'][0].startswith('SKIPPED surge_xt | IncompleteRead'), row
+    # Surge XT Effects: Surge XT, its patches and the catalog stay.
+    row = rows['effects broken']
+    assert row['config'] == whole[:-1] and row['installed'] == 50, row
+    assert [x.split(' |')[0] for x in row['said']] == [
+        'SKIPPED surge_xt_effects',
+        'VERIFIED surge_xt',
+        'VERIFIED surge_catalog',
+    ], row
+    # The fifty: two the server refuses, the last of them all among them, and one that is not the lock's bytes hold up no
+    # other; the install stops after the last, names the first and how many, and a second run fetches these alone.  (One
+    # refusal left the ones after it to the next run, which stopped at the next.)
+    row = rows['three of the fifty']
+    assert row['config'] == without and row['installed'] == 0 and row['kept'] == 47, row
+    assert row['asked'][2:] == [f'p{n:02}.fxp' for n in range(50)], row
+    line = row['said'][0]
+    assert len(row['said']) == 1 and line.startswith('SKIPPED surge_xt | 3 of its 50 patches') and 'p07' in line, row
+    assert 'HTTP Error 404' in line and 'fetches only what its cache lacks' in line, row
+    row = rows['the three, offline']  # the first of them, by the words of every download the cache lacks
+    assert row['asked'] == [] and row['config'] == without and 'Offline cache missing' in row['said'][0], row
+    assert row['said'][0].startswith('SKIPPED surge_xt | 3 of its 50 patches') and 'p07.fxp' in row['said'][0], row
+    # Two files of the cache damaged meanwhile (a power cut as they were written): offline each is refused by its path;
+    # else each is set aside and fetched again, as the bank downloads do (every later run stopped at them).
+    row = rows['one damaged, offline']
+    assert 'bank.sf3 does not match the lock' in row['stopped'] and row['asked'] == row['aside'] == [], row
+    row = rows['the three, again']
+    assert row['asked'][:5] == ['bank.sf3'] + [f'p{n:02}.fxp' for n in (7, 20, 31, 49)], row
+    assert row['aside'] == ['bank.sf3', 'p31.fxp'] and row['config'] == whole and row['installed'] == 50, row
+    assert sorted(row['asked'][5:]) == ['c0.fxp', 'c1.fxp', 'c2.fxp'], row  # the catalog's own, eight at a time
+    # A connection lost, or a server that fails, its four tries spent, ends it at once: the next would wait as long.
+    for name, words in (('lost at the tenth', 'lost here'), ('a server error at the tenth', 'HTTP Error 503')):
+        row = rows[name]
+        assert row['asked'][2:] == [f'p{n:02}.fxp' for n in range(10)] + ['p10.fxp'] * 4, (name, row)
+        assert row['config'] == without and len(row['said']) == 1 and words in row['said'][0], (name, row)
+    # Offline without the wheel: the words of every other download the cache lacks, and its path; that no wheel is
+    # pinned is said only where the lock lists none for this Python.
+    row = rows['offline, no wheel']
+    assert row['asked'] == [] and row['config'] == without and len(row['said']) == 1, row
+    assert row['said'][0].startswith('SKIPPED surge_xt | Offline cache missing') and '.whl' in row['said'][0], row
+    return sorted(rows)
 
 
 def short_downloads(S):
@@ -1232,7 +1619,7 @@ def short_downloads(S):
         import importlib
 
         importlib.reload(fs)
-    # A damaged cached wheel is set aside and the wheel fetched again from its locked address (bootstrap.download,
+    # A damaged cached wheel is set aside and the wheel fetched again from its locked address (the download itself is
     # stood in for here), and that is the file handed back.
     import bootstrap, hashlib
 
@@ -1258,18 +1645,18 @@ def short_downloads(S):
             }
         }
     }
-    real, real_tags = bootstrap.download, bootstrap.wheel_tags
+    real, real_tags = bootstrap._download_once, bootstrap.wheel_tags
 
-    def fake(item, dest, offline):
-        assert item['url'].endswith(name) and not offline
+    def fake(item, dest):
+        assert item['url'].endswith(name)
         dest.write_bytes(good)
 
     try:
-        bootstrap.download = fake
+        bootstrap._download_once = fake
         bootstrap.wheel_tags = lambda: [tag]
         path, meta = bootstrap.pedalboard_wheel(lock, wc, False)
     finally:
-        bootstrap.download = real
+        bootstrap._download_once = real
         bootstrap.wheel_tags = real_tags
     assert (
         path == wc / name
@@ -1304,6 +1691,7 @@ def short_downloads(S):
             ((status(404),), False, []),
             ((ValueError('the download does not match the lock'),), False, []),
             ((status(503),) * 4, False, [3, 6, 12]),
+            ((status(429),), True, [3]),
             ((FileExistsError(17, 'taken meanwhile'),), False, []),
         ):
             waits.clear()
@@ -1325,6 +1713,7 @@ def short_downloads(S):
         'damaged_cache': 'downloaded again',
         'damaged_wheel': 'replaced',
         'bootstrap_retries': 'server errors, short reads and timeouts, after 3, 6 and 12 s',
+        'setups': broken_setups(work),
     }
 
 
@@ -1600,6 +1989,43 @@ def source_listing_must_name_the_pinned_samples(S):
         and not fb.safe_member('wav/a\0.wav')
         and fb.safe_member('wav/a b.wav')
     )
+    # Samples in a copy of the repository the user has (--vsco-source) are copied from there, by their bytes alone (one
+    # marked read-only could not be removed on Windows), and a copy that cannot take its place leaves nothing.
+    import hashlib
+
+    work, blob = S['work'] / 'own_copy', b'RIFF a sample'
+    (work / 'theirs' / 'wav').mkdir(parents=True)
+    (work / 'theirs' / 'wav' / 'a.wav').write_bytes(blob)
+    (work / 'theirs' / 'wav' / 'a.wav').chmod(0o444)
+    sha = hashlib.sha1(b'blob %d\0' % len(blob) + blob).hexdigest()
+    held = {'sha': 'c' * 40, 'tree': [{'path': 'wav/a.wav', 'type': 'blob', 'sha': sha, 'size': len(blob)}]}
+    held['tree'].append({'path': 'wav/b.wav', 'type': 'blob', 'sha': '2' * 40, 'size': 20})
+    pinned = [('wav/a.wav', sha, len(blob)), ('wav/b.wav', '2' * 40, 20)]
+    item |= {'repository': 'their/VSCO-2-CE', 'commit': 'c' * 40, 'version': 'build b1', 'output_sha256': '0' * 64}
+    item['samples_sha256'] = fb.sample_digest(pinned)
+    real_replace = fb.files.replace
+
+    def refused(src, dst):
+        raise OSError('not now (a stand-in)')
+
+    try:
+        for name, replace, words in (('whole', real_replace, 'Offline cache missing'), ('refused', refused, 'not now')):
+            runtime = work / name
+            (runtime / 'sources').mkdir(parents=True)
+            (runtime / 'sources' / f'their_VSCO-2-CE_{"c" * 40}_tree.json').write_text(
+                json.dumps(held), encoding='utf-8'
+            )
+            fb.files.replace = replace
+            try:
+                fb.install_build(item, runtime, work / 'theirs', True)
+                raise AssertionError(name)
+            except (OSError, ValueError) as e:  # (the second sample is nowhere)
+                assert words in str(e), (name, e)
+            got = [p for p in (runtime / 'sources').rglob('*') if p.is_file() and p.suffix != '.json']
+            assert [(p.name, bool(p.stat().st_mode & 0o200)) for p in got] == [('a.wav', True)] * (name == 'whole'), got
+    finally:
+        fb.files.replace = real_replace
+        (work / 'theirs' / 'wav' / 'a.wav').chmod(0o644)
     lock = json.loads((SCRIPTS.parent / 'references' / 'soundbank-lock.json').read_text(encoding='utf-8'))
     assert all(
         len(b.get('samples_sha256', '')) == 64 and b['samples'] > 0 for b in lock['builds'] if b.get('kind') != 'split'
@@ -1610,7 +2036,9 @@ def source_listing_must_name_the_pinned_samples(S):
 def pedalboard_wheel_fetched_by_its_lock(S):
     # The wheel is the lock's best one for this Python by pip's own tag ranking, taken from the cache while its
     # bytes match the lock, else fetched from its locked address (bootstrap.download: at most its locked size,
-    # hashed as it arrives); offline with nothing cached there is none, and a damaged copy is set aside.
+    # hashed as it arrives); offline with nothing cached it is named as any download the cache lacks is (0.17 said that
+    # no wheel is pinned for this Python).  A damaged copy is named offline too and left where it is; with a network it
+    # is set aside and fetched again.
     work = S['work']
     import contextlib, hashlib, importlib.util, io
     import bootstrap
@@ -1651,20 +2079,37 @@ def pedalboard_wheel_fetched_by_its_lock(S):
     cache = work / 'wheel_cache_lock'
     cache.mkdir()
     real_tags = bootstrap.wheel_tags
+
+    def lacking(words):
+        try:
+            found = bootstrap.pedalboard_wheel(lock, cache, offline=True)
+        except ValueError as e:
+            assert str(e) == words.format(cache / name), e
+        else:
+            raise AssertionError(found)
+
     bootstrap.wheel_tags = lambda: list(tags)
+    real_once = bootstrap._download_once
     try:
-        assert bootstrap.pedalboard_wheel(lock, cache, offline=True) == (None, None)
+        lacking('Offline cache missing {}')
         # the best-ranked wheel is taken, not the one that also fits further down (py3-none-any)
         (cache / name).write_bytes(data)
         found, w = bootstrap.pedalboard_wheel(lock, cache, offline=True)
         assert found == cache / name and w['bytes'] == len(data)
         (cache / name).write_bytes(b'damaged')
+        lacking('Offline, and the cached {} does not match the lock')
+        assert [f.read_bytes() for f in cache.iterdir()] == [b'damaged']
+        bootstrap._download_once = lambda item, archive: archive.write_bytes(data)
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            assert bootstrap.pedalboard_wheel(lock, cache, offline=True) == (None, None)
-        assert 'set aside' in said.getvalue() and len(list(cache.glob(name + '.replaced-*'))) == 1
+            found, w = bootstrap.pedalboard_wheel(lock, cache, offline=False)
+        assert found.read_bytes() == data and 'set aside' in said.getvalue()
+        assert [f.read_bytes() for f in cache.glob(name + '.replaced-*')] == [b'damaged']
+        # none that this Python can install: there is none to name
+        bootstrap.wheel_tags = lambda: ['cp399-cp399-win_amd64']
+        assert bootstrap.pedalboard_wheel(lock, cache, offline=True) == (None, None)
     finally:
-        bootstrap.wheel_tags = real_tags
+        bootstrap.wheel_tags, bootstrap._download_once = real_tags, real_once
     return {'tag': here[0] if here else tags[0]}
 
 
@@ -1892,16 +2337,272 @@ def surge_xt_effects_come_from_the_pinned_archive(S):
     return {'platforms': 3, 'pinned_here': key, 'refused_changed': key is not None, 'beside_given': True}
 
 
+def _keys_and_ends_fluidsynth_is_not_safe_with(w, bankcheck):
+    """The three that FluidSynth 2.6.4 answers (GHSA-3h4j-9xqh-rhp2, GHSA-98rq-5q6c-cvfm, GHSA-pxcf-p2rm-2g6g) and one of 2.6.3
+    (GHSA-g4r7-g73m-843m): banks of one sample and one zone, a value changed in each, and beside each the value that plays."""
+    import struct
+    import numpy as np
+    from musiclib import sf2
+
+    tone = np.sin(np.arange(4800) * 0.06) * 0.5
+
+    def made(
+        label,
+        gens=None,
+        shared=None,
+        mods=(),
+        preset=(),
+        more=(),
+        two=False,
+        head=None,
+        major=2,
+        put=None,
+        moved=False,
+        dmod=None,
+        empty=False,
+        after=(),
+    ):
+        p = w / f'{label}.sf2'
+        zones = [{'gens': {54: 1, **(gens or {})}, 'sample': 0}, *more]
+        bare = [{'name': 'bare', 'zones': [{'gens': {54: 1}, 'sample': 0}]}] if two else []
+        sf2.write(
+            p,
+            'one',
+            [{'name': 'tone', 'data': tone, 'rate': 48000, 'root': 69, 'loop': (0, 4800)}],
+            [{'name': 'tone', 'global': shared or {}, 'mods': list(mods), 'zones': zones}, *bare],
+            [{'name': 'one', 'bank': 0, 'program': 0, 'mods': list(preset), 'zones': [{'gens': {}, 'instrument': 0}]}],
+        )
+        raw = bytearray(p.read_bytes())
+        struct.pack_into('<H', raw, raw.index(b'ifil') + 8, major)
+        at = raw.index(b'shdr') + 8
+        names = ('name', 'start', 'end', 'loop', 'loop_end', 'rate', 'root', 'correction', 'link', 'kind')
+        fields = {**dict(zip(names, sf2.SHDR.unpack_from(raw, at))), **(head or {})}
+        raw[at : at + sf2.SHDR.size] = sf2.SHDR.pack(*fields.values())
+        for row, generator in (put or {}).items():
+            struct.pack_into('<HH', raw, raw.index(b'igen') + 8 + 4 * row, *generator)
+        if moved:  # the one zone's generators begin at 1, and the table has no terminal record
+            zone = raw.index(b'ibag') + 8
+            assert struct.unpack_from('<4H', raw, zone) == (0, 0, 2, 0) and raw[zone + 8 :].startswith(b'imod')
+            struct.pack_into('<4H', raw, zone, 1, 0, 3, 0)
+        if dmod is not None:  # its default modulators, in the list FluidSynth reads
+            end = 20 + struct.unpack_from('<I', raw, 16)[0]
+            raw[end:end] = b'DMOD' + struct.pack('<I', len(dmod)) + dmod
+            struct.pack_into('<I', raw, 16, end - 12 + len(dmod))
+        for table in (b'pmod', b'imod') if empty else ():  # no terminal record in either, which FluidSynth takes too
+            at, whole = raw.index(table), raw.index(b'pdta') - 4
+            assert struct.unpack_from('<I', raw, at + 4)[0] == 10
+            struct.pack_into('<I', raw, at + 4, 0)
+            del raw[at + 8 : at + 18]
+            struct.pack_into('<I', raw, whole, struct.unpack_from('<I', raw, whole)[0] - 10)
+        for kind, name, data in after:  # another list, after the ones FluidSynth reads
+            raw += b'LIST' + struct.pack('<I', 12 + len(data)) + kind + name + struct.pack('<I', len(data)) + data
+        struct.pack_into('<I', raw, 4, len(raw) - 8)
+        p.write_bytes(raw)
+        return p
+
+    def said(path, version):
+        try:
+            bankcheck.refuse_unsafe(path, {'version': version})
+        except ValueError as e:
+            assert str(e).startswith(str(path)), e
+            why = str(e)[len(str(path)) :]  # after the path, which may hold a bracket of its own
+            return why.partition('(')[2][:9] or why
+
+    words = 4800 + 46  # the sound and the zeros the writer puts after it
+    old, new = ('FluidSynth runtime version 2.3.4', '2.5.9'), ('2.6.4', 'FluidSynth runtime version 2.10.0', '3.0.0')
+    either = ('2.6.0', 'FluidSynth runtime version 2.6.1', '2.6.2', None, 'a build of my own')
+    ends, ogg = 'GHSA-3h4j', 'GHSA-98rq'
+    # refused by the version: what the message names, and the versions that are not safe with it
+    keys, loops = ('GHSA-pxcf', (*either, '2.6.3')), ('GHSA-g4r7', (*old, *either))
+    wider = (b'sdta', b'smpl', bytes(2 * words + 200))
+    moves, turns, writes = (sf2.MOD.pack(2, dest, 10, 0, 0) + bytes(10) for dest in (46, 50, 63))
+    for label, given, broken, *by in (
+        ('as it is written', {}, None),
+        # a sample's end: one word past the sound is read past the buffer, and further past FluidSynth leaves it out
+        ('an end at the last word', {'head': {'end': words}}, None),
+        ('an end one word past', {'head': {'end': words + 1}}, ends),
+        ('an end two words past', {'head': {'end': words + 2}}, None),
+        ('an end past the first sound', {'head': {'end': words + 1}, 'after': [wider]}, ends),
+        ('an end past another sound', {'head': {'end': words}, 'after': [(b'sdta', b'smpl', bytes(20))]}, None),
+        # a compressed sample: only a bank whose first INFO says version 3 has one
+        ('compressed in version 2', {'head': {'kind': 0x11}}, ogg),
+        ('compressed in version 3', {'head': {'kind': 0x11}, 'major': 3}, None),
+        # there its end counts bytes, so one word past the sound is an end like any other
+        ('compressed in version 3 to a later byte', {'head': {'kind': 0x11, 'end': words + 1}, 'major': 3}, None),
+        ('compressed in version 4', {'head': {'kind': 0x14}, 'major': 4}, ogg),
+        # on either side of a stereo pair as well
+        ('compressed, a right side, in version 3', {'head': {'kind': 0x12}, 'major': 3}, None),
+        ('compressed, a left side, in version 3', {'head': {'kind': 0x14}, 'major': 3}, None),
+        ('compressed, a right side, in version 2', {'head': {'kind': 0x12}}, ogg),
+        (
+            'compressed and called 3 later',
+            {'head': {'kind': 0x11}, 'after': [(b'INFO', b'ifil', bytes((3, 0, 1, 0)))]},
+            ogg,
+        ),
+        (
+            'compressed and called 2 later',
+            {'head': {'kind': 0x11}, 'major': 3, 'after': [(b'INFO', b'ifil', bytes((2, 0, 1, 0)))]},
+            None,
+        ),
+        # a root key past 127: the sample's own (255 is the format's for a sound without a pitch) or the zone's
+        ('a root key of 127', {'head': {'root': 127}}, None),
+        ('a root key of 128', {'head': {'root': 128}}, None, keys),
+        ('a sound without a pitch', {'head': {'root': 255}}, None, keys),
+        ('its root key in the zone', {'head': {'root': 255}, 'gens': {58: 60}}, None),
+        ('its root key in the global zone', {'head': {'root': 255}, 'shared': {58: 60}}, None),
+        (
+            'its root key after the sample',
+            {'head': {'root': 255}, 'gens': {58: 60}, 'put': {1: (53, 0), 2: (58, 60)}},
+            None,
+            keys,
+        ),
+        ('its root key taken back', {'head': {'root': 255}, 'gens': {58: -1}, 'shared': {58: 60}}, None, keys),
+        (
+            'one instrument with it and one without',
+            {'head': {'root': 255}, 'shared': {58: 60}, 'two': True},
+            None,
+            keys,
+        ),
+        (
+            'a root key in a later zone without a sound',
+            {'more': [{'gens': {58: 200}}, {'gens': {54: 1}, 'sample': 0}]},
+            None,
+        ),
+        ('a sound the bank does not have', {'head': {'root': 255}, 'put': {1: (53, 5)}}, None),
+        ('a zone root key of -2', {'gens': {58: -2}}, None),
+        ('a zone root key of 127', {'gens': {58: 127}}, None),
+        ('a zone root key of 128', {'gens': {58: 128}}, None, keys),
+        ('a zone root key of 32767', {'gens': {58: 32767}}, None, keys),
+        ('a global root key of 128', {'shared': {58: 128}}, None, keys),
+        # a key number: the zone's, or moved by a modulator, which can pass 127
+        ('a key number of 127', {'gens': {46: 127}}, None),
+        ('a key number of 128', {'gens': {46: 128}}, None, keys),
+        ('a global key number of 128', {'shared': {46: 128}}, None, keys),
+        ('no key number', {'gens': {46: -1}, 'shared': {46: 128}}, None),
+        ('a key number of -2', {'gens': {46: -2}}, None),
+        ('a modulator on the key number', {'mods': [(2, 46, 10, 0, 0)]}, None, keys),
+        ('a modulator on the velocity', {'mods': [(2, 47, 10, 0, 0)]}, None),
+        ("a preset's modulator on the key number", {'preset': [(2, 46, 10, 0, 0)]}, None, keys),
+        ('a default modulator on the key number', {'dmod': moves}, None, keys),
+        # a modulator on a loop's start or end; the sound's own start and end are held to it by every version
+        *((f'a modulator on generator {g}', {'mods': [(0x81, g, 10, 0, 0)]}, None, loops) for g in (2, 3, 45, 50)),
+        *((f'a modulator on generator {g}', {'mods': [(0x81, g, 10, 0, 0)]}, None) for g in (0, 1, 4, 12)),
+        ("a preset's modulator on a loop", {'preset': [(0x81, 3, 10, 0, 0)]}, None, loops),
+        ('a default modulator on a loop', {'dmod': turns}, None, loops),
+        ('a default modulator on a loop in a later list', {'after': [(b'INFO', b'DMOD', turns)]}, None),
+        ('modulators on both', {'mods': [(2, 46, 10, 0, 0), (0x81, 3, 10, 0, 0)]}, None, keys, loops),
+        ('a loop moved and no pitch', {'mods': [(0x81, 3, 10, 0, 0)], 'head': {'root': 255}}, None, loops, keys),
+        # FluidSynth 2.5.0 to 2.5.5 counts from a table without a record to 2 ** 32 (CVE-2026-61720); later ones do not load it
+        ('default modulators, the terminal record alone', {'dmod': bytes(10)}, None),
+        ('default modulators without a record', {'dmod': b''}, ": bad b'DMOD' table size"),
+        ('the other modulators without one', {'empty': True}, None),
+        # in a list FluidSynth does not read, as a later one: a destination past its generators is refused there too
+        ('a default modulator in a later list', {'after': [(b'INFO', b'DMOD', moves)]}, None),
+        ('a modulator in a later list', {'after': [(b'pdta', b'imod', moves)]}, None),
+        ('a destination past the generators there', {'after': [(b'INFO', b'DMOD', writes)]}, 'CVE-2026-'),
+        # a zone's generators are the next ones, as many as its indices say, wherever these begin
+        (
+            'a root key before the first index',
+            {'moved': True, 'put': {0: (58, 200), 1: (53, 0), 2: (54, 1)}},
+            None,
+            keys,
+        ),
+        (
+            'a root key after the sample, at the first index',
+            {'moved': True, 'put': {0: (53, 0), 1: (58, 200), 2: (53, 0)}},
+            None,
+        ),
+    ):
+        path = made(label, **given)
+        got = {v: said(path, v) for v in (*old, *either, '2.6.3', *new)}
+        assert got == {v: broken or next((what for what, which in by if v in which), None) for v in got}, (label, got)
+
+
+def _a_version_not_recorded_is_asked(w, bankcheck):
+    """Where the configuration records no version (`configure` writes none), the program says it: asked only for a bank that
+    meets such a rule, and only where the file is the one its hash names.  What says none is taken for one that is not safe."""
+    from musiclib import audio
+
+    pitchless, plain = w / 'a sound without a pitch.sf2', w / 'as it is written.sf2'
+    looped = w / 'a default modulator on a loop.sf2'
+    program = w / 'fluidsynth of my own'
+    program.write_bytes(b'a program')
+    entry = {'path': str(program), 'sha256': file_hash(program)}
+    calls, before = [], audio.run
+
+    def says(answer):
+        def run(argv, _, __, timeout=audio.RUN_SECONDS):
+            calls.append(argv)
+            assert timeout == audio.RUN_SECONDS, 'on a busy computer an answer took over half a minute'
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        audio.run = run
+
+    def refused(bank, given):
+        calls.clear()
+        try:
+            bankcheck.refuse_unsafe(bank, given)
+        except ValueError as e:
+            return str(e)
+
+    line, more = 'FluidSynth runtime version ', '\nCopyright (C) 2000-2026\n\nFluidSynth executable version 2.6.4\n'
+    try:
+        for answer, named in (
+            (line + '2.6.4' + more, None),
+            ('socket(): Operation not permitted\n' + line + '2.3.4' + more, None),
+            (line + '2.6.2' + more, "the configuration's is 2.6.2"),  # the library it runs, not the program around it
+            ('pipewire 2.6.4: no such device' + more, "the configuration's is of a version it does not say"),
+            # what another program prints before it, whatever it says
+            ('pipewire 1.6.4: no such device\n' + line + '2.6.2' + more, "the configuration's is 2.6.2"),
+            ('another runtime version 2.6.4\n' + line + '2.6.3' + more, "the configuration's is 2.6.3"),
+            ('made for ' + line + '2.6.4\n' + line + '2.6.3' + more, "the configuration's is 2.6.3"),
+            (line + '2.6.10' + more, None),
+            (RuntimeError('it failed'), 'a version it does not say'),
+            (OSError('no program'), 'a version it does not say'),
+            (TimeoutError('no answer'), 'a version it does not say'),
+        ):
+            says(answer)
+            for record in (
+                *(None, '', 'fluidsynth: warning: no network', 'pipewire 1.6.4: no such device', '2.6'),
+                *('another runtime version 2.6.4', 'made for ' + line + '2.6.4', '2.6.4: no such device'),
+            ):
+                given = entry if record is None else {**entry, 'version': record}
+                got = refused(pitchless, given)
+                assert (named in (got or '')) if named else got is None, (answer, record, got)
+                assert calls == [[str(program), '--version']], (record, calls)
+        for answer, named in ((line + '2.3.4' + more, "the configuration's is 2.3.4"), (line + '2.6.3' + more, None)):
+            says(answer)
+            got = refused(looped, entry)
+            assert (named in (got or '')) if named else got is None, (answer, got)
+            assert calls == [[str(program), '--version']], calls
+        says(line + '2.6.4' + more)
+        assert refused(plain, entry) is None and not calls, 'asked for a bank that every version plays'
+        for record in ('2.6.1', line + '2.6.1', line + '2.6.1 (my own build)'):
+            got = refused(pitchless, {**entry, 'version': record})
+            assert "the configuration's is 2.6.1" in (got or '') and not calls, ('asked in spite of the record', record)
+        changed = refused(pitchless, {**entry, 'sha256': '0' * 64})
+        assert 'hash mismatch' in changed and not calls, changed
+        for given in (None, {}, {'path': 5}, 'fluidsynth'):
+            assert 'a version it does not say' in refused(pitchless, given) and not calls, given
+    finally:
+        audio.run = before
+
+
 def a_bank_fluidsynth_is_not_safe_with_is_refused(S):
     # a modulator's destination past FluidSynth's 63 generators writes outside a voice in
-    # FluidSynth up to 2.6.2 (CVE-2026-111123; 0.10 pins 2.6.3, and a system's may be older), so no route hands such a
+    # FluidSynth up to 2.6.2 (CVE-2026-111123; the setup's is newer, and a system's may be older), so no route hands such a
     # bank to it: add-soundfont, configure, doctor, and a render or audition, whatever the configuration says.  61 and
-    # 62 are FluidSynth's own and play.
+    # 62 are FluidSynth's own and play.  So for the three that 2.6.4 answers and a loop that a modulator moves, the last two
+    # by the version the configuration records.
     rejects, work, xf_bank = S['rejects'], S['work'], S['xf_bank']
     import struct, subprocess, sys
+    from concurrent.futures import ThreadPoolExecutor
     from make_example import example
     from musiclib import bankcheck
     from musiclib.render import module_closure, SYNTHESIS
+    from musiclib.sf2 import PDTA
 
     assert 'bankcheck.py' not in module_closure(SYNTHESIS), (
         'the check must not change what a cached synthesis depends on'
@@ -2007,7 +2708,7 @@ def a_bank_fluidsynth_is_not_safe_with_is_refused(S):
     )
     bankcheck.refuse_unsafe(rebuilt('second_list.sf2', whole[at:tail] + b'LIST' + struct.pack('<I', 4) + b'pdta'))
     # a table's size that is no whole number of records, the nine tables still in their order
-    for name in (b'pmod', b'imod'):
+    for name in bankcheck.ORDER:
         t = table(name)
         n = struct.unpack_from('<I', whole, t - 4)[0]
         body = bytearray(whole[at : t + n] + bytes(2) + whole[t + n : tail])
@@ -2018,9 +2719,32 @@ def a_bank_fluidsynth_is_not_safe_with_is_refused(S):
             raise AssertionError('a table of no whole number of records passed')
         except ValueError as e:
             assert 'table size' in str(e), e
+    # more records than any bank holds, refused before the table is read (the modulators' tables are held apart, and here
+    # they are the shorter ones); and tables that do not hold together
+    held = {n: struct.unpack_from('<I', whole, table(n) - 4)[0] // PDTA[n].size for n in bankcheck.ORDER}
+    most, bankcheck.MAX_RECORDS = bankcheck.MAX_RECORDS, max(held[b'pmod'], held[b'imod'])
+    assert max(held.values()) > bankcheck.MAX_RECORDS, held
+    try:
+        bankcheck.refuse_unsafe(bank)
+        raise AssertionError('a table of too many records passed')
+    except ValueError as e:
+        assert 'table size' in str(e), e
+    finally:
+        bankcheck.MAX_RECORDS = most
+    back = bytearray(whole)
+    struct.pack_into('<H', back, table(b'ibag'), 0xFFFF)
+    (w / 'backwards.sf2').write_bytes(back)
+    try:
+        bankcheck.refuse_unsafe(w / 'backwards.sf2')
+        raise AssertionError('zones that go backwards passed')
+    except ValueError as e:
+        assert 'defective' in str(e) and str(w / 'backwards.sf2') in str(e), e
+    _keys_and_ends_fluidsynth_is_not_safe_with(w, bankcheck)
+    _a_version_not_recorded_is_asked(w, bankcheck)
     unsafe = crafted(b'imod', 63, 'unsafe.sf2')
-    tools = lambda: {
-        k: {'path': str(w / n), 'sha256': file_hash(w / n)} for k, n in (('fluidsynth', 'fs.exe'), ('ffmpeg', 'ff.exe'))
+    tools = lambda **more: {
+        k: {'path': str(w / n), 'sha256': file_hash(w / n), **(more if k == 'fluidsynth' else {})}
+        for k, n in (('fluidsynth', 'fs.exe'), ('ffmpeg', 'ff.exe'))
     }
     for n in ('fs.exe', 'ff.exe'):
         (w / n).write_bytes(n.encode())
@@ -2103,8 +2827,90 @@ def a_bank_fluidsynth_is_not_safe_with_is_refused(S):
     assert said.returncode == 2 and 'CVE-2026-111123' in said.stderr and not list((w / 'aud').glob('[0-9]*')), (
         said.stderr[-300:]
     )
-    # doctor prints the line of a program's version that names it: in a sandbox without sockets a warning came first
+    # A sound without a pitch is refused by the FluidSynth the configuration names: every route hands on its entry, and with
+    # 2.6.4, recorded or asked of the program, none of them stops at the bank.
+    pitchless = {'path': str(w / 'a sound without a pitch.sf2'), 'sha256': file_hash(w / 'a sound without a pitch.sf2')}
+    clean = {'path': str(bank), 'sha256': file_hash(bank)}
+    answers = w / ('answers.cmd' if os.name == 'nt' else 'answers')
+    answers.write_text(
+        '@echo FluidSynth runtime version 2.6.4\r\n'
+        if os.name == 'nt'
+        else '#!/bin/sh\necho FluidSynth runtime version 2.6.4\n',
+        encoding='ascii',
+        newline='',
+    )
+    answers.chmod(0o755)
+
+    def routes(version):
+        given = tools(version=version) if version in ('2.6.3', '2.6.4') else tools()
+        if version == 'asked':
+            given['fluidsynth'] = {'path': str(answers), 'sha256': file_hash(answers)}
+        name = lambda kind: w / f'pitchless_{version}_{kind}.json'
+        save_json(name('default'), {**given, 'soundfont': pitchless})
+        save_json(name('named'), {**given, 'soundfont': clean, 'soundfonts': {'unsafe': pitchless}})
+        save_json(name('clean'), {**given, 'soundfont': clean})
+        at = ('--output', w / f'pitchless_{version}_r1', '--config')
+        return [
+            (
+                'add-soundfont',
+                '--config',
+                name('clean'),
+                '--name',
+                'sound',
+                '--path',
+                pitchless['path'],
+                '--license',
+                'x',
+            )
+            + ('--source', 'x', '--version', '1', '--output', name('added')),
+            ('doctor', '--config', name('named')),
+            (
+                'render',
+                w / 'plays_default.json',
+                '--output',
+                w / f'pitchless_{version}_r0',
+                '--config',
+                name('default'),
+            ),
+            ('audition', w / 'plays_default.json', '--track', sampled['id'], '--sounds', 'soundfont:unsafe:0:0')
+            + ('--bars', '1-2', *at, name('named')),
+        ]
+
+    given = [(v, c) for v in ('2.6.3', '2.6.4', 'asked', 'silent') for c in routes(v)]
+    for version, program in (('asked', answers), ('silent', w / 'fs.exe')):
+        own = ('configure', '--fluidsynth', program, '--ffmpeg', w / 'ff.exe', '--soundfont', pitchless['path'])
+        given.append((version, (*own, '--output', w / f'pitchless_{version}_own.json')))
+    names = {'2.6.3': "the configuration's is 2.6.3", 'silent': "the configuration's is of a version it does not say"}
+    way_out = 'Moving to another FluidSynth'
+    # past the bank a command goes on: to the presets this small bank does not have, and in doctor to the programs
+    further = {'doctor': 'NumPy', 'render': 'would play another', 'audition': 'would play another'}
+    assert f'\n## {way_out}\n' in (here.parent / 'references/setup.md').read_text(encoding='utf-8')
+    with ThreadPoolExecutor(4) as pool:
+        for (version, command), said in zip(given, pool.map(lambda x: run(*x[1]), given)):
+            stopped = 'GHSA-pxcf-p2rm-2g6g' in said.stderr
+            assert stopped == (version in names), (version, command[0], said.stderr[-300:])
+            assert not stopped or (said.returncode == 2 and names[version] in said.stderr and way_out in said.stderr), (
+                said.stderr[-400:]
+            )
+            assert stopped or further.get(command[0], '') in said.stdout + said.stderr, (version, command[0], said)
+    for version, kind in (('2.6.4', 'added'), ('asked', 'added'), ('asked', 'own')):
+        assert (w / f'pitchless_{version}_{kind}.json').is_file(), (version, kind)
+    for version, kind in (('2.6.3', 'added'), ('silent', 'added'), ('silent', 'own')):
+        assert not (w / f'pitchless_{version}_{kind}.json').exists(), (version, kind)
+    # what doctor asks the two programs may take as long as their other runs
+    import argparse, contextlib, io
     import studio
+    from musiclib import audio
+
+    waits, before = [], audio.run
+    audio.run = lambda _, __, label, timeout=audio.RUN_SECONDS: waits.append((label, timeout)) or 'a version'
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(OSError):  # after them it starts ff.exe
+            studio.cmd_doctor(argparse.Namespace(config=str(clean_cfg)))
+    finally:
+        audio.run = before
+    assert waits == [('fluidsynth', audio.RUN_SECONDS), ('ffmpeg', audio.RUN_SECONDS)], waits
+    # doctor prints the line of a program's version that names it: in a sandbox without sockets a warning came first
 
     warned = 'socket(): Operation not permitted\nFluidSynth runtime version 2.4.3\nCopyright (C) 2000-2024'
     assert studio.version_line('fluidsynth', warned) == 'FluidSynth runtime version 2.4.3'
@@ -2341,6 +3147,38 @@ def lite_banks_install_only_by_their_locked_hash(S):
     assert (
         fonts['demo']['tier'] == 'lite' and (staged / 'demo-b1-lite.sf3').read_bytes() == small and 'your copy' in said
     ), (fonts, said)
+    # a bank of the user's own under a name of the lock's: its entry (add-soundfont's, which lists the presets) is for
+    # another file than the lock's bank or its lite edition, and stays.  Nothing is fetched for it, the message says
+    # whose the name is and how to have both, the other banks are installed, and it ends as a failed one does
+    mine = {'path': 'mine.sf2', 'sha256': 'f' * 64, 'license': 'mine', 'source': 'me', 'version': 'build b1'}
+    mine['presets'] = [[0, 0, 'Mine']]
+    turn = 0
+    for tier in ('full', 'lite'):
+        for name, other in (('demo', 'arch'), ('arch', 'demo')):
+            turn += 1
+            rt = work / f'own_rt{turn}'
+            (rt / 'arch' / 'Bank').mkdir(parents=True)
+            (rt / 'arch' / 'Bank' / 'arch.sf2').write_bytes(full)
+            (rt / 'arch' / 'Bank' / 'LICENSE').write_bytes(b'CC0')
+            try:
+                run(tier, rt, given, only={'demo', 'arch'}, fonts0={name: mine})
+                raise AssertionError(f'{name}, {tier}: replaced without a word')
+            except ValueError as e:
+                said = str(e)
+            fonts = json.loads((rt / 'out.json').read_text(encoding='utf-8'))['soundfonts']
+            assert fonts[name] == mine and fonts[other]['sha256'] in (sha(full), sha(small)), (tier, fonts)
+            assert '1 bank(s) failed' in said and name in said and 'add-soundfont' in said and 'mine.sf2' in said, said
+            assert name == 'arch' or not (rt / 'build').exists() and not list((rt / 'archives').iterdir()), said
+            # the lock's own file, whole or lite, added by hand, is written as the installer writes it; and so is an entry the
+            # installer wrote, whatever file it is for: an earlier build is brought up to today's
+            hands = [{**mine, 'version': '1', 'sha256': sha(b)} for b in (full, small)]
+            for hand in (*hands, {k: v for k, v in mine.items() if k != 'presets'}):
+                turn += 1
+                again = rt.with_name(f'own_rt{turn}')
+                rt.replace(again)
+                rt = again
+                fonts, said = run(tier, rt, given, only={name}, out=f'out{turn}.json', fonts0={name: hand})
+                assert 'presets' not in fonts[name] and fonts[name]['sha256'] in (sha(full), sha(small)), fonts
     # 8: --tier minimal says what it does: the banks configured stay, none is installed
     fonts, said = run('minimal', work / 'b013d_rt6', None)
     assert fonts == {} and 'stay in it' in said and 'plays every part' not in said, said
@@ -2404,7 +3242,8 @@ def lite_editions_are_read_as_their_full_banks(S):
 
 def setup_states_the_locked_sizes(S):
     # the download and install sizes setup.md states for the full and lite tiers are the lock's (the
-    # prebuilt assets, the FreePats mirrors, the lite editions, the groups), rounded as written
+    # prebuilt assets, the FreePats mirrors, the lite editions, the groups), rounded as written; and so is every number of
+    # banks that it, soundbanks.md and SKILL.md write in words
     lock = json.loads((SCRIPTS.parent / 'references' / 'soundbank-lock.json').read_text(encoding='utf-8'))
     text = (SCRIPTS.parent / 'references' / 'setup.md').read_text(encoding='utf-8')
     pb = lock['prebuilt']
@@ -2435,6 +3274,41 @@ def setup_states_the_locked_sizes(S):
     ]
     missing = [x for x in stated if x not in text]
     assert not missing, missing
+    small = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen'
+    small, tens = (
+        (small + ' eighteen nineteen').split(),
+        'twenty thirty forty fifty sixty seventy eighty ninety'.split(),
+    )
+    words = small + [t + d for t in tens for d in ('', *(f'-{w}' for w in small[:9]))]
+    built, given = words[len(lock['builds']) - 1], words[len(lock['archives']) - 1]
+    iowa = words[sum('University of Iowa' in b['license'] for b in lock['builds']) - 1]
+    every = words[len(lock['builds']) + len(lock['archives']) - 1]
+    for name, counted in {
+        'references/setup.md': {
+            r'(\S+) (?:FreePats )?banks (?:are fetched as above|built here)': [built, given],
+            r'The (\S+) come (?:as this project|from the repository)': [built, built],
+            r'All (\S+) (?:are|take) (?:then )?about': [every, every, every],
+            r'all (\S+) repacked unchanged from FreePats': [given],
+            r'The (\S+) FreePats banks come from': [given],
+        },
+        'references/soundbanks.md': {
+            r'(\S+) optional banks: (\S+) published as SF2 by FreePats and (\S+) built here': [
+                (every.capitalize(), given, built)
+            ],
+            r'downloads all (\S+) from the repository\'s release: the (\S+) as this project': [(every, built)],
+            r'and the (\S+) repacked unchanged as tar\.xz': [given],
+            r'except the (\S+) Iowa banks': [iowa],
+            r'builds the (\S+) from the samples and takes the (\S+) from FreePats': [(built, given)],
+            r'installed for all (\S+),': [every],
+        },
+        'SKILL.md': {
+            r'\((\S+) built here, (\S+) repacked unchanged from FreePats\)': [(built, given)],
+            r'not all (\S+) up front': [every],
+        },
+    }.items():
+        page = (SCRIPTS.parent / name).read_text(encoding='utf-8')
+        for phrase, right in counted.items():
+            assert re.findall(phrase, page) == right, (name, phrase, re.findall(phrase, page), right)
     return {
         'full_download_gb': round((xz + mirrors) / 1e9, 2),
         'lite_download_gb': round((lb + mirrors) / 1e9, 2),
@@ -2561,7 +3435,8 @@ def read_by_another_skill(S):
     assert not missing, missing
     lock = json.loads((SCRIPTS.parent / 'references' / 'soundbank-lock.json').read_text(encoding='utf-8'))
     first = {i['name']: str(i.get('license', '')) for k in ('archives', 'builds') for i in lock[k]}
-    other = {k: v[:40] for k, v in first.items() if not v.startswith(('CC0', 'University of Iowa', 'Unlicense', 'MIT'))}
+    ways = ('CC0', 'University of Iowa', 'Unlicense', 'MIT', 'Public domain')
+    other = {k: v[:40] for k, v in first.items() if not v.startswith(ways)}
     assert first and not other, other
     return {'entries': len(entries), 'locked_banks': len(first), 'libvorbis': bool(vorbis)}
 

@@ -23,7 +23,7 @@ def change_clip_window(S):
     at one written position, the anchor less the larger of the two spans of beats that 1.5 s covers on each render's
     played clock, a version-2 render's as its effective.json records it, refused when malformed."""
     rejects, work = S['rejects'], S['work']
-    from musiclib.compare import changed_anchor, clip_window, played_clock
+    from musiclib.compare import changed_anchor, clip_starts, clip_window, first_change, played_clock
 
     a = example()
     a['clock']['tempo'] = [[0, 120]]
@@ -59,6 +59,17 @@ def change_clip_window(S):
     assert played.seconds(4) == 4.0, played.seconds(4)  # the tempo the render played, not the authored 120
     save_json(folder / 'effective.json', {'version': 1, 'clock': {'tempo_played': [[1, 60]]}})
     rejects(lambda: played_clock({'project': a, 'folder': folder}))
+    # a change heard only after the excerpts from its place (where a held note or a recording's fade ends otherwise) is
+    # where they start, as one of the mix is: they played the seconds before it, twice alike
+    pair = [{'project': p, 'folder': work / 'no_render'} for p in (a, b)]
+    assert clip_starts(*pair, 6.1) == ((4.0, 1.0), [9.0, 9.0], (4.5, 4.5)), clip_starts(*pair, 6.1)
+    for heard in (9.0, 18.02):  # (past the middle of an excerpt, though the first of them lies inside it)
+        assert clip_starts(*pair, heard) == (None, None, (heard - 1.5,) * 2), clip_starts(*pair, heard)
+    # and heard first in the mix before mastering: a master whose loudness moved with a shortened recording differs from
+    # its opening on
+    at = lambda s: {'passages': [{'start_s': s}]}
+    for mix, first in ((at(8.21), 8.21), ({'identical': True}, 0.0)):
+        assert first_change({'files': {'premix': {'premix': mix}, 'master': {'master': at(0.0)}}}) == first
     return {'written_start': written, 'starts_s': [round(x, 3) for x in starts]}
 
 
@@ -2451,7 +2462,12 @@ def revision_rounds_and_clean(S):
     q = example()
     save_json(proj / 'song.json', q)
     shown = []
-    first = revision_round(proj / 'song.json', proj / 'r1', config, show=shown.append)
+    from selfchecks.files import syncs_seen
+
+    with syncs_seen() as named:
+        first = revision_round(proj / 'song.json', proj / 'r1', config, show=shown.append)
+    # the round's copy of the project, and its render's, are an earlier version to go back to: on the disk first
+    assert named['round_input.json'] == named['project.json'] == [True], named
     assert (
         first['status'] == 'DRAFT_PASS'
         and first['compare'] is None

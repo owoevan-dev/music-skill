@@ -61,7 +61,7 @@ The plugin interface (version 1) changes with the skill: the [changelog](CHANGEL
 
 ## The model matters
 
-The agent writes every note, so the model matters a great deal: we recommend Claude Opus or Sonnet, and every example below was made by Claude Opus 5.6. On the same requests, the maintainer preferred the pieces of Claude models to those of GPT-6.2 Astra through the Codex CLI, which had about half the parts and notes and, to the maintainer's ear, sounded more dissonant. That is one listener's judgment, not a benchmark; the skill itself runs the same way with each. To compare for yourself, release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) holds one piece by each of six models, made with 0.7.0.
+The agent writes every note, so the model matters a great deal: we recommend Claude Opus or Sonnet, and every example below was made by Claude Opus 5.6. On the same requests, the maintainer preferred the pieces of Claude models to those of GPT-6.3 Astra through the Codex CLI. That is one listener's judgment, not a benchmark; the skill itself runs the same way with each. To compare for yourself, release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) holds one piece by each of six models, made with 0.7.0.
 
 ## Listen
 

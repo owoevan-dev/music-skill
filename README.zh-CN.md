@@ -96,7 +96,7 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
    /plugin install music-skill@music-skill
    ```
 
-   Codex CLI：`codex plugin marketplace add owoevan-dev/music-skill`，再 `codex plugin add music-skill@music-skill`。其他 agent：`npx skills add owoevan-dev/music-skill`。Codex 的模型目前不肯自己写音符，见[在哪里运行](#install)。
+   Codex CLI：`codex plugin marketplace add owoevan-dev/music-skill`，再 `codex plugin add music-skill@music-skill`。其他 agent：`npx skills add owoevan-dev/music-skill`。
 2. 让 agent 安装渲染工具和音色库。它会执行[安装](#install)一节的命令：下载约 4 GB，在我们的测试电脑上接着约五分钟就完成其余步骤。
 3. 用平常的话点一首曲子：
 
@@ -166,7 +166,7 @@ MIDI 文件带有音符和演奏指令，但没有声音：听起来怎样，取
 <details>
 <summary><b>安装</b></summary>
 
-**在哪里运行。** 通过能在你自己的电脑上执行命令的 agent 使用；已在 Claude Code 中测试过。在 Codex 中可以安装，命令也能运行，但我们在 2026 年 12 月 24 日试过的四个模型都不肯自己写音符，让人改用 OpenAI 的 Sound 插件，所以目前无法在那里做新曲子。我们当天也试过，以下操作在 Codex 中仍然可行：改一首现成曲子的音量和乐器再重新渲染，以及为一段录音混音、做母带。安装时需要联网一次，安装目录会保留下来供之后的会话使用，大小从约 1 GB 到装齐全部音色库的约 15 GB。claude.ai 的对话和 Cowork 尚未测试；离线或每次对话都会重置的沙盒无法保留已安装的环境。
+**在哪里运行。** 通过能在你自己的电脑上执行命令的 agent 使用；已在 Claude Code 和 Codex 中测试过。安装时需要联网一次，安装目录会保留下来供之后的会话使用，大小从约 1 GB 到装齐全部音色库的约 15 GB。claude.ai 的对话和 Cowork 尚未测试；离线或每次对话都会重置的沙盒无法保留已安装的环境。
 
 **Claude Code**
 
@@ -290,7 +290,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 <details>
 <summary><b>效果如何</b></summary>
 
-`selfcheck.py` 共有 362 项检查（没有渲染配置时为 278 项），从 MIDI 往返转换、压缩包安全到实际渲染都包含在内。例如：测试曲只改一个音时，只有一个声部重新合成，而 `compare` 只在受影响的文件里、从那个音开始找到差异；旧的单一混响混音能逐位重现之前的版本；响度测量对 BS.1770 的标准测试音读出 −3.01 LUFS。CI 会跑这些检查（包括渲染），环境是 Ubuntu（FluidSynth 2.3、FFmpeg 6.1）、macOS（FluidSynth 2.6、FFmpeg 9.0）和 Windows（固定版本的 FluidSynth 2.6.4、FFmpeg 9.0.2，加上 Surge XT）。
+`selfcheck.py` 共有 362 项检查（没有渲染配置时为 278 项），从 MIDI 往返转换、压缩包安全到实际渲染都包含在内。例如：测试曲只改一个音时，只有一个声部重新合成，而 `compare` 只在受影响的文件里、从那个音开始找到差异；旧的单一混响混音能逐位重现之前的版本；响度测量对 BS.1770 的标准测试音读出 −3.01 LUFS。CI 会跑这些检查（包括渲染），环境是 Ubuntu（FluidSynth 2.3、FFmpeg 6.1）、macOS（FluidSynth 2.6、FFmpeg 9.1）和 Windows（固定版本的 FluidSynth 2.6.4、FFmpeg 9.0.2，加上 Surge XT）。
 
 音乐好不好听是另一回事，只有实际聆听才知道。上面这些曲子是这个仓库最好的证据。
 
@@ -301,7 +301,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 **做出来的音乐可以用在视频、游戏或商业作品里吗？** 如果用的是标准安装提供的工具和音色库，就可以，也不需要为 music-skill 或它安装的音色库署名。你自己加入的录音、乐器或插件，请看它们各自的条款，并附上它们要求的署名。项目里如果有别人的文件或预设，分享之前请先确认可以分享。MS Basic 的 MIT 许可对用它演奏的音乐没有任何要求。FFmpeg、Surge XT 和 Surge XT Effects 的 GPL 许可约束的是程序本身，不是经过它们处理的音乐。至于你对 agent 帮你写的音乐是否享有著作权，取决于你所在地的法律，以及你参与创作的程度。
 
-**哪些 agent 可以用？** 任何能加载 Agent Skills、能运行 Python、也会自己写音符的 agent：Claude Code（作为插件安装），以及其他 agent（用 `npx skills` 安装）。在 Codex CLI 中也能作为插件安装，但它的模型目前不肯写音符（见[在哪里运行](#install)）。
+**哪些 agent 可以用？** 任何能加载 Agent Skills、能运行 Python、也会自己写音符的 agent：Claude Code 和 Codex CLI（作为插件安装），以及其他 agent（用 `npx skills` 安装）。
 
 **需要网络或 GPU 吗？** 不需要 GPU。只有安装时，以及你之后要求下载东西（插件、音色库）时需要网络；渲染在 CPU 上离线进行。skill 不会把你的项目文件发给任何人；你的 agent 会把它读到的内容发给它自己的模型。另外，你允许运行代码的插件和你加入的 VST3 插件是独立的程序，可能会自己联网。
 

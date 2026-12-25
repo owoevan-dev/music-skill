@@ -96,7 +96,7 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
    /plugin install music-skill@music-skill
    ```
 
-   Codex CLI：`codex plugin marketplace add owoevan-dev/music-skill`，再 `codex plugin add music-skill@music-skill`。其他 agent：`npx skills add owoevan-dev/music-skill`。Codex 的模型目前不肯自己寫音符，見[在哪裡跑](#install)。
+   Codex CLI：`codex plugin marketplace add owoevan-dev/music-skill`，再 `codex plugin add music-skill@music-skill`。其他 agent：`npx skills add owoevan-dev/music-skill`。
 2. 請 agent 幫你裝渲染工具和音色庫。它會照[安裝](#install)一節的指令做：大約下載 4 GB，在我們的測試電腦上，之後約五分鐘就裝好。
 3. 用平常的話點一首曲子：
 
@@ -164,7 +164,7 @@ MIDI 檔帶著音符和演奏指令，但沒有聲音：聽起來如何，要看
 <details>
 <summary><b>安裝</b></summary>
 
-**在哪裡跑。** 在你自己的電腦上，透過能執行指令的 agent 使用，在 Claude Code 測過。在 Codex 裡裝得起來，指令也能跑，但我們在 2026 年 12 月 24 日試的四個模型都不肯自己寫音符，要人改用 OpenAI 的 Sound 插件，所以目前沒辦法在那裡做新曲子。我們同一天也試過，下面這些在 Codex 裡還是能做：改一首現成曲子的音量和樂器再重新渲染，以及幫一段錄音混音、做母帶。安裝時要連一次網，之後會留著它的資料夾給下次用，大小從約 1 GB 到裝齊所有音色庫的約 15 GB。claude.ai 的對話和 Cowork 還沒測過；離線或每次對話都會重設的沙盒，沒辦法保留已安裝的環境。
+**在哪裡跑。** 在你自己的電腦上，透過能執行指令的 agent 使用；Claude Code 和 Codex 都測過。安裝時要連一次網，之後會留著它的資料夾給下次用，大小從約 1 GB 到裝齊所有音色庫的約 15 GB。claude.ai 的對話和 Cowork 還沒測過；離線或每次對話都會重設的沙盒，沒辦法保留已安裝的環境。
 
 **Claude Code**
 
@@ -287,7 +287,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 **做出來的音樂可以用在影片、遊戲或商業作品嗎？** 如果用的是標準安裝提供的工具和音色庫，就可以，也不必註明用了 music-skill 或它安裝的音色庫。你自己加入的錄音、樂器或插件，請看它們各自的條款，並附上它們要求的署名。專案裡如果有別人的檔案或預設音色，分享之前請先確認可以分享。FFmpeg、Surge XT 和 Surge XT Effects 的 GPL 授權規範的是程式本身，不是經過它們處理的音樂。至於你對 agent 幫你寫的音樂有沒有著作權，要看你所在地的法律，以及你參與了多少。
 
-**哪些 agent 可以用？** 能載入 Agent Skills、能執行 Python、也會自己寫音符的都可以：Claude Code（用 plugin 安裝），以及其他 agent（用 `npx skills` 安裝）。Codex CLI 也能用 plugin 安裝，但它的模型目前不肯寫音符（見[在哪裡跑](#install)）。
+**哪些 agent 可以用？** 能載入 Agent Skills、能執行 Python、也會自己寫音符的都可以：Claude Code 和 Codex CLI（用 plugin 安裝），以及其他 agent（用 `npx skills` 安裝）。
 
 **需要網路或 GPU 嗎？** 不需要 GPU。只有安裝時，以及你之後要求下載東西（插件、音色庫）時需要網路；渲染在 CPU 上離線進行。skill 不會把你的專案檔傳給任何人；你的 agent 會把它讀到的內容送給它自己的模型。另外，你允許執行程式碼的插件和你加入的 VST3 外掛是獨立的程式，可能會自己連網。
 

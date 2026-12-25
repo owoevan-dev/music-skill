@@ -96,7 +96,7 @@ Compositions and recordings are CC0; the recordings are MP3 files on the release
    /plugin install music-skill@music-skill
    ```
 
-   In the Codex CLI: `codex plugin marketplace add owoevan-dev/music-skill`, then `codex plugin add music-skill@music-skill`. Other agents: `npx skills add owoevan-dev/music-skill`. Codex's models decline to write notes for now: see [where it runs](#install).
+   In the Codex CLI: `codex plugin marketplace add owoevan-dev/music-skill`, then `codex plugin add music-skill@music-skill`. Other agents: `npx skills add owoevan-dev/music-skill`.
 2. Ask your agent to set up the renderer and the sound banks. It runs the commands under [Install](#install): about 4 GB of downloads, then about five minutes on our test machine.
 3. Ask for a piece in plain words:
 
@@ -166,7 +166,7 @@ To show a piece, `studio.py video` turns a render into a scrolling piano roll wi
 <details>
 <summary><b>Install</b></summary>
 
-**Where it runs.** On your own computer, through an agent that runs commands there. It is tested in Claude Code. In Codex it installs and its commands run, but the four models we tried there on 24 December 2026 declined to write notes and pointed to OpenAI's Sound plugin, so it cannot make a new piece there for now. What still works there, tried the same day: changing the levels and instruments of a finished piece and rendering it again, and mixing and mastering a recording. The setup needs internet access once and keeps its folder for later sessions, from about 1 GB to about 15 GB with every bank. In claude.ai chat and Cowork it has not been tested; a sandbox that is offline or reset between conversations cannot keep the setup.
+**Where it runs.** On your own computer, through an agent that runs commands there: it is tested in Claude Code and Codex. The setup needs internet access once and keeps its folder for later sessions, from about 1 GB to about 15 GB with every bank. In claude.ai chat and Cowork it has not been tested; a sandbox that is offline or reset between conversations cannot keep the setup.
 
 **Claude Code**
 
@@ -290,7 +290,7 @@ Every recorded bank the setup can install is CC0, free for any use without restr
 <details>
 <summary><b>How well it works</b></summary>
 
-`selfcheck.py` runs 362 checks (278 without a renderer configuration), from MIDI round trips and archive safety to real renders. In its test piece, a one-note revision synthesizes one part again, and `compare` finds the change from that note on, in every file it reached and nowhere else. The older single-room mix reproduces an earlier release bit for bit. The loudness meter reads −3.01 LUFS for the BS.1770 reference tone. CI runs these checks, renders included, on Ubuntu with FluidSynth 2.3 and FFmpeg 6.1, on macOS with FluidSynth 2.6 and FFmpeg 9.0, and on Windows with the pinned FluidSynth 2.6.4 and FFmpeg 9.0.2 and with Surge XT.
+`selfcheck.py` runs 362 checks (278 without a renderer configuration), from MIDI round trips and archive safety to real renders. In its test piece, a one-note revision synthesizes one part again, and `compare` finds the change from that note on, in every file it reached and nowhere else. The older single-room mix reproduces an earlier release bit for bit. The loudness meter reads −3.01 LUFS for the BS.1770 reference tone. CI runs these checks, renders included, on Ubuntu with FluidSynth 2.3 and FFmpeg 6.1, on macOS with FluidSynth 2.6 and FFmpeg 9.1, and on Windows with the pinned FluidSynth 2.6.4 and FFmpeg 9.0.2 and with Surge XT.
 
 Whether the music is good is another matter, and only listening can tell. The pieces above are the best evidence this repository has.
 
@@ -301,7 +301,7 @@ Whether the music is good is another matter, and only listening can tell. The pi
 
 **Can I use the music in a video, a game or a commercial release?** With the standard setup, yes, and you need not credit music-skill or the sound banks it installs. For recordings, instruments or plugins you add, check their terms and pass on the credits they ask for. Before you share a project that holds someone else's files or presets, check that you may. MS Basic's MIT licence asks nothing of music played on it, and the GPL of FFmpeg, Surge XT and Surge XT Effects covers the programs, not the music that passes through them. Whether you hold a copyright in music an agent wrote for you depends on your country's law and on how much of it you shaped.
 
-**Which agents can use it?** Any agent that loads Agent Skills, can run Python and writes the notes itself: Claude Code as a plugin, and others through `npx skills`. The Codex CLI takes it as a plugin too, but its models decline to write notes for now ([where it runs](#install)).
+**Which agents can use it?** Any agent that loads Agent Skills, can run Python and writes the notes itself: Claude Code and the Codex CLI as a plugin, and others through `npx skills`.
 
 **Does it need the internet or a GPU?** No GPU. The internet only for the setup and for what you ask it to download later (a plugin, a sound bank); rendering runs offline on the CPU. The skill sends your project files to no one. Your agent sends what it reads to its own model, and a plugin whose code you turned on or a VST3 plugin you added is a program of its own that may go online.
 

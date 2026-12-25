@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.18.0] - 2026-12-23
+## [0.18.0] - 2026-12-26
 
 The skill's piano is now the Salamander, a grand piano recorded at sixteen strengths. Plugins can help with more of a piece, a recording can be a part, and a project can open without its plugin where its saved settings or its score hold what it needs. A piece that names no plugin and plays no audio file reads as before, and renders as before but for the new takes named first under Changed and the repairs under Fixed.
 
@@ -25,7 +25,7 @@ The skill's piano is now the Salamander, a grand piano recorded at sixteen stren
 - references/plugins.md: the plugin interface keeps its number and changes with the skill, each change listed here; it said it would be frozen at 1.0.
 - **A plugin that runs code declares its uses, and `--code` enables exactly those.** A manifest's `provides` names `commands`, `functions`, `review` and `engines`; `plugin add`'s preview and `plugin enable --code` list each with when it would run, `--code` enables the uses that version declares (a later version is enabled again), and the configuration keeps them (`code_uses`). A configuration written by 0.17 reads as its commands alone.
 - `studio.py review` makes its folder before anything runs in it, so a second review into the same folder at once is refused.
-- **Where the skill runs.** The READMEs and `SKILL.md` name Claude Code alone as tested: the four models we tried in Codex on 24 December 2026 declined to write notes, with or without OpenAI's Sound plugin, so a new piece cannot be made there for now; changing and rendering a finished piece, and mixing and mastering a recording, still work there. An agent that cannot write the notes where it is now stops before anything is made, says so and lets the user choose; it had an audio generator make the piece.
+- **An agent that cannot write the notes where it is** now stops before anything is made, says so and lets the user choose; it had an audio generator make the piece.
 
 ### Added
 

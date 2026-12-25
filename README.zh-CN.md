@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 从这一版开始，music-skill 不再只是一套固定的工具，而是可以长出更多东西的平台。
 
-- **自制插件**：曲风包、合成器和 Surge XT 的音色、音色库的下载配方、现成的编制、节奏型和处理工具都能做成插件，放在你自己的 GitHub 仓库，别人一条命令就能装。想再进一步，也可以做会执行程序的插件：比如把渲染结果做成视频的命令；0.18 起，还可以是帮忙写音符的函数、检查乐谱时多问的问题，或是乐器和效果器。做法在 [plugins.md](skills/music-production/references/plugins.md)，模板在 [plugin-example](skills/music-production/references/plugin-example/)。
+- **自制插件**：曲风包、合成器和 Surge XT 的音色、音色库的下载配方、现成的编制、节奏型和处理工具都能做成插件，放在你自己的 GitHub 仓库，别人一条命令就能装。想再进一步，也可以做会执行程序的插件：比如把渲染结果做成视频的命令；0.18 起，还可以是帮忙写音符的函数、检查乐谱时多问的问题，或是乐器和效果器。做法在 [plugins.md](skills/music-production/references/plugins.md)，模板在 [plugin-example](skills/music-production/references/plugin-example/)。想看完整的例子，可以参考示范项目 [chuuni-titles](https://github.com/owoevan-dev/chuuni-titles)：它会给曲子多起一个中二曲名。
 - **接上你自己的 VST3**（目前只在 Windows 上实测过）：手上的 VST3 合成器和效果器可以接进来试。agent 听不到声音，所以会先跑一次兼容性检查，测出有没有不发声的音、是不是差了一个八度、弯音范围对不对，再交给 `review` 把关。见 [setup.md](skills/music-production/references/setup.md#vst3-instruments)。
 - **SFZ 音色库**：网上有很多免费的 SFZ 钢琴和管弦乐音色，通过 sfizz 就能直接演奏。见 [setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)。
 

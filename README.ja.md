@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 このバージョンから、music-skill は決まった道具の集まりではなく、育てていけるプラットフォームになりました。
 
-- **プラグインを作る**：スタイルパック、シンセや Surge XT のプリセット、音源のダウンロード用レシピ、楽器編成、リズムパターン、処理ツールはどれもプラグインにでき、自分の GitHub リポジトリに置けば、ほかの人はコマンド 1 つで入れられます。さらに、プログラムを実行するプラグインも作れます。たとえばレンダリング結果を動画にするコマンドのほか、0.18 からは、音符を書くのを助ける関数、譜面レビューで独自に出す質問、楽器やエフェクトも作れます。作り方は [plugins.md](skills/music-production/references/plugins.md)、テンプレートは [plugin-example](skills/music-production/references/plugin-example/) にあります。
+- **プラグインを作る**：スタイルパック、シンセや Surge XT のプリセット、音源のダウンロード用レシピ、楽器編成、リズムパターン、処理ツールはどれもプラグインにでき、自分の GitHub リポジトリに置けば、ほかの人はコマンド 1 つで入れられます。さらに、プログラムを実行するプラグインも作れます。たとえばレンダリング結果を動画にするコマンドのほか、0.18 からは、音符を書くのを助ける関数、譜面レビューで独自に出す質問、楽器やエフェクトも作れます。作り方は [plugins.md](skills/music-production/references/plugins.md)、テンプレートは [plugin-example](skills/music-production/references/plugin-example/) にあります。完成した例は、デモ用プロジェクトの [chuuni-titles](https://github.com/owoevan-dev/chuuni-titles) を参考にしてください。曲に中二病全開の題名をもうひとつ付けるプラグインです。
 - **自分の VST3 をつなぐ**（いまのところ Windows でのみ実地テスト済み）：手持ちのシンセやエフェクトを使えます。エージェントには音が聞こえないので、まず互換性チェックを行い、鳴らない音がないか、1 オクターブずれていないか、ピッチベンドの幅が合っているかを測ってから、`review` に渡します。[setup.md](skills/music-production/references/setup.md#vst3-instruments) を参照してください。
 - **SFZ 音源**：無料の SFZ ピアノやオーケストラ音源はたくさんあり、sfizz でそのまま演奏できます。[setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz) を参照してください。
 

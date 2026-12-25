@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 이번 버전부터 music-skill은 정해진 도구 모음이 아니라, 계속 자랄 수 있는 플랫폼이 되었습니다.
 
-- **플러그인 만들기**: 스타일 팩, 신시사이저와 Surge XT 프리셋, 음원을 내려받는 레시피, 악기 편성, 리듬 패턴, 처리 도구를 모두 플러그인으로 만들어 내 GitHub 저장소에 두면, 다른 사람이 명령 하나로 설치할 수 있습니다. 더 나아가 프로그램을 실행하는 플러그인도 만들 수 있습니다. 렌더링 결과를 영상으로 만드는 명령이 한 예이고, 0.18부터는 음표 쓰기를 돕는 함수, 악보 검토에서 따로 던지는 질문, 악기와 이펙트도 만들 수 있습니다. 만드는 법은 [plugins.md](skills/music-production/references/plugins.md)에, 템플릿은 [plugin-example](skills/music-production/references/plugin-example/)에 있습니다.
+- **플러그인 만들기**: 스타일 팩, 신시사이저와 Surge XT 프리셋, 음원을 내려받는 레시피, 악기 편성, 리듬 패턴, 처리 도구를 모두 플러그인으로 만들어 내 GitHub 저장소에 두면, 다른 사람이 명령 하나로 설치할 수 있습니다. 더 나아가 프로그램을 실행하는 플러그인도 만들 수 있습니다. 렌더링 결과를 영상으로 만드는 명령이 한 예이고, 0.18부터는 음표 쓰기를 돕는 함수, 악보 검토에서 따로 던지는 질문, 악기와 이펙트도 만들 수 있습니다. 만드는 법은 [plugins.md](skills/music-production/references/plugins.md)에, 템플릿은 [plugin-example](skills/music-production/references/plugin-example/)에 있습니다. 완성된 예가 보고 싶다면 시연용 프로젝트 [chuuni-titles](https://github.com/owoevan-dev/chuuni-titles)를 참고하세요. 곡에 중2병 제목을 하나 더 붙여 주는 플러그인입니다.
 - **내 VST3 연결하기**(지금까지는 Windows에서만 실제로 시험했습니다): 가지고 있는 신시사이저와 이펙트를 쓸 수 있습니다. 에이전트는 소리를 들을 수 없으므로, 먼저 호환성 검사를 해서 소리가 안 나는 음이 있는지, 한 옥타브 어긋나지 않았는지, 피치 벤드 범위가 맞는지를 잰 다음 `review`에 넘깁니다. [setup.md](skills/music-production/references/setup.md#vst3-instruments)를 보세요.
 - **SFZ 음원**: 무료 SFZ 피아노와 관현악 음원이 많이 있고, sfizz로 그대로 연주할 수 있습니다. [setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)를 보세요.
 

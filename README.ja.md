@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 ## モデルが大切です
 
-音はすべてエージェントが書くので、モデルがとても重要です。Claude Opus か Sonnet をおすすめします。下の例はすべて Claude Opus 5.6 が作りました。同じ依頼で比べると、メンテナーは Codex CLI 経由の GPT-6.2 Astra より Claude のモデルの曲を好みました。GPT-6.2 Astra の曲はパートと音符がおよそ半分で、メンテナーの耳にはより不協和に聞こえました。これは一人の聴き手の判断で、ベンチマークではありません。スキル自体はどのモデルでも同じように動きます。自分で比べたい場合は、リリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) に、0.7.0 で 6 つのモデルが 1 曲ずつ作った例があり、そのまま聴けます。
+音はすべてエージェントが書くので、モデルがとても重要です。Claude Opus か Sonnet をおすすめします。下の例はすべて Claude Opus 5.6 が作りました。同じ依頼で比べると、メンテナーは Codex CLI 経由の GPT-6.3 Astra より Claude のモデルの曲を好みました。これは一人の聴き手の判断で、ベンチマークではありません。スキル自体はどのモデルでも同じように動きます。自分で比べたい場合は、リリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) に、0.7.0 で 6 つのモデルが 1 曲ずつ作った例があり、そのまま聴けます。
 
 ## 試聴
 

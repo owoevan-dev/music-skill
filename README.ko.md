@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 ## 모델이 중요합니다
 
-모든 음을 에이전트가 쓰므로 모델이 매우 중요합니다. Claude Opus나 Sonnet을 권하며, 아래 예시는 모두 Claude Opus 5.6이 만들었습니다. 같은 요청에서 메인테이너는 Codex CLI로 쓴 GPT-6.2 Astra보다 Claude 모델의 곡을 더 좋아했습니다. GPT-6.2 Astra의 곡은 파트와 음표가 약 절반이었고, 메인테이너에게는 더 불협하게 들렸습니다. 한 사람의 판단이며 벤치마크가 아닙니다. 스킬 자체는 어느 모델로도 똑같이 동작합니다. 직접 비교해 보고 싶다면, 릴리스 [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5)에 0.7.0 때 여섯 모델이 한 곡씩 만든 예시가 있어 바로 들어 볼 수 있습니다.
+모든 음을 에이전트가 쓰므로 모델이 매우 중요합니다. Claude Opus나 Sonnet을 권하며, 아래 예시는 모두 Claude Opus 5.6이 만들었습니다. 같은 요청에서 메인테이너는 Codex CLI로 쓴 GPT-6.3 Astra보다 Claude 모델의 곡을 더 좋아했습니다. 한 사람의 판단이며 벤치마크가 아닙니다. 스킬 자체는 어느 모델로도 똑같이 동작합니다. 직접 비교해 보고 싶다면, 릴리스 [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5)에 0.7.0 때 여섯 모델이 한 곡씩 만든 예시가 있어 바로 들어 볼 수 있습니다.
 
 ## 들어 보기
 

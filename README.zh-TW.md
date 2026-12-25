@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 ## 模型很重要
 
-每一個音都是 agent 寫的，所以模型相當重要。建議用 Claude Opus 或 Sonnet，下面的範例全是 Claude Opus 5.6 做的。同樣的需求下，維護者比較喜歡 Claude 的作品，勝過透過 Codex CLI 使用的 GPT-6.2 Astra：後者的聲部和音符大概只有一半，聽起來也比較不協調。這是一個人的耳朵，不是正式評測；skill 本身用哪個模型都能跑。想自己比較的話，release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) 有 0.7.0 時六個模型各做的一首，可以直接聽。
+每一個音都是 agent 寫的，所以模型相當重要。建議用 Claude Opus 或 Sonnet，下面的範例全是 Claude Opus 5.6 做的。同樣的需求下，維護者比較喜歡 Claude 的作品，勝過透過 Codex CLI 使用的 GPT-6.3 Astra。這是一個人的耳朵，不是正式評測；skill 本身用哪個模型都能跑。想自己比較的話，release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) 有 0.7.0 時六個模型各做的一首，可以直接聽。
 
 ## 試聽
 

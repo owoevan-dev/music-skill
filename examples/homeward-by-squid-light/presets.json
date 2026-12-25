@@ -1,0 +1,16 @@
+{
+ "piano_salamander 0:0": {
+  "bank": "piano_salamander",
+  "patch": {
+   "bank": 0,
+   "program": 0
+  },
+  "preset": "Salamander Grand",
+  "key_ranges": [
+   [
+    21,
+    108
+   ]
+  ]
+ }
+}

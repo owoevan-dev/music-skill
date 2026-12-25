@@ -24,18 +24,15 @@ CHECKS, CHECKS_WITH_A_RENDERER = 278, 362  # what selfcheck.py runs without a re
 SCRIPTS = SKILL / 'scripts'
 BEFORE_AFTER = ROOT / 'examples' / 'before-after'
 AGENT_PIECES = {  # folder: the agent's script and its arguments, as the example's README gives them
-    'noon-comes-down-the-canyon': ('compose.py', ['--keep']),
-    'raft-of-lace': ('compose.py', []),
-    'neon-cloverleaf': ('compose.py', []),
-    'heron-hour': ('compose.py', []),
-    'below-the-bungalow': ('compose.py', []),
-    'a-braid-of-three-roads': ('compose.py', []),
-    'the-haystack-beacons': ('compose.py', []),
-    'the-florist-rows-home': ('compose.py', []),
-    'halftime-at-dusk': ('compose.py', []),
+    'twenty-called-nineteen-answered': ('compose.py', []),
+    'while-the-ink-is-still-wet': ('compose.py', []),
+    'nettlewing': ('compose.py', []),
+    'whale-on-a-pin': ('compose.py', []),
+    'homeward-by-squid-light': ('compose.py', []),
+    'the-dandelion-strikes-twelve': ('compose.py', []),
 }
 # its README runs it beside the published project, whose performance it keeps
-KEEPS_ITS_PROJECT = {'noon-comes-down-the-canyon'}
+KEEPS_ITS_PROJECT = {'while-the-ink-is-still-wet'}
 # Runs an agent's script with what the configured sound banks gave for the instruments it names (the example's presets.json) in
 # their place, so that no bank is needed here.
 RUN_SCRIPT = """
@@ -416,11 +413,11 @@ def test_examples_group_installs_the_examples_banks():
     assert set(load(SKILL / 'references' / 'soundbank-lock.json')['groups']['examples']) == named
 
 
-RECORDINGS = 'https://github.com/owoevan-dev/music-skill/releases/download/examples-6/'
+RECORDINGS = 'https://github.com/owoevan-dev/music-skill/releases/download/examples-7/'
 
 
 def test_recordings_are_release_assets():
-    """The example recordings are assets of the release examples-6: each language's README links the nine pieces there,
+    """The example recordings are assets of the release examples-7: each language's README links the six pieces there,
     each example folder its own piece, and no recording is a repository file."""
     pieces = {f'{folder}.mp3' for folder in AGENT_PIECES}
     expected = {

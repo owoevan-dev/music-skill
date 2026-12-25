@@ -25,7 +25,7 @@
 
 音はすべてエージェントが書き、音声生成モデルは一切使いません。そのため手に入るのは MP3 だけではありません。WAV、MIDI、パートごとのステム、そしてプロジェクトファイル一式です。気に入らない音があれば、その音だけを直して、もう一度レンダリングすれば済みます。
 
-https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
+https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 ## これは何で、何ではないか
 
@@ -61,31 +61,26 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 ## モデルが大切です
 
-音はすべてエージェントが書くので、モデルがとても重要です。Claude Opus か Sonnet をおすすめします。下の例はすべて Claude Opus 5.5 が作りました。同じ依頼で比べると、メンテナーは Codex CLI 経由の GPT-6.2 Astra より Claude のモデルの曲を好みました。GPT-6.2 Astra の曲はパートと音符がおよそ半分で、メンテナーの耳にはより不協和に聞こえました。これは一人の聴き手の判断で、ベンチマークではありません。スキル自体はどのモデルでも同じように動きます。自分で比べたい場合は、リリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) に、0.7.0 で 6 つのモデルが 1 曲ずつ作った例があり、そのまま聴けます。
+音はすべてエージェントが書くので、モデルがとても重要です。Claude Opus か Sonnet をおすすめします。下の例はすべて Claude Opus 5.6 が作りました。同じ依頼で比べると、メンテナーは Codex CLI 経由の GPT-6.2 Astra より Claude のモデルの曲を好みました。GPT-6.2 Astra の曲はパートと音符がおよそ半分で、メンテナーの耳にはより不協和に聞こえました。これは一人の聴き手の判断で、ベンチマークではありません。スキル自体はどのモデルでも同じように動きます。自分で比べたい場合は、リリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) に、0.7.0 で 6 つのモデルが 1 曲ずつ作った例があり、そのまま聴けます。
 
 ## 試聴
 
-Claude Opus 5.5 が xhigh effort で、0.12.0 のリリース前版を使って作った 9 曲です。どれも一回の実行で、与えたのはメッセージ一通だけでした。[9 曲共通の冒頭部分](examples/prompt.md)に数文の依頼文を続けたものです。依頼文はスタイルと楽器、多くは構成まで指定しています。曲名と依頼文が決めていない部分はエージェントが自分で決め、すべての音を書き、レビューと手直しまで自分で行っています。作業中に誰も返信しておらず、書かれた音符に人の手は入っていません。一つの依頼につき一度だけ作り、9 曲すべてを載せています。各曲のページには、引いた 12 の単語と、エージェントがそこから作った場面を載せています。
+Claude Opus 5.6 が xhigh または max effort で、0.17.0 を使って作った 18 曲から、メンテナーが選んだ 6 曲です。どれも一つの依頼から一回の実行で作りました。依頼文はスタイル、楽器、おおまかな構成（ピアノソロの 3 曲では各部分の内容まで）を指定し、メンテナーのこれまでの好みも伝え、数回の手直しを求めています。曲名と依頼文が決めていない部分はエージェントが決め、すべての音を書き、レビューと手直しまで自分で行いました。作曲中に音楽について意見した人はおらず、書かれた音符に人の手は入っていません。録音は 0.18.0 でレンダリングし直したもので、以前のピアノで弾いていたパートは、音量をほぼそのままに Salamander に替えています。各曲のページには、依頼の内容、引いた 12 の単語、エージェントがそこから作った場面を載せています。
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/noon-comes-down-the-canyon.mp3"><img src="docs/images/noon-comes-down-the-canyon.jpg" alt="『Noon Comes Down the Canyon』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/noon-comes-down-the-canyon.mp3">『Noon Comes Down the Canyon』</a></b><br>インディーロックとフォークポップのバンド曲、2:36<br><sub><a href="examples/noon-comes-down-the-canyon">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/raft-of-lace.mp3"><img src="docs/images/raft-of-lace.jpg" alt="『Raft of Lace』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/raft-of-lace.mp3">『Raft of Lace』</a></b><br>アニメ主題歌風の華麗なピアノソロ、3:14<br><sub><a href="examples/raft-of-lace">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/neon-cloverleaf.mp3"><img src="docs/images/neon-cloverleaf.jpg" alt="『Neon Cloverleaf』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/neon-cloverleaf.mp3">『Neon Cloverleaf』</a></b><br>シンセウェイブ、夕暮れのドライブ、2:37<br><sub><a href="examples/neon-cloverleaf">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3"><img src="docs/images/twenty-called-nineteen-answered.jpg" alt="『Twenty Called, Nineteen Answered』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3">『Twenty Called, Nineteen Answered』</a></b><br>フィドル、撥弦楽器、ハンドドラムのバトルフォーク、4:22<br><sub><a href="examples/twenty-called-nineteen-answered">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="『While the Ink Is Still Wet』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">『While the Ink Is Still Wet』</a></b><br>二胡が歌う中国風の無言歌、4:20<br><sub><a href="examples/while-the-ink-is-still-wet">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3"><img src="docs/images/nettlewing.jpg" alt="『Nettlewing』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3">『Nettlewing』</a></b><br>コンサートピアノと弦楽のドラムンベース、3:52<br><sub><a href="examples/nettlewing">作り方</a></sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/heron-hour.mp3"><img src="docs/images/heron-hour.jpg" alt="『Heron Hour』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/heron-hour.mp3">『Heron Hour』</a></b><br>勉強のための lo-fi、ループ、2:05<br><sub><a href="examples/heron-hour">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/below-the-bungalow.mp3"><img src="docs/images/below-the-bungalow.jpg" alt="『Below the Bungalow』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/below-the-bungalow.mp3">『Below the Bungalow』</a></b><br>メロディックハウス、3:12<br><sub><a href="examples/below-the-bungalow">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/a-braid-of-three-roads.mp3"><img src="docs/images/a-braid-of-three-roads.jpg" alt="『A Braid of Three Roads』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/a-braid-of-three-roads.mp3">『A Braid of Three Roads』</a></b><br>ケルト風の冒険ファンタジーのテーマ、2:41<br><sub><a href="examples/a-braid-of-three-roads">作り方</a></sub></td>
-</tr>
-<tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-haystack-beacons.mp3"><img src="docs/images/the-haystack-beacons.jpg" alt="『The Haystack Beacons』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-haystack-beacons.mp3">『The Haystack Beacons』</a></b><br>フルオーケストラの壮大な予告編曲、2:30<br><sub><a href="examples/the-haystack-beacons">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-florist-rows-home.mp3"><img src="docs/images/the-florist-rows-home.jpg" alt="『The Florist Rows Home』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-florist-rows-home.mp3">『The Florist Rows Home』</a></b><br>ジャズカルテットのゆったりしたスウィング、2:34<br><sub><a href="examples/the-florist-rows-home">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/halftime-at-dusk.mp3"><img src="docs/images/halftime-at-dusk.jpg" alt="『Halftime at Dusk』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/halftime-at-dusk.mp3">『Halftime at Dusk』</a></b><br>やさしいピアノソロ、2:33<br><sub><a href="examples/halftime-at-dusk">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/whale-on-a-pin.mp3"><img src="docs/images/whale-on-a-pin.jpg" alt="『Whale on a Pin』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/whale-on-a-pin.mp3">『Whale on a Pin』</a></b><br>ピアノソロ、両手のために編曲したダークなロック、4:10<br><sub><a href="examples/whale-on-a-pin">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/homeward-by-squid-light.mp3"><img src="docs/images/homeward-by-squid-light.jpg" alt="『Homeward by Squid-Light』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/homeward-by-squid-light.mp3">『Homeward by Squid-Light』</a></b><br>ピアノソロ、アニメソングのピアノアレンジ風のゆるやかなバラード、4:56<br><sub><a href="examples/homeward-by-squid-light">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/the-dandelion-strikes-twelve.mp3"><img src="docs/images/the-dandelion-strikes-twelve.jpg" alt="『The Dandelion Strikes Twelve』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/the-dandelion-strikes-twelve.mp3">『The Dandelion Strikes Twelve』</a></b><br>ピアノソロ、変奏つきの演奏会用ワルツ、5:25<br><sub><a href="examples/the-dandelion-strikes-twelve">作り方</a></sub></td>
 </tr>
 </table>
 
-楽曲と録音は CC0 です。録音は MP3 ファイルで、リリース [examples-6](https://github.com/owoevan-dev/music-skill/releases/tag/examples-6) にあります。0.7.0 の 6 曲（モデルごとに 1 曲）はリリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) にあります。[Before and after](examples/before-after) は短い曲の音を一つ変え、レンダリングの中で一緒に変わったものを `compare` ですべて示します。そのパート、そのバス、リバーブの残響、マスターです。
+楽曲と録音は CC0 です。録音は MP3 ファイルで、リリース [examples-7](https://github.com/owoevan-dev/music-skill/releases/tag/examples-7) にあります。0.12.0 の 9 曲（Claude Opus 5.5）は [examples-6](https://github.com/owoevan-dev/music-skill/releases/tag/examples-6)、0.7.0 の 6 曲（モデルごとに 1 曲）は [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) にあります。[Before and after](examples/before-after) は短い曲の音を一つ変え、レンダリングの中で一緒に変わったものを `compare` ですべて示します。そのパート、そのバス、リバーブの残響、マスターです。
 
 ## クイックスタート
 

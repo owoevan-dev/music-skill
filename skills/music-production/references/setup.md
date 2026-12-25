@@ -126,7 +126,7 @@ The twenty-six come as this project built them: one xz-compressed SF2 each from 
 - Where the release cannot be reached or a file does not match, that bank is built from its sources instead; `--from-source` builds them all that way (larger downloads, and the builds take a while), and `--prebuilt-from <folder>` takes the assets from a local copy.
 - The six FreePats banks come from the same release, their files repacked unchanged as tar.xz (0.7 GB) and checked against the hashes of FreePats' own files; only where one cannot be had there or does not match, or with `--from-source`, do they come from FreePats as .7z archives, which need a tar with LZMA or 7-Zip (Windows 10's own tar cannot read them).
 - All thirty-two are about 4.0 GB to download and 9.7 GB installed; each bank's sizes are in [soundbanks.md](soundbanks.md).
-- `--only` takes bank names (`--only vcsl,rusty`) and groups: `orchestra` (2.0 GB to download), `band` (2.0 GB), `world` (0.5 GB) and `examples`, the banks the published examples use (2.5 GB). The first two hold the piano.
+- `--only` takes bank names (`--only vcsl,rusty`) and groups: `orchestra` (2.0 GB to download), `band` (2.0 GB), `world` (0.5 GB) and `examples`, the banks the published examples use (2.4 GB). All but `world` hold the piano.
 - `--delete-sources` deletes the downloads once every requested bank is verified (the banks stay, and a later install uses a bank in place with its locked hash as it is: only what is missing or changed is downloaded again).
 - Every archive, asset and sample is checked against `soundbank-lock.json`, a dropped download is tried again, and each build must reproduce its locked hash.
 - Large banks are loaded only by the tracks that select them.

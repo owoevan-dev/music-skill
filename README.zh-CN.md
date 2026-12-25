@@ -25,7 +25,7 @@
 
 每一个音都是 agent 自己写的，过程中没有用到任何音频生成模型。所以你拿到的不只是一个 MP3，还有 WAV、MIDI、每个声部各自的分轨，以及整份项目文件。哪个音不满意，就直接改那个音，再重新渲染。
 
-https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
+https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 ## 它是什么、不是什么
 
@@ -61,31 +61,26 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 ## 模型很重要
 
-每一个音都是 agent 写的，所以模型相当重要。建议用 Claude Opus 或 Sonnet，下面的示例全是 Claude Opus 5.5 做的。同样的需求下，维护者更喜欢 Claude 的作品，胜过通过 Codex CLI 使用的 GPT-6.2 Astra：后者的声部和音符大约只有一半，听起来也更不协调。这是一个人的耳朵，不是正式评测；skill 本身用哪个模型都能运行。想自己比较的话，release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) 有 0.7.0 时六个模型各做的一首，可以直接听。
+每一个音都是 agent 写的，所以模型相当重要。建议用 Claude Opus 或 Sonnet，下面的示例全是 Claude Opus 5.6 做的。同样的需求下，维护者更喜欢 Claude 的作品，胜过通过 Codex CLI 使用的 GPT-6.2 Astra：后者的声部和音符大约只有一半，听起来也更不协调。这是一个人的耳朵，不是正式评测；skill 本身用哪个模型都能运行。想自己比较的话，release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) 有 0.7.0 时六个模型各做的一首，可以直接听。
 
 ## 试听
 
-九首曲子，都由 Claude Opus 5.5 以 xhigh effort、用 0.12.0 发布前的版本做成。每首都是一次完成，只给了一条消息：[九首共用的开头](examples/prompt.md)，加上几句需求。需求除了风格也指定了乐器，多半还有段落安排；曲名和需求没说到的部分由 agent 自己决定，每个音都是它写的，审查和修改也由它自己完成。制作期间没有人回复它，它写的音符也没有人修改过。每个题目只做一次，九首全部都在这里。每首的页面都列出它抽到的十二个词，以及 agent 用这些词连成的场景。
+六首曲子都由 Claude Opus 5.6（xhigh 或 max effort）用 0.17.0 做成，由维护者从十八首里挑出。每首都是一次完成，只给了一份需求：写明风格、乐器和大致的段落（三首钢琴独奏连每一段怎么走都列了），也写了维护者以往的喜好，并要求修改几轮；曲名和需求没说到的部分由 agent 自己决定，每个音都是它写的，审查和修改也由它自己完成。作曲期间没有人对音乐提过意见，也没有人改过它的音符。录音用 0.18.0 重新渲染：原来用旧钢琴的声部换成了 Salamander，音量和原来差不多。每首的页面都写了当初要求什么，也列出它抽到的十二个词，以及它用这些词连成的场景。
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/noon-comes-down-the-canyon.mp3"><img src="docs/images/noon-comes-down-the-canyon.jpg" alt="《Noon Comes Down the Canyon》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/noon-comes-down-the-canyon.mp3">《Noon Comes Down the Canyon》</a></b><br>独立摇滚与民谣流行的乐队器乐，2:36<br><sub><a href="examples/noon-comes-down-the-canyon">制作过程</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/raft-of-lace.mp3"><img src="docs/images/raft-of-lace.jpg" alt="《Raft of Lace》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/raft-of-lace.mp3">《Raft of Lace》</a></b><br>华丽的钢琴独奏，动漫主题曲风，3:14<br><sub><a href="examples/raft-of-lace">制作过程</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/neon-cloverleaf.mp3"><img src="docs/images/neon-cloverleaf.jpg" alt="《Neon Cloverleaf》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/neon-cloverleaf.mp3">《Neon Cloverleaf》</a></b><br>合成器浪潮，入夜的公路，2:37<br><sub><a href="examples/neon-cloverleaf">制作过程</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3"><img src="docs/images/twenty-called-nineteen-answered.jpg" alt="《应到二十，实到十九》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3">《应到二十，实到十九》</a></b><br>战斗民谣，提琴、拨弦和手鼓的大合奏，4:22<br><sub><a href="examples/twenty-called-nineteen-answered">制作过程</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="《墨未干时》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">《墨未干时》</a></b><br>古风无词歌，二胡主奏，4:20<br><sub><a href="examples/while-the-ink-is-still-wet">制作过程</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3"><img src="docs/images/nettlewing.jpg" alt="《荨麻之翼》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3">《荨麻之翼》</a></b><br>音乐会钢琴与弦乐，配 drum and bass，3:52<br><sub><a href="examples/nettlewing">制作过程</a></sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/heron-hour.mp3"><img src="docs/images/heron-hour.jpg" alt="《Heron Hour》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/heron-hour.mp3">《Heron Hour》</a></b><br>读书用的 lo-fi 节拍，可循环，2:05<br><sub><a href="examples/heron-hour">制作过程</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/below-the-bungalow.mp3"><img src="docs/images/below-the-bungalow.jpg" alt="《Below the Bungalow》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/below-the-bungalow.mp3">《Below the Bungalow》</a></b><br>旋律浩室（melodic house），3:12<br><sub><a href="examples/below-the-bungalow">制作过程</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/a-braid-of-three-roads.mp3"><img src="docs/images/a-braid-of-three-roads.jpg" alt="《A Braid of Three Roads》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/a-braid-of-three-roads.mp3">《A Braid of Three Roads》</a></b><br>奇幻冒险主题，凯尔特色彩，2:41<br><sub><a href="examples/a-braid-of-three-roads">制作过程</a></sub></td>
-</tr>
-<tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-haystack-beacons.mp3"><img src="docs/images/the-haystack-beacons.jpg" alt="《The Haystack Beacons》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-haystack-beacons.mp3">《The Haystack Beacons》</a></b><br>史诗预告片，完整管弦乐团，2:30<br><sub><a href="examples/the-haystack-beacons">制作过程</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-florist-rows-home.mp3"><img src="docs/images/the-florist-rows-home.jpg" alt="《The Florist Rows Home》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-florist-rows-home.mp3">《The Florist Rows Home》</a></b><br>轻松的摇摆，爵士四重奏，2:34<br><sub><a href="examples/the-florist-rows-home">制作过程</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/halftime-at-dusk.mp3"><img src="docs/images/halftime-at-dusk.jpg" alt="《Halftime at Dusk》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/halftime-at-dusk.mp3">《Halftime at Dusk》</a></b><br>温柔的钢琴独奏，2:33<br><sub><a href="examples/halftime-at-dusk">制作过程</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/whale-on-a-pin.mp3"><img src="docs/images/whale-on-a-pin.jpg" alt="《图钉上的鲸》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/whale-on-a-pin.mp3">《图钉上的鲸》</a></b><br>钢琴独奏，写给双手的悲剧摇滚，4:10<br><sub><a href="examples/whale-on-a-pin">制作过程</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/homeward-by-squid-light.mp3"><img src="docs/images/homeward-by-squid-light.jpg" alt="《渔火归园》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/homeward-by-squid-light.mp3">《渔火归园》</a></b><br>钢琴独奏，动漫歌曲改编手法的慢板叙事曲，4:56<br><sub><a href="examples/homeward-by-squid-light">制作过程</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/the-dandelion-strikes-twelve.mp3"><img src="docs/images/the-dandelion-strikes-twelve.jpg" alt="《蒲公英敲响十二点》的钢琴卷帘的一个瞬间"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/the-dandelion-strikes-twelve.mp3">《蒲公英敲响十二点》</a></b><br>钢琴独奏，带变奏的音乐会圆舞曲，5:25<br><sub><a href="examples/the-dandelion-strikes-twelve">制作过程</a></sub></td>
 </tr>
 </table>
 
-乐曲和录音都是 CC0；录音是 MP3 文件，放在 release [examples-6](https://github.com/owoevan-dev/music-skill/releases/tag/examples-6)。0.7.0 的六首示范（六个模型各一首）在 release [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5)。[原版与修改版对照](examples/before-after) 把一首小曲改掉一个音，再用 `compare` 列出渲染里随之改变的所有地方：那个声部、它的总线、混响尾巴和母带。
+乐曲和录音都是 CC0；录音是 MP3 文件，放在 release [examples-7](https://github.com/owoevan-dev/music-skill/releases/tag/examples-7)。0.12.0 的九首示范（Claude Opus 5.5）在 [examples-6](https://github.com/owoevan-dev/music-skill/releases/tag/examples-6)，0.7.0 的六首（六个模型各一首）在 [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5)。[原版与修改版对照](examples/before-after) 把一首小曲改掉一个音，再用 `compare` 列出渲染里随之改变的所有地方：那个声部、它的总线、混响尾巴和母带。
 
 ## 快速开始
 

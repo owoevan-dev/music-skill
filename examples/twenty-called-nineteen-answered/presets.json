@@ -1,0 +1,418 @@
+{
+ "bass_sneaky 0:32": {
+  "bank": "bass_sneaky",
+  "patch": {
+   "bank": 0,
+   "program": 32
+  },
+  "preset": "Upright Bass",
+  "key_ranges": [
+   [
+    22,
+    62
+   ]
+  ]
+ },
+ "cello_bigcat 0:42": {
+  "bank": "cello_bigcat",
+  "patch": {
+   "bank": 0,
+   "program": 42
+  },
+  "preset": "Cello",
+  "key_ranges": [
+   [
+    36,
+    84
+   ]
+  ]
+ },
+ "cello_bigcat 1:42": {
+  "bank": "cello_bigcat",
+  "patch": {
+   "bank": 1,
+   "program": 42
+  },
+  "preset": "Cello Staccato",
+  "key_ranges": [
+   [
+    36,
+    84
+   ]
+  ]
+ },
+ "default 0:109": {
+  "bank": "default",
+  "patch": {
+   "bank": 0,
+   "program": 109
+  },
+  "preset": "Bagpipe",
+  "key_ranges": [
+   [
+    0,
+    127
+   ]
+  ]
+ },
+ "guitar_shiny 0:25": {
+  "bank": "guitar_shiny",
+  "patch": {
+   "bank": 0,
+   "program": 25
+  },
+  "preset": "Archtop Guitar",
+  "key_ranges": [
+   [
+    35,
+    86
+   ]
+  ]
+ },
+ "iowa_guitar 0:24": {
+  "bank": "iowa_guitar",
+  "patch": {
+   "bank": 0,
+   "program": 24
+  },
+  "preset": "Nylon Guitar",
+  "key_ranges": [
+   [
+    40,
+    83
+   ]
+  ]
+ },
+ "iowa_strings 0:40": {
+  "bank": "iowa_strings",
+  "patch": {
+   "bank": 0,
+   "program": 40
+  },
+  "preset": "Violin",
+  "key_ranges": [
+   [
+    55,
+    107
+   ]
+  ]
+ },
+ "iowa_strings 0:41": {
+  "bank": "iowa_strings",
+  "patch": {
+   "bank": 0,
+   "program": 41
+  },
+  "preset": "Viola",
+  "key_ranges": [
+   [
+    48,
+    94
+   ]
+  ]
+ },
+ "tuba_war 1:58": {
+  "bank": "tuba_war",
+  "patch": {
+   "bank": 1,
+   "program": 58
+  },
+  "preset": "War Tuba Short",
+  "key_ranges": [
+   [
+    27,
+    57
+   ]
+  ]
+ },
+ "vcsl 128:48": {
+  "bank": "vcsl",
+  "patch": {
+   "bank": 128,
+   "program": 48
+  },
+  "preset": "Orchestra Kit",
+  "key_ranges": [
+   [
+    27,
+    30
+   ],
+   [
+    35,
+    36
+   ],
+   [
+    38,
+    38
+   ],
+   [
+    40,
+    40
+   ],
+   [
+    49,
+    49
+   ],
+   [
+    51,
+    55
+   ],
+   [
+    57,
+    57
+   ],
+   [
+    59,
+    59
+   ],
+   [
+    80,
+    81
+   ],
+   [
+    83,
+    86
+   ]
+  ]
+ },
+ "vcsl_winds 3:74": {
+  "bank": "vcsl_winds",
+  "patch": {
+   "bank": 3,
+   "program": 74
+  },
+  "preset": "Alto Recorder",
+  "key_ranges": [
+   [
+    63,
+    90
+   ]
+  ]
+ },
+ "vcsl_world 0:25": {
+  "bank": "vcsl_world",
+  "patch": {
+   "bank": 0,
+   "program": 25
+  },
+  "preset": "Strumstick",
+  "key_ranges": [
+   [
+    48,
+    83
+   ]
+  ]
+ },
+ "vcsl_world 0:46": {
+  "bank": "vcsl_world",
+  "patch": {
+   "bank": 0,
+   "program": 46
+  },
+  "preset": "Folk Harp",
+  "key_ranges": [
+   [
+    34,
+    94
+   ]
+  ]
+ },
+ "vcsl_world 128:25": {
+  "bank": "vcsl_world",
+  "patch": {
+   "bank": 128,
+   "program": 25
+  },
+  "preset": "World Percussion",
+  "key_ranges": [
+   [
+    35,
+    39
+   ],
+   [
+    41,
+    48
+   ],
+   [
+    56,
+    57
+   ],
+   [
+    60,
+    82
+   ],
+   [
+    84,
+    84
+   ]
+  ]
+ },
+ "vocal_ah 0:52": {
+  "bank": "vocal_ah",
+  "patch": {
+   "bank": 0,
+   "program": 52
+  },
+  "preset": "Vocal Ah",
+  "key_ranges": [
+   [
+    34,
+    60
+   ]
+  ]
+ },
+ "vsco 0:40": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 0,
+   "program": 40
+  },
+  "preset": "Solo Violin",
+  "key_ranges": [
+   [
+    55,
+    100
+   ]
+  ]
+ },
+ "vsco 1:40": {
+  "bank": "vsco",
+  "patch": {
+   "bank": 1,
+   "program": 40
+  },
+  "preset": "Solo Violin Spiccat",
+  "key_ranges": [
+   [
+    55,
+    96
+   ]
+  ]
+ },
+ "vsco_extra 0:57": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 0,
+   "program": 57
+  },
+  "preset": "Trombone",
+  "key_ranges": [
+   [
+    40,
+    70
+   ]
+  ]
+ },
+ "vsco_extra 1:43": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 1,
+   "program": 43
+  },
+  "preset": "Contrabass Straight",
+  "key_ranges": [
+   [
+    28,
+    62
+   ]
+  ]
+ },
+ "vsco_extra 1:57": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 1,
+   "program": 57
+  },
+  "preset": "Trombone Short",
+  "key_ranges": [
+   [
+    40,
+    70
+   ]
+  ]
+ },
+ "vsco_extra 2:43": {
+  "bank": "vsco_extra",
+  "patch": {
+   "bank": 2,
+   "program": 43
+  },
+  "preset": "Contrabass Spiccato",
+  "key_ranges": [
+   [
+    28,
+    62
+   ]
+  ]
+ },
+ "vsco_strings 0:40": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 40
+  },
+  "preset": "Violins Sustain",
+  "key_ranges": [
+   [
+    55,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 0:41": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 41
+  },
+  "preset": "Violas Sustain",
+  "key_ranges": [
+   [
+    48,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 0:42": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 42
+  },
+  "preset": "Cellos Sustain",
+  "key_ranges": [
+   [
+    36,
+    81
+   ]
+  ]
+ },
+ "vsco_strings 0:45": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 0,
+   "program": 45
+  },
+  "preset": "Violas Tremolo",
+  "key_ranges": [
+   [
+    48,
+    90
+   ]
+  ]
+ },
+ "vsco_strings 1:41": {
+  "bank": "vsco_strings",
+  "patch": {
+   "bank": 1,
+   "program": 41
+  },
+  "preset": "Violas Spiccato",
+  "key_ranges": [
+   [
+    48,
+    90
+   ]
+  ]
+ }
+}

@@ -6,9 +6,9 @@ A project is one JSON file. This page holds what every project has. Five more pa
 |---|---|---|
 | this page | the project, its clock and sections, a part and its notes, a part's level, pan, EQ, sends and automation, the mix's chain, rules and loudness, free text | writing or editing any project |
 | [schema-plan.md](schema-plan.md) | `association`, `plan`, `style`, `harmony`, `decisions`, `plugins` | recording the piece's words (step 2), its plan and chords (step 3), its style, or the answer to a review question (step 7) |
-| [schema-sounds.md](schema-sounds.md) | what plays a part: a bank's `soundfont`, `patch` and `key_map`, `reverse`, `character`, `strings`, and the fields of `synth`, `surge`, `drum_synth`, `additive`, `noise`, `vst3` and `sfizz` | a part is more than a General MIDI program: another bank, a synth, a drum machine, a guitar played by string |
+| [schema-sounds.md](schema-sounds.md) | what plays a part: a bank's `soundfont`, `patch` and `key_map`, `reverse`, `character`, `strings`, and the fields of `synth`, `surge`, `drum_synth`, `additive`, `noise`, `vst3`, `sfizz`, `plugin` and `clips` | a part is more than a General MIDI program: another bank, a synth, a drum machine, a guitar played by string, a plugin's instrument, audio files |
 | [schema-performance.md](schema-performance.md) | a part's `performance`: controllers, offset, swing, bends, legato, round robin, recorded dynamics, the defaults a part turns off | shaping how a part is played (step 5) |
-| [schema-mix.md](schema-mix.md) | the mix beyond levels: buses and spaces, width, the compressor, gates, effects, production tools, Surge XT's and VST3 effects, the amplifier, a part that moves, a headphone version, a loud or a wide master | deciding a part's treatment (step 6) or the master |
+| [schema-mix.md](schema-mix.md) | the mix beyond levels: buses and spaces, width, the compressor, gates, effects, production tools, Surge XT's, VST3 and plugins' effects, the amplifier, a part that moves, a headphone version, a loud or a wide master | deciding a part's treatment (step 6) or the master |
 | [schema-clock-and-loop.md](schema-clock-and-loop.md) | `clock.rubato`, `clock.meters`, `loop` | a tempo that slows, meters that change, a game loop |
 
 Contents: [What holds everywhere](#what-holds-everywhere) · [The project](#the-project) · [A part](#a-part) · [A part's level, pan, EQ and sends](#a-parts-level-pan-eq-and-sends) · [The mix](#the-mix) · [Free text](#free-text) · [Where every field is](#where-every-field-is) · [Revision and reproducibility](#revision-and-reproducibility)
@@ -103,16 +103,18 @@ The example track illustrates fields, not a complete eight-bar composition. `stu
   | `noise` | noise transitions and vinyl noise | each note's `articulation` |
   | `vst3` | a VST3 instrument the configuration names (0.14) | `vst3` |
   | `sfizz` | an SFZ instrument the configuration registered (0.14) | `sfizz` |
+  | `plugin` | an instrument of a plugin that runs code, where the user enabled it (0.18) | `plugin` |
+  | `clips` | recordings and sound effects placed in the piece (0.18) | `clips` |
 - SoundFont programs are MIDI 0–127. Drums use channel 10 (index 9), each drum part on its own port, so two kits keep their programs and controllers apart. Combined MIDI allocates additional ports after 15 melodic parts; DAW support for port metadata varies. Individual part MIDIs avoid that import ambiguity.
 - `range` constrains note pitches for this authored part. It does not certify acoustic playability.
-- `cc` holds `[beat, controller, value]`. All three engines share the clock; the additive synth supports CC11 expression, CC1 delayed vibrato depth and CC74 brightness. SoundFont CC response depends on the preset. The compiler releases sustain at the end.
+- `cc` holds `[beat, controller, value]`, on the clock the notes are played by, on any engine that plays notes (a part that plays audio files takes none). The additive synth supports CC11 expression, CC1 delayed vibrato depth and CC74 brightness. SoundFont CC response depends on the preset. The compiler releases sustain at the end.
 
 ## A part's level, pan, EQ and sends
 
 The fields of a part's `mix` that the example shows. Its buses, compressor, effects and the rest are in [schema-mix.md](schema-mix.md).
 
-- `level_dbfs` is the chosen pre-effect reference level, not a target loudness for each part. It is reached from how the part plays, so softening a part's loudest notes raises all the others (cellos came up about 5 dB in one piece): to change one passage, use `automation`.
-- `level_mode` is `active_rms` or `peak`.
+- `level_dbfs` is the chosen pre-effect reference level, not a target loudness for each part. It is reached from how the part plays, so softening a part's loudest notes, or its loudest clip, can raise all the others (cellos came up about 5 dB in one piece): to change one passage, use `automation`.
+- `level_mode` is `active_rms` (the default: the RMS level of the half seconds in which the part sounds) or `peak` (its loudest sample). A part that would need more than 60 dB to come to its level (45 before 0.18) stops the render as nearly silent. Very soft notes with a loud one among them can need that much by `active_rms`: play the soft ones louder, lower `level_dbfs`, or take `peak`.
 - Pan is −1 left to +1 right.
 - `eq` is a list of bands, applied in order:
   - a pair `[Hz, dB]` is a peak of width Q 1 (20–20,000 Hz, ±12 dB), FFmpeg's `equalizer`;
@@ -134,16 +136,16 @@ The mix's other fields (`dynamics`, `loudness`, `c80_db`, `range_lu`, `mono_belo
 
 ## Free text
 
-Free text, for people and agents: `description` on the project and on a part, and `comment` on the project, its `performance`, `association` and `plan`, a plan's section or lead span, a part, a note, a part's `vst3`, `sfizz` and `character` (and its `toward`), and in a part's mix on `compressor`, `noise_gate`, an `eq` band or `saturate` written as an object, each `effects` and `surge_fx` entry and each `vst3_fx` slot. Nothing plays them, and validation checks only that a note's or a character's comment is text. A render's cache still compares them, by where they stand:
+Free text, for people and agents: `description` on the project and on a part, and `comment` on the project, its `performance`, `association` and `plan`, a plan's section or lead span, a part, a note, a part's `vst3`, `sfizz`, `plugin` and `character` (and its `toward`), each of its `clips`, and in a part's mix on `compressor`, `noise_gate`, an `eq` band or `saturate` written as an object, each `effects` and `surge_fx` entry and each `vst3_fx` and `plugin_fx` slot. Nothing plays them, and validation checks only that a note's or a character's comment is text. A render's cache still compares them, by where they stand:
 
 | A `comment` or `description` | What the next render makes again |
 |---|---|
-| on the project, its `performance`, `association` or `plan` | nothing |
+| on the project, its `performance`, `association` or `plan`, or on one of a part's `clips` | nothing |
 | on a part or one of its notes, or in the part's `vst3` or `sfizz` | the part, synthesized and processed again (a Surge XT part, or one with a varying effect, with new random detail); a part ducked by it is processed again, to the same samples |
-| in a part's `character` (its `comment` and its `purpose`) | nothing of that part; a part ducked by it is processed again, to the same samples |
+| in a part's `character` (its `comment` and its `purpose`), or anywhere outside the mix of a part a plugin's instrument plays (on it, on one of its notes, in its `plugin`) | nothing of that part; a part ducked by it is processed again, to the same samples |
 | in a part's mix | that part's stem is processed again; the part is not synthesized again |
 
-The `sound` label of a part's `vst3` and of a `vst3_fx` slot is a name: changing one makes nothing again.
+A part's `name` and `role` are compared as its `comment` is. The `sound` label of a part's `vst3` and of a `vst3_fx` slot is a name: changing one makes nothing again.
 
 ## Where every field is
 
@@ -155,11 +157,11 @@ Every field of the project, its clock, its performance and its mix, of a part, i
 | `clock` | `bars`, `meter`, `tempo`, `tail_seconds` | [schema-clock-and-loop.md](schema-clock-and-loop.md): `rubato`, `meters` |
 | the project's `performance` | `version`, `off`, `prepared`, `comment` | |
 | the project's `mix` | `chain`, `rules`, `target_lufs` | [schema-mix.md](schema-mix.md): `dynamics`, `loudness`, `c80_db`, `range_lu`, `mono_below_hz`, `wow_flutter`, `headphones`, `peak_ceiling_db`, `max_limit_db`, `room_seconds` |
-| a part | `id`, `name`, `role`, `engine`, `program`, `bank`, `drums`, `range`, `notes`, `performance`, `mix`, `description`, `comment` | [schema-sounds.md](schema-sounds.md): `soundfont`, `patch`, `key_map`, `reverse`, `character`, `strings`, `synth`, `surge`, `kit`, `instrument`, `vst3`, `sfizz` |
+| a part | `id`, `name`, `role`, `engine`, `program`, `bank`, `drums`, `range`, `notes`, `performance`, `mix`, `description`, `comment` | [schema-sounds.md](schema-sounds.md): `soundfont`, `patch`, `key_map`, `reverse`, `character`, `strings`, `synth`, `surge`, `kit`, `instrument`, `vst3`, `sfizz`, `plugin`, `clips` |
 | a note | `id`, `on`, `duration`, `pitch`, `phrase`, `articulation`, `comment` | [schema-sounds.md](schema-sounds.md): `string`, `mute` |
 | a part's `performance` | `notes`, `cc` | [schema-performance.md](schema-performance.md): `cc_mode`, `offset_ms`, `swing`, `bend`, `bend_range`, `legato`, `bow_change_s`, `bow_ms`, `round_robin`, `dynamics`, `dynamics_mode`, `defaults`, `shaped` |
 | a note's entry in `performance.notes` | `velocity`, `timing_ms`, `gate`, `in` | |
-| a part's `mix` | `level_dbfs`, `level_mode`, `pan`, `highpass`, `lowpass`, `eq`, `reverb_db`, `delay_db`, `delay_quarters`, `automation` | [schema-mix.md](schema-mix.md): `bus`, `space`, `depth_m`, `facing`, `width`, `compressor`, `noise_gate`, `effects`, `surge_fx`, `vst3_fx`, `wow_flutter`, `filter_sweep`, `saturate`, `gate`, `delay`, `duck`, `amp`, `move`, `around` |
+| a part's `mix` | `level_dbfs`, `level_mode`, `pan`, `highpass`, `lowpass`, `eq`, `reverb_db`, `delay_db`, `delay_quarters`, `automation` | [schema-mix.md](schema-mix.md): `bus`, `space`, `depth_m`, `facing`, `width`, `compressor`, `noise_gate`, `effects`, `surge_fx`, `vst3_fx`, `plugin_fx`, `wow_flutter`, `filter_sweep`, `saturate`, `gate`, `delay`, `duck`, `amp`, `move`, `around` |
 
 ## Revision and reproducibility
 

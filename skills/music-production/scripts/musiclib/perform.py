@@ -99,7 +99,9 @@ def _build(project, fonts, tempo):
         try:
             _strum_part(played, t, fonts, clock, record)
             swells.apply(played, t, fonts, clock, record, _note, switched_off)
-            piano.apply(played, t, preset_name(t, fonts), clock, record, _note, switched_off)
+            piano.apply(
+                played, t, preset_name(t, fonts), (fonts or {}).get(t['id']), clock, record, _note, switched_off
+            )
             drumfeel.apply(played, t, (fonts or {}).get(t['id']), clock, record, _note, switched_off)
         except ValueError as e:
             # a default that cannot be drawn for a part (its notes refused as played on this clock) leaves the part as
@@ -126,7 +128,7 @@ def part_defaults(played, t, fonts, record):
         played, t, fonts, clock, record, int(prep.get('start_tick', 0)) / TPQ if isinstance(prep, dict) else 0.0
     )
     swells.apply(played, t, fonts, clock, record, _note, switched_off)
-    piano.apply(played, t, preset_name(t, fonts), clock, record, _note, switched_off)
+    piano.apply(played, t, preset_name(t, fonts), (fonts or {}).get(t['id']), clock, record, _note, switched_off)
     drumfeel.apply(played, t, (fonts or {}).get(t['id']), clock, record, _note, switched_off)
 
 
@@ -372,6 +374,26 @@ def played_clock(folder, project):
     if not ok:
         raise ValueError(f'{path}: its played tempo is not a list of [beat, BPM] from beat 0 in order')
     return Clock({**project, 'clock': {**project['clock'], 'tempo': played, 'rubato': None}})
+
+
+def clock_played(project):
+    """The clock a render of `project` would play, for a reader of the score, which has no sounds at hand: version 2's
+    with the tempo the conductor draws, which reads the score alone, but where the piece would not hold with it, and the
+    render plays its own (`effective`, whose defaults of a part leave the clock alone); any other's, and a prepared
+    passage's, its own."""
+    from . import conductor
+    from .model import validate
+    from .played import Clock
+
+    if version(project) != 2 or prepared(project):
+        return Clock(project)
+    played = {**project, 'clock': dict(project['clock'])}  # (it writes the clock's rubato, nothing else)
+    conductor.draw(played, {'applied': {}, 'skipped': {}}, depth(project))
+    try:
+        validate(played, effective=True)
+    except ValueError:
+        return Clock(project)
+    return Clock(played)
 
 
 def index(project, clock, record):

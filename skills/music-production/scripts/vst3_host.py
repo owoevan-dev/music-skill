@@ -3,7 +3,7 @@
 part's audio through a VST3 effect, with pedalboard, and writes a 32-bit float WAV; or sets a plugin's sound and saves
 its state.
 
-Like the two Surge XT hosts, this program is GPL-3.0-or-later (pedalboard's licence) and the skill runs it as a separate
+Like the two Surge XT hosts, this program is GPL-3.0-or-later (it loads pedalboard, GPL-3.0) and the skill runs it as a separate
 program, exchanging only files with it: a job file in, a WAV or a state file out.  No GPL code runs in the skill's own
 processes.  The skill checks the plugin binary's SHA-256 against its configuration before it writes a job; the host
 loads the path the job names.

@@ -4,7 +4,7 @@ The helpers of `musiclib.blocks` and the values their arguments take by name: ea
 
 These pages are written from the docstrings in `scripts/musiclib/` (the repository's `tests/helpers_reference.py`), so they say what the code says.
 
-- `musiclib.blocks`: [`seed`](#blocksseed), [`drums`](#blocksdrums), [`bass`](#blocksbass), [`accompaniment`](#blocksaccompaniment), [`candidates`](#blockscandidates), [`add`](#blocksadd), [`slides`](#blocksslides), [`articulate`](#blocksarticulate), [`euclid`](#blockseuclid), [`syncopation`](#blockssyncopation)
+- `musiclib.blocks`: [`seed`](#blocksseed), [`drums`](#blocksdrums), [`bass`](#blocksbass), [`accompaniment`](#blocksaccompaniment), [`pattern`](#blockspattern), [`candidates`](#blockscandidates), [`add`](#blocksadd), [`slides`](#blocksslides), [`articulate`](#blocksarticulate), [`euclid`](#blockseuclid), [`syncopation`](#blockssyncopation)
 
 ## `musiclib.blocks`
 
@@ -21,7 +21,7 @@ A seed from the piece's title: running the script again gives the same notes, an
 ### `blocks.drums`
 
 ```python
-blocks.drums(bars, meter, *, seed=None, feel=None, backbeat=None, kick=None, pulse=None, cymbal=None, complexity=None, intensity=None, fills=None, sections=None, backbeat_sound='snare', rolls=0.0, phrase_bars=4, variation=None, programmed=False, pattern=None, meters=None)
+blocks.drums(bars, meter, *, seed=None, feel=None, backbeat=None, kick=None, pulse=None, cymbal=None, complexity=None, intensity=None, fills=None, sections=None, backbeat_sound='snare', rolls=0.0, phrase_bars=4, variation=None, programmed=False, pattern=None, meters=None, config=None)
 ```
 
 Notes for a drum part: {'notes': [{'on', 'duration', 'pitch', 'velocity'}], 'record': what was chosen}.
@@ -37,23 +37,27 @@ PULSES ('feel': the cymbal where the feel's drummers played it) and `cymbal` of 
 - `variation` (complexity if not given): how often a bar of the phrase departs from the groove and by how many
   kicks, the quantile of the drummers' (0, the most repetitive; 1, the most varied).
 Each may be one value or one per section id, as Drummer's settings belong to a region.  `seed` comes from
-`seed(title)`.  `rolls` (0 to 1) adds trap's hi-hat rate changes on sixteenth pulses (beats.md); `phrase_bars` is
-the cycle the bars vary over; `programmed` gives each drum one velocity, as a step sequencer does.
+`seed(title)`.  None of these but `variation` has a default: a call without one (None) stops and names it.  `rolls`
+(0 to 1) adds trap's hi-hat rate changes on sixteenth pulses (beats.md); `phrase_bars` is the cycle the bars vary
+over; `programmed` gives each drum one velocity, as a step sequencer does, before a pattern's accents.
 
 `pattern` writes the groove on a step sequencer's grid instead of the layers: {voice: one bar}, a voice of
 PATTERN_VOICES and a bar of `steps` characters (sixteenths; twelve in 6/8), x a hit, o a probable hit taken with
 complexity's probability (drawn per bar of the phrase), . a rest.  backbeat, kick, pulse and cymbal are then left
-out; fills, intensity, the drummers' velocities and `programmed` apply as before, and so does `variation`, which adds
-kicks of its own in some bars of the phrase: phrase_bars=1, with fills=0, plays the pattern alone, its probable hits
-the same in every bar of one complexity (variation=0, the drummers' most repetitive, still adds some in dance,
-afrocuban, latin_shuffle and neworleans).
+out, and seed, feel, complexity, intensity and fills given as ever; fills, intensity, the drummers' velocities and
+`programmed` apply as before, and so does `variation`, which adds kicks of its own in some bars of the phrase:
+phrase_bars=1, with fills=0, plays the pattern alone, its probable hits the same in every bar of one complexity
+(variation=0, the drummers' most repetitive, still adds some in dance, afrocuban, latin_shuffle and neworleans).
+
+`pattern` may also name a plugin's pattern (`<plugin>:<id>`, with `config=`): its voices, each one of PATTERN_VOICES,
+played as an inline pattern is, in bars of its own meter only, each hit its accent marks raised by ACCENT.
 
 `meters`, a project's `clock.meters`, makes the block run by run over bars of several meters (_by_runs).
 
 ### `blocks.bass`
 
 ```python
-blocks.bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=None, low=None, high=None, push=None, fills=None, kick=None, pattern=None, octaves=None, phrasing=None, phrase_bars=4, meters=None)
+blocks.bass(chords, meter, *, seed=None, figure=None, complexity=None, intensity=None, low=None, high=None, push=None, fills=None, kick=None, pattern=None, octaves=None, phrasing=None, phrase_bars=4, meters=None, pattern_voice=None, config=None)
 ```
 
 Notes for a bass line under `chords` (one symbol per bar, or per bar a list of (beat, symbol), the beats counted
@@ -71,7 +75,10 @@ from 0 at the bar's first, one less than song.changes() gives, and each under th
 - 'walking': quarter notes, the root on beat 1, chord and scale tones by step on 2 and 3, and before a change a
   half step above or below the next root or its fifth (jazz-and-funk.md);
 - 'pattern': the rhythm of `pattern`, a bar of sixteenths: x a hit, o a probable hit (complexity is its
-  probability, drawn again in each bar of the phrase), . a rest; the chord's root on each hit.
+  probability, drawn again in each bar of the phrase), . a rest; the chord's root on each hit.  `pattern` may also
+  name a plugin's (`<plugin>:<id>`, with `config=`), and `pattern_voice` its voice where it has several.
+`seed`, `figure`, `complexity`, `intensity`, `low`, `high`, `push` and `fills` have no default: a call without one
+(None) stops and names it.
 `push` ('none', 'phrase', 'changes'): the note of a change struck an eighth early and held over it, at every change
 or at the first of each phrase.  `fills` (0 to 1): the probability that a phrase end's last beat (two beats above
 complexity 0.5) runs to a half step from the next root in eighths (sixteenths above 0.5).  Complexity is also the
@@ -84,7 +91,7 @@ table.  `meters`, a project's `clock.meters`, makes the line run by run over bar
 ### `blocks.accompaniment`
 
 ```python
-blocks.accompaniment(chords, meter, *, seed=None, figure=None, complexity=None, intensity=None, low=None, high=None, voices=None, push=None, melody=None, bass=None, answer=None, keep_root=False, pattern=None, phrasing=None, phrase_bars=4, meters=None)
+blocks.accompaniment(chords, meter, *, seed=None, figure=None, complexity=None, intensity=None, low=None, high=None, voices=None, push=None, melody=None, bass=None, answer=None, keep_root=False, pattern=None, phrasing=None, phrase_bars=4, meters=None, pattern_voice=None, config=None)
 ```
 
 Notes for a keyboard, guitar or pad part under `chords` (as for `bass`), its pitches from `voice_lead`.
@@ -109,7 +116,9 @@ Notes for a keyboard, guitar or pad part under `chords` (as for `bass`), its pit
 - 'batida': the bossa nova guitar's beat, in 4/4 the chord on beats 1 and 2 and the "and" of 3 (in 2/4 both eighths
   of beat 1 and the second sixteenth of beat 2: Wikipedia, Bossa nova), an eighth long; a pushed chord rings over
   the bar line; the thumb's bass is the bass block's ('bossa') or keep_root's;
-- 'pattern': the rhythm of `pattern` (as for `bass`), the whole voicing on each hit.
+- 'pattern': the rhythm of `pattern` (as for `bass`, a plugin's too), the whole voicing on each hit.
+`seed`, `figure`, `complexity`, `intensity`, `low`, `high`, `voices` and `push` have no default: a call without one
+(None) stops and names it.
 `push` as for `bass`.  `melody` and `bass` give those parts' notes ({'on', 'duration', 'pitch'}): the voicing stays
 a minor third under the melody's lowest pitch in each chord and clear of its pitches (`voice_lead` ceilings and
 against), and with `answer` (on whenever either is given, unless answer=False) the optional hits of 'alternating' and
@@ -117,6 +126,16 @@ against), and with `answer` (on whenever either is given, unless answer=False) t
 rather than its rhythm, chords in answer to the bass's rhythm (Israels); a strum's upstrokes and the double skank do
 not look.  `phrasing` the longest a chord lasts, in beats.  Velocities as for `bass`.  `meters`, a project's
 `clock.meters`, makes the part run by run over bars of several meters (_by_runs).
+
+### `blocks.pattern`
+
+```python
+blocks.pattern(ref, voice=None, config=None)
+```
+
+A plugin's rhythm pattern (`<plugin>:<id>`, from the configuration where the plugin is enabled, or the
+registry a command holds): its voices, {voice: one bar of x, o and .}; with `voice`, that voice's bar.  `bass`,
+`accompaniment` and `drums` take the same name as `pattern=` (with `config=`) and play it with its accents.
 
 ### `blocks.candidates`
 
@@ -136,7 +155,7 @@ blocks.add(track, result, prefix, gate=None)
 ```
 
 Put a block's notes into a project track: ids `prefix`0, 1, ..., each note's velocity (and `gate`, if given)
-under performance.notes.
+under performance.notes.  An id already taken is refused before any note is put in.
 
 ### `blocks.slides`
 

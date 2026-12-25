@@ -36,10 +36,10 @@ def eligible(t, fonts):
         return None, None
     bank, program = kits.program_of(t)
     name = layered.preset_names(font['path']).get((bank, program))
-    from .piano import TRUSTED as PIANOS
+    from .piano import trusted
 
     # (a piano: piano.py's, not this)
-    if bank != 0 or not name or SHORT.search(name) or DECAYING.search(name) or name in PIANOS:
+    if bank != 0 or not name or SHORT.search(name) or DECAYING.search(name) or trusted(name, font):
         return None, None
     layers = layered.banks(font['path'], program)[0]
     if len(layers) < 2:
@@ -66,7 +66,7 @@ def single_dynamic(project, fonts):
     piccolo of vsco_extra): [{'part', 'preset'}].  review --config describes them (a description, never a
     question): a crescendo written for one changes its level and not its tone, and the swells pass it by."""
     from . import kits, layered
-    from .piano import TRUSTED as PIANOS
+    from .piano import trusted
     from .review import unpitched
 
     out, rich = [], {}
@@ -82,7 +82,7 @@ def single_dynamic(project, fonts):
             or not name
             or SHORT.search(name)
             or DECAYING.search(name)
-            or name in PIANOS
+            or trusted(name, font)
             or len(layered.banks(font['path'], program)[0]) >= 2
         ):
             continue

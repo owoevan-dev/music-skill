@@ -1,6 +1,6 @@
 # Setup and reproduction
 
-Contents: [Windows x64](#windows-x64) · [Linux and macOS](#linux-and-macos) · [without internet](#without-internet) · [Surge XT](#surge-xt) · [where later sessions find the configuration](#where-later-sessions-find-the-configuration) · [check the setup](#check-the-setup) · [optional sound banks](#optional-sound-banks) · [your own tools or banks](#your-own-tools-or-banks) · [the trusted list](#the-trusted-list) · [VST3 instruments](#vst3-instruments) · [SFZ instruments](#sfz-instruments-sfizz) · [plugins](#plugins) · [small functional example](#small-functional-example) · [installing the skill](#installing-the-skill)
+Contents: [Windows x64](#windows-x64) · [Linux and macOS](#linux-and-macos) · [without internet](#without-internet) · [Surge XT](#surge-xt) · [where later sessions find the configuration](#where-later-sessions-find-the-configuration) · [check the setup](#check-the-setup) · [optional sound banks](#optional-sound-banks) · [your own tools or banks](#your-own-tools-or-banks) · [moving to another FluidSynth](#moving-to-another-fluidsynth) · [the trusted list](#the-trusted-list) · [VST3 instruments](#vst3-instruments) · [SFZ instruments](#sfz-instruments-sfizz) · [plugins](#plugins) · [small functional example](#small-functional-example) · [installing the skill](#installing-the-skill)
 
 The renderer needs Python 3.10 or newer with NumPy, FluidSynth 2.x, FFmpeg 6.0 or newer with the MP3 encoder (libmp3lame), and at least one SoundFont. `scripts/bootstrap.py` sets these up in a folder you choose and writes the configuration file every render takes. Keep that folder, the sound banks and your projects outside the skill folder.
 
@@ -25,14 +25,14 @@ requirements.txt names every file PyPI publishes for the NumPy it pins, by SHA-2
 <work>/.venv/Scripts/python <skill>/scripts/bootstrap.py --runtime <work>/.runtime --config ~/.music-skill/local-config.json
 ```
 
-This downloads the pinned FluidSynth 2.6.3 (2.7 MB) and FFmpeg 9.0.2 essentials (115 MB) builds from their official GitHub releases and the MuseScore MS Basic SF3 (51 MB) from a pinned MuseScore commit.
+This downloads the pinned FluidSynth 2.6.4 (2.7 MB) and FFmpeg 9.0.2 essentials (115 MB) builds from their official GitHub releases and the MuseScore MS Basic SF3 (51 MB) from a pinned MuseScore commit.
 
 - Every size and SHA-256 must match `runtime-lock.json`, or installation stops.
 - Nothing runs an installer or changes the registry or PATH.
 - With the archives already downloaded, add `--archive-cache <folder> --offline`.
-- A setup run again with another FluidSynth (a new pin) changes the cache key of every part but those of engine `sfizz` and `vst3`, as each other key names the FluidSynth build: the next render of a piece synthesizes those parts again, a Surge part with other oscillator phases, so run it between pieces.
+- A configuration written by an earlier version keeps the FluidSynth it names; how to move it to this one, and what that costs, is [below](#moving-to-another-fluidsynth).
 
-Folder names may hold any characters and spaces: the setup, a render with Surge XT parts and the selfcheck were run in folders whose names held Chinese characters, spaces and 喆, which code page 950 lacks (Python on Traditional Chinese Windows writes piped output in that page), and the scripts print a character their output cannot hold as an escape (喆 as `喆`). Keep the runtime folder's path under 120 characters: Windows limits a path to 260 characters unless long paths are turned on and the program opts in (Microsoft, [Maximum Path Length Limitation](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)), FluidSynth does not opt in (2.6.1 and 2.6.3 alike), and the setup writes files up to 133 characters below the runtime folder (our measurement).
+Folder names may hold any characters and spaces: the setup, a render with Surge XT parts and the selfcheck were run in folders whose names held Chinese characters, spaces and 喆, which code page 950 lacks (Python on Traditional Chinese Windows writes piped output in that page), and the scripts print a character their output cannot hold as an escape (喆 as `喆`). Keep the runtime folder's path under 120 characters: Windows limits a path to 260 characters unless long paths are turned on and the program opts in (Microsoft, [Maximum Path Length Limitation](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)), FluidSynth does not opt in (2.6.1, 2.6.3 and 2.6.4 alike), and the setup writes files up to 133 characters below the runtime folder (our measurement).
 
 A piece's folder may lie deeper, as a session's temporary workspace does.
 
@@ -75,7 +75,7 @@ Without Surge XT the bootstrap says so and carries on, and Surge parts play thei
 
 - Surge XT and Surge XT Effects (GPL-3.0-or-later) and pedalboard (GPL-3.0) are GPL programs; for a part of engine `surge` and a part's `mix.surge_fx` chain (0.11) they run inside `scripts/surge_host.py` and `scripts/surgefx_host.py`, and where you configure them as VST3 plugins of your own (0.14: `add-vst3` or `install`, for engine `vst3` and `mix.vst3_fx`) inside the general host `scripts/vst3_host.py`, as any VST3 plugin you configure does: GPL-3.0-or-later programs the renderer, `vst3 setup` and `vst3 check` start as their own processes and exchange files with, so the rest of the skill stays MIT, and what you render with them is yours.
 - Surge XT Effects comes from the same pinned archive as Surge XT, into its own folder, its binary checked by its own hash; without it a part plays without its `mix.surge_fx` chain, and the render says so. Its nineteen effect types and the 75 Airwindows algorithms inside it need nothing more downloaded.
-- An optional piece that fails to install (no wheel for this Python, a Python without pip, a changed file) is skipped with its reason and the configuration is still written.
+- An optional piece that fails to install (no wheel for this Python, a Python without pip, a changed file) is skipped with its reason and the configuration is still written. A patch that is refused, or is not the one locked, holds up no other of the fifty, or of the catalog, and the setup run again fetches only what its cache lacks (a file there that does not match its lock is set aside under a new name and fetched again; `--offline` names it instead). One that a lost connection or a busy server keeps back through four tries ends the fifty patches; in the catalog eight such in a row do, and its line says how many the cache keeps. Where one of the fifty is missing, the configuration is written without Surge XT, its effects and the catalog.
 - Loading the plugin and a patch takes under a second per part; afterwards the render cache keeps the part's take.
 
 ## Where later sessions find the configuration
@@ -88,8 +88,8 @@ The configuration is a small file, and the one the setup writes may lie apart fr
 To make a later session find it at once, set `MUSIC_SKILL_CONFIG` to its absolute path (a relative one is refused: each folder a command runs in would find another file), or name the path in your agent's instructions (`CLAUDE.md` for Claude Code, `AGENTS.md` for Codex).
 
 - `studio.py round`, `render`, `audition`, `instruments`, `video`, `doctor` and `start` take the file `MUSIC_SKILL_CONFIG` names when `--config` is left out, and say so on stderr (`NOTE: --config <path> (from MUSIC_SKILL_CONFIG)`); a `--config` given wins.
-- A configuration that lies in the folder of the project, piece, render or round a command works on (the two renders `compare` takes among them) is named in a `WARNING` line on stderr, as it may have come with that piece.
-- `review`, `analyze` and `compare` use a configuration's programs and banks only when it is named, and the selfcheck runs without one unless `--config` names it; a command that reads the plugins a project names takes them from the file `MUSIC_SKILL_CONFIG` names as well ([plugins.md](plugins.md#using-a-plugin)).
+- A configuration given to `studio.py` with `--config`, or taken as above, that lies in the folder of the project, piece, render or round the command works on (the two renders `compare` takes among them) is named in a `WARNING` line on stderr, as it may have come with that piece; `run` and `excerpt.py` do not look.
+- `review`, `analyze` and `compare` use a configuration's programs and banks only when it is named, and the selfcheck runs without one unless `--config` names it; a command that reads the plugins a project names takes them from the file `MUSIC_SKILL_CONFIG` names as well, and `review` makes a plugin's questions with it ([plugins.md](plugins.md#using-a-plugin)).
 - Every path option of `studio.py` (`--config`, `--output`, an install's `--runtime`, a registration's `--root` and the others, a `run`'s own options among them), `MUSIC_SKILL_CONFIG` and the setup's own paths read a leading `~/` (or `~` alone) as your home folder, in PowerShell too, which passes `~` to a program as it is; a name such as `~notes.json` stays that file.
 
 ## Check the setup
@@ -107,7 +107,7 @@ python <skill>/scripts/selfcheck.py --work <new empty folder> --config ~/.music-
 
 Without a configuration it runs on its own; with one (`--config`) it also makes real renders. On a fast desktop computer the first took about four minutes and left under 1 GB in its folder, the second about 40 minutes and about 12 GB with the full set of banks (our measurements, 0.15); a laptop takes longer. The selfcheck deletes nothing, so its folder stays until it is removed.
 
-The setup and the bank downloads (`bootstrap.py`, `fetch_soundbanks.py`) write each download and each unpacking into a hidden file or folder beside what they are making, named `.<its name>.<random characters>` and an ending, such as `.part` for a download, `.extract` for a folder unpacked and a bank's own for a bank (`.vcsl-b15.sf2.….sf2`); a file's name is cut to its first 16 characters. They remove it when they end, on an error or a Ctrl-C too. What can leave it: an error or a Ctrl-C while it is handed on to its place or removed, a Ctrl-C in the very moment it is made, and a process stopped outright (killed, or its machine switched off). The next run makes another and never reads the old one, so it can be removed by hand: the Surge XT catalog's, `.surge_patches_all.….extract`, held about 210 MB. A process stopped outright also leaves the runtime folder's `work.lock`, an empty file that the next setup there takes and then removes. What a stopped setup had finished installing stays, with `files.json`, its record of the files it placed, and the setup run again there goes on from the downloads it kept.
+The setup and the bank downloads (`bootstrap.py`, `fetch_soundbanks.py`) write each download and each unpacking into a hidden file or folder beside what they are making, named `.<its name>.<random characters>` and an ending, such as `.part` for a download, `.extract` for a folder unpacked and a bank's own for a bank (`.vcsl-b15.sf2.….sf2`); a file's name is cut to its first 16 characters. They remove it when they end, on an error or a Ctrl-C too: a Ctrl-C while one is made or removed waits until that step is done, and one handed on to its place is handed on inside that cleanup. Two things can leave it. One is a process stopped outright (killed, or its machine switched off). The other, on Windows, is a program that holds the file open, such as a virus scanner: the removal is tried again for up to a second and once more as the command ends, and what is still there then is named in a line `LEFT <path>`, to be deleted by hand. The next run makes another and never reads the old one: the Surge XT catalog's, `.surge_patches_all.….extract`, held about 210 MB. A process stopped outright also leaves the runtime folder's `work.lock`, an empty file that the next setup there takes and then removes. What a stopped setup had finished installing stays, with `files.json`, its record of the files it placed, and the setup run again there goes on from the downloads it kept. One stopped while it puts a tool's files in place can leave some of them there without that record, each file whole: run again, it places the others and records them all.
 
 ## Optional sound banks
 
@@ -115,18 +115,18 @@ The setup and the bank downloads (`bootstrap.py`, `fetch_soundbanks.py`) write e
 python <skill>/scripts/fetch_soundbanks.py --config ~/.music-skill/local-config.json --runtime <work>/.runtime --output ~/.music-skill/local-config.studio.json
 ```
 
-This adds the banks in [soundbanks.md](soundbanks.md) to a new configuration: three FSBS electric guitars (352, 131 and 149 MB to download) and the same guitar recorded from its pickup (67 MB), two basses (2–3 MB each), all six repacked unchanged from FreePats, and twenty-five banks built here from the samples of pinned commits or of the University of Iowa site:
+This adds the banks in [soundbanks.md](soundbanks.md) to a new configuration: three FSBS electric guitars (352, 131 and 149 MB to download) and the same guitar recorded from its pickup (67 MB), two basses (2–3 MB each), all six repacked unchanged from FreePats, and twenty-six banks built here from the samples of pinned commits or of the University of Iowa site:
 - the orchestra: VSCO 2 CE strings, brass, woodwinds and colours, the section strings, trombone, tuba, double bass and piccolo; the Iowa horn, bass trombone, clarinets, flutes, solo strings and orchestral percussion; the VCSL harp, mallets, bells, timpani and orchestra kit;
-- keyboards: a Steinway grand (VCSL), a pedalled grand (Osiris), a Kawai grand, upright pianos, harpsichords and FM keys (VCSL), a pipe organ (VCSL);
+- keyboards: the Salamander grand (a Yamaha C5, the skill's piano), a Steinway grand (VCSL), a pedalled grand (Osiris), a Kawai grand, upright pianos, harpsichords and FM keys (VCSL), a pipe organ (VCSL);
 - band and solo: a rock kit (Big Rusty Drums), a five-string bass, a pizzicato double bass, an archtop guitar, a solo cello, a tuba, a baritone and a tenor saxophone, recorders and harmonicas;
 - world: an erhu, a steel pan, a folk harp, a dan tranh, kalimbas, a balafon and world percussion; and a sung "ah".
 
-The twenty-five come as this project built them: one xz-compressed SF2 each from the repository's release `soundbanks-1`, 2.9 GB in all, checked by size and SHA-256, then unpacked and checked against the build's locked hash, so each is byte for byte what a build from the sources gives.
+The twenty-six come as this project built them: one xz-compressed SF2 each from the repository's release `soundbanks-1`, 3.3 GB in all, checked by size and SHA-256, then unpacked and checked against the build's locked hash, so each is byte for byte what a build from the sources gives.
 
 - Where the release cannot be reached or a file does not match, that bank is built from its sources instead; `--from-source` builds them all that way (larger downloads, and the builds take a while), and `--prebuilt-from <folder>` takes the assets from a local copy.
-- The six FreePats banks come from the same release, their files repacked unchanged as tar.xz (0.7 GB) and checked against the hashes of FreePats' own files; only where the release cannot be reached, or with `--from-source`, do they come from FreePats as .7z archives, which need a tar with LZMA or 7-Zip (Windows 10's own tar cannot read them).
-- All thirty-one are about 3.6 GB to download and 8.2 GB installed; each bank's sizes are in [soundbanks.md](soundbanks.md).
-- `--only` takes bank names (`--only vcsl,rusty`) and groups: `orchestra` (1.5 GB to download), `band` (1.6 GB), `world` (0.5 GB) and `examples`, the banks the published examples use (2.5 GB).
+- The six FreePats banks come from the same release, their files repacked unchanged as tar.xz (0.7 GB) and checked against the hashes of FreePats' own files; only where one cannot be had there or does not match, or with `--from-source`, do they come from FreePats as .7z archives, which need a tar with LZMA or 7-Zip (Windows 10's own tar cannot read them).
+- All thirty-two are about 4.0 GB to download and 9.7 GB installed; each bank's sizes are in [soundbanks.md](soundbanks.md).
+- `--only` takes bank names (`--only vcsl,rusty`) and groups: `orchestra` (2.0 GB to download), `band` (2.0 GB), `world` (0.5 GB) and `examples`, the banks the published examples use (2.4 GB). All but `world` hold the piano.
 - `--delete-sources` deletes the downloads once every requested bank is verified (the banks stay, and a later install uses a bank in place with its locked hash as it is: only what is missing or changed is downloaded again).
 - Every archive, asset and sample is checked against `soundbank-lock.json`, a dropped download is tried again, and each build must reproduce its locked hash.
 - Large banks are loaded only by the tracks that select them.
@@ -135,16 +135,17 @@ The twenty-five come as this project built them: one xz-compressed SF2 each from
 **Tiers.** `--tier full` (the default) installs the banks as above.
 
 - `--tier lite` installs each bank's lite edition instead: the same presets, zones and loops with every take encoded alone as Ogg Vorbis inside the SoundFont (an SF3, quality 6), played at the full bank's levels.
-- The twenty-five come from the repository's release `soundbanks-2` (0.9 GB in all), each checked by size and SHA-256; the six FreePats banks are fetched as above and made lite here (0.13 GB), the full bank they were made from removed: with the FFmpeg the Windows setup pins they match their locked hashes, while another FFmpeg, as Linux and macOS use, may encode other bytes, and then they stay full (below).
-- All thirty-one are then about 1.6 GB to download and 1.0 GB installed.
+- The twenty-six come from the repository's release `soundbanks-2` (1.0 GB in all), each checked by size and SHA-256; the six FreePats banks are fetched as above and made lite here (0.13 GB), the full bank they were made from removed: with the FFmpeg the Windows setup pins they match their locked hashes, while another FFmpeg, as Linux and macOS use, may encode other bytes, and then they stay full (below).
+- All thirty-two are then about 1.7 GB to download and 1.2 GB installed.
 - Where a lite asset cannot be had, the full bank is installed and its lite edition made here with the configured FFmpeg, the full bank this run made then removed (one an earlier install put there stays); a lite edition is used only with its locked SHA-256, and where the conversion gives other bytes (another FFmpeg or libvorbis encodes otherwise) or the FFmpeg has no libvorbis encoder, the full bank is configured and the run says so.
 - A lite bank's takes are read through FFmpeg's libvorbis decoder: where the configured FFmpeg has none, `--tier lite` installs the full banks instead and says so.
 - `--tier minimal` installs no optional bank: the configuration keeps the banks it already names, and a part that names one it lacks stops with the command that installs it.
 - The full banks stay the default: Vorbis is a lossy codec, and no standard measurement of perceived audio quality (ITU-R BS.1387) has been made of the lite banks, so they are offered to save space, not as the same sound.
 
-The downloads stay in the runtime folder unless you add `--delete-sources`, which deletes a download or a sample only while it is still the installer's own (its locked size and hash) and names what it leaves: anything else in their place (twenty by name, the rest by number) and, outside a `--prebuilt-from` folder, a file that by its name is another build's download of a bank you asked for. All thirty-one take about 3.6 GB to download and 8.2 GB installed, so keep about 12 GB free.
+The downloads stay in the runtime folder unless you add `--delete-sources`, which deletes a download or a sample only while it is still the installer's own (its locked size and hash) and names what it leaves: anything else in their place (twenty by name, the rest by number) and, outside a `--prebuilt-from` folder, a file that by its name is another build's download of a bank you asked for. All thirty-two take about 4.0 GB to download and 9.7 GB installed, so keep about 14 GB free.
 
 - An install replaces only what an earlier install put there; a file of yours at the same place is renamed aside (`<name>.replaced-<time>`), never deleted.
+- A bank of your own that the configuration holds under one of these names (added with `add-soundfont`) keeps the name: the setup's bank of that name is listed as failed before anything is downloaded for it, and the others are installed. To have both, give yours another name first: its key under `soundfonts` in a copy of the configuration, and the `soundfont` of the parts that play it, in every project and its script (one left with the old name would play the setup's bank). Then install again with that copy. One of these banks that you added by hand is told by its hash and brought up to date.
 - A bank that fails (a lost connection after its retries, a missing tool) is listed at the end; the others are still configured.
 - A build from the sources (`--from-source`, or where the release cannot be reached) fetches only the samples the lock pins for it, each path with its git blob hash and size (a source listing that names others is refused before anything is fetched), and reproduces the locked hashes with NumPy 2.1.2, the version `requirements.txt` pins for Python 3.10–3.13; with another NumPy a few samples can round differently and the build stops with that reason.
 - The prebuilt banks do not depend on it.
@@ -163,7 +164,30 @@ A configuration records paths (absolute, or relative to the configuration file) 
 - Where the runtime's lock cannot be taken (a drive that cannot lock files) the setup says so in a `NOTE` line and goes on.
 - A runtime holding a link directly in it is refused: `--archive-cache` names another place for the downloads, which must be a real folder with no link inside it.
 - A bank whose preset and instrument tables do not hold together is refused, as FluidSynth refuses it. Both commands write a new file, with every path made absolute, and never overwrite one.
-- After a system package update replaces FluidSynth or FFmpeg, the hash no longer matches: run the bootstrap again for a new configuration.
+- After a system package update replaces FluidSynth or FFmpeg, the hash no longer matches: move the configuration to the new build, as follows (FFmpeg's entry goes the same way).
+
+## Moving to another FluidSynth
+
+A configuration names one FluidSynth and keeps it, though a later version of this skill pins another (Windows) or your system's is updated. The setup never writes over a configuration, so moving one takes three steps:
+
+1. Run the setup again as above, with a new file name for `--config` (with a name that is taken it stops before it installs anything) and the same `--runtime`: the folder the old configuration's `soundfont` path lies in, where you gave it no default bank of your own. Take a folder of your choice where you had none, or where the old one cannot be written (an agent's sandbox may keep it out of there): the setup downloads into it what it needs, and `--no-surge` leaves out Surge XT, which step 2 keeps as the old file names it. On Windows the new build goes beside the old one, whose configuration works as before; a system's update replaces the old one or takes it away, and the old configuration then stops and says so.
+2. The new configuration holds the default bank and Surge XT alone. Where the old one holds more (a default bank of your own, added banks, instruments, tools, plugins), copy the old file under a third name in the same folder, and in the copy put the new file's `fluidsynth` entry, whole, in place of the old (and its `ffmpeg` entry, where an update changed that too): everything else stays as it was. In Python, with your folder and names:
+
+   ```python
+   import json
+   from pathlib import Path
+
+   folder = Path('<the folder>')
+   kept = json.loads((folder / '<old>.json').read_bytes())
+   kept['fluidsynth'] = json.loads((folder / '<new>.json').read_bytes())['fluidsynth']
+   with open(folder / '<kept>.json', 'x', encoding='utf-8') as f:
+       json.dump(kept, f, ensure_ascii=False, indent=2)
+   ```
+3. Run `doctor` with the file you keep, and name that file where [later sessions look](#where-later-sessions-find-the-configuration): with several in `~/.music-skill/` a session asks which.
+
+Where it was `configure` that stopped at a bank, there is no file to copy yet: run it again with the new program.
+
+Move between pieces, not during one whose Surge parts must stay as they are: the cache key of every part but those of engine `sfizz`, `vst3`, `plugin` and `clips` names the FluidSynth build, so the next render of a piece synthesizes the others again, a Surge part with other oscillator phases.
 
 ## The trusted list
 
@@ -236,9 +260,10 @@ A part of engine `sfizz` (0.14) plays an SFZ instrument through sfizz's command-
 
 A plugin (0.14) is published by others in their own repositories ([plugins.md](plugins.md)).
 
-- A data plugin holds styles, synth presets, processing tools and writing vocabulary, which the skill reads and runs nothing of; a plugin that runs code provides commands, Python programs that `studio.py run` starts only after the user enabled it with `plugin enable <name> --code`, on their word.
+- A data plugin holds styles, synth presets, Surge XT patches, processing tools, line-ups, rhythm patterns, recipes of sound banks and writing vocabulary, which the skill reads and runs nothing of; a plugin that runs code provides a Python program for the uses it declares (commands, functions a composition script calls, questions `review` asks, instruments and effects), which runs only after the user enabled it with `plugin enable <name> --code`, on their word.
+- A sound bank a plugin gives the recipe of is downloaded by `studio.py plugin fetch <plugin> <bank> --yes`, on the user's word, into `~/.music-skill/plugin-banks/` ([plugins.md](plugins.md#sound-banks)).
 - The setup installs none.
-- On the user's word, `studio.py plugin add <repository>@<commit> --config <config> --output <new config> --yes` copies one into `~/.music-skill/plugins/<name>@<version>/` (or the folder `--into` names) and writes a new configuration that records it.
+- On the user's word, `studio.py plugin add <repository>@<commit> --config <config> --output <new config> --yes` copies one into `~/.music-skill/plugins/<name>@<version>/` (`--into` names another folder than `~/.music-skill/plugins`) and writes a new configuration that records it.
 - Without `--yes` it downloads the commit's archive (at most 50 MB) into a private staging folder, keeps it there for the install, checks it and shows what it would install; a local folder is read where it is.
 - A configuration bootstrap.py writes afresh records no plugin: add each again from its folder there (`plugin add <that folder> ... --yes`, which takes the same files as they are).
 

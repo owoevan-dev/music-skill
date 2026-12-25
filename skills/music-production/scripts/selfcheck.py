@@ -77,6 +77,8 @@ AREAS = tuple(
         'characters',
         'plugins',
         'cachekeys',
+        'clips',
+        'matrix',
     )
 )
 ROSTER = (
@@ -233,6 +235,7 @@ ROSTER = (
     'files_never_overwrite_or_write_through',
     'journal_proves_a_stopped_run',
     'writers_leave_whole_files_when_a_write_fails',
+    'outputs_on_the_disk_before_their_names',
     'run_stops_its_program_when_stopped',
     'bootstrap_receipts_set_aside_what_it_did_not_write',
     'clean_and_runs_never_share_a_folder',
@@ -286,6 +289,7 @@ ROSTER = (
     'the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder',
     'surge_xt_effects_come_from_the_pinned_archive',
     'render_folders_are_read_without_links',
+    'staging_left_by_no_error_and_no_ctrl_c',
     'a_part_larger_than_the_machine_is_refused',
     'piano_roll_draws_the_notes_as_played',
     'long_paths_reach_programs_in_a_form_they_open',
@@ -307,9 +311,35 @@ ROSTER = (
     'audition_names_hears_and_leaves_out_characters',
     'expression_refuses_values_it_does_not_read',
     'plugin_manifest_payload_and_entries_are_checked',
+    'plugin_manifest_leaves_out_what_it_lists_as_optional',
     'plugin_registry_merges_kinds_and_threads_see_it',
     'plugin_pins_are_declared_kept_and_checked',
+    'plugin_piece_opens_without_its_plugin_or_with_another_version',
+    'plugin_other_version_without_an_entry_names_both',
     'plugin_commands_write_new_configurations',
+    'plugin_command_names_its_step',
+    'plugin_tag_previews_and_installs_its_commit',
+    'plugin_lineups_start_a_piece',
+    'plugin_patterns_play_as_inline',
+    'plugin_bank_fetched_from_its_recipe_and_checked',
+    'plugin_surge_patch_played_by_token',
+    'plugin_functions_run_for_scripts_where_enabled',
+    'plugin_review_questions_asked_where_enabled',
+    'plugin_programs_start_together',
+    'plugin_runner_stops_its_tree',
+    'plugin_odd_results_named',
+    'plugin_scratch_folders_cleared',
+    'plugin_installs_at_once',
+    'clips_checked_placed_and_spanned',
+    'clips_decoded_as_their_format',
+    'clips_known_by_what_their_files_hold',
+    'clips_named_before_a_render',
+    'clips_keyed_by_their_sound',
+    'clips_assembled_and_held',
+    'clips_read_by_the_plan_and_the_sections',
+    'clips_read_for_pushes_riffs_and_restatement',
+    'clips_read_at_the_seam_and_for_tempo',
+    'clips_cut_copied_and_left_out',
     'core_projects_read_alike_with_plugins_on_off_broken',
     'code_plugin_runs_on_opt_in_and_stops_its_tree',
     'trusted_install_offline',
@@ -329,6 +359,7 @@ ROSTER = (
     'plugin_style_and_preset_named_on_the_command_line',
     'a_key_reads_the_code_and_not_the_words',
     'every_key_holds_what_its_kept_thing_is_made_of',
+    'every_command_and_kind_is_in_the_table',
 )
 ROSTER_CONFIG = (
     'mp3_staged_below_its_ceiling',
@@ -336,6 +367,18 @@ ROSTER_CONFIG = (
     'sfizz_engine_with_a_stand_in',
     'sfizz_s3_fixture_events_and_native_tones',
     'plugin_cases_through_the_cli',
+    'plugin_piece_renders_alike_without_its_plugin',
+    'plugin_bank_plays_in_a_render',
+    'plugin_surge_patch_measured_and_rendered',
+    'plugin_engine_and_effect_render',
+    'plugin_engine_failures_stop_the_render',
+    'plugin_review_given_the_played_performance',
+    'clips_render_at_their_level',
+    'clips_of_each_format_rendered',
+    'clips_known_to_every_worker',
+    'clips_in_rounds_auditions_and_copies',
+    'clips_in_excerpts_loops_analysis_and_video',
+    'every_kind_in_every_command',
     'vst3_instrument_through_the_general_host',
     'vst3_effects_on_a_part_chain',
     'vst3_host_compensates_reported_latency',
@@ -545,7 +588,9 @@ def _run(work, config, only, keep_going):
         try:
             from musiclib.render import render
 
-            S.update(render=render, p=example(), cache=work / 'cache')
+            # a name no command takes by itself: a render or a round written into `work` without --cache keeps its
+            # parts in work/cache, and one of the example, checked before this block, had made its takes there
+            S.update(render=render, p=example(), cache=work / 'shared_cache')
         except Exception as e:
             setup = e
     # Each area names its checks: CHECKS whatever the configuration, CONFIG_CHECKS only with one (a failed setup runs as

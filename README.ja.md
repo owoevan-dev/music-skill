@@ -25,7 +25,7 @@
 
 音はすべてエージェントが書き、音声生成モデルは一切使いません。そのため手に入るのは MP3 だけではありません。WAV、MIDI、パートごとのステム、そしてプロジェクトファイル一式です。気に入らない音があれば、その音だけを直して、もう一度レンダリングすれば済みます。
 
-https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
+https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 ## これは何で、何ではないか
 
@@ -33,13 +33,13 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 |---|---|
 | 依頼からマスターまでの完全な制作工程 | 一文を入れるとそのまま音声を生成するツール |
 | どの音でも直せるプロジェクトファイルと、MIDI、ステム | 歌ったり歌詞を書いたりするツール（いまは器楽のみ） |
-| 曲ごとの譜面レビューとミックスの計測、ソフトウェア自体の約 300 項目の自動テスト | 「いい曲です」と言ってくれるもの：いいかどうかは人が聴いて決めます |
+| 曲ごとの譜面レビューとミックスの計測、ソフトウェア自体の 350 項目を超える自動テスト | 「いい曲です」と言ってくれるもの：いいかどうかは人が聴いて決めます |
 | プラグイン、VST3、SFZ で拡張できるプラットフォーム | 内蔵の音しか使えない閉じたツール |
 
 ## できること
 
 - **作曲**：ピアノ、オーケストラ、ロック、ジャズ、エレクトロニック、lo-fi、ゲーム音楽、アニメ音楽のそれぞれに書き方のガイドがあります。最長 30 分、64 パートまで、拍子やテンポの変化にも対応します。どの曲も無作為に引いた 12 の単語から始まり、エージェントがそれを依頼と一つの場面に結びつけ、依頼で決めていないことはその場面が決めます。そのため同じ依頼から作った 2 曲も似にくくなります。自分で単語を渡すことも、単語なしにすることもできます。
-- **音色**：31 の音源（ピアノ、オーケストラ、バンド、世界の楽器……）、内蔵のシンセとドラムマシン、そして Surge XT と 3,008 のプリセット。0.14 からは、自分の VST3 インストゥルメントやエフェクト、SFZ 音源もそのまま使えます。
+- **音色**：32 の音源（ピアノ、オーケストラ、バンド、世界の楽器……）、内蔵のシンセとドラムマシン、そして Surge XT と 3,008 のプリセット。0.14 からは、自分の VST3 インストゥルメントやエフェクト、SFZ 音源もそのまま使えます。0.18 からは、自分の録音や効果音を曲の中に置くこともできます。
 - **演奏**：機械のような杓子定規なリズムではありません。奏者ごとにタイミングと音量がゆるやかに揺れ、和音の音は同時には鳴らず、メロディはレガートで、ギターはチョーキングで弾けます。
 - **ミックスとマスタリング**：バス、リバーブ、サイドチェイン、テンポに合わせたディレイ、フィルタースイープ、Surge XT のエフェクトとその中の 75 の Airwindows アルゴリズムが使え、最後は設定した目標ラウドネスに向けてマスタリングします。
 - **チェック**：`review` は譜面の問題（耳障りな音程、平行 5 度・8 度、計画と合わないところ）を尋ね、`analyze` はラウドネスとスペクトルを測り、`compare` は 2 つの版のどこが変わったかを示します。
@@ -49,43 +49,38 @@ https://github.com/user-attachments/assets/c3ed1032-8239-42ee-82c1-b0ed69fa7651
 
 このバージョンから、music-skill は決まった道具の集まりではなく、育てていけるプラットフォームになりました。
 
-- **プラグインを作る**：スタイルパック、シンセのプリセットパック、処理ツールはどれもプラグインにでき、自分の GitHub リポジトリに置けば、ほかの人はコマンド 1 つで入れられます。さらに、プログラムを実行するプラグイン（たとえばレンダリング結果を動画にするもの）も作れます。作り方は [plugins.md](skills/music-production/references/plugins.md)、テンプレートは [plugin-example](skills/music-production/references/plugin-example/) にあります。
+- **プラグインを作る**：スタイルパック、シンセや Surge XT のプリセット、音源のダウンロード用レシピ、楽器編成、リズムパターン、処理ツールはどれもプラグインにでき、自分の GitHub リポジトリに置けば、ほかの人はコマンド 1 つで入れられます。さらに、プログラムを実行するプラグインも作れます。たとえばレンダリング結果を動画にするコマンドのほか、0.18 からは、音符を書くのを助ける関数、譜面レビューで独自に出す質問、楽器やエフェクトも作れます。作り方は [plugins.md](skills/music-production/references/plugins.md)、テンプレートは [plugin-example](skills/music-production/references/plugin-example/) にあります。完成した例は、デモ用プロジェクトの [chuuni-titles](https://github.com/owoevan-dev/chuuni-titles) を参考にしてください。曲に中二病全開の題名をもうひとつ付けるプラグインです。
 - **自分の VST3 をつなぐ**（いまのところ Windows でのみ実地テスト済み）：手持ちのシンセやエフェクトを使えます。エージェントには音が聞こえないので、まず互換性チェックを行い、鳴らない音がないか、1 オクターブずれていないか、ピッチベンドの幅が合っているかを測ってから、`review` に渡します。[setup.md](skills/music-production/references/setup.md#vst3-instruments) を参照してください。
 - **SFZ 音源**：無料の SFZ ピアノやオーケストラ音源はたくさんあり、sfizz でそのまま演奏できます。[setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz) を参照してください。
 
 安全面にも配慮しています。スキルはエージェントに、あなたの指示があるときだけプラグインを入れたり有効にしたりするよう求めています。バージョンは固定され、各ファイルはハッシュで照合されます。プログラムを実行するプラグインは初期状態でオフになっていて、`--code` を付けて有効にするまで動きません。有効にしたプラグインはあなた自身の権限で動き、サンドボックスはないので、信頼できる作者のプラグインだけを入れてください。
 
-プラグインのインターフェース（バージョン 1）は 1.0 までは実験的な扱いで、変わる可能性があります。1.0 で固定されます。
+プラグインのインターフェース（バージョン 1）はスキルとともに変わります。何が変わり、プラグインの作者が何を直せばよいかは、そのつど[変更履歴](CHANGELOG.md)に書きます。プラグインを使わない曲は、何をインストールしていても同じようにレンダリングされます。
 
-> **余談**：メンテナーはもともと 0.6〜0.8 あたりで 1.0 にするつもりでしたが、どのバージョンも仕上がる前に新しいアイデアが出てきて、気づけば 0.17 になっていました。自作プラグインに対応したのも同じ理由です。メンテナーにはまだたくさんのアイデアがあり、すべてを music-skill に詰め込むと 0.30 を超えるまで続き、しかも重くなりすぎてしまいます。そこで、あとから別々に作れるよう、拡張の余地を先に用意しました。興味があれば、好きなプラグインをぜひ作ってみてください。music-skill がより安定するにつれて、受け付ける Pull Request の範囲も少しずつ広げていきます（現在の範囲は [CONTRIBUTING.md](CONTRIBUTING.md) にあります）。
+> **余談**：メンテナーはもともと 0.6〜0.8 あたりで 1.0 にするつもりでしたが、どのバージョンも仕上がる前に新しいアイデアが出てきて、気づけば 0.18 になっていました。自作プラグインに対応したのも同じ理由です。メンテナーにはまだたくさんのアイデアがあり、すべてを music-skill に詰め込むと 0.30 を超えるまで続き、しかも重くなりすぎてしまいます。そこで、あとから別々に作れるよう、拡張の余地を先に用意しました。興味があれば、好きなプラグインをぜひ作ってみてください。music-skill がより安定するにつれて、受け付ける Pull Request の範囲も少しずつ広げていきます（現在の範囲は [CONTRIBUTING.md](CONTRIBUTING.md) にあります）。
 
 ## モデルが大切です
 
-音はすべてエージェントが書くので、モデルがとても重要です。Claude Opus か Sonnet をおすすめします。下の例はすべて Claude Opus 5.5 が作りました。同じ依頼で比べると、メンテナーは Codex CLI 経由の GPT-6.2 Astra より Claude のモデルの曲を好みました。GPT-6.2 Astra の曲はパートと音符がおよそ半分で、メンテナーの耳にはより不協和に聞こえました。これは一人の聴き手の判断で、ベンチマークではありません。スキル自体はどのモデルでも同じように動きます。自分で比べたい場合は、リリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) に、0.7.0 で 6 つのモデルが 1 曲ずつ作った例があり、そのまま聴けます。
+音はすべてエージェントが書くので、モデルがとても重要です。Claude Opus か Sonnet をおすすめします。下の例はすべて Claude Opus 5.6 が作りました。同じ依頼で比べると、メンテナーは Codex CLI 経由の GPT-6.2 Astra より Claude のモデルの曲を好みました。GPT-6.2 Astra の曲はパートと音符がおよそ半分で、メンテナーの耳にはより不協和に聞こえました。これは一人の聴き手の判断で、ベンチマークではありません。スキル自体はどのモデルでも同じように動きます。自分で比べたい場合は、リリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) に、0.7.0 で 6 つのモデルが 1 曲ずつ作った例があり、そのまま聴けます。
 
 ## 試聴
 
-Claude Opus 5.5 が xhigh effort で、0.12.0 のリリース前版を使って作った 9 曲です。どれも一回の実行で、与えたのはメッセージ一通だけでした。[9 曲共通の冒頭部分](examples/prompt.md)に数文の依頼文を続けたものです。依頼文はスタイルと楽器、多くは構成まで指定しています。曲名と依頼文が決めていない部分はエージェントが自分で決め、すべての音を書き、レビューと手直しまで自分で行っています。作業中に誰も返信しておらず、書かれた音符に人の手は入っていません。一つの依頼につき一度だけ作り、9 曲すべてを載せています。各曲のページには、引いた 12 の単語と、エージェントがそこから作った場面を載せています。
+Claude Opus 5.6 が xhigh または max effort で、0.17.0 を使って作った 18 曲から、メンテナーが選んだ 6 曲です。どれも一つの依頼から一回の実行で作りました。依頼文はスタイル、楽器、おおまかな構成（ピアノソロの 3 曲では各部分の内容まで）を指定し、メンテナーのこれまでの好みも伝え、数回の手直しを求めています。曲名と依頼文が決めていない部分はエージェントが決め、すべての音を書き、レビューと手直しまで自分で行いました。作曲中に音楽について意見した人はおらず、書かれた音符に人の手は入っていません。録音は 0.18.0 でレンダリングし直したもので、以前のピアノで弾いていたパートは、音量をほぼそのままに Salamander に替えています。各曲のページには、依頼の内容、引いた 12 の単語、エージェントがそこから作った場面を載せています。
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/noon-comes-down-the-canyon.mp3"><img src="docs/images/noon-comes-down-the-canyon.jpg" alt="『Noon Comes Down the Canyon』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/noon-comes-down-the-canyon.mp3">『Noon Comes Down the Canyon』</a></b><br>インディーロックとフォークポップのバンド曲、2:36<br><sub><a href="examples/noon-comes-down-the-canyon">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/raft-of-lace.mp3"><img src="docs/images/raft-of-lace.jpg" alt="『Raft of Lace』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/raft-of-lace.mp3">『Raft of Lace』</a></b><br>アニメ主題歌風の華麗なピアノソロ、3:14<br><sub><a href="examples/raft-of-lace">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/neon-cloverleaf.mp3"><img src="docs/images/neon-cloverleaf.jpg" alt="『Neon Cloverleaf』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/neon-cloverleaf.mp3">『Neon Cloverleaf』</a></b><br>シンセウェイブ、夕暮れのドライブ、2:37<br><sub><a href="examples/neon-cloverleaf">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3"><img src="docs/images/twenty-called-nineteen-answered.jpg" alt="『Twenty Called, Nineteen Answered』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3">『Twenty Called, Nineteen Answered』</a></b><br>フィドル、撥弦楽器、ハンドドラムのバトルフォーク、4:22<br><sub><a href="examples/twenty-called-nineteen-answered">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="『While the Ink Is Still Wet』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">『While the Ink Is Still Wet』</a></b><br>二胡が歌う中国風の無言歌、4:20<br><sub><a href="examples/while-the-ink-is-still-wet">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3"><img src="docs/images/nettlewing.jpg" alt="『Nettlewing』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3">『Nettlewing』</a></b><br>コンサートピアノと弦楽のドラムンベース、3:52<br><sub><a href="examples/nettlewing">作り方</a></sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/heron-hour.mp3"><img src="docs/images/heron-hour.jpg" alt="『Heron Hour』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/heron-hour.mp3">『Heron Hour』</a></b><br>勉強のための lo-fi、ループ、2:05<br><sub><a href="examples/heron-hour">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/below-the-bungalow.mp3"><img src="docs/images/below-the-bungalow.jpg" alt="『Below the Bungalow』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/below-the-bungalow.mp3">『Below the Bungalow』</a></b><br>メロディックハウス、3:12<br><sub><a href="examples/below-the-bungalow">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/a-braid-of-three-roads.mp3"><img src="docs/images/a-braid-of-three-roads.jpg" alt="『A Braid of Three Roads』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/a-braid-of-three-roads.mp3">『A Braid of Three Roads』</a></b><br>ケルト風の冒険ファンタジーのテーマ、2:41<br><sub><a href="examples/a-braid-of-three-roads">作り方</a></sub></td>
-</tr>
-<tr>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-haystack-beacons.mp3"><img src="docs/images/the-haystack-beacons.jpg" alt="『The Haystack Beacons』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-haystack-beacons.mp3">『The Haystack Beacons』</a></b><br>フルオーケストラの壮大な予告編曲、2:30<br><sub><a href="examples/the-haystack-beacons">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-florist-rows-home.mp3"><img src="docs/images/the-florist-rows-home.jpg" alt="『The Florist Rows Home』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/the-florist-rows-home.mp3">『The Florist Rows Home』</a></b><br>ジャズカルテットのゆったりしたスウィング、2:34<br><sub><a href="examples/the-florist-rows-home">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/halftime-at-dusk.mp3"><img src="docs/images/halftime-at-dusk.jpg" alt="『Halftime at Dusk』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-6/halftime-at-dusk.mp3">『Halftime at Dusk』</a></b><br>やさしいピアノソロ、2:33<br><sub><a href="examples/halftime-at-dusk">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/whale-on-a-pin.mp3"><img src="docs/images/whale-on-a-pin.jpg" alt="『Whale on a Pin』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/whale-on-a-pin.mp3">『Whale on a Pin』</a></b><br>ピアノソロ、両手のために編曲したダークなロック、4:10<br><sub><a href="examples/whale-on-a-pin">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/homeward-by-squid-light.mp3"><img src="docs/images/homeward-by-squid-light.jpg" alt="『Homeward by Squid-Light』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/homeward-by-squid-light.mp3">『Homeward by Squid-Light』</a></b><br>ピアノソロ、アニメソングのピアノアレンジ風のゆるやかなバラード、4:56<br><sub><a href="examples/homeward-by-squid-light">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/the-dandelion-strikes-twelve.mp3"><img src="docs/images/the-dandelion-strikes-twelve.jpg" alt="『The Dandelion Strikes Twelve』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/the-dandelion-strikes-twelve.mp3">『The Dandelion Strikes Twelve』</a></b><br>ピアノソロ、変奏つきの演奏会用ワルツ、5:25<br><sub><a href="examples/the-dandelion-strikes-twelve">作り方</a></sub></td>
 </tr>
 </table>
 
-楽曲と録音は CC0 です。録音は MP3 ファイルで、リリース [examples-6](https://github.com/owoevan-dev/music-skill/releases/tag/examples-6) にあります。0.7.0 の 6 曲（モデルごとに 1 曲）はリリース [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) にあります。[Before and after](examples/before-after) は短い曲の音を一つ変え、レンダリングの中で一緒に変わったものを `compare` ですべて示します。そのパート、そのバス、リバーブの残響、マスターです。
+楽曲と録音は CC0 です。録音は MP3 ファイルで、リリース [examples-7](https://github.com/owoevan-dev/music-skill/releases/tag/examples-7) にあります。0.12.0 の 9 曲（Claude Opus 5.5）は [examples-6](https://github.com/owoevan-dev/music-skill/releases/tag/examples-6)、0.7.0 の 6 曲（モデルごとに 1 曲）は [examples-5](https://github.com/owoevan-dev/music-skill/releases/tag/examples-5) にあります。[Before and after](examples/before-after) は短い曲の音を一つ変え、レンダリングの中で一緒に変わったものを `compare` ですべて示します。そのパート、そのバス、リバーブの残響、マスターです。
 
 ## クイックスタート
 
@@ -114,7 +109,7 @@ MP3 と WAV、MIDI、パートごとのステム、足し合わせるとミッ�
 | 手に入るもの | 音声ファイル | 音声、MIDI、パートごとのステム、プロジェクト |
 | 音の出どころ | モデルの内部 | 録音された実在の楽器とシンセサイザー、それぞれライセンスを明記 |
 | シーンやステージに合わせる | おおよそ | 小節単位：ループ位置、ヒットポイント、正確な長さ |
-| 同じ曲をもう一度 | 新しく生成し直す | 同じコンピューターなら、同じプロジェクトから同じ音（Surge XT と、出力が毎回変わる VST3 プラグインを除く） |
+| 同じ曲をもう一度 | 新しいテイク | 同じコンピューターなら、同じプロジェクトから同じ音（Surge XT と、出力が毎回変わる VST3 プラグインや music-skill プラグインを除く） |
 
 Claude などのエージェントがすでに動画を編集したりゲームを作ったりしているなら、音楽が何に合わせるべきかはもう分かっています。各シーンの長さ、カットの位置、ナレーションの入り、ステージのループの仕方です。その数字に合わせて書けます。見せ場の瞬間に盛り上がりの頂点を置き、ナレーションの下では音量を控え、ループをステージと同じ長さにする。編集が変われば、動いた小節だけを書き直します。
 
@@ -166,7 +161,7 @@ MIDI ファイルには音符と演奏の指示が入っていますが、音そ
 <details>
 <summary><b>インストール</b></summary>
 
-**動作する場所。** 自分のコンピューター上で、そこでコマンドを実行できるエージェントを通して使います。Claude Code と Codex で動作を確認しています。セットアップには一度だけインターネット接続が必要で、そのフォルダーは以後のセッションのために残ります。サイズは約 1 GB から、すべての音源を入れた場合の約 12 GB までです。claude.ai のチャットと Cowork では確認していません。オフラインのサンドボックスや、会話ごとにリセットされるサンドボックスでは、セットアップを保持できません。
+**動作する場所。** 自分のコンピューター上でコマンドを実行できるエージェントを通して使います。Claude Code と Codex で動作を確認しています。セットアップには一度だけインターネット接続が必要で、そのフォルダーは以後のセッションのために残ります。サイズは約 1 GB から、すべての音源を入れた場合の約 15 GB までです。claude.ai のチャットと Cowork では確認していません。オフラインのサンドボックスや、会話ごとにリセットされるサンドボックスでは、セットアップを保持できません。
 
 **Claude Code**
 
@@ -222,15 +217,15 @@ python skills/music-production/scripts/bootstrap.py --system --runtime <folder>/
 
 macOS の Homebrew 版 `ffmpeg` は、ゲーム用ループの Ogg 版（`loop.ogg`）を書き出せません。必要なら `brew install ffmpeg-full` を実行し、bootstrap に `--ffmpeg "$(brew --prefix ffmpeg-full)/bin/ffmpeg"` を加えてください。
 
-続いて音源を入れます（このプロジェクトで構築したもの）。31 種すべてでダウンロードは約 3.6 GB、インストール後は約 8 GB です。`--delete-sources` を付けない限りダウンロードしたファイルは runtime フォルダーに残るので、約 12 GB の空きを用意してください。`--only orchestra`、`band`、`world`、`examples`（サンプル曲で使う音源）でグループごとに、または音源名（`--only vcsl,rusty`）で個別に入れられます。入っていない音源を使うプロジェクトは、それを入れるコマンドを示して止まります。`--from-source` を付けると、配布元のサンプルから自分で構築します。`--tier lite` を付けると、各音源の軽量版を代わりに入れます。サンプルを一つずつ Ogg Vorbis で SoundFont の中に収めたもので、31 種すべてでダウンロードは約 1.6 GB、インストール後は約 1 GB です。FreePats の 6 種の軽量版はインストール時にその場で変換します。Windows のセットアップが固定する FFmpeg ではロックされたハッシュと一致しますが、Linux や macOS のシステムの FFmpeg では一致しないことがあり、その場合はフル版のままになります（軽量版がロックと一致しない音源はすべて同じです）。容量を節約するための非可逆な複製なので、既定は今までどおりフル版です。
+続いて音源を入れます（このプロジェクトで構築したもの）。32 種すべてでダウンロードは約 4 GB、インストール後は約 10 GB です。`--delete-sources` を付けない限りダウンロードしたファイルは runtime フォルダーに残るので、約 14 GB の空きを用意してください。`--only orchestra`、`band`、`world`、`examples`（サンプル曲で使う音源）でグループごとに、または音源名（`--only vcsl,rusty`）で個別に入れられます。入っていない音源を使うプロジェクトは、それを入れるコマンドを示して止まります。`--from-source` を付けると、配布元のサンプルから自分で構築します。`--tier lite` を付けると、各音源の軽量版を代わりに入れます。サンプルを一つずつ Ogg Vorbis で SoundFont の中に収めたもので、32 種すべてでダウンロードは約 1.7 GB、インストール後は約 1.2 GB です。FreePats の 6 種の軽量版はインストール時にその場で変換します。Windows のセットアップが固定する FFmpeg ではロックされたハッシュと一致しますが、Linux や macOS のシステムの FFmpeg では一致しないことがあり、その場合はフル版のままになります（軽量版がロックと一致しない音源はすべて同じです）。容量を節約するための非可逆な複製なので、既定は今までどおりフル版です。
 
 ```
 python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/local-config.json --runtime <folder>/.runtime --output <folder>/local-config.studio.json
 ```
 
-GPU もアカウントも音声モデルも要りません。ダウンロードはすべて配布元か、このプロジェクト自身のリリースから行い、固定した SHA-256 で照合します。
+GPU もアカウントも音声モデルも要りません。セットアップがダウンロードするツールと音源は、すべて配布元またはこのプロジェクトのリリースから取得し、固定したハッシュ値と照合します。
 
-**実行するもの・取得するもの・送信するもの**：スキルが実行するのは Python スクリプト、FluidSynth、FFmpeg、インストールされていれば Surge XT で、すべてお使いのコンピューター上で動き、レンダリングはオフラインです。あなたが追加した場合は、設定ファイルで指定した VST3 プラグインと `sfizz_render`、コードの実行を有効にした music-skill のプラグイン（`plugin enable --code`）のコマンドも実行し、それらはあなたの権限で動きます。スキル自身のダウンローダーが取得するのは、ツールと音源を github.com と GitHub のダウンロード用ホスト（api.github.com、raw.githubusercontent.com、objects.githubusercontent.com、release-assets.githubusercontent.com、プラグインのアーカイブがある codeload.github.com。スキルはエージェントに、`plugin add` と、信頼済みリストの項目を取得する `install` を、あなたの指示があるときだけ実行するよう求めています）から、Surge XT 用の pedalboard の wheel を PyPI のファイルホスト（files.pythonhosted.org）から、そして音源を元の録音からビルドするときだけアイオワ大学の theremin.music.uiowa.edu からだけで、ほかのホストへのリダイレクトは拒否します。セットアップは pedalboard の wheel を固定したサイズと SHA-256 で照合し、そのファイルを pip にオフラインでインストールさせます。NumPy は pip を通して取得し、pip に別のパッケージインデックスを設定していなければ PyPI から入ります。何も送信しません。テレメトリーもアカウントもアップロードもありません（[PRIVACY.md](PRIVACY.md)）。
+**実行するもの・取得するもの・送信するもの**：スキルが実行するのは Python スクリプト、FluidSynth、FFmpeg、インストールされていれば Surge XT で、すべてお使いのコンピューター上で動き、レンダリングはオフラインです。あなたが追加した場合は、設定ファイルで指定した VST3 プラグインと `sfizz_render`、コードの実行を有効にした music-skill のプラグイン（`plugin enable --code`）のコード（コマンドと、0.18 からは関数、レビューの質問、楽器、エフェクト）も実行し、それらはあなたの権限で動きます。スキル自身のダウンローダーが取得するのは、ツールと音源を github.com と GitHub のダウンロード用ホスト（api.github.com、raw.githubusercontent.com、objects.githubusercontent.com、release-assets.githubusercontent.com、プラグインのアーカイブがある codeload.github.com。スキルはエージェントに、`plugin add` と、信頼済みリストの項目を取得する `install` を、あなたの指示があるときだけ実行するよう求めています）から、Surge XT 用の pedalboard の wheel を PyPI のファイルホスト（files.pythonhosted.org）から、そして音源を元の録音からビルドするときだけアイオワ大学の theremin.music.uiowa.edu からだけで、ほかのホストへのリダイレクトは拒否します。唯一の例外はプラグインの音源で、`plugin fetch` があなたの指示があるときだけ、レシピが指定するホスト（作者自身のサイト）から取得し、そこから HTTPS で転送された先のホストもそのつど表示したうえで受け付けます。セットアップは pedalboard の wheel を固定したサイズと SHA-256 で照合し、そのファイルを pip にオフラインでインストールさせます。NumPy は pip を通して取得し、pip に別のパッケージインデックスを設定していなければ PyPI から入ります。何も送信しません。テレメトリーもアカウントもアップロードもありません（[PRIVACY.md](PRIVACY.md)）。
 
 </details>
 
@@ -276,21 +271,21 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 
 | 楽器 | 音源 | ライセンス |
 |---|---|---|
-| ピアノと鍵盤 | VCSL（Versilian Studios）の Steinway B、Kawai のグランドピアノ、アップライトピアノ、チェンバロ、Yamaha TX81Z の FM 音色、パイプオルガン。Versilian Studios と Karoryfer Samples の Osiris Piano（サステインペダルを踏んだ録音と踏まない録音） | CC0 |
+| ピアノと鍵盤 | Alexander Holm の [Salamander Grand Piano V3](https://rytmenpinne.wordpress.com/sounds-and-such/salamander-grandpiano/)（16 段階の強さで録音された Yamaha C5。sfzinstruments プロジェクトの [FLAC 版](https://github.com/sfzinstruments/SalamanderGrandPiano) を、本プロジェクトで切り詰め、音量をそろえ、足音や物音が入っていた箇所を修復したもの）。VCSL（Versilian Studios）の Steinway B、Kawai のグランドピアノ、アップライトピアノ、チェンバロ、Yamaha TX81Z の FM 音色、パイプオルガン。Versilian Studios と Karoryfer Samples の Osiris Piano（サステインペダルを踏んだ状態と踏まない状態でそれぞれ録音） | CC0。Salamander：2022 年に作者がパブリックドメインと宣言、それ以前は [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | オーケストラ | VSCO 2 Community Edition（Versilian Studios）のストリングス（パート別、トレモロ、ピチカートを含む）、ブラス、トロンボーン、テューバ、コントラバス、木管、ピッコロ、グロッケンシュピール。VCSL のハープ、鍵盤打楽器、チューブラーベル、ティンパニ、オーケストラ打楽器。アイオワ大学電子音楽スタジオのホルン、バストロンボーン、クラリネット、フルート、ソロ弦楽器、打楽器 | CC0。アイオワ：用途を問わず制限なく使用可 |
 | バンド | FreePats FSBS のエレキギター（ディストーション 2 種、クリーン 1 種、ピックアップ直録り 1 種）。Bass YR のピック弾きと指弾き（サンプル収録：Andrea Biasior）。Karoryfer Samples の Big Rusty Drums、5 弦ベース、ピチカートのコントラバス、アーチトップギター、バリトンサックス、テューバ。Karoryfer Lecolds と bigcat instruments のソロ・チェロ。アイオワ大学電子音楽スタジオのナイロン弦クラシックギター | CC0。アイオワ：用途を問わず制限なく使用可 |
 | ソロと民族楽器 | VCSL のテナーサックス、サクセロ、リコーダー、オカリナ、ハーモニカ、フォークハープ、ダン・チャン、プサルテリウム、カリンバ、バラフォン、民族打楽器。二胡。テナー・スチールパン。歌声の「アー」 | CC0。スチールパン：Unlicense |
 | シンセサイザー | 内蔵のシンセサイザーとドラムマシン。Surge XT とそのファクトリー・サードパーティのパッチ 3,008 個（うち 50 は測定で選んだもの）と Surge XT Effects（任意、標準でインストール） | 内蔵：MIT。Surge XT と Surge XT Effects：GPL-3.0-or-later、独立した GPL プログラムで実行 |
 | その他の楽器 | MuseScore MS Basic | MIT |
 
-収録音源はすべて CC0、用途を問わず制限なく使えるもの（アイオワ大学の録音）、またはパブリックドメインに供されたもの（スチールパン）なので、それで作った音楽にクレジットは要りません。Surge XT と Surge XT Effects は GPL-3.0-or-later で、このプロジェクトの独立した GPL プログラムの中だけで動きます。`engine: surge` のパートと `mix.surge_fx` のチェーンでは `surge_host.py` と `surgefx_host.py` の中、VST3 プラグインとして設定した場合は、あなたが設定するすべての VST3 プラグインと同じく汎用ホスト `vst3_host.py` の中です。GPL が及ぶのはプログラム自体で、それが鳴らした音楽ではありません。MS Basic はほかのパートが代わりに使う General MIDI 音源で、ライセンスは MIT です。その表示は音源そのものの複製や改変に付けておくもので、それで演奏した音楽にクレジットは要りません。出典と、各ライセンスの私たちの読み方は [THIRD_PARTY.md](THIRD_PARTY.md) にあります。
+セットアップで入れられる録音ベースの音源はすべて CC0、用途を問わず制限なく使えるもの（アイオワ大学の録音）、または作者がパブリックドメインとしたもの（Salamander のピアノとスチールパン）なので、それで作った音楽にクレジットは要らないと私たちは解釈しています。Surge XT と Surge XT Effects は GPL-3.0-or-later で、このプロジェクトの独立した GPL プログラムの中だけで動きます。`engine: surge` のパートと `mix.surge_fx` のチェーンでは `surge_host.py` と `surgefx_host.py` の中、VST3 プラグインとして設定した場合は、あなたが設定するすべての VST3 プラグインと同じく汎用ホスト `vst3_host.py` の中です。GPL が及ぶのはプログラム自体で、それが鳴らした音楽ではありません。MS Basic はほかのパートが代わりに使う General MIDI 音源で、ライセンスは MIT です。その表示は音源そのものの複製物や改変版に付けるもので、それで演奏した音楽にクレジットは要りません。出典と、各ライセンスについての私たちの解釈は [THIRD_PARTY.md](THIRD_PARTY.md) にあります。
 
 </details>
 
 <details>
 <summary><b>どこまでできるか</b></summary>
 
-`selfcheck.py` には 321 項目のチェック（レンダリング用の設定がなければ 249 項目）があり、MIDI の往復変換やアーカイブの安全性から、実際のレンダリングまで含みます。たとえば、テスト用の曲で音を一つ直したときに合成し直すのはそのパートだけで、`compare` がその音から先の、影響の届いたファイルにだけ違いを見つけること、旧来の単一リバーブのミックスが以前のリリースをビット単位で再現すること、ラウドネス計測が BS.1770 の基準音を −3.01 LUFS と読むこと。CI では、Ubuntu（FluidSynth 2.3、FFmpeg 6.1）、macOS（FluidSynth 2.6、FFmpeg 9.0）、Windows（固定版の FluidSynth 2.6.3、FFmpeg 9.0.2 と Surge XT）で、レンダリングも含めてこれらのチェックを実行しています。
+`selfcheck.py` には 362 項目のチェック（レンダリング用の設定がなければ 278 項目）があり、MIDI の往復変換やアーカイブの安全性から、実際のレンダリングまで含みます。たとえば、テスト用の曲で音を一つ直したときに合成し直すのはそのパートだけで、`compare` がその音から先の、影響の届いたファイルにだけ違いを見つけること、旧来の単一リバーブのミックスが以前のリリースをビット単位で再現すること、ラウドネス計測が BS.1770 の基準音を −3.01 LUFS と読むこと。CI では、Ubuntu（FluidSynth 2.3、FFmpeg 6.1）、macOS（FluidSynth 2.6、FFmpeg 9.1）、Windows（固定版の FluidSynth 2.6.4、FFmpeg 9.0.2 と Surge XT）で、レンダリングも含めてこれらのチェックを実行しています。
 
 音楽として良いかどうかは別の話で、聴いてみるしかありません。上の曲が、このリポジトリで示せるいちばんの証拠です。
 
@@ -299,11 +294,11 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 <details>
 <summary><b>よくある質問</b></summary>
 
-**作った音楽を動画やゲーム、商用作品に使えますか？** このスキルと、それが入れる音源は、作ったものに何も求めません。音源はどれもクレジット不要です。追加の音源は CC0 か用途を問わず使えるもので、MS Basic の MIT ライセンスも、それで演奏した音楽には何も求めません。GPL のプログラム（FFmpeg、Surge XT、Surge XT Effects）が及ぶのはプログラム自体で、通った音楽ではありません。エージェントが書いた音楽にあなたの著作権が生じるかどうかは、お住まいの国の法律と、あなたがどこまで手を加えたかによります。
+**作った音楽を動画やゲーム、商用作品に使えますか？** 標準のセットアップで作った音楽なら使えます。music-skill にも、セットアップが入れる音源にも、クレジットは要りません。自分で追加した録音、楽器、プラグインについては、それぞれの利用条件を確かめ、求められているクレジットを添えてください。ほかの人のファイルやプリセットが入ったプロジェクトを共有するときは、共有してよいかを先に確かめてください。MS Basic で演奏した音楽に、その MIT ライセンスによる条件は付きません。FFmpeg、Surge XT、Surge XT Effects の GPL が及ぶのはプログラム自体で、それらで処理した音楽ではありません。エージェントが書いた音楽にあなたの著作権が生じるかどうかは、お住まいの国の法律と、あなたがどこまで手を加えたかによります。
 
-**どのエージェントで使えますか？** Agent Skills を読み込めて Python を実行できるエージェントなら使えます。Claude Code と Codex CLI（プラグインとして）、そのほか `npx skills` で入れたもの。
+**どのエージェントで使えますか？** Agent Skills を読み込めて Python を実行でき、自分で音符を書くエージェントなら使えます。Claude Code と Codex CLI にはプラグインとして、ほかのエージェントには `npx skills` でインストールできます。
 
-**インターネットや GPU は必要ですか？** インターネットはセットアップのときだけで、レンダリングは CPU でオフラインに動きます。スキルがプロジェクトファイルを外に送ることはありません。エージェントは読んだ内容を自分のモデルに送ります。
+**インターネットや GPU は必要ですか？** GPU は要りません。インターネットが要るのは、セットアップのときと、あとからプラグインや音源のダウンロードを頼んだときだけです。レンダリングは CPU を使い、オフラインでできます。スキルがプロジェクトファイルを外に送ることはありません。エージェントは読んだ内容を自分のモデルに送ります。また、コードの実行を有効にしたプラグインや、自分で追加した VST3 プラグインは独立したプログラムなので、自分で通信することがあります。
 
 **自分の音源は使えますか？** はい、方法はいくつかあります。SF2 音源（`studio.py add-soundfont`）、自分の VST3 インストゥルメントやエフェクト（`studio.py add-vst3`）、sfizz による SFZ 音源（`studio.py add-sfz`）、自分で録った音（`soundbank.py folder` がコマンド 1 つで音源にします）。加えたものはそれぞれのライセンスに従うので、作品を公開する前に確認してください。
 
@@ -320,7 +315,7 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 - sfizz を信頼済みリストから入れられるのは Windows 版だけです（`studio.py install sfizz`）。Linux と macOS では `sfizz_render` を自分で入れ、`add-tool sfizz` で指定してください。
 - 音の上限は無料の音源で決まります。YR ベースはベロシティが 1 層だけ、弦楽器は立ち上がりが遅め、マリンバ、シロフォン、ピッコロはサンプルがまばらで、サンプリングのギターのチョーキングはサンプル全体の音程を変えるだけです。
 - スチール弦のアコースティックギター、合唱、二胡とダン・チャン以外の東アジアの楽器の音源はまだありません。こうしたパートは MS Basic のまばらな General MIDI の音か、自分で加えた音になります。
-- Surge XT のオシレーターは毎回ランダムな位相から始まるので、同じ Surge のパートでも合成のたびにわずかに違います。Surge XT の一部のエフェクト（Tape など）や一部の VST3 プラグインも、毎回違う出力になります。レンダーキャッシュは入力が変わるまで 1 回分の結果を保ちます。それ以外は、同じコンピューターなら毎回まったく同じにレンダリングされます。
+- Surge XT のオシレーターは毎回ランダムな位相から始まるので、同じ Surge のパートでも合成のたびにわずかに違います。Surge XT の一部のエフェクト（Tape など）や、一部の VST3 プラグインと music-skill プラグインも、毎回違う出力になります。レンダーキャッシュは入力が変わるまで 1 回分の結果を保持します。それ以外は、同じコンピューターなら毎回まったく同じ音にレンダリングされます。
 - シンセやエフェクトを多く使う長い曲はメモリを多く使います。メモリが足りないときはレンダラーが同時に処理するパートを自動で減らします。`--jobs` で指定することもできます。
 - Linux と macOS ではシステムの FluidSynth と FFmpeg を使うため、Windows の固定版とわずかに違うサンプルになることがあります。
 
@@ -350,4 +345,4 @@ GPU もアカウントも音声モデルも要りません。ダウンロード�
 
 ## ライセンス
 
-このプロジェクト自身のコードとドキュメントは、後に挙げる三つのプラグインホストを除き [MIT](LICENSE) です。サードパーティのデータ、その測定値、引用した抜粋はそれぞれの条件のままで、[THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。サンプル曲の録音と楽曲は [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) でパブリックドメインに提供しています。サードパーティのツールと音源はそれぞれのライセンスのままで、このリポジトリには含めていません。ツールは配布元から、31 の音源は通常このプロジェクトのリリースからダウンロードします（25 は配布元のサンプルから構築したもの、6 は FreePats のファイルをそのまま詰め直したもの）。`skills/music-production/scripts/surge_host.py` と `surgefx_host.py` は、動かす Surge XT、Surge XT Effects と同じ GPL-3.0-or-later で、あなたが設定した VST3 プラグインを動かす汎用ホスト `vst3_host.py` も同じです（それらを読み込む pedalboard は GPL-3.0）。サンプル曲の図はそれぞれのプロジェクトファイルからコードで描いたもので（図の文字は Noto Sans TC、SIL Open Font License）、ロゴの文字は Noto Serif TC（SIL Open Font License）をアウトライン化したものです。VST は Steinberg Media Technologies GmbH の登録商標です。
+このプロジェクト自身のコードとドキュメントは、後に挙げる三つのプラグインホストを除き [MIT](LICENSE) です。サードパーティのデータ、その測定値、引用した抜粋はそれぞれの条件のままで、[THIRD_PARTY.md](THIRD_PARTY.md) にまとめています。サンプル曲の録音と楽曲は [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) でパブリックドメインに提供しています。サードパーティのツールと音源はそれぞれのライセンスのままで、このリポジトリには含めていません。ツールは配布元から、32 の音源は通常このプロジェクトのリリースからダウンロードします（26 は配布元のサンプルから構築したもの、6 は FreePats のファイルをそのまま詰め直したもの）。`skills/music-production/scripts/surge_host.py` と `surgefx_host.py` は、動かす Surge XT、Surge XT Effects と同じ GPL-3.0-or-later で、あなたが設定した VST3 プラグインを動かす汎用ホスト `vst3_host.py` も同じです（それらを読み込む pedalboard は GPL-3.0）。サンプル曲の図はそれぞれのプロジェクトファイルからコードで描いたもので（図の文字は Noto Sans TC、SIL Open Font License）、ロゴの文字は Noto Serif TC（SIL Open Font License）をアウトライン化したものです。VST は Steinberg Media Technologies GmbH の登録商標です。

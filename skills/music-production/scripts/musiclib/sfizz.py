@@ -34,7 +34,7 @@ MAX_FILES = 20_000
 # The opcodes that decide which region plays (key switches, sequences, triggers, controller ranges): where the parser
 # ignored any, the regions' keys do not tell which notes sound, and review asks no range question of the part.
 CONTROL = re.compile(
-    r'(sw_.*|seq_.*|trigger|lo(cc|hdcc|bend|chanaft|polyaft|bpm|rand|timer|chan|prog)\d*|hi(cc|hdcc|bend|chanaft|polyaft|bpm|rand|timer|chan|prog)\d*|on_lo.*|on_hi.*)'
+    r'(sw_.*|seq_.*|trigger|lo(cc|hdcc|bend|chanaft|polyaft|bpm|rand|timer|chan|prog)\d*|hi(cc|hdcc|bend|chanaft|polyaft|bpm|rand|timer|chan|prog)\d*|(on|start)_(lo|hi).*)'
 )
 
 
@@ -77,7 +77,7 @@ def register(root, main, license, source):
     parsed = sfz.read(path, root, visited=visited)
     real = root.resolve()
     texts = {Path(p).resolve().relative_to(real).as_posix(): None for p in visited}  # an include read twice once
-    samples = {Path(r['sample']).resolve().relative_to(real).as_posix(): None for r in parsed['regions']}
+    samples = {Path(r['sample']).resolve().relative_to(real).as_posix(): None for r in parsed['regions'] if r['sample']}
     if len(texts) + len(samples) > MAX_FILES:
         raise ValueError(f'the instrument reads more than {MAX_FILES} files')
     for table in (texts, samples):
@@ -119,14 +119,22 @@ def span_of(runs):
 
 def key_runs(regions):
     """The keys the regions play, as [low, high] runs in order, or None where a region's keys cannot be read."""
-    from .sfz import key
+    from .sfz import key, none
 
     played = set()
     for r in regions:
-        if str(r.get('end', '')).strip() == '-1':  # a region whose sample ends at -1 plays nothing
+        lo, hi = (str(r.get(op, d)).strip() for op, d in (('lokey', 0), ('hikey', 127)))
+        # a region whose sample ends at -1 or is *silence plays nothing; no key starts one whose hikey is -1 (a pedal's
+        # noise), nor one a key's release starts, nor one a controller starts (on_loccN, start_loccN: by the format's
+        # documentation; sfizz 1.2.3 sounds it at its keys too, so CONTROL calls such an instrument's keys uncertain)
+        if none(r.get('end', '')) or none(hi) or r.get('made') == '*silence':
+            continue
+        if any(op.startswith(('on_', 'start_')) and not none(v) for op, v in r.items()):
+            continue
+        if str(r.get('trigger', '')).lower().startswith('release'):
             continue
         try:
-            played.update(range(key(str(r.get('lokey', 0)), 'lokey'), key(str(r.get('hikey', 127)), 'hikey') + 1))
+            played.update(range(0 if none(lo) else key(lo, 'lokey'), key(hi, 'hikey') + 1))
         except ValueError:
             return None
     out = []
@@ -193,9 +201,11 @@ def instrument(cfg, name, where='sfizz.instrument'):
     table = cfg.get('sfz_instruments') if isinstance(cfg, dict) else None
     if not isinstance(table, dict) or name not in table:
         known = ', '.join(sorted(table)) if isinstance(table, dict) and table else 'none is'
-        raise ValueError(
-            f'{where}: no SFZ instrument {name!r} is configured ({known}; studio.py add-sfz registers one)'
+        # add-sfz's names take no colon: a plugin's bank is fetched
+        how = (
+            "studio.py plugin fetch fetches a plugin's bank" if ':' in str(name) else 'studio.py add-sfz registers one'
         )
+        raise ValueError(f'{where}: no SFZ instrument {name!r} is configured ({known}; {how})')
     entry = table[name]
     if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) for k in ('root', 'main', 'digest')):
         raise ValueError(
@@ -206,7 +216,12 @@ def instrument(cfg, name, where='sfizz.instrument'):
 
 def again(entry, name):
     """The command that registers the instrument `name` again as its files are now, into a new configuration (the advice
-    to run add-sfz again was refused under the name the piece uses)."""
+    to run add-sfz again was refused under the name the piece uses); for a plugin's bank, the fetch."""
+    if ':' in name:
+        return (
+            f'python <skill>/scripts/studio.py plugin fetch {" ".join(name.split(":", 1))} --config <this configuration> '
+            "--output <a new configuration>, on the user's word"
+        )
     q = lambda x: '"' + str(x).replace('"', "'") + '"'
     return (
         f'python <skill>/scripts/studio.py add-sfz --replace --name {name} --root {q(entry.get("root", ""))} --main {q(entry.get("main", ""))} '

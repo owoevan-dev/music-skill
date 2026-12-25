@@ -38,9 +38,10 @@ def behind_script(project):
 
 # A part's sound written as `studio.py audition --sounds` writes one: any sound a part can play, beside the words
 # that find a SoundFont preset.  Three runs of 0.9.1's gallery wrote their Surge and synth parts into compose.py by hand.
-FORMS = ('surge:', 'synth:', 'soundfont:', 'drum_synth', 'vst3:', 'sfizz:')
-# a plugin or an SFZ instrument the configuration names (there had been no spelling for one)
-CONFIGURED = ('vst3', 'sfizz')
+FORMS = ('surge:', 'synth:', 'soundfont:', 'drum_synth', 'vst3:', 'sfizz:', 'plugin:')
+# a VST3 plugin, an SFZ instrument or a plugin's own instrument, which the configuration names (there had been no spelling
+# for one)
+CONFIGURED = ('vst3', 'sfizz', 'plugin')
 KITS = ('808', '909')  # a drum machine's kits (schema-sounds.md: kit.style)
 
 
@@ -57,15 +58,15 @@ def sound_form(ident, instrument):
         return None
     kind = instrument.split(':', 1)[0]
     if kind in CONFIGURED:
-        # vst3:<name> and sfizz:<name>, as the configuration names them (studio.py instruments <name> lists them): the part
-        # is written with its engine; a vst3 part's sound is then set with vst3 setup
+        # vst3:<name> and sfizz:<name>, as the configuration names them (studio.py instruments <name> lists them), and
+        # plugin:<plugin>:<instrument>, an instrument of an enabled plugin that runs code (plugin list): the part is
+        # written with its engine; a vst3 part's sound is then set with vst3 setup
         name = instrument.partition(':')[2]
         if not name or len(instrument.split()) > 1:
-            return (
-                'unknown',
-                f'part {ident}: {instrument!r}: a {kind} part is {kind}:<the name the configuration gives it>, one word',
-            )
-        return kind, ({'vst3': {'plugin': name}} if kind == 'vst3' else {'sfizz': {'instrument': name}})
+            what = '<plugin>:<its instrument>' if kind == 'plugin' else '<the name the configuration gives it>'
+            return 'unknown', f'part {ident}: {instrument!r}: a {kind} part is {kind}:{what}, one word'
+        fields = {'vst3': {'plugin': name}, 'sfizz': {'instrument': name}, 'plugin': {'engine': name}}[kind]
+        return kind, {kind: fields}
     if kind != 'drum_synth' and kind.startswith('drum_synth'):  # drum_synth808 and the like
         return (
             'unknown',
@@ -97,11 +98,6 @@ def sound_form(ident, instrument):
             f'part {ident}: {instrument!r}: start names the sound without its character; give the part its character in '
             "compose.py (song.part(..., character={'words': [...]}), instrument-characters.md)"
         )
-    if not sound[1]:  # "soundfont::0:41" read as the words " 0:41" took whichever bank had that preset
-        return (
-            'unknown',
-            f'part {ident}: {instrument!r}: a SoundFont sound names its bank, soundfont:<bank>:<bank number>:<program>',
-        )
     return 'soundfont', f'{sound[1]} {sound[2]}:{sound[3]}'
 
 
@@ -112,13 +108,23 @@ def parts_kind(parts, ident):
 
 
 def configured_name(config, engine, fields):
-    """Refuse a vst3 or sfizz part whose name the configuration does not register, with the names it does."""
+    """Refuse a vst3 or sfizz part whose name the configuration does not register, with the names it does, and a part on
+    a plugin's instrument that no plugin enabled for it here declares."""
     from . import files
 
+    if engine == 'plugin':
+        from . import plugengine
+
+        plugengine.declared(fields['plugin']['engine'], 'instrument')
+        return
     # its names only: Song(config=...) checks the programs
     cfg = config if isinstance(config, dict) else files.read_json(config)
-    table = (cfg or {}).get('vst3' if engine == 'vst3' else 'sfz_instruments') or {}
     name = fields['vst3']['plugin'] if engine == 'vst3' else fields['sfizz']['instrument']
+    if engine == 'sfizz' and ':' in name:  # a plugin's SFZ bank, fetched on the user's word: verified as it is added
+        from . import pluginbank
+
+        cfg = pluginbank.view(cfg or {}, {name})
+    table = (cfg or {}).get('vst3' if engine == 'vst3' else 'sfz_instruments') or {}
     if name not in table:
         what = (
             'VST3 plugin (add-vst3 or install adds one)'
@@ -152,14 +158,23 @@ def nearest(kind, instrument):
 def probe_pitch(engine, fields):
     """Where a Surge or synth part's placeholder note goes: the pitch the catalog's probe note is written at (C2 for basses,
     C5 for leads, plucks and brass, C4 otherwise, as scripts/surge_catalog.py plays its probe), else middle C.  Written
-    there, a patch with a `transpose` plays it where the renderer moves its notes, as every note of the part."""
+    there, a patch with a `transpose` plays it where the renderer moves its notes, as every note of the part.  A plugin's
+    instrument plays the key of its declared ones nearest middle C."""
     if engine == 'drum_synth':
         return 36  # the kick
+    if engine == 'plugin':
+        from . import plugengine
+
+        low, high = plugengine.declared(fields['plugin']['engine'], 'instrument')[1]['range']
+        return min(max(60, low), high)
     if engine != 'surge':
         return 60
-    from . import surge
+    from . import plugins, surge
 
-    entry = surge.entry(fields['surge']['preset']) or {}
+    name = fields['surge']['preset']
+    snap = plugins.current()
+    # a plugin's own patch: its row as plugin measure measured it (its probe note), as the catalog's are read
+    entry = (snap.surge_patch(name) if snap is not None and plugins.split(name) else surge.entry(name)) or {}
     measured = entry.get('measured', {}).get('probe_pitch')
     return (
         measured
@@ -181,7 +196,7 @@ def parse(sections, parts):
         words = p.split()
         if len(words) < 2:
             raise ValueError(
-                f'--part {p!r}: a part is "ID ROLE [INSTRUMENT]", e.g. "piano harmony vcsl 0:0" or "lead melody flute"'
+                f'--part {p!r}: a part is "ID ROLE [INSTRUMENT]", e.g. "piano harmony piano_salamander 0:0" or "lead melody flute"'
             )
         if keyword.iskeyword(words[0]) or words[0] == 'song':
             raise ValueError(
@@ -263,7 +278,9 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
         # them, and changing one is editing its line (studio.py plugin list prints an enabled plugin's)
         lines += [
             f'song.pin({name!r}, version={pin["version"]!r}, manifest_sha256={pin["manifest_sha256"]!r}, '
-            f'source={pin.get("source")!r}, commit={pin.get("commit")!r})'
+            f'source={pin.get("source")!r}, commit={pin.get("commit")!r}'
+            + (f', folder={pin["folder"]!r}' if pin.get('folder') else '')
+            + ')'
             for name, pin in sorted(pins.items())
         ] + ['']
     lines += [f'song.section({q(s)}, {b}, intent={q("what this section does")})' for s, b in sections]
@@ -325,7 +342,26 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
     return '\n'.join(lines)
 
 
-def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None, style=None):
+def lineup_parts(lineup, parts):
+    """The `--part` lines a line-up gives, then each `--part` given: one of the same id replacing the line-up's where it
+    stands, another added after; before any part is resolved, so a part replaced need name no sound that is there."""
+    from . import plugins
+
+    snap = plugins.current()
+    if snap is None:
+        raise ValueError(f"--lineup {lineup!r} is a plugin's: give --config naming a configuration where it is enabled")
+    merged = list(snap.lineup(lineup)['parts'])
+    for given in parts:
+        ident = given.split()[0] if given.split() else None
+        at = [i for i, x in enumerate(merged) if x.split()[0] == ident]
+        if at:
+            merged[at[0]] = given
+        else:
+            merged.append(given)
+    return merged
+
+
+def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None, style=None, lineup=None):
     """Write folder/compose.py and the song.json it writes: the same skeleton, validated and saved by start, which does not
     run the script (nothing in the folder is imported or run).  The folder may hold the
     piece's brief and words already (SKILL.md's steps 1 and 2 come first: a folder that was there was refused),
@@ -347,6 +383,12 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
         beats, unit = (int(x) for x in meter.split('/'))
     except ValueError:
         raise ValueError(f'--meter {meter!r}: beats/beat unit, e.g. 4/4 or 6/8') from None
+    if (
+        lineup is not None
+    ):  # a plugin's line-up: its parts first, each --part after (the same as giving them all by hand)
+        parts = lineup_parts(lineup, parts or [])
+    if not parts:
+        raise ValueError('start needs a part: --part "ID ROLE [INSTRUMENT]" (repeatable), or a plugin\'s --lineup')
     sections, parts = parse(sections, parts)
     # malformed sounds refused here, before anything is made
     forms = {ident: sound_form(ident, instrument) for ident, _, instrument in parts}
@@ -355,13 +397,16 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
         raise ValueError(unknown)
     if config is None and any(form and form[0] in CONFIGURED for form in forms.values()):
         raise ValueError(
-            'a vst3 or sfizz part plays what the configuration names: give --config <the configuration that names it>'
+            'a vst3, sfizz or plugin part plays what the configuration names: give --config <the configuration that '
+            'names it>'
         )
     misspelt = next(
         (form[1] for i, form in forms.items() if form and form[0] == 'unknown' and parts_kind(parts, i) in CONFIGURED),
         None,
     )
-    if misspelt:  # no preset is looked up by the words of a malformed vst3: or sfizz: (they name a configured plugin or instrument)
+    if (
+        misspelt
+    ):  # no preset is looked up by the words of a malformed vst3:, sfizz: or plugin: (each names what is configured)
         raise ValueError(misspelt)
     if config is None and any(
         instrument and (forms[ident] is None or forms[ident][0] == 'soundfont') for ident, _, instrument in parts
@@ -451,6 +496,9 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
             )
         pins[name] = snap.plugins[name].pin()
         probe.pin(name, **pins[name])
+        kept = plugins.kept_for(probe.project, name, snap)  # the patches its presets play, kept for when it is missing
+        if kept:
+            probe.project['plugins'][name]['kept'] = kept
     validate(probe.project)  # the skeleton compose.py writes, checked before anything is written
     if not files.real_folder(folder):
         try:

@@ -20,7 +20,7 @@ The first command writes the same project as `porch_light.json` here. The second
 
 ## What compare reports
 
-On Windows with the pinned FluidSynth 2.6.3 and FFmpeg 9.0.2, positions in bar:beat:
+On Windows with the pinned FluidSynth 2.6.4 and FFmpeg 9.0.2, positions in bar:beat:
 
 | | Result |
 |---|---|

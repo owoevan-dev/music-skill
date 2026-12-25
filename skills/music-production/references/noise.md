@@ -125,8 +125,10 @@ interpolating over it is the classic restoration approach (Godsill and Rayner 19
 denoising: the click's band back to its surroundings, the partials' level unchanged, the rest of the take bit for bit,
 then an A/B by ear. It suits takes recorded one note per file: a second strike's hammer noise looks like a click too.
 The Osiris pedal takes had such knocks 0.2–3.8 s after the strike, where soft pedalled playing reaches them; its build
-repairs them. The VCSL Steinway, Kawai and uprights and the VSCO upright have them too, mostly 3–20 s in, where only a
-long or pedalled note reaches them, and keep them as recorded ([soundbank-measurements.md](soundbank-measurements.md)).
+repairs them. The Salamander's takes had footsteps, knocks and rustling under the ringing note, longer and lower than a
+click; its recipe names each place and the build repairs it the same way. The VCSL Steinway, Kawai and uprights and the
+VSCO upright have knocks too, mostly 3–20 s in, where only a long or pedalled note reaches them, and keep them as recorded
+([soundbank-measurements.md](soundbank-measurements.md)).
 
 ### 7. Gates and expanders
 
@@ -158,9 +160,13 @@ its own print, was tried and set aside: what was left of the noise rose and fell
 it out in ways that move nothing with the playing. The Steinway's soft and middle dynamics are made from its loud one
 (`vcsl` b7 and later), and the Osiris's bands are closed once each has come down to the hiss, its takes stored at full scale
 (`piano_osiris` b5 and later): in a soft pedalled passage the floor at 12 to 20 kHz lay 75 dB under the music on both, where it
-had lain 50 and 60 dB under it (measured on the builds before the closing was kept out of a note's first 0.06 s). For
-quiet, exposed piano choose the Steinway, or the Osiris for a closer and darker sound
-([piano-and-chamber.md](piano-and-chamber.md), Instruments).
+had lain 50 and 60 dB under it (measured on the builds before the closing was kept out of a note's first 0.06 s). The
+Salamander needs neither: as recorded, its softest strength carries hiss 75 dB and rumble 32 dB under the note's early
+level at the median take, and the hiss lies 80 dB under a soft pedalled passage. The rumble, 20 to 60 Hz, lies 31 dB
+under that passage; with the loudest notes at 80 dB(A) it stays 16 dB under the threshold of hearing beneath one ringing
+note (8 at the least; measured here against the threshold ISO 226 gives), and ten notes under one pedal add 10. A high-pass
+on the part takes it out where it eats headroom. For quiet, exposed piano choose the Salamander, or the Osiris for a closer
+and darker sound ([piano-and-chamber.md](piano-and-chamber.md), Instruments).
 
 A count of every decaying, unlooped take of the banks (the 6 to 16 kHz level over the later part of the take, against
 the 0.35 of a 16-bit step that dither alone leaves) then found hiss under the ringing notes of thirty-one more

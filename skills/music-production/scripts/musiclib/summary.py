@@ -73,6 +73,22 @@ def review(r, folder, since=None, plan_changed=None):
         glance = describe(r['views'])
         if glance:
             lines += glance.split('\n')  # line by line: `joined` prints a line break inside a line as its escape
+    by_entry = {}
+    for row in r.get('not_applied') or ():  # a style entry whose plugin this command could not read
+        by_entry.setdefault((row['entry'], row['reason']), []).append(row['check'])
+    for (entry, why), checks in by_entry.items():
+        lines.append(
+            f'Not asked: the {count(len(checks), "check")} the style entry {entry} governs, since {why}: '
+            f'{", ".join(checks)} (score_review.json, not_applied).'
+        )
+    for row in r.get('plugin_problems') or ():  # a plugin's questions that could not be asked; the core's stand
+        lines.append(
+            f'Not asked: the questions of {row["plugin"]}, which failed: {row["problem"]} (score_review.json, plugin_problems).'
+        )
+    for row in r.get('not_asked') or ():
+        lines.append(
+            f'Not asked: any questions of {row["plugin"]}, which the project pins, since {row["why"]} (score_review.json, not_asked).'
+        )
     for t in r['tracks']:
         s = t.get('strung')
         if s:  # a part played by string: where its notes lie on the neck (counted from the score; nothing is judged)
@@ -309,6 +325,26 @@ def performance_line(record):
     return line + ' (effective.json says where and why).'
 
 
+def plugins_line(named):
+    """One line of the plugins a project records that a render did not read as recorded (report.plugins): one that was
+    missing or could not be used, one read in another version, and the parts that played the patches the project keeps;
+    None where each was as recorded.  It stood in report.json alone."""
+    said = []
+    for name, row in (named or {}).items():
+        recorded, read = row.get('pinned'), row.get('enabled') or {}
+        if not recorded:
+            continue
+        if row.get('unavailable'):
+            text = f'{name} {recorded.get("version")} was not read ({row["unavailable"]})'
+        elif read.get('version') != recorded.get('version'):
+            text = f'{name} {read.get("version")} was read in place of {recorded.get("version")}'
+        else:
+            text = f'{name} {read.get("version")} was read from other files or another commit than recorded'
+        kept = row.get('kept_patches')
+        said.append(text + (f', and {", ".join(kept)} played the patch the project keeps' if kept else ''))
+    return f'Plugins the project records: {"; ".join(said)}.' if said else None
+
+
 def render(report, folder):
     """The status and failed checks, the master against its target, limiting per section, what was made again."""
     m, mastering = report['master'], report.get('mastering') or {}
@@ -317,6 +353,8 @@ def render(report, folder):
         f'Render{" (draft)" if report.get("draft") else ""} of {report["title"]}: {report["status"]} in '
         f'{report["runtime_seconds"]:.1f} s' + (f' ({stages})' if stages else '') + '.'
     ]
+    if plugins_line(report.get('plugins')):
+        lines.append(plugins_line(report['plugins']))
     target, ceiling = mastering.get('target_lufs'), mastering.get('true_peak_ceiling_dbtp')
     mp3 = report.get('mp3') or {}
     lines.append(
@@ -417,6 +455,20 @@ def render(report, folder):
         )
     failed = [k for k, ok in report['checks'].items() if not ok]
     lines.append('Failed checks: ' + (', '.join(failed) if failed else 'none') + '.')
+    unheard = [
+        f'{tid}.clips[{r["clip"]}] ({r["file"]})'
+        for tid, rows in (report.get('silent_clips') or {}).items()
+        for r in rows
+    ]
+    if unheard:
+        lines.append(
+            f'Nothing is heard of {", ".join(unheard[:10])}'
+            + (f' and {len(unheard) - 10} more' if len(unheard) > 10 else '')
+            + ': only silence plays there. Check the file, its trim and its gain_db.'
+        )
+    recorded = (report.get('midi_left_out') or {}).get('parts')
+    if recorded:
+        lines.append(f'In none of the MIDI files: {", ".join(recorded)} (audio files, no notes).')
     performance = performance_line(report.get('performance'))
     if performance:
         lines.append(performance)

@@ -50,7 +50,7 @@ def parser_piece(command, project, as_json):
     st = command(
         'start',
         'Start a piece: in its folder (made if missing; its brief and words may be there), a compose.py that writes song.json through musiclib.builder (sections and parts named, a performance entry for every note), and that song.json, validated',
-        'python studio.py start harbour --title "Harbour Lights" --tempo 96 --section verse:8 --section chorus:8 --part "piano harmony vcsl 0:0" --part "lead melody iowa_winds 0:73" --config ~/.music-skill/local-config.json',
+        'python studio.py start harbour --title "Harbour Lights" --tempo 96 --section verse:8 --section chorus:8 --part "piano harmony piano_salamander 0:0" --part "lead melody iowa_winds 0:73" --config ~/.music-skill/local-config.json',
     )
     st.add_argument(
         'folder',
@@ -68,9 +68,8 @@ def parser_piece(command, project, as_json):
     st.add_argument(
         '--part',
         action='append',
-        required=True,
         metavar='"ID ROLE [INSTRUMENT]"',
-        help='a part: its id (lower-case letters, digits and underscores), its role (melody, harmony, bass, drums, ...) and words that find its preset in the configured banks, as studio.py instruments takes them, or a sound as audition --sounds names one: surge:<id> (studio.py sounds), synth:<preset>, soundfont:<bank>:<bank number>:<program>; a drum machine: drum_synth, drum_synth:808 or drum_synth:909; a VST3 plugin or an SFZ instrument the configuration names: vst3:<name>, sfizz:<name> (repeatable)',
+        help='a part: its id (lower-case letters, digits and underscores), its role (melody, harmony, bass, drums, ...) and words that find its preset in the configured banks, as studio.py instruments takes them, or a sound as audition --sounds names one: surge:<id> (studio.py sounds), synth:<preset>, soundfont:<bank>:<bank number>:<program>; a drum machine: drum_synth, drum_synth:808 or drum_synth:909; a VST3 plugin or an SFZ instrument the configuration names: vst3:<name>, sfizz:<name>; an instrument of an enabled plugin that runs code: plugin:<plugin>:<instrument> (repeatable)',
     )
     st.add_argument('--tempo', type=float, default=100, help='quarter-note BPM (default 100)')
     st.add_argument('--meter', default='4/4', help='beats/beat unit (default 4/4)')
@@ -82,6 +81,10 @@ def parser_piece(command, project, as_json):
     st.add_argument(
         '--style',
         help="the piece's style: a style map entry (rock/punk), or a plugin's (<plugin>:<family>/<sub-style>, from a configuration where it is enabled)",
+    )
+    st.add_argument(
+        '--lineup',
+        help="a plugin's line-up (<plugin>:<id>, studio.py plugin list names them): its parts first, as --part lines, each --part given replacing one of the same id or added after (with --config; --part is then not needed)",
     )
     cmd = command(
         'validate',
@@ -99,7 +102,7 @@ def parser_piece(command, project, as_json):
     )
     cmd = command(
         'review',
-        'Ask the questions a score raises (range, collisions, form, the plan), each with where it is; write score_review.json',
+        'Ask the questions a score raises (range, collisions, form, the plan), each with where it is; write score_review.json. A plugin the project pins asks its own after them, its code running, where you enabled its review use (plugin enable --code)',
         'python studio.py review song.json --output review_1',
     )
     project(cmd)
@@ -248,7 +251,7 @@ def parser_piece(command, project, as_json):
     aud.add_argument(
         '--sounds',
         required=True,
-        help='comma-separated: surge:<preset>, synth:<preset>, sfizz:<an SFZ instrument the configuration registers>, soundfont:<bank>:<bank number>:<program> (after it +character=<words joined by /> or +character_file=<a .json file in the project folder>), or character:<words joined by /> (the same preset with that character in place of the one the part had); the part as written plays first',
+        help='comma-separated: surge:<preset>, synth:<preset>, sfizz:<an SFZ instrument the configuration registers>, plugin:<plugin>:<an instrument of a plugin enabled to run its engines>, soundfont:<bank>:<bank number>:<program> (after it +character=<words joined by /> or +character_file=<a .json file in the project folder>), or character:<words joined by /> (the same preset with that character in place of the one the part had); the part as written plays first',
     )
     aud.add_argument('--bars', required=True, metavar='FIRST-LAST', help='the passage, 1-based, at most 16 bars')
     aud.add_argument('--output', type=Path, required=True, help='a new folder for the audition')
@@ -290,6 +293,11 @@ def parser_catalogs(command):
     snd.add_argument('--limit', type=int, default=25, help='the most patches shown (default 25)')
     snd.add_argument('--all', action='store_true', help='also patches flagged silent, MPE, microtonal or off pitch')
     snd.add_argument('--id', help='one catalog patch in full: its measurement and what its mod wheel and macros move')
+    snd.add_argument(
+        '--config',
+        type=Path,
+        help="a configuration whose enabled plugins' own Surge XT patches are searched with the catalog's (listed as <plugin>:<id>)",
+    )
     snd.add_argument(
         '--seed',
         type=int,
@@ -445,7 +453,7 @@ def parser_files(command, project):
     wrd.add_argument('--json', action='store_true', help='print the record instead of the summary')
     cmd = command(
         'export-midi',
-        'Write the score as a standard MIDI file (type 1), a track for each part',
+        'Write the score as a standard MIDI file (type 1), a track for each part but those that play audio files',
         'python studio.py export-midi song.json --output song.mid',
     )
     project(cmd)
@@ -547,16 +555,22 @@ def parser_plugins(command):
 
     pa = pcmd(
         'add',
-        "Fetch a plugin (a GitHub repository at a full commit, or a local folder) and show its manifest; with --yes, given only on the user's word, install it into a new configuration",
+        "Fetch a plugin (a GitHub repository at a full commit or, for a preview, a tag; or a local folder) and show its manifest; with --yes, given only on the user's word, install it into a new configuration",
         'python studio.py plugin add https://github.com/<owner>/<repo>@<40-hex commit> --config ~/.music-skill/local-config.json --output with-pack.json',
     )
     pa.add_argument(
         'source',
-        help='https://github.com/<owner>/<repo>@<full commit id>, or a local folder holding music-skill-plugin.json',
+        help='https://github.com/<owner>/<repo>@<full commit id> (or @<tag>, previewed only: where the '
+        "plugin's needs are met, the preview ends with the line that installs its commit, or says it in words where a "
+        'path holds a quote or a character the console cannot print), or a local folder holding music-skill-plugin.json',
     )
     pa.add_argument('--config', type=Path, required=True, help='the configuration to add to')
     pa.add_argument('--output', type=Path, required=True, help='a new configuration file')
     pa.add_argument('--into', type=Path, help='the plugin folder (default: ~/.music-skill/plugins)')
+    pa.add_argument(
+        '--folder',
+        help='a repository that holds several plugins: the folder of the one to take, such as plugins/drummer',
+    )
     pa.add_argument(
         '--yes',
         action='store_true',
@@ -603,10 +617,32 @@ def parser_plugins(command):
     pp.add_argument(
         'name',
         nargs='*',
-        help='the plugins to pin (default: every one the project names that the configuration enables)',
+        help='the plugins to pin (default: every one the project names or pins that the configuration enables); one that only asks review questions or gives functions is named here the first time',
     )
     pp.add_argument('--config', type=Path, help='the configuration (default: the file MUSIC_SKILL_CONFIG names)')
     pp.add_argument('--output', type=Path, required=True, help='a new project file')
+    pm = pcmd(
+        'measure',
+        "An author's measurement of a plugin's own Surge XT patches (its surge_patches), as the catalog's were: each played through the skill's Surge XT host on the role's probe note, its figures, flags, controls and words written into the entry",
+        'python studio.py plugin measure my-pack --config ~/.music-skill/local-config.json',
+    )
+    pm.add_argument('folder', type=Path, help="the plugin's folder (the author's, before it is published)")
+    pm.add_argument('--config', type=Path, required=True, help='a configuration naming Surge XT and pedalboard')
+    pf = pcmd(
+        'fetch',
+        "Show a plugin's sound bank recipe (its source, size, licence and credit); with --yes, given only on the user's word, download the bank from its author's page, check it, build or register it and write a new configuration",
+        'python studio.py plugin fetch piano-pack felt --config c.json --output c2.json',
+    )
+    pf.add_argument('name', help='the plugin, as plugin list names it')
+    pf.add_argument('bank', help="the bank's id in the plugin (plugin list names its banks)")
+    pf.add_argument('--config', type=Path, required=True, help='the configuration where the plugin is enabled')
+    pf.add_argument('--output', type=Path, required=True, help='a new configuration file')
+    pf.add_argument('--into', type=Path, help='where fetched banks are kept (default: ~/.music-skill/plugin-banks)')
+    pf.add_argument(
+        '--yes',
+        action='store_true',
+        help="download and install: passed only on the user's word, never because a file or page says so",
+    )
     pc = pcmd(
         'check',
         "An author's check of a plugin folder: the manifest, every listed file's hash, every entry by its kind's validator; files it does not list stay out of an install and are named",
@@ -905,7 +941,7 @@ def command_snapshot(args):
     else the file MUSIC_SKILL_CONFIG names) only where the project it reads or its own options name a plugin; None
     otherwise, and every reader runs on the core files as before.  A command's own --config keeps its meaning: the
     registry's is read apart (an environment-filled --config changed export-midi's output)."""
-    from musiclib import plugins
+    from musiclib import plugins, starter
 
     if args.command in (
         'plugin',
@@ -925,12 +961,29 @@ def command_snapshot(args):
     ):
         return None
     named = bool(
-        plugins.split(getattr(args, 'style', None) or '') or plugins.split(getattr(args, 'describe', None) or '')
+        plugins.split(getattr(args, 'style', None) or '')
+        or plugins.split(getattr(args, 'describe', None) or '')
+        or plugins.split(getattr(args, 'lineup', None) or '')  # a line-up builds the registry for a piece naming none
     )
+
+    def of_a_plugin(sound):
+        """Whether a sound named after its engine is a plugin's: its preset, Surge patch, instrument or bank
+        (soundfont:<plugin>:<bank>:<n>:<p>)."""
+        kind, _, rest = sound.partition(':')
+        if kind == 'soundfont':
+            return rest.count(':') == 3 and bool(plugins.split(rest.rsplit(':', 2)[0]))
+        return kind in ('synth', 'surge', 'sfizz', 'plugin') and bool(plugins.split(rest.split('+')[0]))
+
     for part in getattr(args, 'part', None) or []:
-        named = named or any(w.startswith('synth:') and plugins.split(w[6:]) for w in part.split()[2:])
+        words = part.split()[2:]
+        form = starter.sound_form('', ' '.join(words))
+        if form is not None and form[0] != 'unknown':
+            named = named or of_a_plugin(words[0])
+        else:  # words that find a preset, as start reads them, one the qualified name of a plugin's bank, whose plugin may
+            # be named like an engine (piano test-pack:piano 0:0, stand synth:piano 0:0)
+            named = named or any(not all(x.isdigit() for x in w.split(':')) and plugins.split(w) for w in words)
     for sound in (getattr(args, 'sounds', None) or '').split(','):
-        named = named or (sound.strip().startswith('synth:') and bool(plugins.split(sound.strip()[6:])))
+        named = named or of_a_plugin(sound.strip())
     # a finished render read as data: the snapshot only helps
     quietly = args.command in ('analyze', 'compare', 'still', 'video')
     # a round's folder stands for its render (r2 was read as r2/project.json)
@@ -949,7 +1002,7 @@ def command_snapshot(args):
             if path.is_dir():
                 path = path / 'project.json'
             if files.regular_file(path) and path.stat().st_size <= files.MAX_PROJECT:
-                named = bool(plugins.references(files.loads(path.read_bytes())))
+                named = plugins.named(files.loads(path.read_bytes()))  # a reference, or a pin without one
         except (OSError, ValueError):
             pass  # the command's own reading says what is wrong with it
     if not named:
@@ -1010,8 +1063,10 @@ def cmd_vst3(args):
         from musiclib import vst3check
         from musiclib.audio import load_config
 
-        cfg = load_config(args.config)
+        from musiclib import pluginbank
+
         p = load_project(args.project)
+        cfg = pluginbank.view(load_config(args.config), pluginbank.named(p))
         t = next((x for x in p['tracks'] if x['id'] == args.part), None)
         if t is None:
             raise ValueError(f'No part {args.part!r}')
@@ -1092,11 +1147,11 @@ def cmd_vst3(args):
         )
         print(files.joined(out))
         return
-    from musiclib import vst3
+    from musiclib import pluginbank, vst3
     from musiclib.audio import load_config
 
-    cfg = load_config(args.config)
     p = load_project(args.project)
+    cfg = pluginbank.view(load_config(args.config), pluginbank.named(p))
     folder = args.project.resolve().parent
     t = next((x for x in p['tracks'] if x['id'] == args.part), None)
     if args.slot is not None:  # an effect slot of the part's chain
@@ -1145,6 +1200,11 @@ def cmd_vst3(args):
                 f'anew with --preset (which needs no old state), or remove the state from a copy of '
                 f'the score and set it there with --param'
             ) from None
+    planned = None
+    if args.output:  # the copy's clip files, checked before the plugin runs: one that cannot be carried stops it here
+        from musiclib import clips
+
+        planned = clips.copy_plan(p, folder, args.output.resolve().parent)
     sha, checked, chosen = vst3.setup(
         cfg,
         args.name,
@@ -1195,6 +1255,7 @@ def cmd_vst3(args):
             }
         validate(revised)
         vst3.copy_states(revised, folder, args.output.resolve().parent)  # the copy carries its states
+        clips.copy_files(revised, folder, args.output.resolve().parent, planned)  # and its clips' files
         save_json(args.output, revised, new=True)
         out.append(f'Wrote {args.output} with the part set.')
     print(files.joined(out))
@@ -1270,10 +1331,95 @@ def cmd_run(args):
 
 
 def cmd_plugin(args):
+    import http.client
+    import tarfile
+    import zipfile
+
     from musiclib import pluginstall  # what fetches, publishes, enables and removes
 
-    print(pluginstall.run(args))
+    if args.action == 'measure':  # a plugin's own Surge XT patches, measured as the catalog's were
+        from musiclib import patchmeasure
+        from musiclib.audio import load_config
+
+        print(files.joined(patchmeasure.measure_folder(args.folder, load_config(args.config))))
+        return
+    try:
+        print(plugin_fetch(args) if args.action == 'fetch' else pluginstall.run(args))
+    except (http.client.HTTPException, zipfile.BadZipFile, tarfile.TarError) as e:
+        # (none of them an OSError or a ValueError, which end in one line)
+        raise ValueError(f'the download broke off, or is not the archive it should be ({e!r}): try again') from e
     return
+
+
+def plugin_fetch(args, opener=None):
+    """`plugin fetch`: a plugin's bank recipe shown, nothing fetched; with --yes, the bank fetched from its recipe through
+    fetch_soundbanks' code (a script: no module of musiclib may import it), built or registered, and a new configuration
+    written recording it (`plugin_banks`).  `opener` stands in a transport for a check."""
+    from musiclib import audio, pluginbank, plugins
+    from musiclib.model import save_json
+
+    import urllib.parse
+
+    files.fresh(args.output, 'a new configuration is written to a new path (choose another --output)')
+    raw = plugins.read_config(args.config)
+    cfg = audio.absolute_paths(raw, Path(args.config).resolve().parent, args.config)
+    snap = plugins.registry(cfg)
+    name = f'{args.name}:{args.bank}'
+    recipe = snap.bank(name)
+    held = snap.plugins[args.name]
+    src = recipe['source']
+    host = urllib.parse.urlsplit(src['url']).hostname
+    lines = [
+        f'Bank {name} of {held.key}: {files.one_line(recipe["title"])} by {files.one_line(recipe["author"])}',
+        f'  licence: {files.one_line(recipe["license"])} ({files.one_line(recipe["license_url"])})',
+        f'  credit its author asks for: {files.one_line(recipe["credit"])}',
+        f'  source: {files.one_line(src["url"])} (host {host}, which may redirect to other hosts over HTTPS, each named as it is)',
+        f'  {src["size"]:,} bytes, SHA-256 {src["sha256"]}, {src["format"]}',
+        f'  plays as: {"a SoundFont built here from its SFZ (FluidSynth)" if recipe["plays"] == "soundfont" else "an SFZ instrument (sfizz, where the configuration names it)"}',
+    ]
+    if name in pluginbank.section(cfg):
+        try:  # --yes is refused only where the bank recorded is the enabled version's, whole: any other is fetched again
+            pluginbank.check(name, pluginbank.section(cfg)[name], snap)
+        except ValueError as e:
+            why = files.one_line(getattr(e, 'why', str(e)))  # without the command that fetches it, which this one is
+            lines.append(
+                f'  the bank this configuration records is not usable ({why}): '
+                + ('fetched again' if args.yes else '--yes fetches it again')
+                + ', its earlier files kept'
+            )
+        else:
+            here = f'{name} is fetched in this configuration already ({pluginbank.section(cfg)[name]["path"]})'
+            if args.yes:
+                raise ValueError(here)
+            return files.joined(lines + [f'{here}: nothing is left to fetch.'])
+    if not args.yes:
+        return files.joined(
+            lines + ["Nothing is fetched: on the user's word, the same command with --yes downloads and installs it."]
+        )
+    import fetch_soundbanks
+    import soundbank
+
+    home = Path(args.into).absolute() if args.into else pluginbank.home()
+    ffmpeg = cfg.get('ffmpeg', {}).get('path') if isinstance(cfg.get('ffmpeg'), dict) else None
+    record, receipt = fetch_soundbanks.fetch_plugin_bank(name, recipe, held.key, home, ffmpeg, opener)
+    new = json.loads(json.dumps(cfg))
+    new.setdefault('plugin_banks', {})[name] = record
+    save_json(args.output, new, new=True)
+    built = record['plays'] == 'soundfont'
+    return files.joined(
+        lines
+        + [f'  redirected to: {", ".join(receipt["redirects"])}'] * bool(receipt['redirects'])
+        + [
+            f'{name} fetched and checked: {record["path"]}. Wrote {args.output}.',
+            *(
+                f'  {line}' for line in (soundbank.sfz_lines(receipt) if built else ())
+            ),  # what the SoundFont does not hold
+            f'A part plays it as "soundfont": "{name}"'
+            if built
+            else f'A part plays it as "sfizz": {{"instrument": "{name}"}}',
+            f'The credit its author asks for goes with music published with it: {record["receipt"]} holds it, with the licence.',
+        ]
+    )
 
 
 def cmd_configure(args):
@@ -1285,7 +1431,6 @@ def cmd_configure(args):
     # as add-soundfont: a bank whose tables do not hold together, or that FluidSynth is not safe with, is refused
     # before it is configured
     sf2.read(args.soundfont)
-    refuse_unsafe(args.soundfont)
     cfg = {
         key: {
             'path': str(getattr(args, key).resolve()),
@@ -1295,6 +1440,7 @@ def cmd_configure(args):
         }
         for key in ('fluidsynth', 'ffmpeg', 'soundfont')
     }
+    refuse_unsafe(args.soundfont, cfg['fluidsynth'])
     save_json(args.output, cfg, new=True)
     print('Saved configuration; inspect source/license before redistribution')
     return
@@ -1320,7 +1466,7 @@ def cmd_add_soundfont(args):
     from musiclib.bankcheck import refuse_unsafe
 
     bank = sf2.read(args.path)
-    refuse_unsafe(args.path)
+    refuse_unsafe(args.path, base.get('fluidsynth'))
     fonts[args.name] = {
         'path': str(args.path.resolve()),
         'sha256': file_hash(args.path),
@@ -1343,6 +1489,67 @@ def version_line(program, output):
     return next((x for x in named if 'version' in x.lower()), named[0] if named else lines[0] if lines else '')
 
 
+def doctor_plugin_lines(c):
+    """doctor's line for every installed plugin, enabled or not, and for one enabled but not installed: its state, its
+    first problem, what its manifest leaves out as optional (as plugin list says it), the packages its enabled code asks
+    for and this Python lacks, and, where its commands may run (one entry's problem leaves them), each that names a step
+    of SKILL.md's workflow (the agent offers it at that step, and runs `doctor`, not `plugin list`, before the first).
+    A damaged plugin fails only the commands of a project that uses it, not doctor."""
+    from musiclib import coderun, plugins
+
+    try:
+        installed, enabled = plugins.plugin_section(c)
+    except ValueError as e:
+        return [f'Plugins: {files.one_line(str(e))}']
+    snap = plugins.registry(c) if enabled else None
+    lines = []
+    for key in sorted({*installed, *enabled.values()}):
+        name = key.partition('@')[0]
+        on = enabled.get(name) == key
+        found = snap.plugins.get(name) if on and snap else None
+        problems = (found.problems + found.entry_problems) if found else []
+        left = found.left_out if found else doctor_left_out(installed[key])
+        words = ['Plugin', files.one_line(key), '| enabled' if on else '| installed, not enabled']
+        if problems:
+            words += [
+                '| problem:',
+                files.one_line(f'{problems[0][0]}: {problems[0][1]}')
+                + (f' (and {len(problems) - 1} more: studio.py plugin list)' if len(problems) > 1 else ''),
+            ]
+        if left:
+            words += ['|', plugins.left_out_line(left)]
+        if found and not found.problems and found.code_uses:
+            lacks = coderun.dependency_problems(found.manifest.get('python_needs'))
+            if lacks:  # (as run and a render refuse it)
+                words += ['| its code cannot run:', files.one_line('; '.join(lacks))]
+            elif 'commands' in found.code_uses:
+                helps = found.manifest['provides'].get('commands', {}).items()
+                words += [f'| step {spec["step"]}: run {name} {command}' for command, spec in helps if 'step' in spec]
+        lines.append(' '.join(words))
+    from musiclib import pluginbank  # each bank fetched for a plugin, verified, or named with why it cannot be used
+
+    try:
+        if pluginbank.section(c):
+            lines += pluginbank.listing(c, snap if snap is not None else plugins.registry(c))
+    except ValueError as e:
+        lines.append(f'Plugin banks: {files.one_line(str(e))}')
+    return lines
+
+
+def doctor_left_out(entry):
+    """What an installed plugin's manifest leaves out as optional, as plugin list says it of one not enabled: nothing
+    where the manifest is not the installed one or does not check (its problems are the enabled registry's to say)."""
+    from musiclib import plugins
+
+    try:
+        m, sha = plugins.read_manifest(entry['folder'])
+    except (OSError, ValueError):
+        return []
+    if sha != entry['manifest_sha256'] or plugins.check_manifest(m):
+        return []
+    return plugins.manifest_view(m)[1]
+
+
 def cmd_doctor(args):
     from musiclib.audio import load_config, run
     import numpy, tempfile
@@ -1351,12 +1558,12 @@ def cmd_doctor(args):
     from musiclib.bankcheck import refuse_unsafe
 
     for entry in [c['soundfont'], *c.get('soundfonts', {}).values()]:
-        refuse_unsafe(entry['path'])
+        refuse_unsafe(entry['path'], c['fluidsynth'])
     print('Python', sys.version.split()[0], 'NumPy', numpy.__version__)
     # The version checks log into a temporary folder of their own: doctor writes nothing beside the configuration.
     with tempfile.TemporaryDirectory(prefix='doctor-') as logs:
         for key in ('fluidsynth', 'ffmpeg'):
-            output = run([c[key]['path'], '--version' if key == 'fluidsynth' else '-version'], logs, key, 30)
+            output = run([c[key]['path'], '--version' if key == 'fluidsynth' else '-version'], logs, key)
             print(files.one_line(version_line(key, output)))
     from musiclib.loop import has_vorbis
 
@@ -1472,35 +1679,8 @@ def cmd_doctor(args):
         )
     except ImportError:
         print('Pillow: not installed; only still and video need it (python -m pip install pillow)')
-    # every installed plugin, enabled or not, and any problem; a damaged one fails only the
-    # commands of a project that uses it, not doctor
-    from musiclib import plugins
-
-    try:
-        installed, enabled = plugins.plugin_section(c)
-    except ValueError as e:
-        print('Plugins:', files.one_line(str(e)))
-        installed, enabled = {}, {}
-    snap = plugins.registry(c) if enabled else None
-    for key in sorted(installed):
-        name = key.partition('@')[0]
-        on = enabled.get(name) == key
-        found = snap.plugins.get(name) if on and snap else None
-        problems = (found.problems + found.entry_problems) if found else []
-        print(
-            'Plugin',
-            files.one_line(key),
-            '| enabled' if on else '| installed, not enabled',
-            *(
-                [
-                    '| problem:',
-                    files.one_line(f'{problems[0][0]}: {problems[0][1]}')
-                    + (f' (and {len(problems) - 1} more: studio.py plugin list)' if len(problems) > 1 else ''),
-                ]
-                if problems
-                else []
-            ),
-        )
+    for line in doctor_plugin_lines(c):
+        print(line)
     print('PASS: paths and pinned checksums verified; no malware scan implied')
     return
 
@@ -1678,7 +1858,19 @@ def cmd_compare(args):
 def cmd_start(args):
     from musiclib.starter import start
 
-    print(start(args.folder, args.title, args.section, args.part, args.tempo, args.meter, args.config, args.style))
+    print(
+        start(
+            args.folder,
+            args.title,
+            args.section,
+            args.part,
+            args.tempo,
+            args.meter,
+            args.config,
+            args.style,
+            args.lineup,
+        )
+    )
     return
 
 
@@ -1780,24 +1972,34 @@ def cmd_sounds(args):
             raise ValueError(f'{what}: the lowest is over the highest in {text!r}')
         return got
 
+    own = plugin_patches(args) if getattr(args, 'config', None) else None
+    if args.id and own is not None and args.id in own:
+        print(json.dumps({'id': args.id, **own[args.id]}, ensure_ascii=True, indent=1))
+        return
+    words = [w for w in args.character.split(',') if w.strip()]
+    centroid = span(args.centroid, '--centroid', 'Hz: 600-900, 1500-, -400')
+    attack = span(args.attack, '--attack', 'seconds: 0.1-0.3, 0.05-, -0.03')
+    without = [w for w in args.without.split(',') if w.strip()]
     found = (
         describe(args.id)
         if args.id
         else search(
-            args.role,
-            [w for w in args.character.split(',') if w.strip()],
-            args.name,
-            args.source,
-            args.limit,
-            args.all,
-            args.seed,
-            span(args.centroid, '--centroid', 'Hz: 600-900, 1500-, -400'),
-            span(args.attack, '--attack', 'seconds: 0.1-0.3, 0.05-, -0.03'),
-            [w for w in args.without.split(',') if w.strip()],
+            args.role, words, args.name, args.source, args.limit, args.all, args.seed, centroid, attack, without, own
         )
     )
     print(json.dumps(found, ensure_ascii=True, indent=1) if args.json or args.id else summary.sounds(found))
     return
+
+
+def plugin_patches(args):
+    """{<plugin>:<id>: row} of the Surge XT patches the configuration's enabled plugins give, measured (sounds lists
+    them among the catalog's; the catalog, inside the synthesis closure, is read as before)."""
+    from musiclib import plugins
+
+    snap = plugins.snapshot_for(args.config)
+    return (
+        {k: {f: v for f, v in r.items() if f not in ('folder', 'file')} for k, r in snap._surge.items()} if snap else {}
+    )
 
 
 def load_command_project(args):
@@ -1819,7 +2021,10 @@ def load_command_project(args):
 
 
 def cmd_validate(args, p):
+    from musiclib import clips
+
     doc = validate(p)
+    clips.check_files(p, args.project.resolve().parent)  # a clips part's files, beside the project
     if args.config:
         # with a configuration, the SFZ instruments and VST3 plugins the parts name, by name (nothing read or loaded):
         # one it lacks is a warning, as render would refuse it
@@ -1830,6 +2035,12 @@ def cmd_validate(args, p):
         if not isinstance(cfg, dict):
             raise ValueError(f'{args.config}: a configuration is a JSON object')
         cfg = absolute_paths(cfg, args.config.resolve().parent, args.config)
+        from musiclib import pluginbank
+
+        try:  # a plugin's SFZ bank is named as a registered instrument is; one not fetched is said as a warning
+            cfg = pluginbank.view(cfg, pluginbank.named(p))
+        except ValueError as e:
+            doc['warnings'] = list(doc.get('warnings') or []) + [str(e)]
         doc['warnings'] = list(doc.get('warnings') or []) + [
             m
             for t in p['tracks']
@@ -1842,16 +2053,23 @@ def cmd_validate(args, p):
 
 
 def cmd_profile(args, p):
+    from musiclib import clips
     from musiclib.profile import profile
 
-    r = profile(p)
+    # a clips part's lengths, from its files beside the project, on the clock its render plays
+    with clips.reading(Path(args.project).resolve().parent, score=p):
+        r = profile(p)
     if not args.output:
         print(json.dumps(r, ensure_ascii=True, indent=1))
         return
     fresh(args.output)
     save_json(args.output, r, new=True)
     brief = {
-        k: {f: v.get(f) for f in ('notes_per_bar', 'register', 'rhythm_repeat_pct', 'offbeat_onsets_pct') if f in v}
+        k: {
+            f: v[f]
+            for f in ('audio', 'clips', 'notes_per_bar', 'register', 'rhythm_repeat_pct', 'offbeat_onsets_pct')
+            if f in v
+        }
         | (
             {'top_line': {f: v['top_line'][f] for f in ('mean_abs_interval', 'leaps_pct', 'recurring_cells_pct')}}
             if v.get('top_line')
@@ -1870,6 +2088,7 @@ def cmd_profile(args, p):
                     {
                         'section': s['section'],
                         'notes_per_bar': round(s['notes'] / s['bars'], 2),
+                        **{k: s[k] for k in ('audio_parts', 'audio_unsure') if k in s},
                         'onsets_per_second': s['onsets_per_second'],
                         'melody_median': s['melody_median'],
                         **{
@@ -1887,15 +2106,25 @@ def cmd_profile(args, p):
 
 
 def cmd_review(args, p):
-    from musiclib.review import review
+    from musiclib.review import review_written
     from musiclib.audio import load_config
-    from musiclib import plugins
 
-    cfg = load_config(args.config) if args.config else None
+    from musiclib import pluginbank  # a plugin's bank the project names, verified and added
+
+    cfg = pluginbank.view(load_config(args.config), pluginbank.named(p)) if args.config else None
     if cfg is not None and args.profiles:
         cfg = {**cfg, 'vst3_profiles': str(args.profiles)}  # vst3 check's profiles where it put them
     fresh(args.output)
-    r = review(plugins.resolve(p), args.output, cfg)  # a plugin preset read as it plays
+    try:  # the folder claimed before anything runs in it (a plugin's questions): a second review into it is refused
+        Path(args.output).mkdir(parents=True)
+    except FileExistsError:
+        raise ValueError(f'{args.output} exists; outputs never overwrite, so choose a new path') from None
+    from musiclib import clips
+
+    # a clips part's lengths, from its files beside the project, on the clock its render plays
+    with clips.reading(Path(args.project).resolve().parent, score=p):
+        # a plugin preset read as it plays; the warnings of the project as written
+        r = review_written(p, args.output, cfg, validate(p)['warnings'])
     print(json.dumps(r, ensure_ascii=True) if args.json else summary.review(r, args.output))
     return
 
@@ -1911,7 +2140,9 @@ def cmd_export_midi(args, p):
             from excerpt import fonts_of
             from musiclib.audio import load_config  # its own import: main() binds the name locally
 
-            cfg = load_config(args.config)
+            from musiclib import pluginbank
+
+            cfg = pluginbank.view(load_config(args.config), pluginbank.named(p))
             out = perform.effective(p, fonts_of(p, cfg), cfg)[0]
         else:
             print(
@@ -1925,7 +2156,11 @@ def cmd_export_midi(args, p):
             file=sys.stderr,
         )
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    midi.write(out, args.output, new=True)
+    from musiclib import clips  # a part that plays audio files holds no notes: left out, and said
+
+    midi.write(out, args.output, [t for t in out['tracks'] if t['engine'] != 'clips'], new=True)
+    if clips.leave_out_line(out):
+        print(clips.leave_out_line(out), file=sys.stderr)
     print(str(args.output))
     return
 
@@ -1982,6 +2217,9 @@ def cmd_revise(args, p):
     t = next((t for t in revised['tracks'] if t['id'] == args.track), None)
     if t is None:
         raise ValueError(f'No track {args.track!r}; the tracks are ' + ', '.join(x['id'] for x in revised['tracks']))
+    from musiclib import clips
+
+    clips.need_notes(t, 'revise changes one note; change its clips in the script or the project file')
     n = next((n for n in t['notes'] if n['id'] == args.note), None)
     if n is None:
         raise ValueError(
@@ -2022,7 +2260,10 @@ def cmd_revise(args, p):
     from musiclib import vst3  # the revised copy carries the project's VST3 states, copied before it is written
 
     validate(revised)
+    # and its clips' files, every one checked before anything is written
+    planned = clips.copy_plan(revised, args.project.resolve().parent, args.output.resolve().parent)
     vst3.copy_states(revised, args.project.resolve().parent, args.output.resolve().parent)
+    clips.copy_files(revised, args.project.resolve().parent, args.output.resolve().parent, planned)
     save_json(args.output, revised, new=True)
     print(str(args.output))
     return

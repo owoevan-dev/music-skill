@@ -15,6 +15,7 @@ installs no package).
 What the program writes goes to log.txt whole as it comes and to the terminal line by line, marked as the plugin's; `run
 <plugin> <command> --help` prints the command's options from the manifest and runs nothing."""
 
+import contextlib
 import importlib.metadata
 import os
 import re
@@ -37,19 +38,28 @@ COMMAND = re.compile(r'[a-z][a-z0-9-]{0,39}')
 OPTION = re.compile(r'--[a-z][a-z0-9-]{0,39}')
 
 
-def command_problems(commands):
+def command_problems(commands, hint=''):
     """What is wrong with a manifest's `provides.commands`: {"<name>": {"help": text, "reads_render": bool,
-    "reads_project": bool, "args": [{"name": "--<option>", "type": "text"|"number"|"flag", "help": text}]}}."""
+    "reads_project": bool, "args": [{"name": "--<option>", "type": "text"|"number"|"flag", "help": text}], "step": one
+    of plugins.STEPS}}.  `hint` follows the message of a key this skill does not know (the skill the plugin needs, where
+    it says)."""
     if not isinstance(commands, dict) or not commands:
-        return ['provides.commands maps a command name to {"help", "reads_render", "reads_project", "args"}']
+        return ['provides.commands maps a command name to {"help", "reads_render", "reads_project", "args", "step"}']
     bad = []
     for name, spec in commands.items():
         if not COMMAND.fullmatch(str(name)):
             bad.append(f'provides.commands: {name!r} is lower-case letters, digits and hyphens')
             continue
-        if not isinstance(spec, dict) or set(spec) - {'help', 'reads_render', 'reads_project', 'args'}:
-            bad.append(f'provides.commands.{name}: {{"help", "reads_render", "reads_project", "args"}}')
+        if not isinstance(spec, dict) or set(spec) - set(plugins.COMMAND_KEYS):
+            bad.append(
+                f'provides.commands.{name}: {{"help", "reads_render", "reads_project", "args", "step"}}'
+                + (hint if isinstance(spec, dict) else '')
+            )
             continue
+        if 'step' in spec and spec['step'] not in plugins.STEPS:
+            bad.append(
+                f"provides.commands.{name}.step is the step of SKILL.md's workflow it helps: one of {', '.join(plugins.STEPS)}"
+            )
         if not (isinstance(spec.get('help'), str) and 0 < len(spec['help'].strip()) <= 300):
             bad.append(f'provides.commands.{name}.help is text')
         for flag in ('reads_render', 'reads_project'):
@@ -97,6 +107,9 @@ def command_lines(name, spec, indent=''):
     ]
     if reads:
         lines.append(f'{indent}  reads {" and ".join(reads)}')
+    if spec.get('step') in plugins.STEPS:  # where SKILL.md's workflow offers it to the user, who decides
+        number = plugins.STEPS.index(spec['step'])
+        lines.append(f"{indent}  step: {spec['step']} (SKILL.md's step {number}; it runs only on the user's word)")
     for a in spec.get('args') if isinstance(spec.get('args'), list) else []:
         if isinstance(a, dict) and isinstance(a.get('name'), str):
             lines.append(
@@ -104,6 +117,31 @@ def command_lines(name, spec, indent=''):
                 + ('' if a.get('type') == 'flag' else f' <{files.one_line(str(a.get("type")))}>')
                 + (f': {files.one_line(str(a["help"]))}' if a.get('help') else '')
             )
+    return lines
+
+
+def use_lines(plugin, provides, indent=''):
+    """A plugin's functions, review questions, instruments and effects as its manifest declares them, for `plugin add`'s
+    preview and `plugin list`: each by the name a composition script or a part gives it, an instrument with the keys it
+    plays, its help, and its arguments or settings with their types (printed as the plugin's data)."""
+    lines, say = [], lambda x: files.one_line(str(x))
+    for use, fields in (('functions', 'args'), ('review', None), ('engines', 'settings')):
+        declared = provides.get(use) if isinstance(provides, dict) else None
+        if use == 'review':
+            if isinstance(declared, dict):
+                lines.append(f'{indent}review questions: {say(declared.get("help", ""))}')
+            continue
+        for name, spec in sorted(declared.items()) if isinstance(declared, dict) else ():
+            spec = spec if isinstance(spec, dict) else {}
+            head = f'function {say(name)}'
+            if use == 'engines':
+                keys = spec.get('range')
+                keys = f' (keys {say(keys[0])} to {say(keys[1])})' if isinstance(keys, list) and len(keys) == 2 else ''
+                head = f'{say(spec.get("kind"))} {plugin}:{say(name)}{keys}'
+            lines.append(f'{indent}{head}: {say(spec.get("help", ""))}')
+            taken = spec.get(fields)
+            if isinstance(taken, dict) and taken:
+                lines.append(f'{indent}  {fields}: ' + ', '.join(f'{say(k)} <{say(v)}>' for k, v in taken.items()))
     return lines
 
 
@@ -136,10 +174,15 @@ def command_help(name, command, config):
     bad = plugins.check_manifest(m)
     if bad:
         raise ValueError(f'{key}: {bad[0]}')
+    m = plugins.manifest_view(m)[
+        0
+    ]  # as the registry reads it: a command key it does not know, listed as optional, left out
     commands = m['provides'].get('commands') or {}
     if command not in commands:
         raise ValueError(f'{key} has no command {command!r}; it has {", ".join(commands) or "none"}')
-    ready = bool(m.get('runs_code') and enabled.get(name) == key and entry.get('code_opt_in'))
+    uses = entry.get('code_uses')  # a 0.17 opt-in reads as its commands alone
+    allowed = 'commands' in uses if isinstance(uses, list) else bool(entry.get('code_opt_in'))
+    ready = bool(m.get('runs_code') and enabled.get(name) == key and entry.get('code_opt_in') and allowed)
     lines = [key] + command_lines(command, commands[command], indent='  ')
     lines.append(f"  and the skill's own: {', '.join(RESERVED)}")
     lines.append(
@@ -147,7 +190,7 @@ def command_help(name, command, config):
         + (
             'It is enabled to run its code.'
             if ready
-            else f"It runs only once enabled with plugin enable {name} --code, on the user's word."
+            else f"It runs only once enabled, on the user's word, with {plugins.enable_line(key + ' --code')}"
         )
     )
     return files.joined(lines)
@@ -311,9 +354,10 @@ def plugin_args(declared, given):
 
 
 class _Tree:
-    """A started program and everything it starts, stopped together: a Windows job object (closing it stops every process
-    in it), or a new POSIX process group.  On Windows the program starts suspended and runs only once it is in its job:
-    a process it started before joining would stay out of the job."""
+    """A started program and everything it starts, stopped together: a Windows job object, or a new POSIX process group.
+    `close` stops what is left of it, a helper that a program which ended by itself forgot.  On Windows the program
+    starts suspended and runs only once it is in its job: a process it started before joining would stay out of the
+    job."""
 
     def __init__(self, argv, cwd, env, stdout, stderr):
         self.job = None
@@ -354,24 +398,66 @@ class _Tree:
                 )
                 self.proc.kill()
         else:
-            try:
-                os.killpg(self.proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            self._stop_group()
         try:
             self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             pass
 
+    def _stop_group(self):
+        """Stop every process of the POSIX group (none is left, or macOS has only ended ones in it: nothing to do)."""
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(self.proc.pid, signal.SIGKILL)
+
     def close(self):
         if self.job is not None:
             import ctypes
 
-            ctypes.windll.kernel32.CloseHandle(self.job)
+            ctypes.windll.kernel32.CloseHandle(self.job)  # which stops every process still in it
             self.job = None
+        elif os.name != 'nt':
+            self._stop_group()
 
 
 CREATE_SUSPENDED = 0x4
+
+
+_KERNEL = None
+_KERNEL_LOCK = threading.Lock()
+
+
+def _kernel():
+    """kernel32 with the prototypes _resume calls, and the thread list's structure, made once: a private handle, so no
+    other caller of ctypes.windll sees them (each start made its structure and set the prototypes anew, and with two
+    programs started at once from two threads, one start's structure was refused by the other's prototypes)."""
+    global _KERNEL
+    with _KERNEL_LOCK:
+        if _KERNEL is None:
+            import ctypes
+            from ctypes import wintypes
+
+            class THREADENTRY32(ctypes.Structure):
+                _fields_ = [
+                    ('dwSize', wintypes.DWORD),
+                    ('cntUsage', wintypes.DWORD),
+                    ('th32ThreadID', wintypes.DWORD),
+                    ('th32OwnerProcessID', wintypes.DWORD),
+                    ('tpBasePri', wintypes.LONG),
+                    ('tpDeltaPri', wintypes.LONG),
+                    ('dwFlags', wintypes.DWORD),
+                ]
+
+            k = ctypes.WinDLL('kernel32')
+            k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+            k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+            k.Thread32First.argtypes = k.Thread32Next.argtypes = [wintypes.HANDLE, ctypes.POINTER(THREADENTRY32)]
+            k.OpenThread.restype = wintypes.HANDLE
+            k.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            k.ResumeThread.restype = wintypes.DWORD
+            k.ResumeThread.argtypes = [wintypes.HANDLE]
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            _KERNEL = (k, THREADENTRY32)
+        return _KERNEL
 
 
 def _resume(pid):
@@ -381,26 +467,7 @@ def _resume(pid):
         import ctypes
         from ctypes import wintypes
 
-        class THREADENTRY32(ctypes.Structure):
-            _fields_ = [
-                ('dwSize', wintypes.DWORD),
-                ('cntUsage', wintypes.DWORD),
-                ('th32ThreadID', wintypes.DWORD),
-                ('th32OwnerProcessID', wintypes.DWORD),
-                ('tpBasePri', wintypes.LONG),
-                ('tpDeltaPri', wintypes.LONG),
-                ('dwFlags', wintypes.DWORD),
-            ]
-
-        k = ctypes.windll.kernel32
-        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-        k.Thread32First.argtypes = k.Thread32Next.argtypes = [wintypes.HANDLE, ctypes.POINTER(THREADENTRY32)]
-        k.OpenThread.restype = wintypes.HANDLE
-        k.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        k.ResumeThread.restype = wintypes.DWORD
-        k.ResumeThread.argtypes = [wintypes.HANDLE]
-        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        k, THREADENTRY32 = _kernel()
         snap = k.CreateToolhelp32Snapshot(0x4, 0)  # TH32CS_SNAPTHREAD: every thread of the system
         if not snap or snap == wintypes.HANDLE(-1).value:
             return False
@@ -420,7 +487,7 @@ def _resume(pid):
         finally:
             k.CloseHandle(snap)
         return resumed > 0
-    except (OSError, AttributeError, ValueError):
+    except (OSError, AttributeError, ValueError, TypeError):
         return False
 
 
@@ -541,6 +608,7 @@ def new_job_folder(parent, name, command):
 def run(name, command, rest, config):
     """Run `command` of the enabled code plugin `name` with the arguments after it; returns the text for stdout."""
     own, given = split_options(rest)
+    from . import pluginrun
     from .homepath import at_home
 
     for opt in ('--output', '--render', '--project', '--config'):
@@ -556,21 +624,9 @@ def run(name, command, rest, config):
     if cfg_path is None:
         raise ValueError('give --config, the configuration where the plugin is enabled (or set MUSIC_SKILL_CONFIG)')
     cfg = plugins.read_config(cfg_path)
-    installed, enabled = plugins.plugin_section(cfg)
-    key = enabled.get(name)
-    if key is None or key not in installed:
-        raise ValueError(
-            f'{name} is not enabled in this configuration (studio.py plugin list); a plugin that runs code is enabled with '
-            "plugin enable --code, only on the user's word"
-        )
-    entry = installed[key]
-    snap = plugins.registry(cfg)
-    p = snap.plugins[name]
-    if p.problems:
-        raise ValueError(f'{key} cannot be used: {p.problems[0][1]} ({p.problems[0][0]})')
-    m = p.manifest
-    if not m.get('runs_code') or not entry.get('code_opt_in'):
-        raise ValueError(f"{key} is not enabled to run code: plugin enable {name} --code, only on the user's word")
+    with plugins.activate(plugins.registry(cfg)):
+        p = pluginrun.enabled(name, 'commands')  # refused as a function or a review question is, with the same lines
+    key, m = p.key, p.manifest
     spec = (m['provides'].get('commands') or {}).get(command)
     if spec is None:
         raise ValueError(
@@ -627,7 +683,7 @@ def run(name, command, rest, config):
     env['PYTHONUNBUFFERED'] = '1'  # its lines reach log.txt and the terminal as it writes them, not when it ends
     env['PYTHONIOENCODING'] = 'utf-8'  # in the encoding they are read in (a plugin's Chinese line, written in the
     #                                     Windows code page CP950, was read as UTF-8 and its file name garbled)
-    folder = Path(entry['folder'])
+    folder = p.folder
     argv = [sys.executable, '-B', str(folder / Path(*m['entry'].split('/'))), str(output / 'job.json')]
     print(
         f'{key} {command}: started in {folder}; what it writes follows, each line marked [{name}], and stays whole in '

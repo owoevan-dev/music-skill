@@ -11,13 +11,15 @@ One page of the project schema; [schema.md](schema.md) holds what every project 
 | `additive` | `instrument` | [`additive`](#additive-and-its-instrument) |
 | `noise` | a note's `articulation` | [`noise`](#noise) |
 | `vst3`, `sfizz` | `vst3`, `sfizz` | [`vst3` and `sfizz`](#vst3-and-sfizz) |
+| `plugin` | `plugin` | [`plugin`](#plugin-a-code-plugins-instrument) |
+| `clips` | `clips` (and no notes) | [`clips`](#clips-a-part-that-plays-audio-files) |
 
 ## Sampled parts: `soundfont`, `patch` and `key_map`
 
 These fields choose recordings for synthesis only. `composition.mid`, `score.mid` and the part MIDIs keep the authored `program`, `bank`, channel and pitches, so the export stays General-MIDI readable.
 
-- `soundfont`: name of a bank in the configuration's `soundfonts` map (default: the configuration's `soundfont`). SoundFont engine only.
-- `patch`: `{"bank": b, "program": p}` used inside that bank instead of `program`/`bank`. A drum part whose patch is not bank 128 renders on a melodic channel (many single-kit banks put the kit at bank 0).
+- `soundfont`: name of a bank in the configuration's `soundfonts` map (default: the configuration's `soundfont`), or a plugin's bank fetched on the user's word, `<plugin>:<bank>` (0.18, [plugins.md](plugins.md#sound-banks)), which the project pins as it pins the plugin. SoundFont engine only.
+- `patch`: `{"bank": b, "program": p}` used inside that bank instead of `program`/`bank`, which without it are that bank's own numbers (General MIDI's in the default bank; `studio.py instruments` lists another's). A drum part whose patch is not bank 128 renders on a melodic channel (many single-kit banks put the kit at bank 0).
 - `key_map`: `{"36": 48, ...}` render-time pitch map (for kits or sample sets that are not GM-mapped), each key a MIDI pitch written without leading zeros. Notes that land on one key keep the louder attack; overlaps are trimmed.
 - Banks are addressed as CC0 = bank // 128, CC32 = bank % 128, and FluidSynth runs in MMA bank-select mode, so `bank: 17` really selects bank 17.
 
@@ -82,6 +84,7 @@ For `synth` (musiclib/synth.py), `synth` names a preset from [synth-presets.json
 For `surge` (musiclib/surge.py), `surge` names a Surge XT patch:
 
 - one of the fifty in [surge-presets.json](surge-presets.json) (`{"preset": "juno_60_strings"}`)
+- or a plugin's own patch, `<plugin>:<id>` (0.18, [plugins.md](plugins.md#writing-a-plugin), measured as the catalog's are; the project pins the plugin, which the part cannot sound without),
 - or any patch of [surge-catalog.json](surge-catalog.json) by its id (`{"preset": "factory/pads/bright"}`; `studio.py sounds` searches the catalog, and a catalog patch falls back by its role; `review` reads the part as the patch it names, so one the catalog measured without a clear pitch stays out of its pitch checks also where the fallback plays),
 - with optional `macros` (`{"1": 0.6}`: the patch's eight macro knobs, 0–1, set before the part plays; what each patch's macros and mod wheel move is in [surge-controls.json](surge-controls.json))
 - and `fallback` (a built-in synth preset to use where Surge XT is missing; each of the fifty names one).
@@ -120,4 +123,34 @@ For `noise`, a note's `articulation` selects `rise`, `impact`, `vinyl` or a deca
 ## `vst3` and `sfizz`
 
 - `vst3` (0.14): a VST3 instrument the configuration names, `"vst3": {"plugin": "<name>", "state": "<sha256>", "sound": "<a label>"}`, its sound the state `studio.py vst3 setup` saved as `vst3/<sha256>.state` beside the project; the label names it and changes nothing ([setup.md](setup.md#vst3-instruments)).
-- `sfizz` (0.14): an SFZ instrument the configuration registered, `"sfizz": {"instrument": "<name>"}`, played by the sfizz_render the user installed; [setup.md](setup.md#sfz-instruments-sfizz).
+- `sfizz` (0.14): an SFZ instrument the configuration registered, `"sfizz": {"instrument": "<name>"}`, or a plugin's SFZ bank fetched on the user's word, `<plugin>:<bank>` (0.18), played by the sfizz_render the user installed; [setup.md](setup.md#sfz-instruments-sfizz).
+
+## `plugin`: a code plugin's instrument
+
+`"engine": "plugin", "plugin": {"engine": "<plugin>:<name>", "settings": {...}}` (0.18): an instrument a plugin that runs code declares (`provides.engines`), played only where the user enabled its `engines` use (`plugin enable <name> --code`, on the user's word). The project pins the plugin, which the part needs to sound. `settings` are the fields the engine declares, each of its declared JSON type (the plugin checks their values); the part's notes lie within the keys the engine declares (`range`). Legato is a SoundFont part's, as for the other engines. The plugin is given the part's synthesis MIDI file and its notes in seconds, and writes the take; what it is given, how the take is checked and kept, and what stops the render: [plugins.md](plugins.md#part-engines-and-effects).
+
+## `clips`: a part that plays audio files
+
+`"engine": "clips", "clips": [...]` (0.18): a part that plays recordings, a sound effect or any audio file, placed in the piece. It holds no notes: written by hand it has `"notes": []` and `"performance": {"notes": {}}`, which `song.part` writes by itself. Each clip:
+
+| Field | What it is |
+|---|---|
+| `file` | the file's path inside the project's folder, `/` between its folders (8 names at most): `clips/<name>.wav`. A WAV, FLAC, Ogg or MP3, its extension saying which: a file whose header shows another kind is refused. A header does not always tell (an AAC file named `.mp3`): the render then stops as it decodes the file. Its name may be in any script and hold spaces and brackets; a name some system cannot hold is refused, with what is wrong with it (one of `: * ? " < > \|`, a character that does not show, a space at an end, a dot at its end, a Windows device's name such as `aux`). |
+| `sha256` | the file's SHA-256, its letters lower-case: a changed file is refused, so give the new one's where it is meant |
+| `at` | where it starts: `{"bar": n, "beat": b}` (both from 1, on the played clock: the tempo map and the meters) or `{"seconds": s}` |
+| `gain_db` | its level among the part's clips, −60 to +24 (0): a balance, so a lone clip's changes nothing |
+| `fade_in`, `fade_out` | seconds, 0 to 60 (0): a straight line up from silence at its start, down to silence at its end |
+| `trim` | `[start, end]`: the seconds of the file it plays |
+| `loop` | `{"until": <a place as at>}`: the trimmed clip played again from its start until there; a last repeat that would sound for 10 ms or less is left out (where the clip itself is longer), so a file a few samples short of its bars does not begin once more at the end |
+| `fade_in_from`, `fade_out_to` | the gain, 0 to 1, a fade starts from or ends at (0); excerpt.py writes them where it cuts into a fade |
+| `comment` | your own words, read by nothing |
+
+`musiclib.clips.clip(Path(__file__).parent, 'clips/rain.wav', bar=5, beat=1, fade_in=2)` reads the file's SHA-256 and writes a clip ([compose-helpers.md](compose-helpers.md)). Copy the file into the project first: a file outside the project's folder, or inside a folder the tools made there (a render, a round, an audition, a cache), is refused, as is one reached through a link. A recording in another format (a phone's M4A) is converted first: `ffmpeg -i memo.m4a memo.wav`. A WAV at 48 kHz, mono or stereo, in whole numbers of 16 or 24 bits or in 32-bit floating point, is read as it is, up to 31 minutes; every other WAV (one written to a pipe, whose header does not tell its size, and an RF64 among them), and FLAC, Ogg and MP3, are read through the configured FFmpeg, held to the file's own format, as far as the part's clips play the file and an hour at most. A clip without a `trim` ends where its file tells it ends, what FFmpeg gives past it (its encoder's padding) left out; an FFmpeg without the libvorbis decoder (Homebrew's standard one) leaves out up to 16 ms at the end of a short Ogg, silent then: give a WAV or a FLAC there of a short sound to loop. A file that does not tell its length is played as far as FFmpeg reads it: a FLAC written as a stream, several files joined into one, and most pieces cut out of a longer recording without encoding them anew (`ffmpeg -c copy`). A mono file plays in both channels at its own level, whatever its format and rate; a file of more than two channels is mixed down to two by FFmpeg. An MP3 whose encoder wrote no record of its delay starts late (23 ms at 48 kHz and 25 ms at 44.1 kHz, measured on such files): give a WAV, a FLAC or an Ogg of a sound that has to fall on the beat.
+
+- **Its level.** The part's `level_dbfs` sets the level of its whole take, as for any part: one clip alone comes out at the part's level whatever its `gain_db`, which sets the balance between the part's clips. Where no clip sounds (an excerpt between them), the part stays silent. A clip of which nothing is heard (a recording of silence, a `trim` past its sound) stops nothing: the render's summary names it (`silent_clips` in `report.json`).
+- **Its end.** A recording still playing where the render ends (its last bar and `clock.tail_seconds`) is cut there, a `fade_out` after it unheard. Where that keeps the master from ending in silence, which a full render asks for, the summary names the clip: end it in the piece with a `trim`, or a `loop.until`, and give it a `fade_out`.
+- **Its files are checked.** `validate` refuses a file that is missing, changed or, by its header, of another kind than its extension, `review` lists it with what cannot be rendered, and a render stops before it makes anything.
+- **What reads it.** The readers of the score read it by its clips' spans, on the clock the render plays (version 2's own tempo changes included): it sounds where a clip does, each clip's start and each loop repeat is an attack, with no pitch, velocity or drum role. What sounds on for 10 ms at most past a bar line ends on it, and what starts 10 ms at most before one and goes on past it starts on it; a loop repeated more than twenty times a second is one held sound. So the plan, the sections, review's energy and repetition, the tempo the style reads, pushes and the loop's seam count it where they can, and say nothing a recording does not let them say: no register, no missing pitch class, no "no pushes" or "the same sections" from the notes alone. Review reads a clip's length from its file and starts no decoder. Where the file does not tell it and the clip has no `trim`, whether it sounds on after its start, or how often its loop begins again, is not known: neither its sound nor its silence is claimed there, a count of it is the least it can be (`at_least` in the reports), the score at a glance shows `?`, and a line of the plan that hangs on it is not read. A `trim` settles it.
+- **Copies.** A round and a render read its files from the project's folder; an audition copies them beside each version's `song.json`. `revise --output`, `excerpt.py`, `plugin pin --output` and `vst3 setup --output` copy each clip's file to the same place beside the new project, checked by its SHA-256; a file already there with that SHA-256 is taken; any other, and a place inside a folder the tools made there, stops the command before it writes anything.
+- **Outputs.** The MIDI files leave the part out and say so; `excerpt.py` cuts its clips in played time (the rest of a repeat it cuts into, then whole periods; a fade as far as the piece had it); a game loop wraps its tail like any part's; `clean` never removes a file a project's clips name. The render keeps each clip's span (`clip_spans.json`), from which `analyze`, `still` and `video` read it without opening a clip file.
+

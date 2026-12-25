@@ -733,6 +733,10 @@ def extract(p, first_bar, bars, effective=False, held_out=None, pedal_out=None):
     stop = round(end * TPQ)
     for t, source in zip(q['tracks'], p['tracks']):
         _extract_track(clock, start, end, excerpt_clock, held, moved, struck, pedal_held, cut, stop, source, t)
+        if source.get('engine') == 'clips':  # its clips cut and moved in played time, their trims, loops and fades
+            from musiclib import clips
+
+            t['clips'] = clips.cut_part(source, clock, start, end)
     if 'loop' in q:
         q.pop('loop')
         q.setdefault('decisions', []).append('The excerpt plays as a passage, not a loop; the source keeps its loop.')
@@ -922,11 +926,13 @@ def continues(p, end, prior=()):
 
 
 def holds_pedal(t):
-    """Whether a part's sound holds a note the sustain pedal (CC64) holds: FluidSynth's and Surge XT's do; the built-in
-    synth and the others take no CC64, nor does a part played backwards, whose renderer leaves its controllers out.
-    A sound auditioned on a passage keeps the notes the cut kept for the pedal where this is so."""
-    # both take CC64
-    return (t.get('engine') == 'soundfont' and not t.get('reverse')) or t.get('engine') in ('surge', 'sfizz', 'vst3')
+    """Whether a part's sound holds a note the sustain pedal (CC64) holds: FluidSynth's and Surge XT's do, and sfizz, a
+    VST3 instrument and a plugin's instrument are given the pedal in their MIDI (one that plays by it sounded nothing in
+    a passage its pedal held the notes into); the built-in synth and the others take no CC64, nor does a part played
+    backwards, whose renderer leaves its controllers out.  A sound auditioned on a passage keeps the notes the cut kept
+    for the pedal where this is so."""
+    given = ('surge', 'sfizz', 'vst3', 'plugin')
+    return (t.get('engine') == 'soundfont' and not t.get('reverse')) or t.get('engine') in given
 
 
 def draws_recordings(t):
@@ -1070,7 +1076,7 @@ def main():
         )
     except (OSError, ValueError):
         raw = None
-    if raw is not None and plugins.references(raw):
+    if raw is not None and plugins.named(raw):
         snap = plugins.snapshot_for(plugins.registry_config(a.config))
     if snap is None:
         return cut(a)
@@ -1080,25 +1086,45 @@ def main():
 
 def cut(a):
     """The passage of main's arguments, written to its output."""
+    whole = load_project(a.project)
+    from musiclib import clips  # a clips part's lengths, from its files beside the project (FFmpeg's with --config)
+
+    cfg = _config(a, whole)
+    with clips.reading(Path(a.project).resolve().parent, cfg):
+        return _cut(a, whole, cfg)
+
+
+def _config(a, whole):
+    """The configuration a cut reads, or None."""
+    if not a.config:
+        return None
+    from musiclib import audio, pluginbank
+
+    return pluginbank.view(audio.load_config(a.config), pluginbank.named(whole))
+
+
+def _cut(a, whole, cfg):
+    """cut's body, its project and configuration read."""
     from musiclib import perform
 
-    whole = load_project(a.project)
     if perform.version(whole) == 2 and not perform.prepared(whole) and not a.config:
         raise ValueError(
             'a piece with performance version 2 is cut from the copy it plays, whose defaults read the sounds the configuration resolves: give --config'
         )
     if perform.prepared(whole):
         q = recut(whole, a.first_bar, a.bars)
-    elif a.config:
-        from musiclib import audio
-
-        cfg = audio.load_config(a.config)
+    elif cfg is not None:
         q = extract_played(whole, a.first_bar, a.bars, fonts_of(whole, cfg), cfg)
     else:
         q = extract(whole, a.first_bar, a.bars)
-    from musiclib import vst3  # the passage carries the states it references, copied before it is written
+    from musiclib import (
+        clips,
+        vst3,
+    )  # the passage carries the states and clip files it references, copied before it is written
 
+    planned = clips.copy_plan(q, Path(a.project).resolve().parent, Path(a.output).resolve().parent)
     vst3.copy_states(q, Path(a.project).resolve().parent, Path(a.output).resolve().parent)
+    clips.copy_files(q, Path(a.project).resolve().parent, Path(a.output).resolve().parent, planned)
     save_json(a.output, q, new=True)
     print(a.output, flush=True)
     from musiclib.starter import behind_script

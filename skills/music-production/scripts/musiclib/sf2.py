@@ -418,21 +418,25 @@ def sample_loop(bank, index):
     return (ls, le) if compressed(s) else (ls - s['start'], le - s['start'])
 
 
+def lists_libvorbis(ffmpeg, option):
+    """Whether an FFmpeg names libvorbis in a list of its own (`-decoders`, `-encoders`); a program that cannot be started
+    does not, and one that does not answer is an error (audio.asked)."""
+    from .audio import asked
+
+    try:
+        said = asked(str(ffmpeg), option)
+    except TimeoutError:
+        raise
+    except OSError:
+        return False
+    return any(line.split()[1:2] == ['libvorbis'] for line in said.splitlines() if line.strip())
+
+
 def has_libvorbis(ffmpeg):
     """Whether an FFmpeg has the libvorbis decoder (read once per executable from `ffmpeg -decoders`)."""
     ffmpeg = str(ffmpeg)
     if ffmpeg not in _decoders:
-        try:
-            out = subprocess.run(
-                [ffmpeg, '-hide_banner', '-decoders'],
-                capture_output=True,
-                timeout=60,
-                stdin=subprocess.DEVNULL,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
-            ).stdout.decode('latin-1')
-        except (OSError, subprocess.SubprocessError):
-            out = ''
-        _decoders[ffmpeg] = any(line.split()[1:2] == ['libvorbis'] for line in out.splitlines() if line.strip())
+        _decoders[ffmpeg] = lists_libvorbis(ffmpeg, '-decoders')
     return _decoders[ffmpeg]
 
 

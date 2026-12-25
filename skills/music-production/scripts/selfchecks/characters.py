@@ -617,7 +617,7 @@ def makeovers_are_checked_and_keep_seams_levels_and_pitch(S):
 
 def variety_draws_equivalents_and_colour(S):
     # a piece's own pick among the guides' equivalents its configuration has, drawn from the title and the part
-    # (the same seed the same pick, two seeds two picks where the list has more than one), the Steinway outside lo-fi and
+    # (the same seed the same pick, two seeds two picks where the list has more than one), the piano outside lo-fi and
     # an upright with its decision in it, nothing for a style no guide names, and a colour of three bands within 1.5 dB
     rejects = S['rejects']
     from musiclib import variety
@@ -659,6 +659,26 @@ def variety_draws_equivalents_and_colour(S):
     )
     assert variety.choose(every, 'kit', None, ['T', 'k']) == ('rusty 0:0', None)
     assert variety.choose(every, 'piano', 'pop/ballad', ['T', 'p']) == ('vcsl 0:0', None)
+    # an order and no draw: the Salamander as the installer writes it, the Steinway, the General MIDI piano of the bank the
+    # setup installs; a bank of the user's own under the first one's name, or as the default, is neither, and every other
+    # bank goes by its name; a lo-fi piece with no upright's bank installed takes the same order
+    ours, theirs = {'version': 'build b1'}, {'version': 'build b1', 'presets': [[0, 0, 'My piano']]}
+    runtime = json.loads((SCRIPTS.parent / 'references' / 'runtime-lock.json').read_text(encoding='utf-8'))
+    general = {'sha256': next(d['sha256'] for d in runtime['downloads'] if d['id'] == 'soundfont')}
+    for have, default, first in (
+        ({'piano_salamander': ours, 'vcsl': {}}, general, 'piano_salamander 0:0'),
+        ({'piano_salamander': ours}, general, 'piano_salamander 0:0'),
+        ({'vcsl': {}}, general, 'vcsl 0:0'),
+        ({'vcsl': theirs}, general, 'vcsl 0:0'),
+        ({'piano_salamander': theirs, 'vcsl': {}}, general, 'vcsl 0:0'),
+        ({'piano_salamander': theirs}, general, 'default 0:0'),
+        ({}, general, 'default 0:0'),
+        ({}, {'sha256': '0' * 64}, None),
+    ):
+        config = {'soundfont': default, 'soundfonts': have}
+        for style in ('pop/ballad', 'beats/lo-fi'):
+            got = {variety.choose(config, 'piano', style, ['T', f'p{i}']) for i in range(12)}
+            assert got == {(first, None) if first else None}, (have, default, style, got)
     upright, decision = variety.choose(every, 'piano', {'primary': 'beats/lo-fi'}, ['T', 'p'])
     assert upright in variety.UPRIGHTS[0] and decision[0] == 'piano' and "upright's sound" in decision[1], (
         upright,
@@ -1515,12 +1535,13 @@ def a_made_over_part_renders_and_review_names_it(S):
 def a_varied_part_writes_its_preset_colour_and_decision(S):
     # through the builder with the configuration: vary picks a preset where the script names none (and a named one
     # wins), writes the colour unless the script gives an EQ, records an upright's decision, which review takes as
-    # the piano question's answer; the Steinway stays in a ballad; the project validates
+    # the piano question's answer; a ballad has the first of the skill's two pianos installed (a bank of the user's own
+    # under the first one's name is not it); the project validates
     config, rejects, work = S['config'], S['rejects'], S['work']
     from musiclib import audio
     from musiclib.builder import Song
     from musiclib.model import validate
-    from musiclib.review import review
+    from musiclib.review import own_banks, review
 
     cfg = audio.load_config(config)
     need = {'vcsl', 'vcsl_keys', 'rusty', 'bass_darkblack', 'bass_pick', 'fsbs_dist1', 'fsbs_dist2'}
@@ -1566,8 +1587,9 @@ def a_varied_part_writes_its_preset_colour_and_decision(S):
     ), tr['named']
     ballad = Song('Paper Lanterns', 2, config=str(config), style='pop/ballad')
     ballad.part('piano', 'harmony', vary='piano')
+    first = 'piano_salamander' if 'piano_salamander' in own_banks(cfg) else 'vcsl'
     assert (
-        ballad.project['tracks'][0]['soundfont'] == 'vcsl'
+        ballad.project['tracks'][0]['soundfont'] == first
         and ballad.project['tracks'][0]['patch'] == {'bank': 0, 'program': 0}
         and 'decisions' not in ballad.project
     )

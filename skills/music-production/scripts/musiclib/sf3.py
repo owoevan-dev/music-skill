@@ -21,19 +21,7 @@ QUALITY = 6
 
 def has_encoder(ffmpeg):
     """Whether an FFmpeg has the libvorbis encoder (Homebrew's standard FFmpeg has none: setup.md)."""
-    try:
-        out = subprocess.run(
-            [str(ffmpeg), '-hide_banner', '-encoders'],
-            capture_output=True,
-            text=True,
-            errors='replace',
-            stdin=subprocess.DEVNULL,
-            timeout=60,
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return any(line.split()[1:2] == ['libvorbis'] for line in out.splitlines() if line.strip())
+    return sf2.lists_libvorbis(ffmpeg, '-encoders')
 
 
 def encode(take, rate, ffmpeg, quality=QUALITY):

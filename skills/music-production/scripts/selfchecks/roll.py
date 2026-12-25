@@ -642,16 +642,6 @@ def piano_roll_video_carries_the_master(S):
         finally:
             subprocess.Popen = real
         assert not (work / 'roll_big.webm').exists()
-    real_run = subprocess.run
-    subprocess.run = lambda *a, **k: (_ for _ in ()).throw(subprocess.TimeoutExpired('ffmpeg', 30))
-    # not past the command's handler as a traceback
-    try:
-        rl.encoders('ffmpeg')
-        raise AssertionError('a listing that timed out passed')
-    except ValueError as e:
-        assert 'within 30 seconds' in str(e), str(e)
-    finally:
-        subprocess.run = real_run
     return out
 
 

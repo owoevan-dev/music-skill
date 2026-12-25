@@ -43,7 +43,16 @@ def parse_sound(text):
     kind, _, rest = text.strip().partition(':')
     if kind == 'surge':
         rest, *extra = rest.split('+')
-        if surge.entry(rest) is None:
+        from . import plugins
+
+        snap = plugins.current()
+        if plugins.split(rest):  # a plugin's own patch, of the registry the command holds
+            if snap is None:
+                raise ValueError(
+                    f"No Surge patch {rest!r}: a plugin's patch needs --config naming a configuration where it is enabled"
+                )
+            snap.surge_patch(rest)
+        elif surge.entry(rest) is None:
             raise ValueError(
                 f'No Surge patch {rest!r}: name a curated one (references/surge-presets.json) or a catalog id '
                 '(studio.py sounds searches references/surge-catalog.json)'
@@ -77,18 +86,40 @@ def parse_sound(text):
     if kind == 'sfizz':  # an SFZ instrument the configuration registered, by its name
         import re
 
-        if not re.fullmatch(r'[a-z][a-z0-9_]{0,47}', rest):
-            raise ValueError(f'An sfizz sound is sfizz:<the name studio.py add-sfz registered>, not {text!r}')
+        from .model import BANK_NAME
+
+        if not re.fullmatch(BANK_NAME, rest):
+            raise ValueError(
+                f"An sfizz sound is sfizz:<the name studio.py add-sfz registered> or a plugin's bank (sfizz:<plugin>:<bank>), not {text!r}"
+            )
         return ('sfizz', rest)
+    if kind == 'plugin':  # an instrument of a plugin that runs code, of the registry the command holds
+        from . import plugengine
+
+        plugengine.declared(rest, 'instrument')
+        return ('plugin', rest)
     if kind == 'character':
         # the part's own preset with a character of these words (joined by '/', a strength after '@')
         return ('character', character_words(rest, text))
     if kind == 'soundfont':
+        import re
+
+        from .model import BANK_NAME
+
         rest, *extra = rest.split('+')
-        parts = rest.split(':')
-        if len(parts) != 3 or not all(p.isdigit() for p in parts[1:]):
+        parts = rest.split(':')  # the numbers read from the right: a plugin's bank is <plugin>:<bank>
+        if len(parts) == 3 and not parts[0] and all(p.isdigit() for p in parts[1:]):
+            # "soundfont::0:41" read as the words " 0:41" took whichever bank had that preset
+            raise ValueError(
+                f'A SoundFont sound names its bank, soundfont:<bank>:<bank number>:<program>, not {text!r}'
+            )
+        if not (
+            3 <= len(parts) <= 4
+            and all(p.isdigit() for p in parts[-2:])
+            and re.fullmatch(BANK_NAME, ':'.join(parts[:-2]))
+        ):
             raise ValueError(f'A SoundFont sound is soundfont:<bank>:<bank number>:<program>, not {text!r}')
-        out = ('soundfont', parts[0], int(parts[1]), int(parts[2]))
+        out = ('soundfont', ':'.join(parts[:-2]), int(parts[-2]), int(parts[-1]))
         if not extra:
             return out
         if len(extra) > 1:
@@ -109,7 +140,8 @@ def parse_sound(text):
             f"project's folder>, not {extra[0]!r}"
         )
     raise ValueError(
-        f'A sound is surge:<preset>, synth:<preset>, soundfont:<bank>:<bank number>:<program> or character:<words>, not {text!r}'
+        f'A sound is surge:<preset>, synth:<preset>, soundfont:<bank>:<bank number>:<program>, sfizz:<instrument>, '
+        f'plugin:<plugin>:<instrument> or character:<words>, not {text!r}'
     )
 
 
@@ -141,9 +173,15 @@ def label(sound):
     """A version's name, also its folder: a catalog id's slashes become dots, and a Surge patch's settings follow it."""
     if sound is None:
         return 'as_written'
-    if sound[0] == 'surge' and len(sound) > 2:
-        extra = '_'.join(k if v is True else f'{k}-{v:g}' for k, v in sound[2])
-        return f'surge_{sound[1]}_{extra}'.replace('/', '.')
+    if sound[0] == 'surge':
+        from . import plugins
+
+        # a plugin's own patch: no ':' in a folder name
+        name = plugins.safe_name(sound[1]) if ':' in sound[1] else sound[1]
+        if len(sound) > 2:
+            extra = '_'.join(k if v is True else f'{k}-{v:g}' for k, v in sound[2])
+            return f'surge_{name}_{extra}'.replace('/', '.')
+        return f'surge_{name}'.replace('/', '.')
     # warm:0.5 -> warm_p05
     words = lambda ws: '-'.join(w.replace(':', '_p').replace('.', '') if ':' in w else w for w in ws)
     if sound[0] == 'character':
@@ -153,11 +191,19 @@ def label(sound):
     if sound[0] == 'soundfont' and len(sound) > 4:
         tail = sound[4]
         extra = ('character_' + words(tail[1])) if tail[0] == 'character' else ('character_file_' + tail[1][:-5])
-        return f'soundfont_{sound[1]}_{sound[2]}_{sound[3]}_{extra}'.replace('/', '.')
+        from . import plugins
+
+        bank = plugins.safe_name(sound[1]) if ':' in sound[1] else sound[1]  # a plugin's bank: no ':' in a folder name
+        return f'soundfont_{bank}_{sound[2]}_{sound[3]}_{extra}'.replace('/', '.')
     if sound[0] == 'synth' and ':' in sound[1]:
         from . import plugins
 
         return 'synth_' + plugins.safe_name(sound[1])  # a plugin's preset: no ':' in a folder name
+    if sound[0] in ('soundfont', 'sfizz', 'plugin') and ':' in sound[1]:
+        from . import plugins
+
+        # a plugin's bank or instrument: no ':' in a folder name
+        return '_'.join([sound[0], plugins.safe_name(sound[1])] + [str(x) for x in sound[2:]])
     return '_'.join(str(x) for x in sound).replace('/', '.')
 
 
@@ -181,18 +227,27 @@ def with_sound(track, sound):
             track['character'] = {'words': list(sound[1])}
         return []
     had_character = track.pop('character', None) is not None
-    for key in ('synth', 'surge', 'instrument', 'soundfont', 'patch', 'key_map', 'sfizz', 'vst3'):
+    for key in ('synth', 'surge', 'instrument', 'soundfont', 'patch', 'key_map', 'sfizz', 'vst3', 'plugin'):
         track.pop(key, None)
     if sound[0] == 'surge':
+        from . import plugins
+
         track['engine'] = 'surge'
+        # a plugin's own patch is named in the score as written, <plugin>:<id> (pin_for pins the plugin), and the render
+        # plays it by its token, as any render does; its fallback is its entry's (a token saved in the score was read by
+        # no later command)
+        played = plugins.surge_token(sound[1]) if plugins.split(sound[1]) else sound[1]
         track['surge'] = {
             'preset': sound[1],
-            'fallback': surge.entry(sound[1])['fallback'],
+            'fallback': surge.entry(played)['fallback'],
             **(dict(sound[2]) if len(sound) > 2 else {}),
         }
     elif sound[0] == 'sfizz':
         track['engine'] = 'sfizz'
         track['sfizz'] = {'instrument': sound[1]}
+    elif sound[0] == 'plugin':
+        track['engine'] = 'plugin'
+        track['plugin'] = {'engine': sound[1]}
     elif sound[0] == 'synth':
         track['engine'] = 'synth'
         track['synth'] = {'preset': sound[1]}
@@ -222,6 +277,21 @@ def with_sound(track, sound):
         track['notes'] = [{k: v for k, v in n.items() if k not in ('string', 'mute')} for n in track['notes']]
         left.append('strings')
     return left
+
+
+def pin_for(project, sound):
+    """A sound naming a plugin's bank, Surge patch or instrument (soundfont:<plugin>:<bank>:..., sfizz:<plugin>:<bank>,
+    surge:<plugin>:<id>, plugin:<plugin>:<instrument>) plays only in a score that pins the plugin: the audition's copy
+    (`project`, or a prepared passage's authored score) pins the version this configuration enables, where it pins none
+    (the piece itself is not changed)."""
+    from . import plugins
+
+    q = plugins.split(sound[1]) if sound and sound[0] in ('soundfont', 'sfizz', 'surge', 'plugin') else None
+    snap = plugins.current()
+    if q and snap is not None and q[0] in snap.plugins:
+        if not isinstance(project.get('plugins'), dict):
+            project['plugins'] = {}
+        project['plugins'].setdefault(q[0], snap.plugins[q[0]].pin())
 
 
 def alone(q, track_id):
@@ -255,11 +325,14 @@ def substitute_prepared(q, track_id, sound, cfg):
     written = next(i for i, t in enumerate(prep['authored']['tracks']) if t['id'] == track_id)
     part = copy.deepcopy(prep['authored']['tracks'][written])
     left = with_sound(part, sound)
+    pin_for(q, sound)
     tempo = (prep.get('tempos') or {}).get(track_id)
     if part['engine'] == 'surge' and tempo and 'tempo_bpm' not in part['surge']:
         part['surge']['tempo_bpm'] = float(tempo)
-    # the written score names the new sound too, so a comparison of two versions says so
+    # the written score names the new sound too, so a comparison of two versions says so, and pins its plugin as the
+    # played one does (the written score of a version-2 passage stopped validation without it)
     prep['authored']['tracks'][written] = copy.deepcopy(part)
+    pin_for(prep['authored'], sound)
     if not holds_pedal(part):
         # a note the cut kept only because the sustain pedal held it into the passage is not held by a sound that takes no
         # pedal (Surge XT takes it, so a Surge sound auditioned on a saved passage keeps it): it goes, from
@@ -325,7 +398,20 @@ def brightness(x, rate):
     }
 
 
-def note_figures(folder, q, track_id, cache):
+def own_name(q, name):
+    """The name an audition gives a file or folder of its own beside a version's copies of the project's clips: `name`,
+    or the first of name_2, name_3 ... that no clip's path begins with, one that only the written score of a passage
+    names among them (a recording named cut.wav was written over in every version, and none of them validated again)."""
+    from . import clips
+
+    parts = [t for t in clips.every_part(q) if clips.audio_part(t)]
+    taken = {c['file'].split('/')[0].casefold() for t in parts for c in t['clips']}
+    stem, dot, ending = name.partition('.')
+    tries = (f'{stem}{k}{dot}{ending}' for k in ('', *(f'_{n}' for n in range(2, len(taken) + 3))))
+    return next(x for x in tries if x.casefold() not in taken)
+
+
+def note_figures(made, q, track_id, cache):
     """A version's part on its longest held note in the passage, from its raw take (the synthesis before any processing):
     its pitch's swing (vibrato spread in cents and rate, motion.pitch_track and motion.swing), its noise against its
     partials (dB, by the SMS model) and its third-octave levels (dB, for the distance from the recording)."""
@@ -333,15 +419,15 @@ def note_figures(folder, q, track_id, cache):
     from .model import key_map_pitches
     from .perform import played_clock
 
-    receipts = json.loads((folder / 'render' / 'stem_receipts.json').read_text(encoding='utf-8'))
+    receipts = json.loads((made / 'stem_receipts.json').read_text(encoding='utf-8'))
     row = next(r for r in receipts if r['track'] == track_id)
     raw = (
-        (folder / 'render' / files.UNLOCKED_CACHE / row['cache_key'] / 'raw.wav')
+        (made / files.UNLOCKED_CACHE / row['cache_key'] / 'raw.wav')
         if row.get('unlocked_cache')
         else (Path(cache) / row['cache_key'] / 'raw.wav')
     )
     x = np.asarray(audio.read_wav(raw)[0], dtype=np.float64).mean(axis=1)
-    clock = played_clock(folder / 'render', q)
+    clock = played_clock(made, q)
     part = next(t for t in q['tracks'] if t['id'] == track_id)
     rate = audio.RATE
     # the longest written note whose middle sounds (a gate of 0.25 left the longest written note's middle silent,
@@ -392,8 +478,17 @@ def audition(
     before any is rendered; the audition's record, audition.json, is written from the start and says which version
     stopped it, and the files it wrote are recorded for clean (musiclib.files).  `jobs` is render's: the most parts of a
     version rendered at once (the result is the same for any number)."""
+    import contextlib
+
+    with contextlib.ExitStack() as held:  # what the cuts read, held to the audition's end (_audition)
+        return _audition(
+            held, project_file, track_id, sounds, first_bar, last_bar, output, config_file, cache, solo, jobs
+        )
+
+
+def _audition(held, project_file, track_id, sounds, first_bar, last_bar, output, config_file, cache, solo, jobs):
     from excerpt import extract, extract_played, fonts_of, recut  # the scripts folder, as studio.py runs it
-    from . import perform
+    from . import clips, perform
 
     output = Path(output)
     files.fresh(output)
@@ -405,14 +500,19 @@ def audition(
         raise ValueError(f'No track {track_id!r}; the tracks are ' + ', '.join(t['id'] for t in p['tracks']))
     if track.get('drums') or track['engine'] in ('drum_synth', 'noise'):
         raise ValueError(f'{track_id} is a drum or noise part; audition plays pitched parts')
+    clips.need_notes(track, "audition plays a part's notes on other sounds")
     if not sounds:
         raise ValueError('Name at least one sound to audition against the part as written')
-    from . import ears
+    from . import ears, pluginbank  # the plugin banks the piece and the alternatives name, verified and added
 
+    alternatives = {s[1] for s in sounds if isinstance(s, tuple) and len(s) > 1 and s[0] in ('soundfont', 'sfizz')}
+    cfg = pluginbank.view(audio.load_config(config_file), pluginbank.named(p, alternatives))
+    # every cut below reads a clips part's lengths from its files beside the project, a compressed one's through the
+    # configuration's FFmpeg, as excerpt.py's cut does (outside it, a clip without a trim stopped the first cut)
+    held.enter_context(clips.reading(Path(project_file).resolve().parent, cfg))
     # (an audition compares sounds in the ordinary mix: the passage's headphone version is not made)
     # (a saved passage of a version-2 piece is cut with its written score and its place in the piece)
     passage = ears.without((recut if perform.prepared(p) else extract)(p, first_bar, last_bar - first_bar + 1))
-    cfg = audio.load_config(config_file)
     # a version-2 piece sounds in its bars what its copy plays there: notes its pedal holds into them count
     # (four keys a default pedal held rang there, and the bars were refused as holding none)
     sounding = (
@@ -426,7 +526,8 @@ def audition(
 
     for sound in sounds:  # an alternative's bank, before the first version is rendered
         if sound[0] == 'soundfont':
-            refuse_unsafe(audio.soundfont_for(cfg, {'id': track_id, 'soundfont': sound[1]})[1]['path'])
+            font = audio.soundfont_for(cfg, {'id': track_id, 'soundfont': sound[1]})[1]
+            refuse_unsafe(font['path'], cfg['fluidsynth'])
     # a +character_file is read from the project's folder; a part written with a character is also heard
     # without it, the recording every version's figures are read against
     resolved = []
@@ -449,6 +550,7 @@ def audition(
             trial = copy.deepcopy(p)
             t = next(x for x in trial['tracks'] if x['id'] == track_id)
             with_sound(t, sound)
+            pin_for(trial, sound)
             if isinstance(t.get('character'), dict):
                 characters.check(trial, {track_id: audio.soundfont_for(cfg, t)[1]}, cfg)
     cache = Path(cache) if cache else output / 'cache'
@@ -466,6 +568,7 @@ def audition(
             left_out = (
                 with_sound(next(t for t in whole['tracks'] if t['id'] == track_id), sound) if sound is not None else []
             )
+            pin_for(whole, sound)
             try:
                 q = ears.without(extract_played(whole, first_bar, last_bar - first_bar + 1, fonts_of(whole, cfg), cfg))
             except ValueError as e:
@@ -488,10 +591,12 @@ def audition(
                 # Surge parts keep the whole part's tempo
                 whole = copy.deepcopy(p)
                 left_out = with_sound(next(t for t in whole['tracks'] if t['id'] == track_id), sound)
+                pin_for(whole, sound)
                 q = ears.without(extract(whole, first_bar, last_bar - first_bar + 1))
                 if solo:
                     alone(q, track_id)
                 part = next(t for t in q['tracks'] if t['id'] == track_id)
+        pin_for(q, sound)  # what the version renders pins the plugin whose bank it plays
         if solo and part['mix'].get('duck'):
             # A duck follows another part, which a solo audition leaves out: the part plays without it, and says so.
             part['mix'].pop('duck')
@@ -526,13 +631,14 @@ def audition(
         }
         save_json(output / 'audition.json', record)
         files.register(output, [output / 'audition.json'])  # recorded from the start: a killed audition is clean's
-        folders, current = [], None
+        renders, current = [], None  # each version's render, in the version's folder
         try:
             for i, sound, q, part, left_out in versions:
                 current = label(sound)
                 folder = output / f'{i:02d}_{label(sound)}'
                 folder.mkdir()
-                folders.append(folder)
+                made = folder / own_name(q, 'render')
+                renders.append(made)
                 # A patch with its own long reverb or delay may still ring when the project's tail ends, which fails
                 # the render's quiet-tail check; an audition only plays the passage and a short ring-out, so it renders
                 # again with a longer tail, up to the 15 s validate allows.  The last try's render stays, with its
@@ -544,9 +650,10 @@ def audition(
                 for k, tail in enumerate(tails):
                     q['clock']['tail_seconds'] = tail
                     validate(q)
-                    from . import vst3  # a version's project carries its states, copied before it is written
+                    from . import vst3  # a version's project carries its states and clips, copied before it is written
 
                     vst3.copy_states(q, Path(project_file).resolve().parent, folder)
+                    clips.copy_files(q, Path(project_file).resolve().parent, folder)
                     save_json(folder / 'song.json', q)
                     try:
                         # A draft: the audition plays the master and measures the stem, which a full render would
@@ -555,7 +662,7 @@ def audition(
                         # render again with a longer one)
                         render(
                             folder / 'song.json',
-                            folder / 'render',
+                            made,
                             config_file,
                             cache,
                             draft=True,
@@ -565,7 +672,7 @@ def audition(
                         )
                         break
                     except ValueError:
-                        report = folder / 'render' / 'report.json'
+                        report = made / 'report.json'
                         checks = (
                             json.loads(report.read_text(encoding='utf-8')).get('checks', {}) if report.is_file() else {}
                         )
@@ -578,21 +685,21 @@ def audition(
                                 f'{current}: its master still sounds at the end of a {tail:g} s tail, the longest a '
                                 'project takes, so no tail ends it here (its own reverb or delay rings on): hear '
                                 'the other sounds without it, or this one on a passage that ends in a rest; '
-                                f'{folder / "render" / "report.json"} has how loud it still is'
+                                f'{made / "report.json"} has how loud it still is'
                             ) from None
                         # This run's own render, made again with a longer tail: only what its record lists goes; a file
                         # put there meanwhile keeps it, and the audition stops rather than remove it (the whole folder
                         # went).
-                        if not files.remove_own(folder / 'render'):
+                        if not files.remove_own(made):
                             raise ValueError(
-                                f'{folder / "render"} holds files the render did not write, or another run is '
+                                f'{made} holds files the render did not write, or another run is '
                                 'working in it; move them away and run the audition again'
                             ) from None
-                stem, rate = audio.read_wav(folder / 'render' / 'stems' / f'{track_id}.wav')[0], audio.RATE
-                master = audio.read_wav(folder / 'render' / 'master.wav')[0]
-                lufs = audio.measure(cfg, folder / 'render' / 'master.wav', folder, 'measure')['integrated_lufs']
+                stem, rate = audio.read_wav(made / 'stems' / f'{track_id}.wav')[0], audio.RATE
+                master = audio.read_wav(made / 'master.wav')[0]
+                lufs = audio.measure(cfg, made / 'master.wav', folder, 'measure')['integrated_lufs']
                 played = sound or (('surge', part['surge']['preset']) if part['engine'] == 'surge' else None)
-                receipts = json.loads((folder / 'render' / 'stem_receipts.json').read_text(encoding='utf-8'))
+                receipts = json.loads((made / 'stem_receipts.json').read_text(encoding='utf-8'))
                 heard = next((r.get('surge') for r in receipts if r.get('track') == track_id), None) or {}
                 row = {
                     'order': i + 1,
@@ -609,7 +716,7 @@ def audition(
                 own = next((r.get('character') for r in receipts if r.get('track') == track_id), None)
                 figures = {'past_measured': own.get('past_measured', []), 'params': own.get('params')} if own else {}
                 with contextlib.suppress(OSError, ValueError, StopIteration, KeyError):
-                    figures.update(note_figures(folder, q, track_id, cache))
+                    figures.update(note_figures(made, q, track_id, cache))
                 if figures:
                     row['character_figures'] = figures
                 if heard:
@@ -622,15 +729,23 @@ def audition(
                         row['fallback'], row['reason'] = heard.get('fallback'), heard.get('reason')
                         played = None
                 if played and played[0] == 'surge':
-                    found = controls.get(played[1]) or surge.catalog().get(played[1])
+                    from . import plugins
+
+                    named = played[1]
+                    if plugins.split(named):  # a plugin's own patch: its measured row by the token it played by
+                        try:
+                            named = plugins.surge_token(named)
+                        except (ValueError, plugins.PluginProblem):
+                            pass
+                    found = controls.get(named) or surge.row(named)
                     if found:
                         row['surge_controls'] = {k: found[k] for k in ('wheel', 'macros') if k in found}
-                    described = surge.presets()['presets'].get(played[1]) or surge.catalog().get(played[1]) or {}
+                    described = surge.presets()['presets'].get(named) or surge.row(named) or {}
                     if described.get('character'):
                         row['surge_character'] = described['character']
                 rows.append(row)
-                cuts.append((master, folder))
-                files.register_tree(output, skip={f / 'render' for f in folders} | {output / 'cache'})  # each version
+                cuts.append((master, made))
+                files.register_tree(output, skip={*renders, output / 'cache'})  # each version
             # each version's distance from the recording (the part with no character) on that note: the mean absolute
             # difference of their third-octave levels (dB)
             recording = next((r for r in rows if r['sound'] == 'without_character'), None) or (
@@ -654,20 +769,18 @@ def audition(
             # authored clock cut a slowed close's last note off)
             from .perform import played_clock
 
-            n = max(
-                int((played_clock(folder / 'render', v[2]).end + TAIL_S) * audio.RATE)
-                for (_, folder), v in zip(cuts, versions)
-            )
+            n = max(int((played_clock(made, v[2]).end + TAIL_S) * audio.RATE) for (_, made), v in zip(cuts, versions))
             fade = int(0.03 * audio.RATE)
             played = []
-            for (master, folder), row in zip(cuts, rows):
+            for (master, made), row, v in zip(cuts, rows, versions):
                 cut = np.zeros((n, master.shape[1]))
                 part = np.asarray(master[:n], dtype=np.float64)
                 cut[: len(part)] = part
                 cut[n - fade :] *= np.linspace(1, 0, fade)[:, None]
-                audio.write_wav(folder / 'cut.wav', cut.astype(np.float32))
+                heard = made.parent / own_name(v[2], 'cut.wav')
+                audio.write_wav(heard, cut.astype(np.float32))
                 try:
-                    lufs = audio.measure(cfg, folder / 'cut.wav', folder, 'measure_cut')['integrated_lufs']
+                    lufs = audio.measure(cfg, heard, made.parent, 'measure_cut')['integrated_lufs']
                 except ValueError as e:  # a silent cut has no loudness to match
                     raise ValueError(
                         f"{row['sound']}: nothing audible in the passage ({e}); check the part's notes and level"
@@ -713,4 +826,4 @@ def audition(
             save_json(output / 'audition.json', record)
             # What the audition wrote, for clean; each render and the cache keep their own records.
             with contextlib.suppress(OSError):
-                files.register_tree(output, skip={f / 'render' for f in folders} | {output / 'cache'})
+                files.register_tree(output, skip={*renders, output / 'cache'})

@@ -2,8 +2,11 @@
 SFZ 1 with their key and velocity ranges and crossfades, pitch centre, tune and transpose, volume, offset and end, loop
 mode and points, amplitude envelope, and group and off_by, under the headers and directives that carry their defaults
 (<control> default_path, <global>, <master>, <group>, #define, #include; <master> is ARIA's level between <global> and
-<group>, found in the official legato tutorial's programs).  Every other header and opcode is counted and named as
-not used: soundbank.py sfz writes them into its receipt, so nothing of a region's sound is dropped without a word.
+<group>, found in the official legato tutorial's programs).  What else decides whether a region plays, and how loud
+(LOGIC: its trigger, controllers, round robins, key switches, velocity curve), is kept with it, and each controller's
+value as the instrument loads (set_ccN): soundbank.py sfz judges them.  Every other header and opcode is counted and
+named as not used: soundbank.py sfz writes them into its receipt, so nothing of a region's sound is dropped without a
+word.
 
 Read as the documentation has it:
 - a header or an opcode may follow another on a line with or without a space between;
@@ -58,6 +61,17 @@ REGION = {
     'xfout_lovel',
     'xfout_hivel',
 }
+# What decides whether a region plays, beside its keys and velocities (the documentation's region logic, and a
+# controller's crossfade, silent at one end), and how loud each velocity is.  Kept with the region, and counted as not used
+# all the same: soundbank.py judges it, while the sfizz engine's program plays every region and asks only whether an
+# instrument holds any.
+LOGIC = re.compile(
+    r'trigger|(on|start)_(lo|hi)cc\d{1,3}|(xf(in|out)_)?(lo|hi)cc\d{1,3}|xf_cccurve'
+    r'|(lo|hi)(bend|chanaft|polyaft|prog|chan|bpm|rand)|seq_(length|position)'
+    r'|sw_(lokey|hikey|last|lolast|hilast|down|up|previous|default)|amp_vel(track|curve_\d{1,3})'
+)
+SET_CC = re.compile(r'set_cc(\d{1,3})')  # under <control>: the controller's value as the instrument loads
+ZEROS = re.compile(r'(?<=cc)0+(?=\d)|(?<=curve_)0+(?=\d)')  # locc004 is locc4, amp_velcurve_007 amp_velcurve_7
 ALIASES = {'loopmode': 'loop_mode', 'loopstart': 'loop_start', 'loopend': 'loop_end'}  # SFZ 1's spellings of v2's names
 CONTROL = {'default_path'}
 MAX_INCLUDES = 32  # files an SFZ may pull in, and their depth: an #include of itself stops here
@@ -65,6 +79,11 @@ MAX_BYTES = 4_000_000  # the SFZ text with its includes, and again once its #def
 MAX_NAME = 32_767  # an #include's name once its #define names are replaced: Windows' longest path
 DEFINE = r'\s*#define\s+(\$\w+)\s+(.*?)\s*$'  # a name and its value to the line's end
 NAMES = {'c': 0, 'd': 2, 'e': 4, 'f': 5, 'g': 7, 'a': 9, 'b': 11}
+
+
+def none(value):
+    """Whether an SFZ value is -1, however it is written: no key, no key switch, a sample that does not play."""
+    return re.fullmatch(r'-0*1', str(value).strip()) is not None
 
 
 def key(value, where):
@@ -217,11 +236,11 @@ def _tokens(text):
 def read(path, root, visited=None):
     """An SFZ file's regions, each with the opcodes of the <global>, <master> and <group> in force where it stands under
     its own (a later level wins; a <global> starts the masters and groups afresh, a <master> the groups), `sample` the
-    path below `root` it names (from the
-    main file's folder and the default_path in force); and what was not used:
-    {'regions': [...], 'not_used': {'headers': {...}, 'opcodes': {...}}}.  The file itself lies inside `root`.  With
-    `visited` (the sfizz engine), that list is given every SFZ file the text was read from, an #include as often as
-    it was pulled in."""
+    path below `root` it names (from the main file's folder and the default_path in force), or None where it names a sound
+    the player makes itself, `made` (*silence, *sine); the controllers' values as the instrument loads; and what was
+    not used: {'regions': [...], 'set_cc': {number: value}, 'not_used': {'headers': {...}, 'opcodes': {...}}}.  The file
+    itself lies inside `root`.  With `visited` (the sfizz engine), that list is given every SFZ file the text was read
+    from, an #include as often as it was pulled in."""
     # the file named, and each folder between the root and it, no link (the root itself may be one, resolved once): a
     # link resolved first was never seen, nor one behind a root resolved before it came here
     # (the command resolved it), so the file is named from the root as given or as resolved, or refused
@@ -248,7 +267,7 @@ def read(path, root, visited=None):
     start = path.parent.relative_to(root).parts
     listed = {}  # each folder's names, for the names the file gives in another case (spelled)
     control, glob, master, group, region, regions, current, own = {}, {}, {}, {}, None, [], None, set()
-    not_headers, not_opcodes = Counter(), Counter()
+    not_headers, not_opcodes, set_cc = Counter(), Counter(), {}
     seen = []
     for kind, name, value in _tokens(_text(path, root, start, seen, [0], listed, {})):
         if kind == 'h':
@@ -269,28 +288,39 @@ def read(path, root, visited=None):
             elif name == 'region':
                 region = {**glob, **master, **group, 'default_path': control.get('default_path', '')}
             continue
-        name = ALIASES.get(name, name)
+        name = ZEROS.sub('', ALIASES.get(name, name))
         if current == 'control' and name in CONTROL:
             control[name] = value
-        elif current in ('global', 'master', 'group', 'region') and name in REGION:
+        elif current in ('global', 'master', 'group', 'region') and (name in REGION or LOGIC.fullmatch(name)):
             level = {'global': glob, 'master': master, 'group': group, 'region': region}[current]
             if name == 'key':
-                level.update(
-                    lokey=value, hikey=value, **({} if 'pitch_keycenter' in own else {'pitch_keycenter': value})
-                )
+                level.update(lokey=value, hikey=value)
+                if 'pitch_keycenter' not in own and not none(value):  # -1 is no key: a region no key plays
+                    level['pitch_keycenter'] = value
             else:
                 level[name] = value
             own.add(name)
+            if name not in REGION:
+                not_opcodes[name] += 1
         else:
+            m = SET_CC.fullmatch(name) if current == 'control' else None
+            if m:
+                set_cc[int(m[1])] = value
             not_opcodes[name] += 1
     if region is not None:
         regions.append(region)
     for k, r in enumerate(regions):
         if not r.get('sample'):
             raise ValueError(f'{path.name}: region {k + 1} names no sample')
-        r['sample'] = below(
-            root, start, r.pop('default_path') + r['sample'], f'{path.name}, region {k + 1}: sample', listed
-        )
+        folder = r.pop('default_path')
+        if r['sample'].startswith('*'):  # a sound the player makes itself (*silence, *sine): no file
+            r['sample'], r['made'] = None, r['sample'].lower()
+            continue
+        r['sample'] = below(root, start, folder + r['sample'], f'{path.name}, region {k + 1}: sample', listed)
     if visited is not None:
         visited.extend(seen)
-    return {'regions': regions, 'not_used': {'headers': dict(not_headers), 'opcodes': dict(not_opcodes)}}
+    return {
+        'regions': regions,
+        'set_cc': set_cc,
+        'not_used': {'headers': dict(not_headers), 'opcodes': dict(not_opcodes)},
+    }

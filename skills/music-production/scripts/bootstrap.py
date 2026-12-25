@@ -70,8 +70,9 @@ def safe_extract(path, target, only=None):
     if files.linked(target):
         raise ValueError(f'{target} is a link; a setup installs only into real folders')
     target = Path(target).resolve()
-    staging = files.staging_folder(target)
+    staging = None
     try:
+        staging = files.staging_folder(target)
         with zipfile.ZipFile(path) as z:
             infos = z.infolist()
             if len(infos) > 10000 or sum(i.file_size for i in infos) > 800_000_000:
@@ -102,10 +103,12 @@ def safe_extract(path, target, only=None):
                 mode = (i.external_attr >> 16) & 0o777
                 if os.name != 'nt' and mode:
                     os.chmod(out, mode)
+        # handed on inside the cleanup: an error or a Ctrl-C as the files are put in place leaves no staging folder
+        return files.install_tree(staging, target)
     except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
+        if staging is not None:
+            files.remove_tree(staging)
         raise
-    return files.install_tree(staging, target)
 
 
 def safe_extract_tar(path, target, only=None):
@@ -116,8 +119,9 @@ def safe_extract_tar(path, target, only=None):
     if files.linked(target):
         raise ValueError(f'{target} is a link; a setup installs only into real folders')
     target = Path(target).resolve()
-    staging = files.staging_folder(target)
+    staging = None
     try:
+        staging = files.staging_folder(target)
         with tarfile.open(path, 'r:gz') as t:
             members = t.getmembers()
             if len(members) > 10000 or sum(m.size for m in members) > 800_000_000:
@@ -141,10 +145,17 @@ def safe_extract_tar(path, target, only=None):
                     shutil.copyfileobj(src, dst, 1024 * 1024)
                 if os.name != 'nt':
                     os.chmod(out, m.mode & 0o777)
+        # handed on inside the cleanup: an error or a Ctrl-C as the files are put in place leaves no staging folder
+        return files.install_tree(staging, target)
     except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
+        if staging is not None:
+            files.remove_tree(staging)
         raise
-    return files.install_tree(staging, target)
+
+
+def is_locked(path, item):
+    """Whether `path` holds the file a lock names: a regular file of its size and SHA-256."""
+    return files.regular_file(path) and path.stat().st_size == item['bytes'] and file_hash(path) == item['sha256']
 
 
 def note_aside(moved):
@@ -193,19 +204,37 @@ class Stop:
         return self.event.wait(timeout) or bool(self.noted)
 
 
+def passing(e):
+    """Whether what ended a download may pass: a connection dropped, a timeout, a download cut short or a server's error
+    (5xx, 429), which is tried again; not a refusal, a file unlike the lock, or a name another run or the user took
+    meanwhile (a download is published only where nothing holds its name: files.staged new)."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code >= 500 or e.code == 429
+    return isinstance(e, (OSError, http.client.HTTPException)) and not isinstance(e, FileExistsError)
+
+
 def download(item, archive, offline, tries=4, stop=None):
     """Download to `archive` through a new file of its own (musiclib.files.staged), hashed as it arrives: it takes the
     archive's place only with the locked size and SHA-256, and is removed otherwise.  Two runs never share it.  An
-    archive already there is left for the caller, which checks it.  A dropped connection, a timeout, a download cut
+    archive already there is taken if it matches the lock too, else set aside and downloaded, as fetch_soundbanks.cached
+    does it (one damaged by a power cut stopped every later run).  A dropped connection, a timeout, a download cut
     short or a server error (5xx, 429) is tried again after 3, 6 and 12 s, as fetch_soundbanks.fetch does; a refused
     host, another HTTP error, a size over the lock or a file that does not match it is not.  Before, one HTTP 504
     from GitHub's servers stopped a whole install, and the error did not say which download (found by CI).  Given
     `stop` (a Stop or a threading.Event), a try not yet past its check is not begun once it is set, and a wait to try
     again ends then, raising Stopped (a try already begun goes on to its end)."""
-    if files.occupied(archive):
+    there = files.occupied(archive)
+    if there and is_locked(archive, item):
         return
     if offline:
-        raise ValueError('Offline cache missing ' + str(archive))
+        raise ValueError(
+            f'Offline, and the cached {archive} does not match the lock'
+            if there
+            else f'Offline cache missing {archive}'
+        )
+    if there:
+        aside = files.aside(archive).name
+        print(f'{archive.name}: the cached copy does not match the lock; set aside as {aside}', flush=True)
     parts = urllib.parse.urlsplit(item['url'])
     if parts.scheme != 'https' or parts.hostname not in HOSTS:
         raise ValueError('Host not allowed: ' + item['url'])
@@ -221,15 +250,7 @@ def download(item, archive, offline, tries=4, stop=None):
             if isinstance(e, urllib.error.HTTPError) and e.fp is not None:
                 with contextlib.suppress(OSError):
                     e.close()
-            # A name another run or the user took meanwhile is not tried again: a download is published only where
-            # nothing holds its name (files.staged new).
-            if (
-                isinstance(e, FileExistsError)
-                or isinstance(e, urllib.error.HTTPError)
-                and e.code < 500
-                and e.code != 429
-                or attempt == tries - 1
-            ):
+            if not passing(e) or attempt == tries - 1:
                 print(f'download failed: {files.one_line(item["url"])} ({files.one_line(str(e))})', flush=True)
                 raise
             if stop is not None and stop.is_set():  # a Ctrl-C taken meanwhile: not tried again
@@ -298,6 +319,25 @@ def on_path(name):
     return None
 
 
+def asked(exe, *args):
+    """What a program of the setup prints when it is asked something, as musiclib.audio.asked for a render (that module needs
+    numpy, which this setup does not): ten minutes for it, since a virus scanner may read a program just unpacked first
+    and the computer may be busy, and past them one line."""
+    try:
+        out = subprocess.run(
+            [str(exe), *args],
+            capture_output=True,
+            text=True,
+            errors='replace',
+            timeout=600,
+            stdin=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        )
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f'{exe} did not answer {" ".join(args)} within 600 seconds') from None
+    return out.stdout or out.stderr
+
+
 def system_tool(name, given):
     """A fluidsynth/ffmpeg executable from the system: its path, hash and the first line of its version output."""
     if given:
@@ -309,16 +349,7 @@ def system_tool(name, given):
         if not found:
             raise ValueError(f'{name} not found on PATH; install it from your package manager or pass --{name}')
         path = Path(found).resolve()
-    flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-    out = subprocess.run(
-        [str(path), '--version' if name == 'fluidsynth' else '-version'],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        stdin=subprocess.DEVNULL,
-        creationflags=flags,
-    )
-    first = (out.stdout or out.stderr).strip().splitlines()[0] if (out.stdout or out.stderr).strip() else ''
+    first = asked(path, '--version' if name == 'fluidsynth' else '-version').strip().partition('\n')[0].rstrip()
     if name == 'ffmpeg':
         m = re.search(r'version\s+n?(\d+)\.', first)
         if m and int(m.group(1)) < MIN_FFMPEG:
@@ -334,17 +365,7 @@ def system_tool(name, given):
 
 def has_vorbis(ffmpeg):
     """Whether this FFmpeg has the libvorbis encoder a game loop's Ogg copy needs (musiclib.loop.has_vorbis asks the same)."""
-    flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-    out = subprocess.run(
-        [str(ffmpeg), '-hide_banner', '-encoders'],
-        capture_output=True,
-        text=True,
-        errors='replace',
-        timeout=30,
-        stdin=subprocess.DEVNULL,
-        creationflags=flags,
-    )
-    return ' libvorbis ' in out.stdout
+    return ' libvorbis ' in asked(ffmpeg, '-hide_banner', '-encoders')
 
 
 def surge_platform():
@@ -366,8 +387,6 @@ def surge_plugin(lock, runtime, cache, args, system):
         item = s[key]
         archive = cache / item['filename']
         download(item, archive, args.offline)
-        if archive.stat().st_size != item['bytes'] or file_hash(archive) != item['sha256']:
-            raise ValueError('Archive integrity failed: surge_xt')
         target = runtime / 'surge_xt'
         note_aside(
             (safe_extract_tar if item['filename'].endswith('.tar.gz') else safe_extract)(
@@ -404,7 +423,7 @@ def surge_effects(lock, runtime, cache, args):
         item = lock['optional']['surge_xt'][key]
         part = e[key]
         archive = cache / item['filename']
-        if archive.stat().st_size != item['bytes'] or file_hash(archive) != item['sha256']:
+        if not is_locked(archive, item):
             raise ValueError('Archive integrity failed: surge_xt')
         target = runtime / 'surge_xt_effects'
         note_aside(
@@ -491,14 +510,7 @@ def pedalboard_wheel(lock, cache, offline):
     name = fitting[0][1]
     w = wheels[name]
     dest = cache / name
-    if files.occupied(dest) and not (
-        files.regular_file(dest) and dest.stat().st_size == w['bytes'] and file_hash(dest) == w['sha256']
-    ):
-        print(f'{name}: the cached copy does not match the lock; set aside as {files.aside(dest).name}', flush=True)
-    if not files.occupied(dest):
-        if offline:
-            return None, None
-        download(w, dest, offline)
+    download(w, dest, offline)
     return dest, w
 
 
@@ -581,24 +593,37 @@ def _install_surge(lock, runtime, cache, args, system, config):
     )
     src = presets['source']
     patches = runtime / 'surge_patches'
-    staging = files.staging_folder(patches)
+    # The patches the server refused, or whose bytes are not the lock's, each with why: the others are still fetched, into
+    # the cache, for a second run to fetch what it lacks.  A connection lost ends it at once: the next would wait as long.
+    missing, staging = [], None
     try:
+        staging = files.staging_folder(patches)
         for name, p in presets['presets'].items():
             local = files.cache_file(cache, 'surge_patches', *PurePosixPath(p['patch']).parts)
             url = (
                 f'https://raw.githubusercontent.com/surge-synthesizer/surge/{src["commit"]}/{src["path"]}/'
                 + urllib.parse.quote(p['patch'])
             )
-            download({'url': url, 'bytes': p['bytes'], 'sha256': p['sha256']}, local, args.offline)
-            if local.stat().st_size != p['bytes'] or file_hash(local) != p['sha256']:
-                raise ValueError('Patch integrity failed: ' + name)
+            try:
+                download({'url': url, 'bytes': p['bytes'], 'sha256': p['sha256']}, local, args.offline)
+            except (ValueError, urllib.error.HTTPError) as e:
+                if passing(e):
+                    raise
+                missing.append(f'{name}: {e}')
+                continue
             out = staging / p['patch']
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(local, out)  # the bytes alone, as the catalog's: a read-only flag kept the staging folder
+        if missing:
+            raise ValueError(
+                f'{len(missing)} of its {len(presets["presets"])} patches could not be had, the first {missing[0]}; the '
+                'setup run again fetches only what its cache lacks'
+            )
         # put in place inside the cleanup: a Ctrl-C as install_tree read the record left all fifty in the staging folder
         note_aside(files.install_tree(staging, patches))
     except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
+        if staging is not None:
+            files.remove_tree(staging)
         raise
     # Surge XT Effects: a failure here leaves Surge XT and its patches installed, and only the effects chains out.
     try:
@@ -655,10 +680,15 @@ def catalog_doc():
     )
 
 
+AT_ONCE = 8  # the catalog's downloads at one time, and how many in a row may be lost before the rest are left
+
+
 def install_catalog(runtime, cache, args, config):
     """Every patch of the Surge catalog, each checked by size and hash, into the runtime folder; a failure is reported and
     leaves parts that name a catalog patch on their fallback presets, while the curated patches keep working.  A patch
-    that cannot be had stops nothing else: the others are still fetched, into the cache for the next run.  A Ctrl-C drops
+    that cannot be had stops nothing else: the others are still fetched, into the cache for the next run.  A connection
+    lost for good does: once eight in a row have spent their tries on it, none downloaded between them, the rest are left
+    (3,008 patches of four tries each took hours to say so).  A Ctrl-C drops
     the patches still queued and cuts short the waits to try again; the setup ends once the downloads already open have
     ended, with nothing left running and no staging folder."""
     doc = catalog_doc()
@@ -668,26 +698,26 @@ def install_catalog(runtime, cache, args, config):
     # set once a Ctrl-C is taken: a try not yet past its check is not begun, and a wait to try again ends
     stop = Stop()
     taken = stop.noted  # what the handler notes, and an interrupt raised inside a download
-    staging, failed, skipped = None, None, None
+    staging, failed, skipped, lost, outage = None, None, None, 0, None
 
-    def one(e):
+    def one(e):  # whether the patch was downloaded now, not found in the cache
         try:
             if stop.is_set():
                 raise Stopped(e['path'])
             local = files.cache_file(cache, 'surge_patches_all', *PurePosixPath(e['path']).parts)
+            now = not is_locked(local, e)
             url = (
                 f'https://raw.githubusercontent.com/surge-synthesizer/surge/{origin["commit"]}/{origin["path"]}/'
                 + urllib.parse.quote(e['path'])
             )
             download({'url': url, 'bytes': e['bytes'], 'sha256': e['sha256']}, local, args.offline, stop=stop)
-            if local.stat().st_size != e['bytes'] or file_hash(local) != e['sha256']:
-                raise ValueError('Patch integrity failed: ' + e['path'])
             if stop.is_set():  # the staging folder is about to go: nothing more is put in it
                 raise Stopped(e['path'])
             out = staging / e['path']
             out.parent.mkdir(parents=True, exist_ok=True)
             # the bytes alone: a copy keeping a read-only cached file's flag could not be removed on Windows
             shutil.copyfile(local, out)
+            return now
         except BaseException as err:
             if not isinstance(err, Exception):  # an interrupt raised inside a download stops the others at once
                 taken.append(signal.SIGINT)
@@ -713,7 +743,7 @@ def install_catalog(runtime, cache, args, config):
         # queue.Queue, not SimpleQueue: a Ctrl-C while SimpleQueue.get waited skipped this function's handlers and its
         # pool's end, and the downloads went on (Windows, Python 3.13)
         finished = queue.Queue()
-        with ThreadPoolExecutor(8) as pool:
+        with ThreadPoolExecutor(AT_ONCE) as pool:
             started = []
             for e in doc['presets'].values():
                 if taken or stop.is_set():
@@ -732,20 +762,32 @@ def install_catalog(runtime, cache, args, config):
                 ended += 1
                 err = f.exception()
                 if err is None:
+                    lost = 0 if f.result() else lost  # (one from the cache says nothing of the connection)
                     # a progress line every 100 patches (3,008 take a while), until a patch cannot be had
                     if failed is None and ended % 100 == 0 and ended < total:
                         print(f'... surge_catalog | {ended} of {total} patches', flush=True)
                 elif not isinstance(err, Exception):  # an interrupt raised inside a download
                     taken.append(signal.SIGINT)
-                elif failed is None and not isinstance(err, Stopped):
-                    failed = err  # the first as it ended; the others are still fetched
+                elif not isinstance(err, Stopped):
+                    failed = err if failed is None else failed  # the first as it ended; the others are still fetched
+                    lost += passing(err)  # (a refusal, or a file unlike the lock, is the patch's own)
+                    if lost == AT_ONCE:
+                        outage = err
+                        stop.set()  # what is queued is dropped, and no wait to try again goes on
             if taken or stop.is_set():
                 stop.set()
                 for f in started:
                     f.cancel()
         # the pool's end has waited for every download still open
         if taken:
-            shutil.rmtree(staging, ignore_errors=True)
+            files.remove_tree(staging)
+        elif outage is not None:
+            path = lambda e: Path(cache, 'surge_patches_all', *PurePosixPath(e['path']).parts)
+            held = sum(is_locked(path(e), e) for e in doc['presets'].values())
+            raise ValueError(
+                f'{AT_ONCE} patches in a row could not be fetched, the last: {outage}; the rest were left. The cache '
+                f'keeps {held} of the {total}, and the setup run again fetches what it lacks'
+            )
         elif failed is not None:
             raise failed
         else:
@@ -754,12 +796,12 @@ def install_catalog(runtime, cache, args, config):
         if staging is None:  # the staging folder could not be made: as any setup step's error, not the catalog's
             raise
         skipped = err
-        shutil.rmtree(staging, ignore_errors=True)
+        files.remove_tree(staging)
     except BaseException:
         # an error of this thread's own, or a Ctrl-C where the handler is not this function's: no staging folder left
         stop.set()
         if staging is not None:
-            shutil.rmtree(staging, ignore_errors=True)
+            files.remove_tree(staging)
         raise
     finally:
         if own:
@@ -778,6 +820,7 @@ def install_catalog(runtime, cache, args, config):
 
 # Printed after the configuration is saved, so that whoever ran the setup records where it is.  Here and in
 # fetch_soundbanks.py, not in musiclib.files: that module is part of what a cached synthesis depends on (render.SYNTHESIS).
+STOPPED = 'STOPPED: a Ctrl-C; the setup run again goes on from the downloads it kept'
 LATER_SESSIONS = 'NOTE later sessions | studio.py takes this configuration from MUSIC_SKILL_CONFIG when --config is left out: set that to its absolute path, or name the file in your agent instructions (CLAUDE.md, AGENTS.md), so a later session finds it without searching the disk'
 
 
@@ -866,8 +909,6 @@ def _install(args, system, runtime):
             continue  # the portable executables are the Windows builds
         archive = cache / item['filename']
         download(item, archive, args.offline)
-        if archive.stat().st_size != item['bytes'] or file_hash(archive) != item['sha256']:
-            raise ValueError('Archive integrity failed: ' + item['id'])
         if executable:
             target = runtime / item['id']
             note_aside(safe_extract(archive, target))
@@ -887,10 +928,10 @@ def _install(args, system, runtime):
                 # A copy of its own first, then put in place (musiclib.files.place): nothing at the name is written through.
                 temp = files.stage_name(target, '.copy')
                 try:
-                    shutil.copy2(archive, temp)
+                    shutil.copyfile(archive, temp)  # the bytes alone: a read-only copy could not be removed
                     moved = files.place(temp, target, runtime)
                 except BaseException:
-                    temp.unlink(missing_ok=True)
+                    files.drop(temp)
                     raise
                 note_aside([moved] if moved else [])
                 files.register(runtime, [target])
@@ -931,8 +972,7 @@ def save_receipts(runtime, receipts):
             if moved is not None:
                 print('SET ASIDE', moved, '| bootstrap did not write it there; it is kept under this name', flush=True)
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(written)
+        files.drop(written)
 
 
 if __name__ == '__main__':
@@ -943,3 +983,7 @@ if __name__ == '__main__':
         # one line, whatever text it carries
         print('ERROR:', files.one_line(str(e)), file=sys.stderr)
         sys.exit(2)
+    except KeyboardInterrupt:
+        # one line, not Python's traceback
+        print(STOPPED, file=sys.stderr)
+        sys.exit(130)

@@ -1071,6 +1071,206 @@ def noise_reduction(S):
     }
 
 
+def _named_places(S):
+    """The places a recipe names itself: `"declick": {"places": {"<take>": [[from, to], ...]}}`, in seconds of the
+    recording.  Each is mended in the order given, from the sound the one before it left, in frames of at least four
+    periods of the note, so a low note's partials keep their level; one that ends in null ends the take there.  A wrong
+    form is refused before a recording is read and a place that cannot be mended once its take has been, by their names,
+    and no bank is written.  Two layers share a take only where its own places and its note are the same."""
+    import wave
+    from musiclib import sf2
+    from soundbank import build
+
+    work = S['work']
+    rate, f0 = 48000, 46.25  # F#1, whose partials share a bin in a click's frame of 1,024 samples
+    rng = np.random.default_rng(3)
+    t = np.arange(5 * rate) / rate
+    note = sum(
+        0.2 / k**0.7 * np.sin(2 * np.pi * f0 * k * t + k * k) * np.exp(-t * (0.3 + 0.04 * k)) for k in range(1, 13)
+    )
+    note *= 0.7 / np.abs(note).max() * np.minimum(1, np.arange(len(t)) / 200)
+    # the recording begins 0.1 s before the note: the places are its seconds, not the bank's
+    clean = np.concatenate([np.zeros(rate // 10), note]) + rng.standard_normal(rate // 10 + len(note)) * 1e-5
+    band = np.fft.rfft(rng.standard_normal(len(clean)))
+    f = np.fft.rfftfreq(len(clean), 1 / rate)
+    band[(f < 700) | (f > 3000)] = 0  # over the note's partials, so that both can be read
+    rustle = np.fft.irfft(band, len(clean))
+    # two stretches of rustling 10 ms apart, within a frame of each other; at the third place nothing was added
+    places = [[1.5, 1.62], [1.63, 1.75], [3.0, 3.1]]
+    frames = lambda spans: [(round(a * rate), round(b * rate)) for a, b in spans]
+    knocked = clean.copy()
+    for a, b in frames(places[:2]):
+        knocked[a:b] += 0.02 / rustle.std() * rustle[a:b]
+
+    def written(folder, x):
+        root = work / folder
+        root.mkdir()
+        for name in ('n_F#1.wav', 'n_A1.wav'):
+            with wave.open(str(root / name), 'wb') as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(rate)
+                w.writeframes(np.round(np.clip(x, -1, 1) * 32767).astype('<i2').tobytes())
+        return root
+
+    layer = {
+        'dir': '.',
+        'template': 'n_{note}.wav',
+        'dynamics': ['default'],
+        'velocity': {'default': [1, 127]},
+        'keys': [28, 35],
+        'level': 'peak',
+        'pitch_check': False,
+    }
+    named = lambda spans, take='n_F#1', **more: {**layer, 'declick': {'places': {take: spans}}, **more}
+
+    def made(name, root, *layers):
+        """The bank's takes, [(name, words)], and the receipt's rows."""
+        path = work / f'{name}.sf2'
+        presets = [{'name': 'p', 'program': i, 'layers': [l]} for i, l in enumerate(layers)]
+        got = build({'name': name, 'target_rms': 0.05, 'presets': presets}, root, path)
+        bank = sf2.read(path)
+        return [
+            (s['name'], sf2.load_sample(bank, i).reshape(-1).astype(float)) for i, s in enumerate(bank['samples'])
+        ], got['files']
+
+    root = written('places_knocked', knocked)
+    whole = made('places_clean', written('places_clean', clean), layer)[0][0][1]
+    noisy = made('places_left', root, layer)[0][0][1]
+    takes, rows = made('places_named', root, named(places))
+    kept, row = takes[0][1], rows[0]
+    begins = len(knocked) - len(noisy)  # what the onset cut before the note
+    # (the receipt says each place in milliseconds of what is kept)
+    assert [[a, b] for a, b, _ in row['declicked_ms']] == [
+        [round(1000 * (v - begins) / rate, 1) for v in span] for span in frames(places)
+    ], row
+    spectrum = lambda x, a, b: np.abs(np.fft.rfft(x[a:b] * np.hanning(b - a)))
+    left, moved = [], []
+    for a, b in frames(places):
+        a, b = a - begins, b - begins
+        f = np.fft.rfftfreq(b - a, 1 / rate)
+        rustling = lambda x: 10 * np.log10((spectrum(x, a, b)[(f > 900) & (f < 2800)] ** 2).sum())
+        left.append(float(rustling(kept) - rustling(noisy)))
+        mid = (a + b) // 2
+        bins = [round(f0 * k * 8192 / rate) for k in range(1, 13)]
+        here, was = (spectrum(x, mid - 4096, mid + 4096)[bins] for x in (kept, whole))
+        moved.append(float(np.abs(20 * np.log10(here / was)).max()))
+    # all from the first sound: -4 dB in one of the two; in a click's frames: -17, and the partials 0.7 dB down
+    assert max(left[:2]) < -30 and max(moved) < 0.1, (left, moved)
+    apart = np.ones(len(kept), bool)
+    for a, b in frames(places):
+        apart[a - begins - 9216 : b - begins + 9216] = False
+    assert len(kept) == len(noisy) and np.array_equal(kept[apart], noisy[apart])
+    assert np.array_equal(takes[1][1], made('places_left_again', root, layer)[0][1][1])  # a take the list does not name
+    # a place that ends in null: the take ends there, over 50 ms, and no place of it can follow
+    cut = made('places_cut', root, named([places[0], [3.0, None]]))[0][0][1]
+    end = 3 * rate - begins
+    # (the dither of a take is drawn over its length: a step of 16 bits either way)
+    assert len(cut) == end and abs(cut[-1]) < 1e-4 and np.abs(cut[:rate] - kept[:rate]).max() <= 2 / 32768, (
+        len(cut),
+        end,
+    )
+    fade = np.abs(cut[end - 2400 :]).max(), np.abs(kept[end - 2400 : end]).max(), np.abs(cut[end - 600 :]).max()
+    assert fade[0] > 0.6 * fade[1] and fade[2] < 0.35 * fade[1], fade
+
+    def refused(words, layers, root=root, name='places_refused'):
+        try:
+            made(name, root, *layers)
+        except ValueError as e:
+            assert all(w in str(e) for w in words) and not (work / f'{name}.sf2').exists(), (words, str(e))
+            return
+        raise AssertionError(f'accepted: {words}')
+
+    # what cannot be mended, by the take and the place: under a frame and a quarter of kept sound beside it (this note's
+    # frame is 8,192 samples: 213 ms), past the take's end, a cut before the note, a place of no sample
+    ends = round(len(knocked) / rate, 3)
+    early, past, late = 's into what is kept', "past the take's end", 's after it to mend it by'
+    for span, why in (
+        ([0.25, 0.3], early),
+        ([0.05, 0.3], early),
+        ([ends - 0.25, ends - 0.15], late),
+        ([1.5, ends + 1], past),
+        ([ends + 1, ends + 2], past),
+        ([ends + 1, None], past),
+        ([0.05, None], early),
+        ([1.5, 1.500001], 'holds no sample'),
+    ):
+        refused(('n_F#1', f'{span[0]:g} s', why), [named([span])])
+    made('places_near_the_edges', root, named([[0.35, 0.4], [ends - 0.35, ends - 0.25]]))
+    # a wrong form, by the preset and the layer, before a recording is read: these are none
+    unread = work / 'places_unread'
+    unread.mkdir()
+    (unread / 'n_F#1.wav').write_bytes(b'no recording')
+    good = {'n_F#1': [[1.5, 1.6]]}
+    for wrong in (
+        [],
+        'yes',
+        True,
+        {'shares': 0.5},
+        {'share': '0.5'},
+        {'share': True},
+        {'share': float('nan')},
+        {'rise_db': None},
+        {'places': good, 'share': 0.5},
+        {'places': [[1.5, 1.6]]},
+        {'places': {'n_F#1': [1.5, 1.6]}},
+        {'places': {'n_F#1': [[1.5]]}},
+        {'places': {'n_F#1': [[1.5, 1.6, 1.7]]}},
+        {'places': {'n_F#1': [[1.6, 1.5]]}},
+        {'places': {'n_F#1': [[1.5, 1.5]]}},
+        {'places': {'n_F#1': [[-0.1, 1.5]]}},
+        {'places': {'n_F#1': [['1.5', 1.6]]}},
+        {'places': {'n_F#1': [[1.5, '1.6']]}},
+        {'places': {'n_F#1': [[True, 1.6]]}},
+        {'places': {'n_F#1': [[None, 1.6]]}},
+        {'places': {'n_F#1': [[1.5, float('inf')]]}},
+        {'places': {'n_F#1': [[float('nan'), None]]}},
+        {'places': {'n_F#1': [[-0.1, None]]}},
+        {'places': {'n_F#1': [[3.0, None], [3.5, 3.6]]}},
+        {'places': {'n_F#1': [[2.0, None], [1.5, 1.9]]}},
+        {'places': {'n_F#1': [[1.5, 1.9], [1.7, None]]}},
+        {'places': {'n_F#1.wav': [[1.5, 1.6]]}},
+        {'places': {'n_G1': [[1.5, 1.6]]}},
+    ):
+        refused(("preset 'p', layer 1", 'declick'), [{**layer, 'declick': wrong}], unread)
+    # (a layer whose keys the named take does not reach loads it all the same)
+    for right, keys in (
+        (None, [28, 35]),
+        ({}, [28, 35]),
+        ({'share': 0.5}, [28, 35]),
+        ({'places': good}, [28, 35]),
+        ({'places': good}, [33, 35]),
+        ({'places': {}}, [28, 35]),
+        ({'places': {'n_F#1': [[1.5, 1.9], [1.9, None]]}}, [28, 35]),
+    ):
+        said = 'accepted'
+        try:
+            made('places_unread', unread, {**layer, 'keys': keys, 'declick': right})
+        except (ValueError, OSError) as e:
+            said = str(e)
+        assert 'declick' not in said and said != 'accepted', (right, said)
+    # shared where the places are the same, whatever is named of other takes; apart where they differ
+    count = lambda *layers: len(made(f'places_shared_{len(list(work.glob("places_shared_*")))}', root, *layers)[0])
+    both = {**layer, 'declick': {'places': {'n_F#1': places, 'n_A1': [[2.0, 2.1]]}}}
+    alone, same, other, more, none = (
+        count(named(places)),
+        count(named(places), named(places)),
+        count(named(places), named(places[:1])),
+        count(named(places), both),
+        count(named([]), layer),  # an empty list names no place
+    )
+    assert (alone, same, other, more, none) == (2, 2, 3, 3, 2), (alone, same, other, more, none)
+    # and one file at two roots, whose frames differ, is mended for each (the bank holds it twice either way)
+    single = lambda root_key: {
+        **{k: v for k, v in named(places).items() if k != 'template'},
+        'template': 'n_F#1.wav',
+        'root': root_key,
+    }
+    low, high = (x for _, x in made('places_two_roots', root, single(30), single(69))[0])
+    assert np.array_equal(low, kept) and np.abs(high - low).max() > 1e-3, np.abs(high - low).max()
+    return {'rustling_db': [round(v, 1) for v in left[:2]], 'partials_moved_db': round(max(moved), 3)}
+
+
 def click_repair(S):
     import soundbank as sbk
 
@@ -1123,6 +1323,7 @@ def click_repair(S):
         'knock_db': round(knock, 1),
         'after_repair_db': round(left, 1),
         'partials_change_db': round(partials, 3),
+        'named_places': _named_places(S),
     }
 
 
@@ -3487,7 +3688,10 @@ def own_folder_and_sfz_build_banks(S):
         '<region> sample=pno_C4_p.wav lokey=a3 hikey=d#4 pitch_keycenter=c4 // hikey=99\n'
         '<region> sample=pno_G4_p.wav lokey=64 hikey=70 pitch_keycenter=67 tune=20 volume=-3 loopmode=loop_sustain loop_start=24000 loopend=47999 ampeg_release=0.5\n'
         '#include "more.sfz"\n<group> lovel=1 hivel=127 ampeg_release=0.2\n<region> sample=held note.wav key=e4 ampeg_sustain=50 ampeg_delay=0.05 offset=1000\n'
-        '<region> sample=pno_C4_f.wav key=50 pitch_keycenter=60 end=20000\n<curve> curve_index=1\n',
+        '<region> sample=pno_C4_f.wav key=50 pitch_keycenter=60 end=20000\n'
+        '<region> sample=pno_C4_f.wav key=50 trigger=release rt_decay=6\n<curve> curve_index=1\n'
+        '<group> key=52 pitch_keycenter=60\n<region> sample=pno_C4_f.wav end=20000 amp_veltrack=90 lovel=64 hivel=125\n'
+        '<region> sample=pno_C4_f.wav end=20000 lovel=126 amp_velcurve_126=.01\n',
         encoding='utf-8',
     )
     r = run(
@@ -3514,24 +3718,36 @@ def own_folder_and_sfz_build_banks(S):
             '2 regions of velocities 49-127 play velocities 65-127',
         )
     ), r.stdout
+    assert '1 region left out for starting as a key is released' in r.stdout and 'trigger (' not in r.stdout, r.stdout
     receipt = json.loads((work / 'own_sfz.json').read_text(encoding='utf-8'))
     bank = sf2.read(work / 'own_sfz.sf2')
     assert receipt['license'] == lic and receipt['sfz_not_used'] == {
         'headers': {'curve': 1},
-        'opcodes': {'curve_index': 1, 'cutoff': 1},
+        'opcodes': {'curve_index': 1, 'cutoff': 1, 'rt_decay': 1},
     }, receipt['sfz_not_used']
-    zones = []
+    zones, curves = [], []
     for pz in bank['presets'][0]['zones']:
         inst = bank['instruments'][pz['target']]
         top = inst['zones'][0]['gens'] if inst['zones'][0]['target'] is None else {}
+        curves.append(sorted(m for m in inst['zones'][0]['mods'] if m[1] == 48) if top else [])
         zones += [
             {**top, **z['gens'], 'sample': bank['samples'][z['target']]}
             for z in inst['zones']
             if z['target'] is not None
         ]
+    assert f'at program 0, {len(curves)} zones.' in r.stdout, r.stdout
+    # the velocity curves are in the file: a region of 100 % has SF2's own, one of 90 % a shallower one, and a layer that
+    # rises by 40 dB over its last velocity the deepest a file holds (a signed 16-bit amount: deeper ended in a
+    # traceback); each of the kind its fit took, a straight one in the place of SF2's concave one
+    fits = [
+        (x.get('velocity_curve'), x['velocity_attenuation_cb']) for x in receipt['sfz_spec']['presets'][0]['layers'][6:]
+    ]
+    kind = lambda c, n: [(0x0102, 48, n, 0, 0), (0x0502, 48, 0, 0, 0)] if c else [(0x0502, 48, n, 0, 0)]
+    assert curves[:6] == [[]] * 6 and curves[6:] == [kind(*fit) for fit in fits], (curves, fits)
+    assert 0 < fits[0][1] < 960 and fits[1][1] == 32767 and {c for c, _ in fits} == {None, 'linear'}, fits
     # a stereo take: its left and right zones
-    assert len(zones) == 12 and all(zones[k][17] == -zones[k + 1][17] == -500 for k in range(0, 12, 2)), len(zones)
-    zones = zones[::2]
+    assert len(zones) == 16 and all(zones[k][17] == -zones[k + 1][17] == -500 for k in range(0, 16, 2)), len(zones)
+    zones = zones[:12:2]
     got = [(z[43], z[44], z[58], z.get(52, 0), z.get(54, 0), z.get(57, 0)) for z in zones]
     assert got == [
         ((57, 63), (1, 64), 60, 0, 0, 0),
@@ -3644,6 +3860,251 @@ def own_folder_and_sfz_build_banks(S):
         L[1]['root'],
         round(20 * np.log10(L[1]['gain']), 6),
     ) == (0.5, 59, 3.0), L
+    # A region becomes a zone only where a key pressed on the instrument as it loads starts it: beside one that always
+    # plays, each of these is kept, at the gain given, or left out for the reason named, and no opcode judged is among
+    # those not used.  A controller stands at its set_ccN, else at 0 (volume 100, pan 64, expression 127).
+    keyless, released, after, other = 'that no key starts', 'as a key is released', 'after another note', 'another key'
+    turn, state = 'later turn of a round robin', 'stands elsewhere than as the instrument loads'
+    for control, words, kept in (
+        ('', 'end=-1', 'for playing nothing'),
+        ('', 'sample=*Silence', 'for playing nothing'),
+        ('', 'sample=*Sine', 'the player makes itself'),
+        ('', 'key=-1', keyless),
+        ('', 'lokey=-1 hikey=-1 on_locc64=64 on_hicc64=127', keyless),
+        ('', 'on_locc64=64 on_hicc64=127', keyless),
+        ('', 'start_locc64=0 start_hicc64=127', keyless),
+        ('', 'on_locc64=-1 on_hicc64=-1', 1),  # the page's default: none
+        ('', 'lokey=-1', 1),
+        ('', 'trigger=release', released),
+        ('', 'trigger=release_key', released),
+        ('', 'trigger=legato', after),
+        ('', 'sw_previous=60', after),
+        ('', 'sw_previous=c4', after),
+        ('', 'trigger=attack', 1),
+        ('', 'trigger=first', 1),
+        ('', 'sw_down=24', other),
+        ('', 'sw_up=24', 1),
+        ('', 'seq_length=3 seq_position=2', turn),
+        ('', 'seq_length=3 seq_position=1', 1),
+        ('', 'lorand=0.5 hirand=1', turn),
+        ('', 'lorand=0 hirand=0.5', 1),
+        ('', 'lorand=0 hirand=0', turn),  # up to hirand, not at it
+        ('', 'lorand=-1 hirand=0.1', 1),
+        ('', 'sw_down=-1 sw_previous=-1 sw_last=-1 sw_lolast=-1 sw_hilast=-1', 1),  # -1: none, as sfizz has it
+        # however it is written, as sfizz reads it (one that 0.17 built was refused)
+        ('', 'sw_up=-01 sw_down=-01 sw_previous=-001 sw_last=-01', 1),
+        ('', 'key=-01', keyless),
+        ('', 'lokey=-01', 1),
+        ('', 'locc64=1', state),
+        ('', 'hicc64=63', 1),
+        ('set_cc64=127', 'locc64=64', 1),
+        ('set_cc64=127', 'hicc64=63', state),
+        # a number written with zeros before it is that number: read as another name, it was counted as used and not judged
+        ('', 'locc064=1', state),
+        ('', 'hicc004=63', 1),
+        ('set_cc004=127', 'hicc04=63', state),
+        ('set_cc01=32', 'xfin_locc001=0 xfin_hicc001=64 xf_cccurve=gain', 0.5),
+        ('', 'locc9=1', state),
+        ('', 'locc7=100 hicc7=100 locc10=64 hicc10=64 locc11=127', 1),
+        ('', 'hicc7=99', state),
+        ('', 'hicc10=63', state),
+        ('', 'hicc11=126', state),
+        ('', 'lobend=1', state),
+        ('', 'hibend=-1', state),
+        ('', 'lobend=0 hibend=0', 1),
+        ('', 'lochanaft=1', state),
+        ('', 'lopolyaft=1', state),
+        ('', 'loprog=1 hiprog=5', state),
+        ('', 'lochan=2', state),
+        ('', 'lochan=1 hichan=1 hiprog=0 hichanaft=0 hipolyaft=0', 1),
+        ('', 'lobpm=121', state),
+        ('', 'lobpm=100 hibpm=120', state),  # up to hibpm, not at it
+        ('', 'lobpm=120 hibpm=140', 1),
+        ('', 'xfin_locc1=0 xfin_hicc1=127', state),
+        ('', 'xfout_locc1=0 xfout_hicc1=127', 1),
+        ('set_cc1=127', 'xfout_locc1=0 xfout_hicc1=127', state),
+        ('set_cc1=32', 'xfin_locc1=0 xfin_hicc1=64', 0.5**0.5),  # equal power, the page's default
+        ('set_cc1=32', 'xfin_locc1=0 xfin_hicc1=64 xf_cccurve=gain volume=-6', 0.5 * 10 ** (-6 / 20)),
+        ('set_cc1=16', 'xfout_locc1=0 xfout_hicc1=64 xf_cccurve=gain', 0.75),
+        ('set_cc1=16', 'xfin_locc1=0 xfin_hicc1=32 xfout_locc1=8 xfout_hicc1=24', 0.5),
+    ):
+        sp, left = spec(
+            f'<control> {control}\n<region> sample=s/x.wav key=40\n<region> sample=s/x.wav key=60 {words}\n'
+        )
+        L, notes = sp['presets'][0]['layers'], left['approximated']
+        if isinstance(kept, str):
+            assert len(L) == 1 and [n for n in notes if n.startswith('1 region left out ') and kept in n], (words, left)
+        else:
+            assert len(L) == 2 and abs(L[1].get('gain', 1) - kept) < 1e-6 and not notes, (control, words, L, left)
+        assert not left['not_used']['opcodes'], (words, left)
+    # and it is that number before anything is inherited: the region's own bound stands, not its group's
+    assert len(layers('<control> set_cc4=100\n<group> hicc004=63\n<region> sample=s/x.wav hicc4=127')) == 1
+    # a controller past MIDI's, one that no region asks about and one set outside <control>, which sets nothing, are named
+    # still; and a group's key=-1, however it is written, gives its regions no pitch centre
+    left = spec('<control> set_cc7=90\n<region> sample=s/x.wav locc131=1')[1]
+    assert left['not_used']['opcodes'] == {'set_cc7': 1, 'locc131': 1}, left
+    # a region's opcode under a header that gives regions nothing changes none, and is named
+    sp, left = spec('<control> volume=-30\n<effect> lokey=60\n<region> sample=s/x.wav')
+    assert sp == spec('<region> sample=s/x.wav')[0] and left['not_used']['opcodes'] == {'volume': 1, 'lokey': 1}, (
+        sp,
+        left,
+    )
+    for none in ('-1', '-001'):
+        sp, left = spec(
+            '<global> set_cc64=127\n<region> sample=s/x.wav key=60 locc64=64\n'
+            f'<group> key={none}\n<region> sample=s/x.wav lokey=61 hikey=62'
+        )
+        assert [(l['keys'], l['root']) for l in sp['presets'][0]['layers']] == [([61, 62], 60)], (none, sp)
+        assert left['not_used']['opcodes'] == {'set_cc64': 1}, left
+
+    # How loud each velocity plays: c of the level, (v/127)^2 or the straight line between the amplitudes amp_velcurve_N
+    # names (0 at 0, 1 at 127), and amp_veltrack's part of it, 1 - track * (1 - c).  The curve built (SF2's concave one,
+    # 40 dB for each 960 cB a decade of velocity, or a straight one, its depth from 127 to 0) and its gain come within
+    # half a decibel of that in a layer, and within 1.5 dB over the whole range
+    def built(l, v):
+        """The level in dB the bank plays velocities `v` of a layer at."""
+        curve = (127 - v) / 1270 if l.get('velocity_curve') == 'linear' else np.log10(127 / v) / 24
+        return 20 * np.log10(l['gain']) - l['velocity_attenuation_cb'] * curve
+
+    rises = (
+        'velocity curves (amp_veltrack, amp_velcurve_N) of 1 region: within {:.1f} dB of them where built as a curve'
+    )
+    for words, low, high, points, track, within in (
+        ('amp_veltrack=0', 1, 127, {}, 0, 0.001),
+        ('amp_veltrack=73 lovel=57 hivel=64', 57, 64, {}, 0.73, 0.1),
+        ('amp_veltrack=73 lovel=1 hivel=26', 1, 26, {}, 0.73, 0.2),
+        ('amp_veltrack=90 lovel=32 hivel=63 volume=-3', 32, 63, {}, 0.9, 0.5),
+        ('amp_veltrack=50', 1, 127, {}, 0.5, 1),
+        ('amp_veltrack=73', 1, 127, {}, 0.73, 1.5),
+        ('amp_velcurve_31=1 hivel=31', 1, 31, {0: 0, 31: 1}, 1, 0.01),
+        ('amp_velcurve_63=1 lovel=32 hivel=63 amp_veltrack=100', 32, 63, {0: 0, 63: 1}, 1, 0.01),
+        ('amp_velcurve_1=0.5', 1, 127, {0: 0, 1: 0.5, 127: 1}, 1, 1),
+        (
+            'amp_velcurve_0=.2 amp_velcurve_127=0.8 amp_veltrack=50 lovel=30 hivel=60',
+            30,
+            60,
+            {0: 0.2, 127: 0.8},
+            0.5,
+            0.1,
+        ),
+        ('amp_velcurve_1=0 amp_veltrack=0', 1, 127, {}, 0, 0.001),
+        ('amp_velcurve_031=1 hivel=31', 1, 31, {0: 0, 31: 1}, 1, 0.01),  # (31, with a zero before it)
+        # levels far down count as they are: one velocity at -80 dB, and one such point under a loud layer
+        ('amp_velcurve_64=0.0001 lovel=64 hivel=64', 64, 64, {64: 0.0001}, 1, 0.01),
+        ('amp_velcurve_64=0.0001 amp_velcurve_65=1 lovel=64', 64, 127, {64: 0.0001, 65: 1, 127: 1}, 1, 81),
+        # an accent layer, up from -20 dB over its last five velocities; and one that asks for more than a file holds
+        ('lovel=123 amp_velcurve_123=.10', 123, 127, {0: 0, 123: 0.1, 127: 1}, 1, 3.1),
+        ('lovel=126 amp_velcurve_126=.01', 126, 127, {0: 0, 126: 0.01, 127: 1}, 1, 7.2),
+        # up and down again, the loudest note softer than the softest: a curve all the same
+        ('amp_veltrack=73 amp_velcurve_90=.25 amp_velcurve_127=0', 1, 127, {0: 0, 90: 0.25, 127: 0}, 0.73, 3.3),
+        # down and up again: one curve, and what it departs by where it falls is in what is said
+        ('amp_velcurve_1=.3 amp_velcurve_64=.1', 1, 127, {0: 0, 1: 0.3, 64: 0.1, 127: 1}, 1, 9.7),
+    ):
+        sp, left = spec(f'<group> {words}\n<region> sample=s/x.wav')
+        (l,) = sp['presets'][0]['layers']
+        v = np.arange(low, high + 1.0)
+        c = np.interp(v, list(points), list(points.values())) if points else (v / 127) ** 2
+        depth = l['velocity_attenuation_cb']
+        off = np.abs(built(l, v) + (3 if 'volume' in words else 0) - 20 * np.log10(1 - track * (1 - c))).max()
+        assert 0 <= depth <= 32767 and off <= within and not left['not_used']['opcodes'], (words, l, off, left)
+        said = [n for n in left['approximated'] if 'amp_vel' in n]
+        assert said == ([rises.format(off)] if off >= 0.05 else []), (words, off, left)
+    # one velocity far under the rest does not bend the curve where it is heard
+    (l,) = layers('<region> sample=s/x.wav lovel=60 amp_velcurve_60=.000001 amp_velcurve_61=.5')
+    v = np.arange(61, 128.0)
+    off = np.abs(built(l, v) - 20 * np.log10(np.interp(v, [61, 127], [0.5, 1]))).max()
+    assert off < 4, (l, off)
+    # a point written in two ways at three levels: the one nearest the region stands
+    assert layers(
+        '<global> amp_velcurve_31=.2\n<group> amp_velcurve_031=.5\n<region> sample=s/x.wav hivel=31 amp_velcurve_31=1'
+    ) == layers('<region> sample=s/x.wav hivel=31 amp_velcurve_31=1')
+    # silence is silence: a velocity its curve leaves at 0 lies in no zone of the region, each run of velocities it sounds
+    # at is a zone with a level and a curve of its own, and one silent at every velocity plays nothing
+    for words, runs in (
+        ('amp_velcurve_1=0', [[2, 127]]),
+        ('amp_velcurve_120=0 lovel=120', [[121, 127]]),
+        ('amp_velcurve_20=1 amp_velcurve_40=0 amp_velcurve_60=0', [[1, 39], [61, 127]]),
+        ('amp_velcurve_1=1 amp_velcurve_64=0', [[1, 63], [65, 127]]),
+        ('amp_velcurve_64=0', [[65, 127]]),  # (the curve is at 0 from velocity 0 on)
+        ('amp_veltrack=-100', [[1, 126]]),
+    ):
+        sp, left = spec(f'<region> sample=s/x.wav key=60 {words}')
+        L = sp['presets'][0]['layers']
+        assert [l['velocity']['default'] for l in L] == runs and not left['not_used']['opcodes'], (words, L)
+        assert not any('left out' in n for n in left['approximated']), (words, left)
+    assert L[0]['velocity_attenuation_cb'] == 0, L
+    # (each run as a region of its velocities alone is)
+    soft, hard = 'amp_velcurve_1=1 amp_velcurve_40=1', 'amp_velcurve_81=.1'
+    assert layers(f'<region> sample=s/x.wav {soft} amp_velcurve_41=0 amp_velcurve_80=0 {hard}') == [
+        *layers(f'<region> sample=s/x.wav hivel=40 {soft}'),
+        *layers(f'<region> sample=s/x.wav lovel=81 {hard}'),
+    ]
+    sp, left = spec('<region> sample=s/x.wav\n<region> sample=s/x.wav amp_velcurve_64=0 lovel=64 hivel=64 group=3')
+    assert len(sp['presets'][0]['layers']) == 1 and any(
+        n.startswith('1 region left out for playing nothing') for n in left['approximated']
+    ), left
+    # louder as the note is softer, which neither curve is: one level, the middle one, and said, with the most it departs
+    # by; below 0 the track turns the curve over (at -100 the loudest note is silent)
+    louder = "1 region louder as the note is softer (amp_veltrack below 0, amp_velcurve_N): played at one level there, within {:.1f} dB of the SFZ's"
+    v = np.arange(1, 41.0)
+    for words, asked in (
+        ('amp_veltrack=-100', 1 - (v / 127) ** 2),
+        ('amp_veltrack=-50', (1 - (v / 127) ** 2) / 2),
+        ('amp_velcurve_1=1 amp_velcurve_40=0.5', 1 - (v - 1) / 78),
+    ):
+        sp, left = spec(f'<region> sample=s/x.wav hivel=40 {words}')
+        (l,) = sp['presets'][0]['layers']
+        asked = 20 * np.log10(asked)
+        said = [louder.format(np.abs(asked - asked.mean()).max())]
+        assert l['velocity_attenuation_cb'] == 0 and left['approximated'] == said, (words, l, left)
+        assert abs(20 * np.log10(l['gain']) - asked.mean()) < 0.01, (words, l)
+    # a region that falls over its soft notes and rises over the rest is said of both, each with what it departs by (the
+    # first line alone said 3.7 dB of one whose soft notes were 31.5 dB off)
+    sp, left = spec('<region> sample=s/x.wav amp_velcurve_1=1 amp_velcurve_63=.01 amp_velcurve_64=0 amp_velcurve_65=.1')
+    off = []
+    for l, x, y in zip(sp['presets'][0]['layers'], ([1, 63], [65, 127]), ([1, 0.01], [0.1, 1])):
+        v = np.arange(x[0], x[1] + 1.0)
+        off.append(np.abs(built(l, v) - 20 * np.log10(np.interp(v, x, y))).max())
+    assert left['approximated'] == [rises.format(off[1]), louder.format(off[0])] and off[1] < 4 < 30 < off[0], (
+        off,
+        left,
+    )
+    # a steep curve far down does not push the whole preset's level under it: its gain is held to 30 dB, and what it
+    # departs by is said
+    sp, left = spec('<region> sample=s/x.wav lovel=20 hivel=24 amp_velcurve_19=0.001 amp_velcurve_24=1')
+    assert sp['presets'][0]['layers'][0]['gain'] < 10 ** (30.1 / 20), sp
+    assert any(' dB of them where built as a curve' in n for n in left['approximated']), left
+    # at 100 % SF2's own curve is SFZ's; a velocity MIDI does not have is named as not used; and a take is stored as loud
+    # as 16 bits hold, so a soft layer's level going down does not raise the floor under its notes
+    sp, left = spec('<region> sample=s/x.wav amp_veltrack=100 amp_velcurve_128=1')
+    (l,) = sp['presets'][0]['layers']
+    assert 'velocity_attenuation_cb' not in l and 'gain' not in l and l['full_scale'] is True, l
+    assert left['not_used']['opcodes'] == {'amp_velcurve_128': 1}, left
+    # Key switches: the articulation sw_default loads with (the last one named), or, where none is named, the lowest
+    # whose regions a key starts, which is said.
+    takes = ''.join(f'<region> sample=s/x.wav key={k} sw_last={k - 36}\n' for k in (60, 61, 62))
+    for head, more, keys, words in (
+        ('sw_default=25', '', [61], '2 regions left out for waiting for another key switch'),
+        ('sw_default=25', '<group> sw_default=26\n<region> sample=s/x.wav key=63\n', [62, 63], '2 regions left out'),
+        ('', '', [60], 'no sw_default: the articulation of key switch 24, the lowest'),
+        ('', '<region> sample=s/x.wav key=59 sw_last=23 trigger=release\n', [60], 'key switch 24, the lowest'),
+        ('', '<region> sample=s/x.wav key=59 sw_last=23 end=-1\n', [60], 'key switch 24, the lowest'),
+        ('', '<region> sample=s/x.wav key=59 sw_last=23 amp_velcurve_127=0\n', [60], 'key switch 24, the lowest'),
+        ('sw_default=c1', '<region> sample=s/x.wav key=59 sw_lolast=23 sw_hilast=24\n', [60, 59], '2 regions left out'),
+        ('sw_default=26', '<region> sample=s/x.wav key=59 sw_lolast=23 sw_hilast=25\n', [62], '3 regions left out'),
+        # a range beside a single switch: the range alone decides
+        (
+            'sw_default=24',
+            '<region> sample=s/x.wav key=59 sw_last=26 sw_lolast=23 sw_hilast=24\n',
+            [60, 59],
+            '2 regions',
+        ),
+        ('sw_default=26', '<region> sample=s/x.wav key=59 sw_last=26 sw_lolast=23 sw_hilast=24\n', [62], '3 regions'),
+    ):
+        sp, left = spec(f'<global> sw_lokey=23 sw_hikey=26 {head}\n{takes}{more}')
+        got = [l['keys'][0] for l in sp['presets'][0]['layers']]
+        assert got == keys and any(words in n for n in left['approximated']), (head, more, got, left)
+        assert not left['not_used']['opcodes'], left
     sp, left = spec('<region> sample=s/x.wav end=-1 group=3\n<region> sample=s/x.wav off_by=3')
     # a region that does not play, left out and said
     assert len(sp['presets'][0]['layers']) == 1 and any('end=-1' in n for n in left['approximated']), left
@@ -3676,6 +4137,18 @@ def own_folder_and_sfz_build_banks(S):
         ('<region> sample=s/x.wav tune=' + '9' * 400, 'is outside'),
         ('<region> sample=s/x.wav xfin_lovel=80 xfin_hivel=40', 'xfin_hivel below xfin_lovel'),
         ('<region> sample=s/x.wav xfin_lovel=200', 'outside 0 to 127'),
+        ('<region> sample=s/x.wav trigger=release', 'holds no region that plays as a key is pressed; 1 region left'),
+        ('<region> sample=s/x.wav trigger=on', "trigger='on' is none of attack, first, legato"),
+        ('<region> sample=s/x.wav locc64=on', "locc64='on' is no number"),
+        ('<region> sample=s/x.wav seq_length=three', "seq_length='three' is no number"),
+        ('<region> sample=s/x.wav hirand=all', "hirand='all' is no number"),
+        ('<region> sample=s/x.wav sw_up=up', "'up' is no key"),
+        ('<region> sample=s/x.wav sw_previous=up', "'up' is no key"),
+        ('<region> sample=s/x.wav sw_previous=999', "key '999' is outside 0-127"),
+        ('<region> sample=s/x.wav sw_up=-10', "key '-10' is outside 0-127"),
+        ('<region> sample=s/x.wav xf_cccurve=linear', "xf_cccurve='linear' is none of gain, power"),
+        ('<region> sample=s/x.wav amp_veltrack=101', "amp_veltrack='101' is outside -100 to 100"),
+        ('<region> sample=s/x.wav amp_velcurve_64=2', "amp_velcurve_64='2' is outside 0 to 1"),
         ('#include "../case.sfz"\n', 'leads out of --root'),
         ('<region> sample=../x.wav', 'leads out of --root'),
         ('#include "j/y.sfz"\n', 'is a link or a junction'),
@@ -3818,8 +4291,14 @@ def own_folder_and_sfz_build_banks(S):
     assert (
         L[0].get('loop_points') == [0, None]
         and 'loop' not in L[1]
-        and any('played unlooped' in n for n in left['approximated'])
+        and [
+            '1 region with loop_start or loop_end, no loop_mode and no loop in the sample: played unlooped, as SFZ has it'
+        ]
+        == left['approximated']
     ), (L, left)
+    # one line for every region of a drum kit
+    left = spec('<global> loop_mode=one_shot\n' + '<region> sample=s/x.wav\n' * 40)[1]
+    assert [n.partition(':')[0] for n in left['approximated']] == ['40 regions with loop_mode=one_shot'], left
     sb.build(
         spec('<region> sample=s/x.wav key=60 loop_mode=loop_continuous loop_start=4800')[0],
         cases,

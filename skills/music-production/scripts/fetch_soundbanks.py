@@ -78,21 +78,62 @@ class Allowed(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(Allowed)
 
 
+class Policy:
+    """A host policy for one download alone (a plugin's bank, fetched on the user's word): the recipe's host, and the
+    hosts it redirects to over HTTPS, each logged; the setup's hosts (HOSTS) are left as they are.  `opener` may be given
+    (a check stands in a transport serving local files)."""
+
+    def __init__(self, url, opener=None):
+        self.host = urllib.parse.urlsplit(url).hostname
+        self.redirects = []
+        policy = self
+
+        class Logged(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                parts = urllib.parse.urlsplit(newurl)
+                if parts.scheme != 'https':
+                    fp.close()
+                    raise ValueError('Redirect away from HTTPS: ' + newurl)
+                policy.log(newurl)
+                return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+        self.opener = opener or urllib.request.build_opener(Logged)
+
+    def first(self, host):
+        return host == self.host
+
+    def log(self, url):
+        host = urllib.parse.urlsplit(url).hostname
+        if host != self.host and host not in self.redirects:
+            self.redirects.append(host)
+            print(f'redirected to {host}', flush=True)
+
+    def landed(self, url):
+        """Whether the download ended where this policy allows: over HTTPS, at its host or one it was redirected to
+        (logged)."""
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme != 'https':
+            return False
+        self.log(url)
+        return True
+
+
 class Damaged(OSError):
     """A download that ended short or does not match what the lock expects: tried again like a dropped connection."""
 
 
-def fetch(url, dest, size=None, max_bytes=2_000_000_000, tries=4, check=None):
+def fetch(url, dest, size=None, max_bytes=2_000_000_000, tries=4, check=None, policy=None):
     """Download `url` to `dest` through a .partial file, which becomes `dest` only when it is complete (its locked
     `size`, or the server's Content-Length) and passes `check` (a function of the file, e.g. its hash).  A dropped
     connection, a short or damaged file, a timeout or a server error is tried again after a pause (3, 6, 12 s); a
-    refused host, a missing file or a size over the lock is not."""
+    refused host, a missing file or a size over the lock is not.  `policy` (a plugin's bank: Policy) is a host policy
+    for this download alone; without it, the setup's hosts (HOSTS) and opener."""
     parts = urllib.parse.urlsplit(url)
-    if parts.scheme != 'https' or parts.hostname not in HOSTS:
+    if parts.scheme != 'https' or not (policy.first(parts.hostname) if policy else parts.hostname in HOSTS):
         raise ValueError('Host not allowed: ' + url)
     for attempt in range(tries):
         try:
-            return _fetch_once(url, dest, size, max_bytes, check)
+            return _fetch_once(url, dest, size, max_bytes, check, policy)
         except (OSError, http.client.HTTPException) as e:
             # A name another run or the user took meanwhile is not tried again (FileExistsError: the download is
             # published only where nothing holds its name).
@@ -108,12 +149,12 @@ def fetch(url, dest, size=None, max_bytes=2_000_000_000, tries=4, check=None):
             time.sleep(3 * 2**attempt)
 
 
-def _fetch_once(url, dest, size, max_bytes, check):
+def _fetch_once(url, dest, size, max_bytes, check, policy=None):
     """One download into a new file of its own beside `dest` (musiclib.files.staged_path), which takes `dest`'s place
     only when complete and checked, and is removed otherwise: two runs never share it."""
     req = urllib.request.Request(url, headers={'User-Agent': 'MusicProductionSkill/2.0'})
-    with OPENER.open(req, timeout=120) as r:
-        if urllib.parse.urlsplit(r.url).hostname not in HOSTS:
+    with (policy.opener if policy else OPENER).open(req, timeout=120) as r:
+        if not (policy.landed(r.url) if policy else urllib.parse.urlsplit(r.url).hostname in HOSTS):
             raise ValueError('Unexpected redirect to ' + r.url)
         # A connection the server closes early ends the reads without an error: the length tells.
         announced = r.headers.get('Content-Length')
@@ -215,13 +256,7 @@ def archive_tool():
     ]
     for tool in candidates:
         try:
-            version = subprocess.run(
-                [tool, '--version'],
-                capture_output=True,
-                text=True,
-                timeout=30,
-                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-            ).stdout
+            version = _run([tool, '--version'], check=False)
         except OSError:
             continue
         if 'bsdtar' in version and 'liblzma' in version:
@@ -282,11 +317,14 @@ def on_path(name):
     return None
 
 
-def _run(argv):
-    done = subprocess.run(
-        argv, capture_output=True, text=True, timeout=1800, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-    )
-    if done.returncode:
+def _run(argv, check=True):
+    try:
+        done = subprocess.run(
+            argv, capture_output=True, text=True, timeout=1800, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError(f'{Path(argv[0]).name} did not finish within 1800 seconds') from None
+    if check and done.returncode:
         raise ValueError(
             f'{Path(argv[0]).name} failed ({done.returncode}): ' + (done.stderr or done.stdout).strip()[-600:]
         )
@@ -322,8 +360,9 @@ def extract(archive, fmt, members, target):
     target.mkdir(parents=True, exist_ok=True)
     for name in members:
         inside(target, name)
-    staging = files.staging_folder(target)
+    staging = None
     try:
+        staging = files.staging_folder(target)
         if fmt == 'tar.xz':
             # Each wanted member must be a plain file with a safe name; it is copied through extractfile, which every
             # Python 3.10 has (extract's `filter` came only in 3.10.12 and 3.11.4).
@@ -345,10 +384,12 @@ def extract(archive, fmt, members, target):
             odd = files.foreign(staging)
             if odd:
                 raise ValueError(f'The archive tool wrote links ({odd[0].name}); the archive is not used')
+        # handed on inside the cleanup: an error or a Ctrl-C as the files are put in place leaves no staging folder
+        return files.install_tree(staging, target)
     except BaseException:
-        shutil.rmtree(staging, ignore_errors=True)
+        if staging is not None:
+            files.remove_tree(staging)
         raise
-    return files.install_tree(staging, target)
 
 
 def git_blob_sha1s(path):
@@ -462,8 +503,7 @@ def install_prebuilt(item, asset, runtime, cache, release, offline, local=None):
             raise ValueError('Prebuilt bank does not have the locked hash: ' + item['name'])
         publish(partial, target)
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(partial)  # gone once published; left only by a failure
+        files.drop(partial)  # gone once published; left only by a failure
     return target
 
 
@@ -473,6 +513,20 @@ def lite_path(item, runtime, archive=False):
     if archive:
         return runtime / item['name'] / (PurePosixPath(item['member']).stem + '-lite.sf3')
     return runtime / 'build' / f'{item["name"]}-{item["version"].split()[-1]}-lite.sf3'
+
+
+def keep_users_bank(item, lite, fonts):
+    """Stop before a bank of the lock's takes the place of one of the user's own under its name: the entry is
+    add-soundfont's, which lists the presets, and its file is not the lock's, whole or `lite`.  It was written over without a
+    word, and a piece on it then played another sound, or stopped."""
+    entry = fonts.get(item['name'])
+    given = item.get('output_sha256'), item.get('member_sha256'), lite.get(item['name'], {}).get('sha256')
+    if isinstance(entry, dict) and 'presets' in entry and entry.get('sha256') not in given:
+        raise ValueError(
+            f'this configuration has a bank of your own under that name ({entry.get("path")}, added with add-soundfont), '
+            'and it stays. To have both, give yours another name, under "soundfonts" in the configuration and as the '
+            '"soundfont" of the parts that play it, and install this one again'
+        )
 
 
 def have_lite(path, lite):
@@ -518,8 +572,7 @@ def install_lite_asset(item, lite, release, runtime, cache, offline, local=None)
             raise ValueError('Lite bank changed while it was copied: ' + item['name'])
         publish(partial, target)
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(partial)  # gone once published; left only by a failure
+        files.drop(partial)  # gone once published; left only by a failure
     return target
 
 
@@ -532,8 +585,8 @@ def convert_lite(full, target, lite, quality, ffmpeg):
         raise ValueError('the configured FFmpeg has no libvorbis encoder (setup.md)')
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = files.stage_name(target, '.sf3')
-    os.unlink(partial)  # a name of its own, which the conversion writes whole (new) and the hash check then publishes
     try:
+        os.unlink(partial)  # the conversion writes it whole, as new; the hash check then publishes it
         sf3.convert(full, partial, ffmpeg, quality)
         if file_hash(partial) != lite['sha256']:
             raise ValueError(
@@ -541,8 +594,7 @@ def convert_lite(full, target, lite, quality, ffmpeg):
             )
         publish(partial, target)
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(partial)
+        files.drop(partial)
     return target
 
 
@@ -609,7 +661,13 @@ def install_build(item, runtime, source, offline, ffmpeg=None):
         local = Path(source) / path if source else None
         if not files.occupied(dest) and local and local.is_file():
             dest.parent.mkdir(parents=True, exist_ok=True)
-            files.replace(files.stage_copy(local, dest), dest)
+            temp = files.stage_name(dest, '.copy')
+            try:
+                shutil.copyfile(local, temp)  # the bytes alone, as the setup copies a bank out of its cache
+                files.replace(temp, dest)
+            except BaseException:
+                files.drop(temp)
+                raise
         # At most the locked size: a download is the blob as stored.
         cached(
             f'https://raw.githubusercontent.com/{repo}/{commit}/{urllib.parse.quote(path)}',
@@ -660,8 +718,7 @@ def build_bank(item, spec, root, output, ffmpeg):
             raise ValueError(not_reproduced())
         publish(partial, output)
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(partial)
+        files.drop(partial)
     receipt['output']['path'] = str(output)  # it was built under a temporary name
     sidecar = output.with_suffix('.receipt.json')
     written = files.stage_name(sidecar, '.json')
@@ -669,8 +726,7 @@ def build_bank(item, spec, root, output, ffmpeg):
         save_json(written, receipt)
         publish(written, sidecar)
     finally:
-        with contextlib.suppress(OSError):
-            os.unlink(written)
+        files.drop(written)
 
 
 def install_split(item, runtime, offline, ffmpeg=None):
@@ -698,13 +754,15 @@ def install_split(item, runtime, offline, ffmpeg=None):
         # new private folder that becomes the notes folder only when every cut is verified.
         manifest = json.loads((SKILL / 'references' / item['notes']).read_text(encoding='utf-8'))
         files.fresh(notes, "a notes folder without its split.json is not this installer's; move it away and run again")
-        partial = files.staging_folder(notes)
+        partial = None
         try:
+            partial = files.staging_folder(notes)
             cut_sources(manifest, source, partial)
             save_manifest(partial / 'split.json', manifest)
             files.replace(partial, notes)
         except BaseException:
-            shutil.rmtree(partial, ignore_errors=True)
+            if partial is not None:
+                files.remove_tree(partial)
             raise
     output = runtime / 'build' / f'{item["name"]}-{version}.sf2'
     build_bank(item, spec, notes, output, ffmpeg)
@@ -720,6 +778,182 @@ def install_split(item, runtime, offline, ffmpeg=None):
 
 # As bootstrap.py prints it; kept out of musiclib.files, part of what a cached synthesis depends on.
 LATER_SESSIONS = 'NOTE later sessions | studio.py takes this configuration from MUSIC_SKILL_CONFIG when --config is left out: set that to its absolute path, or name the file in your agent instructions (CLAUDE.md, AGENTS.md), so a later session finds it without searching the disk'
+
+
+# A plugin's bank, fetched on the user's word (studio.py plugin fetch): the bounds of its archive's members, the skill's
+# choice for a sampled instrument (a grand piano's 466 MB of WAV runs to about 1.2 GB unpacked, its few thousand files).
+BANK_MEMBERS = 20_000
+BANK_EXPANDED = 8_000_000_000
+BANK_MEMBER = 2_000_000_000
+
+
+def plain(name):
+    """An archive member's path without the ./ that `tar czf bank.tar.gz .` puts before each."""
+    return PurePosixPath(name).as_posix()
+
+
+def bank_members(archive, fmt, folder):
+    """The regular files of a bank's archive under `folder` (its path inside the archive), each inspected by its type
+    with Python's own zipfile or tarfile before anything is written: no link, device or other special member, no
+    absolute path, '..', ':' or backslash, no two files of one path, at most BANK_MEMBERS members and BANK_EXPANDED bytes
+    unpacked.  Returns [(path, size)] of those under the folder."""
+    import zipfile
+
+    prefix = folder.rstrip('/') + '/'
+    out, total = [], 0
+    if fmt == 'zip':
+        with zipfile.ZipFile(archive) as z:
+            infos = z.infolist()
+            if len(infos) > BANK_MEMBERS:
+                raise ValueError(f'the archive holds more than {BANK_MEMBERS} members')
+            for i in infos:
+                kind = (i.external_attr >> 16) & 0o170000
+                if not safe_member(i.filename) or kind not in (0, 0o100000, 0o040000):
+                    raise ValueError(f'an unsafe member in the archive: {files.one_line(i.filename)}')
+                total += i.file_size
+                if not i.is_dir() and plain(i.filename).startswith(prefix):
+                    out.append((plain(i.filename), i.file_size))
+    else:
+        mode = {'tar.gz': 'r:gz', 'tar.bz2': 'r:bz2', 'tar.xz': 'r:xz'}[fmt]
+        with tarfile.open(archive, mode) as t:
+            count = 0
+            for m in t:
+                count += 1
+                if count > BANK_MEMBERS:
+                    raise ValueError(f'the archive holds more than {BANK_MEMBERS} members')
+                if not safe_member(m.name) or not (m.isfile() or m.isdir()):
+                    raise ValueError(f'an unsafe member in the archive: {files.one_line(m.name)}')
+                total += m.size
+                if m.isfile() and plain(m.name).startswith(prefix):
+                    out.append((plain(m.name), m.size))
+    if total > BANK_EXPANDED:
+        raise ValueError(f'the archive unpacks to more than {BANK_EXPANDED} bytes')
+    big = next((n for n, size in out if size > BANK_MEMBER), None)
+    if big:
+        raise ValueError(f'{files.one_line(big)}: over {BANK_MEMBER} bytes')
+    if not out:
+        raise ValueError(f'the archive holds no file under {folder}/')
+    seen = set()
+    for name, _ in out:
+        if name in seen:
+            raise ValueError(f'the archive holds two files named {files.one_line(name)}')
+        seen.add(name)
+    return out
+
+
+def unpack_bank(archive, fmt, chosen, target):
+    """The chosen members written under `target`, each by its path below the archive's root, through Python alone."""
+    import zipfile
+
+    names = {n for n, _ in chosen}
+    if fmt == 'zip':
+        with zipfile.ZipFile(archive) as z:
+            for i in z.infolist():
+                if not i.is_dir() and plain(i.filename) in names:
+                    dest = inside(target, plain(i.filename))
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with z.open(i) as src, open(dest, 'xb') as out:
+                        shutil.copyfileobj(src, out, 1 << 20)
+        return
+    mode = {'tar.gz': 'r:gz', 'tar.bz2': 'r:bz2', 'tar.xz': 'r:xz'}[fmt]
+    with tarfile.open(archive, mode) as t:
+        for m in t:
+            if m.isfile() and plain(m.name) in names:
+                dest = inside(target, plain(m.name))
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                src = t.extractfile(m)
+                with src, open(dest, 'xb') as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+
+
+def fetch_plugin_bank(name, recipe, plugin_key, home, ffmpeg=None, opener=None):
+    """A plugin's bank fetched from its recipe, on the user's word: the archive downloaded through this module's fetch
+    with a host policy for this download alone (the recipe's host; each host it redirects to over HTTPS, logged), its
+    size exact and its SHA-256 checked before anything is unpacked; its members inspected (bank_members) and those under
+    the recipe's folder unpacked into private staging; the SFZ read below that folder alone; built into a SoundFont by
+    this skill's builder, or registered for sfizz; published whole under home/<plugin>@<version>/<bank>/ with a receipt
+    that names every file with its SHA-256.  Returns (the configuration's record, the receipt)."""
+    import secrets
+
+    from musiclib import pluginbank
+    from soundbank import build, preset_name, sfz_spec
+
+    local = name.split(':', 1)[1]
+    target = Path(home) / plugin_key / local
+    # a folder that holds this bank already (one changed since, which the fetch repairs) is kept as it is: this fetch
+    # goes into a folder of its own beside it (the next free <bank>.<n>), never over it
+    n = 2
+    while files.occupied(target):
+        target, n = Path(home) / plugin_key / f'{local}.{n}', n + 1
+    shared = Path(home) / '.staging'
+    staging = shared / secrets.token_hex(8)
+    try:
+        staging.mkdir(parents=True)
+        src = recipe['source']
+        policy = Policy(src['url'], opener)
+        archive = staging / f'archive.{src["format"]}'
+        fetch(src['url'], archive, size=src['size'], check=sha256_is(src['sha256']), policy=policy)
+        chosen = bank_members(archive, src['format'], recipe['folder'])
+        work = staging / 'bank'
+        unpack_bank(archive, src['format'], chosen, work / 'files')
+        files.drop(archive)
+        root = work / 'files' / Path(*recipe['folder'].split('/'))
+        sfz_path = work / 'files' / Path(*recipe['sfz'].split('/'))
+        receipt = {
+            'kind': pluginbank.KIND,
+            'plugin': plugin_key,
+            'bank': local,
+            'recipe_sha256': pluginbank.recipe_digest(recipe),
+            'title': recipe['title'],
+            'author': recipe['author'],
+            'license': recipe['license'],
+            'license_url': recipe['license_url'],
+            'credit': recipe['credit'],
+            'source': src,
+            'redirects': policy.redirects,
+            'plays': recipe['plays'],
+            'fetched': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+        }
+        if recipe['plays'] == 'soundfont':
+            spec, left = sfz_spec(sfz_path, root, preset_name(recipe['preset']), recipe['program'], recipe['license'])
+            built = build(spec, root, work / f'{local}.sf2', ffmpeg, new=True)
+            built.update(sfz_not_used=left['not_used'], sfz_approximated=left['approximated'])
+            save_json(work / 'build_receipt.json', built, new=True)
+            files.move_new(work / 'files', staging / 'files')  # the bank is the SoundFont built from them
+            digest = file_hash(work / f'{local}.sf2')
+            receipt.update(
+                soundfont=f'{local}.sf2',
+                sfz_not_used=left['not_used'],
+                sfz_approximated=left['approximated'],
+                files={f'{local}.sf2': digest, 'build_receipt.json': file_hash(work / 'build_receipt.json')},
+            )
+        else:
+            from musiclib import sfizz
+
+            main = Path(recipe['sfz']).relative_to(recipe['folder']).as_posix()
+            registration = sfizz.register(root, main, recipe['license'], src['url'])
+            digest = registration['digest']
+            receipt.update(
+                sfz_root=Path('files', *recipe['folder'].split('/')).as_posix(),
+                registration=registration,
+                files={
+                    p.relative_to(work).as_posix(): file_hash(p)
+                    for p in sorted((work / 'files').rglob('*'))
+                    if p.is_file()
+                },
+            )
+        save_json(work / pluginbank.RECEIPT, receipt, new=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        files.move_new(work, target)  # one rename on the same file system: the bank appears whole
+    finally:
+        files.remove_tree(staging, empty=(shared,))
+    record = {
+        'path': str(target),
+        'sha256': digest,
+        'plays': recipe['plays'],
+        'receipt': str(target / pluginbank.RECEIPT),
+    }
+    return record, receipt
 
 
 def main():
@@ -743,7 +977,7 @@ def main():
         '--tier',
         choices=('full', 'lite', 'minimal'),
         default='full',
-        help="full: the banks as built (about 8 GB installed); lite: each bank's lite edition, Ogg Vorbis inside "
+        help="full: the banks as built (about 10 GB installed); lite: each bank's lite edition, Ogg Vorbis inside "
         'the SoundFont (about 1 GB); minimal: no optional bank installed',
     )
     ap.add_argument(
@@ -856,10 +1090,12 @@ def _install(args, lock, only, prebuilt, config, runtime):
                 flush=True,
             )
 
+    lites = lock.get('prebuilt', {}).get('lite', {})
     mirrors = {} if args.from_source else lock.get('prebuilt', {}).get('archives', {})
     for item in lock['archives']:
         if only is None or item['name'] in only:
             try:
+                keep_users_bank(item, lites.get('archives', {}), fonts)
                 lite = lite_lock.get('archives', {}).get(item['name'])
                 ready = have_lite(lite_path(item, runtime, True), lite) if lite else None
                 if ready:  # the lite edition in place: the archive is not fetched again
@@ -918,6 +1154,7 @@ def _install(args, lock, only, prebuilt, config, runtime):
     for item in lock['builds']:
         if only is None or item['name'] in only:
             try:
+                keep_users_bank(item, lites.get('builds', {}), fonts)
                 lite = lite_lock.get('builds', {}).get(item['name'])
                 if lite:
                     # The lite edition: already in place, else its own release asset (or --prebuilt-from's copy); only
@@ -1139,3 +1376,10 @@ if __name__ == '__main__':
     except (ValueError, OSError) as e:
         print('ERROR:', files.one_line(str(e)), file=sys.stderr)  # one line, whatever text it carries
         sys.exit(2)
+    except KeyboardInterrupt:
+        # one line, not Python's traceback
+        print(
+            'STOPPED: a Ctrl-C; the fetch run again goes on from the downloads it kept',
+            file=sys.stderr,
+        )
+        sys.exit(130)

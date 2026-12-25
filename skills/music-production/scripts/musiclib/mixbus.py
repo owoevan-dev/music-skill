@@ -247,11 +247,15 @@ def rules(p):
 
 def lead_threshold_2(p):
     """The lead bus's compressor threshold (dBFS) under the rules of version 2: LEAD_OVER_WRITTEN_DB over the written
-    level of the loudest lead part that has notes, never over full scale; None when no lead part has notes, and in
-    a wide mix, where no bus compresses."""
+    level of the loudest lead part that has notes or clips, never over full scale; None when none has, and in a wide mix,
+    where no bus compresses."""
     if p['mix'].get('dynamics') == 'wide':
         return None
-    levels = [t['mix']['level_dbfs'] for t in p['tracks'] if bus_of(t) == 'lead' and t['notes']]
+    levels = [
+        t['mix']['level_dbfs']
+        for t in p['tracks']
+        if bus_of(t) == 'lead' and (t['notes'] or (t['engine'] == 'clips' and t.get('clips')))
+    ]
     return min(0.0, max(levels) + LEAD_OVER_WRITTEN_DB) if levels else None
 
 
@@ -279,9 +283,14 @@ def held_spans(t, clock):
       strings is held on both;
     - a built-in synth part: its voices (synth.line_voices, voice_held), so a mono line is held from its first note
       to the end of the note that owns the voice;
-    - the additive instrument and the drum machines: the performed notes.
+    - the additive instrument and the drum machines: the performed notes;
+    - a part that plays audio files: its clips' spans (clips.spans), each loop repeat its own, none past the take's end.
     Spans come as the renderer has them, overlapping where notes do; a release after the note's end is not counted."""
     ticks = lambda notes: [(clock.seconds(n['tick'] / TPQ), clock.seconds(n['end_tick'] / TPQ)) for n in notes]
+    if t['engine'] == 'clips':
+        from . import clips
+
+        return [(a, b) for a, b, _, _ in clips.spans(t, clock)]
     if t['engine'] == 'soundfont' and t.get('reverse'):
         return [(clock.seconds(n['on']), clock.seconds(n['on'] + n['duration'])) for n in t['notes']]
     if t['engine'] == 'soundfont' and layered.wanted(t):
@@ -642,6 +651,12 @@ def soft_clip(x, ceiling, knee=0.75, factor=4, block=1 << 16, margin=2048, split
     return out
 
 
+def silent(path, floor=1e-9, block=1 << 20):
+    """Whether a WAV holds no sample above `floor` (about -180 dBFS): read a block at a time."""
+    x, _ = audio.read_wav(path)
+    return not any(float(np.max(np.abs(x[i : i + block]))) > floor for i in range(0, len(x), block))
+
+
 def premix_production(p, x=None):
     """The mix's own production before the master measures and compresses it: tape wobble over the whole mix, then the
     low frequencies mono (musiclib/production.py).  Both are linear, and the wobble follows one trajectory for a given
@@ -672,6 +687,12 @@ def master(p, cfg, output, ears=False):
         x = x.astype('float64')  # releases the mapped file
         source_in = output / 'master_input.wav'
         audio.write_wav(source_in, premix_production(p, x).astype('float32'))
+    if silent(source_in):  # nothing to measure: said, rather than measured (a passage between a recording's clips)
+        raise ValueError(
+            'Nothing sounds in this render: every part is silent here (a passage between the clips of a part that plays '
+            'audio files, or parts with no note in it), so it has no loudness to master to; render a passage where '
+            'something sounds'
+        )
     before = audio.measure(cfg, source_in, logs, 'measure_premix')
     gain = MIX_LUFS - before['integrated_lufs']
     wide = p['mix'].get('dynamics') == 'wide'

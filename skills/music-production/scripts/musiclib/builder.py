@@ -14,7 +14,7 @@ outside a range (7) arose there (a guardrail at the moment of writing: SWE-agent
     song = Song('Harbour Lights', bars=16, tempo=96, config='config.json')
     song.section('verse', 8, 'the tune alone')
     song.section('chorus', 8, 'the tune with the band')
-    piano = song.part('piano', 'harmony', 'vcsl 0:0')    # bank and patch, or words: 'steinway'
+    piano = song.part('piano', 'harmony', 'piano_salamander 0:0')    # bank and patch, or words: 'salamander'
     piano.chord(1, 1, ['C3', 'E3', 'G3'], 4, velocity=64)
     lead = song.part('lead', 'melody', 'iowa_winds 0:73')   # the alto flute: words must find one preset
     lead.note(1, 2, 'E5', 1.5)                         # bar 1, beat 2, for a beat and a half
@@ -23,6 +23,7 @@ outside a range (7) arose there (a guardrail at the moment of writing: SWE-agent
 Bars and beats are counted from 1, as players count them; a beat is a quarter note, as everywhere in the project, so
 a bar of 6/8 holds beats 1 to 3.5.  A pitch is a MIDI number or a name (C4 is 60, F#3, Bb2)."""
 
+import copy
 import math
 import os
 import re
@@ -272,7 +273,8 @@ class Song:
         'piano'): where the part names no preset (`instrument`, or the fields `soundfont` or `patch`), the piece's own among
         the presets the guides give as equivalents for the style that governs the project's timbre (musiclib/variety.py),
         drawn from the title and this id, and with or without one a small colour (`mix.eq` on three bands) unless `mix`
-        gives an EQ; a non-Steinway piano records the decision review asks for."""
+        gives an EQ; for a piano the first that is installed of the Salamander, the Steinway and the setup's General MIDI
+        piano, in lo-fi an upright where one is installed, with the decision review asks for."""
         if any(t['id'] == ident for t in self.project['tracks']):
             raise ValueError(f'a part {ident!r} exists already: each part has an id of its own')
         t = {
@@ -489,14 +491,18 @@ class Song:
         self.project['decisions'].append(f'{question_id}: {text.strip()}')
         return self
 
-    def pin(self, name, version, manifest_sha256, source=None, commit=None):
+    def pin(self, name, version, manifest_sha256, source=None, commit=None, folder=None):
         """Declare the version of a plugin this piece uses: the line `studio.py plugin list` prints for an
         enabled plugin.  The script declares its pins, so a run of it keeps them (a pin kept only in the earlier song.json was
-        lost when the script built a fresh project); save writes `plugins` from these
-        alone.  Changing a pin is editing this line: a pin never moves by itself."""
+        lost when the script built a fresh project); save writes `plugins` from these.  One save moves a pin, and says
+        so: with a configuration (Song(..., config=...)) that enables another usable version of a plugin whose synth
+        presets the piece plays, song.json records that version and its patches, and save warns with the line that keeps
+        the script in step.  Any other change of a pin is an edit of this line."""
         from . import plugins
 
         pin = {'version': version, 'manifest_sha256': manifest_sha256, 'source': source, 'commit': commit}
+        if folder is not None:  # the plugin's folder in its repository, where it was taken from one of several
+            pin['folder'] = folder
         plugins.pins_shape({name: pin})
         self.project.setdefault('plugins', {})[name] = pin
         return self
@@ -508,13 +514,70 @@ class Song:
         the configuration."""
         from . import plugins
 
-        if not plugins.references(self.project) or plugins.current() is not None:
+        plugins.refuse_tokens(self.project)  # as a project read from its file
+        if not plugins.named(self.project) or plugins.current() is not None:
             return validate(self.project)
         if self.config:  # a configuration the author gave: its enabled plugins decide, none enabled included
-            with plugins.activate(plugins.registry(self._config_dict())):
+            with plugins.activate(plugins.registry(self._config_dict()), own=True):
                 return validate(self.project)
         with plugins.reading('pins'):
             return validate(self.project)
+
+    def _keep_patches(self, path):
+        """The patches of the plugin presets this piece names, kept with their pins (`kept`, plugins.kept_patch), so the
+        piece plays where the plugin is missing: from the enabled version where the configuration holds the plugin usable,
+        the pin then written as the enabled version's (with a warning, returned) where the script pins another and that
+        version has every entry the piece names (else the pin stays, and validation refuses it naming both versions);
+        else carried from the song.json at `path` where it pins the same version; a fresh script without a configuration
+        writes none.  The authored score inside a cut passage, which is read on its own as well, gets the same pins."""
+        import contextlib
+
+        from . import plugins
+
+        record = self.project.get('plugins')
+        wanted = plugins.preset_refs(self.project)
+        if not isinstance(record, dict) or not record:
+            return []
+        try:
+            before = files.read_json(path, files.MAX_PROJECT).get('plugins') if files.regular_file(path) else None
+        except (OSError, ValueError, AttributeError):
+            before = None
+        held = plugins.current()
+        snap = held if held is not None else plugins.registry(self._config_dict()) if self.config and wanted else None
+        moved = []
+        with plugins.activate(snap, own=True) if held is None and snap is not None else contextlib.nullcontext():
+            for name, pin in list(record.items()):
+                if not isinstance(pin, dict):
+                    continue  # validation names it
+                pin = {k: v for k, v in pin.items() if k != 'kept'}
+                state, enabled, why = plugins.availability(name, pin) if name in wanted else ('none', None, None)
+                if state == 'other' and plugins._lacking(name, self.project, snap):
+                    state = 'none'  # the enabled version lacks an entry the piece names: validation names both
+                if state == 'other':
+                    moved.append(
+                        f'{name}: the script pins {pin.get("version")} (manifest {str(pin.get("manifest_sha256"))[:12]}); '
+                        f'this configuration enables {enabled.version} (manifest {enabled.manifest_sha256[:12]}), {why}: '
+                        f'the song records the enabled version and its patches; to keep the script in step, write '
+                        f'{snap.pin_line(name)}'
+                    )
+                    pin = enabled.pin()
+                if state in ('exact', 'other'):
+                    kept = plugins.kept_for(self.project, name, snap)
+                else:
+                    old = before.get(name) if isinstance(before, dict) else None
+                    same = isinstance(old, dict) and all(
+                        old.get(k) == pin.get(k) for k in ('version', 'manifest_sha256', 'source', 'commit', 'folder')
+                    )
+                    kept = {
+                        local: plugins.kept_patch(old, local)
+                        for local in wanted.get(name, [])
+                        if same and plugins.kept_patch(old, local) is not None
+                    }
+                    kept = {'synth_presets': kept} if kept else None
+                for _, score in plugins.scores(self.project):
+                    if name in (score.get('plugins') or {}):
+                        score['plugins'][name] = copy.deepcopy({**pin, **({'kept': kept} if kept else {})})
+        return moved
 
     def save(self, path):
         """Validate the project and write it (over an earlier one of the same script); returns validate's summary.  Where
@@ -523,14 +586,28 @@ class Song:
         itself) nothing there is the script's own: a song.json there was made by something else.  The flag alone decides, not a
         comparison of resolved paths, which a link swapped for a file between the two resolutions defeated:
         start's skeleton saves one file."""
-        summary = self.validated()
+        from . import plugins
+
         path = Path(path)
+        # the pins as the script declared them, back in place where the save fails: a save tried again on this Song
+        # moves them again and says so (a moved pin kept from the failed one gave the second save no warning)
+        declared = [(s, copy.deepcopy(s['plugins'])) for _, s in plugins.scores(self.project) if 'plugins' in s]
         try:
-            save_json(path, self.project, new=bool(os.environ.get(START_SAVE)) or not files.occupied(path))
-        except FileExistsError:
-            raise ValueError(
-                f'{path} was made by something else while the song was saved; it is left as it is'
-            ) from None
+            moved = self._keep_patches(path)
+            summary = self.validated()
+            if moved:
+                summary['warnings'] = moved + list(summary.get('warnings') or [])
+            try:
+                first = bool(os.environ.get(START_SAVE)) or not files.occupied(path)
+                save_json(path, self.project, new=first, sync=True)
+            except FileExistsError:
+                raise ValueError(
+                    f'{path} was made by something else while the song was saved; it is left as it is'
+                ) from None
+        except BaseException:
+            for score, pins in declared:
+                score['plugins'] = pins
+            raise
         if summary.get('warnings'):
             print(files.joined(f'warning: {w}' for w in summary['warnings']))  # a warning carries the project's text
         return summary

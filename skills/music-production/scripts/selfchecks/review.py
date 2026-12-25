@@ -1235,7 +1235,7 @@ def plan_read_against_score(S):
     ] == 'the noise is gone'
     said = summary.review(r, work / 'plan_kept')
     assert (
-        'Plan: the score holds 5 of the 5 commitments the plan states; 1 cannot be read. High point: answer, by the lead has more notes there (shown, not judged).'
+        'Plan: the score holds 5 of the 5 commitments that can be read off it; 1 more cannot be. High point: answer, by the lead has more notes there (shown, not judged).'
         in said
     ), said
     # Where the score differs the section is asked about, with what was found; a part the project does not have is
@@ -2536,6 +2536,7 @@ def code_review_of_0_7(S):
             'vcsl': {'version': 'build b8'},
             'vcsl_keys': {'version': 'build b4'},
             'mine': {'version': '1.0'},
+            'named': {'version': 'build b2', 'presets': [[0, 0, 'Its own']]},  # add-soundfont's, whatever its version
         },
     }
     theirs = {'soundfont': {'sha256': '0' * 64}, 'soundfonts': {'vcsl': {'version': 'build b8'}}}
@@ -2546,6 +2547,7 @@ def code_review_of_0_7(S):
     assert [i for i, _ in piano_choice(q, own_banks(ours))] == [f'piano:{q["tracks"][0]["id"]}'] and piano_choice(
         q, own_banks(theirs)
     ) == []
+
     # A round whose project has no plan carries the first plan on and says the plan is gone; the plan written
     # again a round later is read against the first, not taken for it.
     plan_a = {'identity': 'first', 'sections': [{'section': 'question', 'sounds': ['piano']}]}
@@ -3704,9 +3706,10 @@ def review_asks_when_the_sound_and_the_notes_disagree(S):
 def piano_on_another_piano(S):
     from musiclib import review as rv
 
-    # Known answers: with the Steinway's bank installed, a part on the Kawai, on an upright, on the Osiris or on the
-    # default bank's grand is asked about by its own identifier; a part on the Steinway, a harpsichord of the same
-    # bank as the Kawai, a part without notes and a drum part are not; without the bank nothing is asked.
+    # Known answers: with the Salamander's bank installed, or the Steinway's, a part on the Kawai, on an upright, on the
+    # Osiris or on the default bank's grand is asked about by its own identifier, and pointed to the first of the two that is
+    # there; a part on either of them, a harpsichord of the same bank as the Kawai, a part without notes and a drum part
+    # are not asked about; without both banks nothing is.
     def piece(**fields):
         q = example()
         t = q['tracks'][0]
@@ -3716,7 +3719,7 @@ def piano_on_another_piano(S):
         return q, t['id']
 
     # the project's own banks (review.own_banks)
-    have = {'vcsl', 'vcsl_keys', 'piano_osiris', 'vsco_colors', 'default'}
+    have = {'piano_salamander', 'vcsl', 'vcsl_keys', 'piano_osiris', 'vsco_colors', 'default'}
     for fields, named in (
         ({'soundfont': 'vcsl_keys', 'patch': {'bank': 0, 'program': 1}}, 'Kawai'),
         ({'soundfont': 'vcsl_keys', 'patch': {'bank': 1, 'program': 3}}, 'Knight'),
@@ -3726,17 +3729,25 @@ def piano_on_another_piano(S):
         ({'program': 1}, 'Bright Acoustic'),
     ):
         q, tid = piece(**fields)
-        asked = rv.piano_choice(q, have)
-        assert [i for i, _ in asked] == [f'piano:{tid}'] and named in asked[0][1] and '"vcsl"' in asked[0][1], (
-            fields,
-            asked,
-        )
+        for installed, first, other in (
+            (have, '"piano_salamander"', '"vcsl"'),
+            (have - {'vcsl'}, '"piano_salamander"', '"vcsl"'),
+            (have - {'piano_salamander'}, '"vcsl"', '"piano_salamander"'),
+        ):
+            asked = rv.piano_choice(q, installed)
+            assert (
+                [i for i, _ in asked] == [f'piano:{tid}']
+                and named in asked[0][1]
+                and first in asked[0][1]
+                and other not in asked[0][1]
+            ), (fields, asked)
         # nor of a bank that is not the project's own
         assert (
-            rv.piano_choice(q, have - {'vcsl'}) == []
+            rv.piano_choice(q, have - {'vcsl', 'piano_salamander'}) == []
             and rv.piano_choice(q, have - {fields.get('soundfont', 'default')}) == []
         ), fields
     for fields in (
+        {'soundfont': 'piano_salamander', 'patch': {'bank': 0, 'program': 0}},
         {'soundfont': 'vcsl', 'patch': {'bank': 0, 'program': 0}},
         {'soundfont': 'vcsl_keys', 'patch': {'bank': 0, 'program': 6}},
         {'program': 4},
@@ -3746,7 +3757,7 @@ def piano_on_another_piano(S):
     q, tid = piece(soundfont='vcsl_keys', patch={'bank': 0, 'program': 1})
     q['tracks'][0]['notes'] = []
     assert rv.piano_choice(q, have) == []
-    return {'asked_of': 6, 'not_asked_of': 5}
+    return {'asked_of': 6, 'not_asked_of': 6}
 
 
 def clashes_by_distance_and_place(S):
@@ -4380,6 +4391,7 @@ def treatment_view_and_question(S):
     # that has a tool of it, a Surge XT part (its preset's own effects are not read), a part without notes, a piece not
     # treated at all, or one without a style; a decision with the identifier answers it.
     work = S['work']
+    import musiclib.review as reviewing
     from musiclib.review import review as review_score
     from musiclib import styles, surge as sg, views as score_views
     from musiclib.summary import review as told
@@ -4507,6 +4519,23 @@ def treatment_view_and_question(S):
         in said
     ), said
 
+    # and so are a plugin's effects (a part with one alone was said to have nothing beyond its level and pan)
+    slap = [{'effect': 'tide-pack:slap', 'settings': {}}, {'effect': 'tide-pack:warm'}]
+    coded = score_views.treatment(song(bass={'vst3_fx': [{'plugin': 'fx_a'}], 'plugin_fx': slap}))
+    assert [x['plugin_fx'] for x in coded['parts'] if 'plugin_fx' in x] == [['tide-pack:slap', 'tide-pack:warm']]
+    said = score_views.treatment_lines(coded)
+    both = (
+        'and the VST3 effect fx_a (mix.vst3_fx, whose kinds are not read) and the plugin effects tide-pack:slap, '
+        'tide-pack:warm (mix.plugin_fx, whose kinds are not read).'
+    )
+    assert any(x.startswith('  bass (bass): highpass') and x.endswith(both) for x in said), said
+    alone = song()
+    alone['tracks'] = [{**t, 'mix': {'level_dbfs': -20, 'plugin_fx': slap[:1]}} for t in alone['tracks'][:1]]
+    said = score_views.treatment_lines(score_views.treatment(alone))
+    assert any('): the plugin effect tide-pack:slap (mix.plugin_fx, whose kinds are not read).' in x for x in said), (
+        said
+    )
+
     def vst3_bass(p):
         b = next(t for t in p['tracks'] if t['id'] == 'bass')
         b.update(engine='vst3', vst3={'plugin': 'synth_a'})
@@ -4553,6 +4582,17 @@ def treatment_view_and_question(S):
         # a piece whose only treatment is a VST3 effect is treated
         r, ids = asked(song(untreated=1, piano={'vst3_fx': [{'plugin': 'fx_a'}]}), 'treated by a VST3 effect alone')
         assert 'treatment:bass+dynamics+electronic' in ids, ids
+
+        # and a plugin's effect is as little read: its part is not asked, and a piece with one is treated (a part whose
+        # correction was a plugin's filter was asked for one)
+        def of(p):
+            found, lims, held = [], styles.limits(p), {'views': {'treatment': score_views.treatment(p)}}
+            put = lambda i, text: found.append(i)
+            reviewing._review_treatment(p, held, put, styles, lambda c: lims[c]['params'], lambda c: lims[c]['ask'])
+            return found
+
+        assert of(song()) == ['treatment:bass+dynamics+electronic'] and of(song(bass={'plugin_fx': slap[:1]})) == []
+        assert of(song(untreated=1, piano={'plugin_fx': slap[:1]})) == ['treatment:bass+dynamics+electronic']
         r, ids = asked(song(decisions=['treatment:bass+dynamics+electronic: the bass breathes on its own']), 'answered')
         assert ids == [] and [a['id'] for a in r['answered'] if a['id'].startswith('treatment')] == [
             'treatment:bass+dynamics+electronic'

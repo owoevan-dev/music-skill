@@ -1,6 +1,6 @@
 {
   "reviewed_on": "2026-11-02",
-  "note": "Optional recordings for presentable renders, all CC0 except the University of Iowa recordings, which their publisher makes free for any use without restrictions. Archives are fetched only from the listed official hosts and must match size and SHA-256; only the listed members are extracted. Builds fetch sample files one by one from a pinned commit, check each against its git blob hash and must reproduce the output hash; the files a build takes are pinned too (samples_sha256: each path with its blob hash and size), so a source listing that names other files, or other paths, is refused before anything is fetched, and each file is fetched up to its locked size. Hashes are integrity checks, not antivirus results. The Iowa builds fetch each recording from the University of Iowa site, check its size and SHA-256 recorded at retrieval, cut every note where the notes manifest records it, check each note's hash and must reproduce the output hash.",
+  "note": "Optional recordings for presentable renders, all CC0 except the University of Iowa recordings, which their publisher makes free for any use without restrictions, and two in the public domain: the Salamander Grand Piano, by its author Alexander Holm's own page, and the steel drum. Archives are fetched only from the listed official hosts and must match size and SHA-256; only the listed members are extracted. Builds fetch sample files one by one from a pinned commit, check each against its git blob hash and must reproduce the output hash; the files a build takes are pinned too (samples_sha256: each path with its blob hash and size), so a source listing that names other files, or other paths, is refused before anything is fetched, and each file is fetched up to its locked size. A bank that changes leaves its earlier hash in its entry (earlier_sha256), so that a copy a user added by hand is still known as this skill's and brought up to date. Hashes are integrity checks, not antivirus results. The Iowa builds fetch each recording from the University of Iowa site, check its size and SHA-256 recorded at retrieval, cut every note where the notes manifest records it, check each note's hash and must reproduce the output hash.",
   "archives": [
     {
       "name": "fsbs_dist1",
@@ -3986,6 +3986,23 @@
       "output_sha256": "cc2d7025119cccf5524ab3e8b48b4018b9e45c044fe95f0015d7ee2c223b2b5d",
       "license": "CC0-1.0 source samples (sfzinstruments/legato_vocal_tutorial); built by music-production soundbank.py",
       "version": "build b1"
+    },
+    {
+      "name": "piano_salamander",
+      "repository": "sfzinstruments/SalamanderGrandPiano",
+      "commit": "3382bf9496bba2486f5ab0de55a264d1dfc38404",
+      "spec": "soundbanks/salamander_piano.json",
+      "spec_digest": "0a214d4414ee018f9d9e30fbb3247be0702c440439533a3ca766d45a35582c0e",
+      "paths": [
+        "LICENSE",
+        "Samples/[A-G]*v*.flac"
+      ],
+      "samples": 481,
+      "samples_bytes": 726994178,
+      "samples_sha256": "c1492d2d516cb8edd4337261f96820400fa79f20595381560a99a8b5c76cc1e3",
+      "output_sha256": "28b917d3705605ea2b8353f079ca730ab9cb444a3b148cb4f14bb43a5af572d6",
+      "license": "Public domain since 4 March 2022 by its author's statement: Salamander Grand Piano V3 by Alexander Holm (https://rytmenpinne.wordpress.com/sounds-and-such/salamander-grandpiano/), before that CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/); its FLAC edition by kinwie (https://github.com/sfzinstruments/SalamanderGrandPiano), each take trimmed, levelled and repaired where steps and knocks were found; built by music-production soundbank.py",
+      "version": "build b1"
     }
   ],
   "prebuilt": {
@@ -4141,6 +4158,12 @@
         "bytes": 31778272,
         "sha256": "beff2e54e43f8dea5a03eb2cf262eef0867e820bbef779e551f693f626f375f9",
         "sf2_bytes": 148796442
+      },
+      "piano_salamander": {
+        "file": "piano_salamander-b1.sf2.xz",
+        "bytes": 483115248,
+        "sha256": "5fe2cec1d8314d3fab7090a64391eca3679f6f306d0273cd238ef8699c225d5f",
+        "sf2_bytes": 1238745376
       }
     },
     "archives": {
@@ -4330,6 +4353,12 @@
           "bytes": 4035206,
           "sha256": "7a03265c7b14c08caa4efe948ec82e203999de68f98d0ef82ed20e63dba9343a",
           "from_sha256": "cc2d7025119cccf5524ab3e8b48b4018b9e45c044fe95f0015d7ee2c223b2b5d"
+        },
+        "piano_salamander": {
+          "file": "piano_salamander-b1-lite.sf3",
+          "bytes": 127321248,
+          "sha256": "77080783742dc602a467393565b7b4f44063f992d5c9bb87487ebf35d1d76f68",
+          "from_sha256": "28b917d3705605ea2b8353f079ca730ab9cb444a3b148cb4f14bb43a5af572d6"
         }
       },
       "archives": {
@@ -4378,7 +4407,8 @@
       "iowa_brass",
       "iowa_perc",
       "iowa_strings",
-      "iowa_winds"
+      "iowa_winds",
+      "piano_salamander"
     ],
     "band": [
       "rusty",
@@ -4393,7 +4423,8 @@
       "guitar_shiny",
       "piano_osiris",
       "vcsl_keys",
-      "iowa_guitar"
+      "iowa_guitar",
+      "piano_salamander"
     ],
     "world": [
       "vcsl_winds",
@@ -4411,19 +4442,17 @@
       "cello_bigcat",
       "vsco_extra",
       "vsco_strings",
-      "iowa_brass",
       "iowa_winds",
-      "iowa_perc",
-      "vsco_colors",
-      "vcsl_keys",
+      "iowa_strings",
+      "iowa_guitar",
       "vcsl_winds",
       "vcsl_world",
       "bass_sneaky",
       "guitar_shiny",
+      "erhu",
+      "tuba_war",
       "vocal_ah",
-      "fsbs_clean",
-      "fsbs_direct",
-      "bass_pick"
+      "piano_salamander"
     ]
   }
 }

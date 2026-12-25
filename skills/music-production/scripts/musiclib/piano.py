@@ -2,7 +2,8 @@
 stands out of its chords.
 
 A part is a piano where it is no kit and its preset, read from its configured bank, is one of TRUSTED by name (the default
-bank's programs 0-5 among them; never a program number on another bank).  Without its own CC64:
+bank's programs 0-5 among them; never a program number on another bank), or one of OURS in a bank of this skill's.  Without
+its own CC64:
 - the sustain pedal is lifted at each change of chord symbol in the song's harmony (a restatement is no change), or, with no
   harmony, at each new lowest note of the part, and pressed again 60 ms later on the played clock, or at the next onset if
   that comes sooner: the method books' legato (syncopated) pedal, the old harmony cleared and the new one caught;
@@ -30,15 +31,25 @@ TRUSTED = {
     'FM Piano TX81Z',
     'FM Piano 1 TX81Z',
 }
+# told by their names in this skill's own banks alone (review.ours): the name is that of a well-known piano, and a piece on
+# a bank of the user's own that has it plays as it did before this list
+OURS = {'Salamander Grand'}
 CATCH_S = 0.060  # the pedal pressed again this long after a change, on the played clock
 MELODY_STEPS = 8
 TOGETHER = 1 / 96
 
 
-def is_piano(t, name):
+def trusted(name, font):
+    """Whether the preset `name` of a configured bank (its entry `font`) is a piano's."""
+    from .review import ours
+
+    return name in TRUSTED or (name in OURS and ours(font))
+
+
+def is_piano(t, name, font):
     from .review import unpitched
 
-    return t.get('engine') == 'soundfont' and not unpitched(t) and bool(t['notes']) and name in TRUSTED
+    return t.get('engine') == 'soundfont' and not unpitched(t) and bool(t['notes']) and trusted(name, font)
 
 
 def _changes(played, t, clock):
@@ -180,9 +191,9 @@ def melody_voice(played, t, depth=1.0):
     return raised
 
 
-def apply(played, t, name, clock, record, note, switched_off):
-    """The piano's defaults on one part (perform's `note` and `switched_off`)."""
-    if not is_piano(t, name):
+def apply(played, t, name, font, clock, record, note, switched_off):
+    """The piano's defaults on one part, which plays the preset `name` of `font` (perform's `note` and `switched_off`)."""
+    if not is_piano(t, name, font):
         return
     if switched_off(played, t, 'piano'):
         return note(record, 'skipped', t['id'], 'piano', 'switched off')

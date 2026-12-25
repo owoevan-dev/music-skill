@@ -26,7 +26,6 @@ the master's dynamics: the game's music bus needs its own limiter.
 import math
 import re
 import struct
-import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -160,17 +159,7 @@ def tempo(clock):
 
 
 def has_vorbis(cfg):
-    flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0
-    out = subprocess.run(
-        [cfg['ffmpeg']['path'], '-hide_banner', '-encoders'],
-        capture_output=True,
-        text=True,
-        errors='replace',
-        stdin=subprocess.DEVNULL,
-        creationflags=flags,
-        timeout=30,
-    )
-    return ' libvorbis ' in out.stdout
+    return ' libvorbis ' in audio.asked(cfg['ffmpeg']['path'], '-encoders')
 
 
 def ogg_check(cfg, ogg, logs):
@@ -221,16 +210,32 @@ def names(pcs):
 def seam(p, clock, folded=None, master=None):
     """The loop point by Medina-Gray's five aspects.  Score: tempo either side, parts and pitch classes sounding in the
     5 s before the loop end and the 1 s after the loop start, parts still sounding at the end.  With audio: K-weighted
-    levels either side, the folded tail against the first second's own music, and the sample step at the jump."""
+    levels either side, the folded tail against the first second's own music, and the sample step at the jump.  A part
+    that plays audio files is read by its clips' spans: it sounds on a side where one does and at the end where one is
+    held to it; where one sounds in the window before the end, or may, no pitch class is said to be missing (a
+    recording's pitches are not read), and one that may sound on a side is neither said to enter nor to leave there."""
+    from . import clips
     from .review import unpitched  # here: review reads this module
 
     start_s, end_s, start_f, end_f = bounds(p, clock)
     before, after = (max(start_s, end_s - BEFORE), end_s), (start_s, min(end_s, start_s + AFTER))
     end_tick = round(clock.total_beats * TPQ)
-    parts = {'before': set(), 'after': set()}
+    parts, unsure = {'before': set(), 'after': set()}, {'before': set(), 'after': set()}
     pcs = {'before': set(), 'after': set()}
-    held = {}
+    held, may_hold = {}, []
+    recorded_before = []
     for t in p['tracks']:
+        if clips.audio_part(t):
+            for side, window in (('before', before), ('after', after)):
+                heard = clips.sounding(t, clock, *(clock.beat(x) for x in window))
+                if heard.sure or heard.more:
+                    (parts if heard.sure else unsure)[side].add(t['id'])
+            count, maybe = clips.held_to(t, clock, clock.total_beats)
+            held.update({t['id']: count} if count else {})
+            may_hold += [t['id']] if maybe and not count else []
+            if t['id'] in parts['before'] | unsure['before']:
+                recorded_before.append(t['id'])
+            continue
         notes = sounded(t, clock)  # as the audio has them (a part played by string: string by string)
         # as review tells them: a synth patch of noise alone (a riser, a downlifter), a drum machine and a Surge patch
         # with no clear pitch set a sweep or a hit by their key, and their keys were asked about as pitches at the seam
@@ -268,16 +273,25 @@ def seam(p, clock, folded=None, master=None):
             'before': sorted(parts['before']),
             'after': sorted(parts['after']),
             'continuing': sorted(parts['before'] & parts['after']),
-            'entering': sorted(parts['after'] - parts['before']),
-            'leaving': sorted(parts['before'] - parts['after']),
+            'entering': sorted(parts['after'] - parts['before'] - unsure['before']),
+            'leaving': sorted(parts['before'] - parts['after'] - unsure['after']),
+            # the parts that play audio files and may sound there: a clip's file does not tell how long it is
+            **({'unsure': {k: sorted(v) for k, v in unsure.items() if v}} if any(unsure.values()) else {}),
         },
         'pitch': {
             'after': names(pcs['after']),
             'before': names(pcs['before']),
-            'not_before': names(pcs['after'] - pcs['before']),
-            'share_after_in_before': round(len(shared) / len(pcs['after']), 3) if pcs['after'] else None,
+            'not_before': [] if recorded_before else names(pcs['after'] - pcs['before']),
+            'share_after_in_before': round(len(shared) / len(pcs['after']), 3)
+            if pcs['after'] and not recorded_before
+            else None,
+            **(
+                {'unread': f'audio files ({", ".join(recorded_before)}): their pitches before the seam are not read'}
+                if recorded_before
+                else {}
+            ),
         },
-        'abruptness': {'sounding_at_end': held},
+        'abruptness': {'sounding_at_end': held, **({'unsure': sorted(may_hold)} if may_hold else {})},
     }
     if folded is not None and master is not None:
         win = lambda x: measure.k_level(x) if len(x) > 1 else None

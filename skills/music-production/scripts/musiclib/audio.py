@@ -87,6 +87,11 @@ def _verified(path, sha):
 def _verify(key, entry, p):
     # A system package update replaces the executable: the configuration then names a file that is gone or changed.
     again = ' Run bootstrap.py again (and fetch_soundbanks.py for the banks) to write a new configuration.'
+    if key in ('fluidsynth', 'ffmpeg'):  # the banks, instruments and plugins it names need no new one
+        again = (
+            ' Run bootstrap.py again for a new configuration; how to keep all else that this one names: '
+            'references/setup.md, "Moving to another FluidSynth".'
+        )
     if not p.is_file():
         raise ValueError(f'Missing dependency: {key}: {p}.' + again)
     if not entry.get('sha256') or file_hash(p) != entry['sha256']:
@@ -184,7 +189,10 @@ def check_cancel(what):
         raise Cancelled(f'{what} stopped: another part failed')
 
 
-def run(argv, folder, label, timeout=600, cwd=None):
+RUN_SECONDS = 600  # how long one run of a program may take
+
+
+def run(argv, folder, label, timeout=RUN_SECONDS, cwd=None):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     log = folder / (label + '.log')
@@ -391,6 +399,27 @@ def ffmpeg(config, args, folder, label):
     return written_whole(run_it, outputs)
 
 
+def asked(exe, *args):
+    """What an FFmpeg prints when it is asked something: its version, its encoders, a filter's options.  It may take as long
+    as any other run of it (on a computer whose processors were all taken, `-version` took over half a minute); no answer
+    is TimeoutError, never read as a no."""
+    try:
+        out = subprocess.run(
+            [exe, '-hide_banner', *args],
+            capture_output=True,
+            text=True,
+            errors='replace',
+            stdin=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+            timeout=RUN_SECONDS,
+        )
+    except subprocess.TimeoutExpired:  # not a TimeoutError: it went past the command's handler as a traceback
+        raise TimeoutError(
+            f'{exe} did not answer {" ".join(args)} within {RUN_SECONDS} seconds; check the FFmpeg the configuration names'
+        ) from None
+    return out.stdout + out.stderr
+
+
 _GRAPH = {}
 
 
@@ -401,17 +430,7 @@ def graph_file(config, path, text):
     which FFmpeg 9.0.2 no longer accepts (we tried).  The version is asked once per executable."""
     exe = config['ffmpeg']['path']
     if exe not in _GRAPH:
-        flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-        out = subprocess.run(
-            [exe, '-hide_banner', '-version'],
-            capture_output=True,
-            text=True,
-            errors='replace',
-            stdin=subprocess.DEVNULL,
-            creationflags=flags,
-            timeout=30,
-        )
-        m = re.search(r'version\s+n?(\d+)\.', out.stdout)
+        m = re.search(r'version\s+n?(\d+)\.', asked(exe, '-version'))
         _GRAPH[exe] = '-filter_complex_script' if m and int(m.group(1)) < 7 else '-/filter_complex'
     with files.staged(path) as f:
         f.write(text.encode('utf-8'))
@@ -426,17 +445,7 @@ def afir_options(config):
     irnorm=-1; FFmpeg 6 spells it gtype=none.  Asked once per executable from its own filter help."""
     path = config['ffmpeg']['path']
     if path not in _AFIR:
-        flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-        out = subprocess.run(
-            [path, '-hide_banner', '-h', 'filter=afir'],
-            capture_output=True,
-            text=True,
-            errors='replace',
-            stdin=subprocess.DEVNULL,
-            creationflags=flags,
-            timeout=30,
-        )
-        text = out.stdout + out.stderr
+        text = asked(path, '-h', 'filter=afir')
         _AFIR[path] = ':'.join(
             ['dry=1', 'wet=1', 'irnorm=-1' if 'irnorm' in text else 'gtype=none']
             + (['precision=double'] if 'precision' in text else [])

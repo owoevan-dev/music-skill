@@ -1,0 +1,9 @@
+vertical: of the collisions left none is a voicing. Most are the knot itself: the note over the turning note (Db on C, the flat sixth of the key) passes for half a beat over a held fifth in the pad or the tremolo; the longer ones are the flat ninth of the F sharp dominant in bars 105-112 (G and C natural over the pedal), which the climb is built on, and the G flat chord over the F pedal in bar 149. The voicings that rubbed a root against its major seventh were rewritten after round 1: every accompanying part now holds the upper triad of a major seventh chord and leaves the root to the bass.
+
+outside_chord.melody: in the steamroller (bars 66, 70, 74) the fling is written a beat ahead of its chord, as the theme's push is half a beat ahead of its bar at the full tempo: it becomes the sixth of the next chord (the third time, a full octave up, its seventh) and falls by step to the fifth. The others are the last beats of the second tune's bars (cello 83, violins 99, 100, 115, 116), passing by step on one side and leaping into the next bar's chord tone on the other.
+
+outside_chord.accompaniment: the same augmented fling, doubled below by the left hand and the cellos (bars 66, 70, 74), and the cellos' second tune in bar 133, whose last beat steps up and leaps to the next chord.
+
+parallels: bar 152, the unison of the whole band on the knot over the dominant; the timpani double its C on purpose.
+
+low_intervals: the left hand's tenths over the sub are heard an octave and more above a nearly pure low tone, and the left hand is written no lower than G2 in the drops; the sixteenths of the spiccato in the steamroller are root and octave with the third above C3. The dark second Bb1-C2 in bars 64 and 146 is the left hand's seventh of the dominant, half a beat long, stepping down to its root. The opening's thirds stand at the edge of the limit, soft and alone.

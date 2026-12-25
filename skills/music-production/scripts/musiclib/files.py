@@ -23,15 +23,16 @@
   (Reparse Point Tags, IsReparseTagNameSurrogate).  Tested with os.lstat, on every Python the skill runs on
   (Path.is_junction exists only from 3.12)."""
 
+import atexit
 import contextlib
 import errno
 import json
 import os
 import secrets
 import shutil
+import signal
 import stat
 import sys
-import tempfile
 import threading
 import time
 import unicodedata
@@ -819,6 +820,94 @@ else:
     FILE_MODE = None
 
 
+class _Held:
+    """A Ctrl-C (SIGINT) noted, not raised, while a staging file or folder is made or removed, so that the step and what
+    undoes it are not cut apart: where this is the main thread and SIGINT has Python's own handler (in a thread, or under
+    a handler of a program's own, which notes it itself, the step runs as it is; so does a step inside another that holds
+    it).  `done`, once the step is over and its cleanup is around what follows, or once it is undone, puts that handler
+    back and raises KeyboardInterrupt where `taken` holds one."""
+
+    def __init__(self):
+        self.own, self.taken = False, []
+        try:
+            self._hold()
+        except KeyboardInterrupt:  # in the instant before it was held: taken as one after it
+            self.taken.append(signal.SIGINT)
+            self._hold()
+
+    def _hold(self):
+        main = threading.current_thread() is threading.main_thread()
+        if main and signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+            signal.signal(signal.SIGINT, lambda signum, frame: self.taken.append(signum))
+            self.own = True
+
+    def done(self):
+        if self.own:
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            self.own = False
+        if self.taken:
+            raise KeyboardInterrupt
+
+
+_LEFT = {}  # what this run made and could not remove: {path: the folders to go with it once they hold nothing}
+_HELD = set()  # the files another program held for the whole of a removal's wait
+
+
+def _remove(path, empty=()):
+    """Remove a file or a whole folder this run made, then each folder of `empty` that holds nothing; whether it is gone.
+    Tried again for up to a second on Windows, which removes no file another program holds open: a virus scanner may hold
+    one just written for a moment (replace).  What is still there then is noted for the end of the program (left), and a
+    file held for all of that second is not waited for again: not by a cleanup around this one, nor at the end."""
+    path, held = Path(path), None
+    for attempt in range(5 if os.name == 'nt' else 1):
+        if attempt:
+            time.sleep(0.25)
+        if real_folder(path):
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+        if not occupied(path):
+            for d in (*_LEFT.pop(path, ()), *empty):
+                with contextlib.suppress(OSError):
+                    os.rmdir(d)
+            return True
+        there = {Path(d, n) for d, _, names in os.walk(path) for n in names} or {path}
+        if there <= _HELD:
+            break
+        held = there if held is None else held & there
+    else:
+        _HELD.update(held)
+    _LEFT[path] = (*_LEFT.get(path, ()), *empty)
+    return False
+
+
+def left():
+    """What this run made and could not remove (remove_tree, drop) and cannot now, tried once more; a folder stands for
+    what is in it."""
+    for path in list(_LEFT):
+        _remove(path)
+    return [p for p in _LEFT if not any(q in _LEFT for q in p.parents)]
+
+
+@atexit.register
+def _name_left():  # as the program ends, however it ends: after its last line, on stderr
+    for p in left():
+        words = 'half made, and it could not be removed (another program may hold it open): delete it'
+        with contextlib.suppress(OSError):
+            print(f'LEFT {one_line(str(p))} | {words}', file=sys.stderr)
+
+
+def remove_tree(folder, empty=()):
+    """Remove a staging folder this run made (_remove), then each folder of `empty` that holds nothing, a Ctrl-C held
+    until they are gone (_Held), then raised: one taken meanwhile left the folder in part."""
+    held = _Held()
+    try:
+        _remove(folder, empty)
+    finally:
+        held.done()
+
+
 def _opened(fd):
     """Give a file mkstemp made the mode a new file would have had."""
     if FILE_MODE is not None:
@@ -847,46 +936,87 @@ def new_file(dest, suffix='.part'):
         name = dest.parent / f'.{dest.name[:TEMP_STEM]}.{secrets.token_hex(6)}{suffix}'
         if journal is not None:
             journal.append({'t': _rel(journal.root, name)})
+        fd = _make_file(name, flags, journal)
+        if fd is not None:
+            return fd, name
+        if journal is not None:
+            journal.append({'x': _rel(journal.root, name)})
+    raise FileExistsError(f'No free name for a new file beside {dest}')
+
+
+def _make_file(name, flags, journal):
+    """The file `name` made exclusively, noted in the journal with its number and given a new file's mode: its
+    descriptor, or None where the name is taken.  A failure once it is made (a file system that refuses its mode), or a
+    Ctrl-C while it is made (held to the end of the step: _Held), closes and removes it before the error or the
+    interrupt goes on: no descriptor and no empty file are left."""
+    held, fd = _Held(), None
+    try:
         try:
             fd = os.open(name, flags, 0o600)
         except FileExistsError:
-            if journal is not None:
-                journal.append({'x': _rel(journal.root, name)})
-            continue
-        try:
+            pass
+        else:
             if journal is not None:
                 journal.append({'c': _rel(journal.root, name), 'i': os.fstat(fd).st_ino})
-        except BaseException:
+            _opened(fd)
+        held.done()
+    except BaseException:
+        if fd is not None:
+            drop(name, fd)
+        held.done()
+        raise
+    return fd
+
+
+def drop(name, fd=None):
+    """Close and remove a file this run made and did not hand on (_remove; nothing where it was not made: None), a Ctrl-C
+    held until it is gone (_Held)."""
+    held = _Held()
+    try:
+        if fd is not None:
             os.close(fd)
-            with contextlib.suppress(OSError):
-                os.unlink(name)  # made here and not yet noted: this run's to remove
-            raise
-        return _opened(fd), name
-    raise FileExistsError(f'No free name for a new file beside {dest}')
+        if name is not None:
+            _remove(name)
+    finally:
+        held.done()
 
 
 def stage_name(dest, suffix='.part'):
     """A new, empty file beside `dest` (new_file), for a program that writes a path itself (FFmpeg, a bank build); the
     caller swaps it in with replace or removes it."""
-    fd, name = new_file(dest, suffix)
-    os.close(fd)
+    name = None
+    try:
+        fd, name = new_file(dest, suffix)
+        os.close(fd)
+    except BaseException:
+        drop(name)
+        raise
     return name
 
 
 @contextlib.contextmanager
-def staged(dest, mode='wb', encoding=None, newline=None, new=False):
+def staged(dest, mode='wb', encoding=None, newline=None, new=False, sync=None):
     """Write `dest` whole: yields a file opened on a new name of its own beside it; on success that file takes the
     destination's place (os.replace swaps the name, so a hard link at the destination is never written through), on
     any failure it is removed.  With `new`, the destination must still be free when the file is done (publish_new): an
-    output a command found free is never put in the place of one that took its name meanwhile."""
-    fd, name = new_file(dest, '.part')
+    output a command found free is never put in the place of one that took its name meanwhile.  With `sync` (as `new`
+    unless given: a command's own output, and a project saved over an earlier one) the bytes are on the disk before the
+    file takes its name.  A system may write the name first, and a computer that lost its power soon after a save has
+    left a song.json of the right size with nothing in it; the many records of a render, all made again from the
+    project, are not waited for."""
+    held, name = _Held(), None
     try:
+        fd, name = new_file(dest, '.part')
         with os.fdopen(fd, mode, encoding=encoding, newline=newline) as f:
+            held.done()  # a Ctrl-C until here was held: the file is open now, and this cleanup is around it
             yield f
+            if new if sync is None else sync:
+                f.flush()
+                os.fsync(f.fileno())
         (publish_new if new else replace)(name, dest)
     except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(name)
+        drop(name)
+        held.done()
         raise
 
 
@@ -894,13 +1024,13 @@ def staged(dest, mode='wb', encoding=None, newline=None, new=False):
 def staged_path(dest, suffix='.part', new=False):
     """As staged, for code that writes a path itself: yields the new file's path; on success it takes the destination's
     place (with `new`, only while nothing holds that name: publish_new), on any failure it is removed."""
-    temp = stage_name(dest, suffix)
+    temp = None
     try:
+        temp = stage_name(dest, suffix)
         yield temp
         (publish_new if new else replace)(temp, dest)
     except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(temp)
+        drop(temp)
         raise
 
 
@@ -976,8 +1106,8 @@ def save_config(path, config, flag):
     write_json(Path(path).resolve(), config, new=True)
 
 
-def write_json(path, value, new=False):
-    with staged(path, 'w', encoding='utf-8', new=new) as f:
+def write_json(path, value, new=False, sync=None):
+    with staged(path, 'w', encoding='utf-8', new=new, sync=sync) as f:
         f.write(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
 
 
@@ -1159,14 +1289,14 @@ def aside(path):
         other = path.with_name(f'{path.name}.replaced-{stamp}' + (f'-{k}' if k else ''))
         if not occupied(other):
             try:
-                _move_new(path, other)  # not noted as the tools': it is what they set aside
+                move_new(path, other)  # not noted as the tools': it is what they set aside
             except FileExistsError:
                 continue  # another setup took the name since the look: the next name
             return other
     raise ValueError(f'No free name to set {path} aside')
 
 
-def _move_new(src, dst):
+def move_new(src, dst):
     """Rename `src` (a file, a folder or a link) to `dst`, which nothing may hold: FileExistsError where something has
     taken the name since it was seen free.  os.replace put `src` in its place: of two setups setting a file aside in the
     same second, the second moved the first's new file over the user's, the only copy.  Windows' rename refuses an
@@ -1177,7 +1307,7 @@ def _move_new(src, dst):
         for attempt in range(5):
             try:
                 return os.rename(src, dst)
-            except PermissionError:  # a virus scanner holding the file (replace()); FileExistsError is not one
+            except PermissionError:  # a virus scanner holding it, or a new file in it (replace()); no FileExistsError
                 if attempt == 4:
                     raise
                 time.sleep(0.25)
@@ -1222,12 +1352,18 @@ def place(src, dest, root, listed=None):
     moved = None
     if occupied(dest):
         entry = (listed if listed is not None else recorded(root)).get(dest.relative_to(root).as_posix())
-        if regular_file(dest) and entry is not None and unchanged(dest, entry):
-            pass
-        elif regular_file(dest) and same_bytes(dest, src):
+        ours = regular_file(dest) and entry is not None and unchanged(dest, entry)
+        if ours and os.name == 'nt' and not os.access(dest, os.W_OK):
+            # Windows replaces no read-only file, and 0.17 gave a bank copied from a read-only cache that mark with its
+            # bytes: every later setup stopped at it.  A file with a second name (a hard link) would lose the mark there
+            # too: it is taken as one of the user's
+            ours = os.stat(dest).st_nlink == 1
+            if ours:
+                os.chmod(dest, stat.S_IWRITE)
+        if not ours and regular_file(dest) and same_bytes(dest, src):
             os.unlink(src)
             return None
-        else:
+        if not ours:
             moved = aside(dest)
     replace(src, dest)
     return moved
@@ -1262,8 +1398,7 @@ def stage_copy(src, dest):
         shutil.copyfile(src, temp)
         shutil.copystat(src, temp)
     except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(temp)
+        drop(temp)
         raise
     return temp
 
@@ -1272,10 +1407,13 @@ def install_tree(staging, target):
     """Move every file extracted into the private folder `staging` to the same place under `target` (place), record
     them as installed there, and remove `staging`, which this run made.  Returns the files set aside."""
     staging, target = Path(staging), Path(target)
-    target.mkdir(parents=True, exist_ok=True)
-    no_links(target)
-    placed, moved, listed = [], [], recorded(target)
+    placed, moved = [], []
     try:
+        # inside the cleanup: a target that cannot be made, a link found in it or a record that cannot be read leaves
+        # no staging folder (an error there left it)
+        target.mkdir(parents=True, exist_ok=True)
+        no_links(target)
+        listed = recorded(target)
         for p in tree(staging):
             dest = target.joinpath(*p.relative_to(staging).parts)
             m = place(p, dest, target, listed)
@@ -1286,15 +1424,34 @@ def install_tree(staging, target):
         if m is not None:
             moved.append(m)
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        remove_tree(staging)
     return moved
 
 
 def staging_folder(target):
-    """A new private folder beside `target` to extract into (tempfile.mkdtemp: a name no other run has)."""
+    """A new private folder beside `target` to extract into, under a name no other run has.  A Ctrl-C while it is made is
+    held to the end of the step (_Held), and the folder removed before the interrupt goes on.  A name found taken is drawn
+    again, and any other refusal is the error (on Windows tempfile.mkdtemp takes one for a taken name, and tries for ever
+    where the folder may not be written)."""
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(dir=target.parent, prefix=f'.{target.name}.', suffix='.extract'))
+    held, folder = _Held(), None
+    try:
+        for _ in range(100):
+            name = os.path.abspath(target.parent / f'.{target.name}.{secrets.token_hex(4)}.extract')
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(name, 0o700)
+                folder = Path(name)
+                break
+        else:
+            raise FileExistsError(f'No free name for a new folder beside {target}')
+        held.done()
+    except BaseException:
+        if folder is not None:
+            remove_tree(folder)
+        held.done()
+        raise
+    return folder
 
 
 def register_output(path, levels=4):

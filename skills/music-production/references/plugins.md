@@ -146,7 +146,8 @@ registers the SFZ for sfizz); and publishes the bank whole under `~/.music-skill
 (`--into` names another folder; beside a bank of the same version there already, in `<bank>.<n>`, never over it) with a
 receipt naming every file's SHA-256. The new configuration records it under `plugin_banks`, apart from `soundfonts`.
 `plugin list` names the banks of each enabled plugin, and `instruments <plugin>:<bank> --config <config>` lists a fetched
-bank's presets (an sfizz bank: its SFZ instrument).
+bank's presets. An sfizz bank is listed as its one SFZ instrument, whatever bank number and program is asked for beside it;
+words that match neither its name nor its file give an empty list, not a refusal.
 
 A SoundFont built from an SFZ holds what a key starts as the instrument loads: release samples, pedal noises, later round
 robins and other articulations are left out ([soundbank-building.md](soundbank-building.md)), and the fetch's last lines
@@ -576,8 +577,9 @@ since the round before. All it can compare of a plugin's is the text:
 
 - Say in it how many were found and where. A text that says neither reads the same when more is found, and nobody is told.
 - Where the text begins with a number, a change in it is named only if that number is as large as before or larger: fewer is
-  read as mended, so two mended here and one made there pass without a word. Begin with a word instead, and every change of
-  the text is named.
+  read as mended, so two mended here and one made there pass without a word. Write the number in plain digits with a space
+  after it (`1002 notes`): with a comma in it, or a letter or a Chinese character straight after it, it is misread. Begin
+  with a word instead, and every change of the text is named.
 - Leave out what every edit moves (the piece's length, a time to the millisecond), or the question is named in every round.
   A time that the reader needs can be rounded: to a tenth of a second, it stays as it is when another part is edited.
 

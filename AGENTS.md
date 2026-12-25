@@ -17,7 +17,7 @@ Keep a change to one topic.
 ```bash
 python3 -m venv .venv && . .venv/bin/activate        # Windows: py -m venv .venv, then .venv\Scripts\activate
 python -m pip install -r skills/music-production/requirements.txt
-python -m pip install pyyaml pytest
+python -m pip install pyyaml pytest pillow
 python -m pytest -q tests                            # every repository test, the skill's 278 checks among them: about five minutes
 python skills/music-production/scripts/selfcheck.py --work <new folder> --only "review_*"   # the checks whose names match, and those they need first
 python -m pip install ruff==0.17.7

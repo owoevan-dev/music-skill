@@ -114,7 +114,7 @@ You get an MP3 and a WAV, the MIDI, a stem per part, the buses and reverb return
 | What you get | an audio file | audio, MIDI, a stem per part and the project |
 | Where the sounds come from | inside the model | recorded instruments and synthesizers, each named with its licence |
 | Fitting a scene or a level | roughly | to the bar: loop points, hit points, exact lengths |
-| The same piece again | a new take | the same audio from the same project on the same computer (Surge XT and VST3 plugins whose output varies aside) |
+| The same piece again | a new take | the same audio from the same project on the same computer (Surge XT, and VST3 and music-skill plugins whose output varies, aside) |
 
 If Claude or another agent is already cutting your video or building your game, it knows what the music has to fit: how long each scene runs, where the cuts land, when the narration starts, how a level loops. It can write to those numbers, with a swell that peaks on the reveal, a quieter bed under the voice, a loop as long as the level, and when the edit changes, rewrite just the bars that moved.
 
@@ -320,7 +320,7 @@ Whether the music is good is another matter, and only listening can tell. The pi
 - sfizz installs from the trusted list on Windows only (`studio.py install sfizz`); on Linux and macOS, install `sfizz_render` yourself and name it with `add-tool sfizz`.
 - The sound is limited by the free banks: the YR bass has one velocity layer, the strings attack slowly, the marimba, xylophone and piccolo are sparsely sampled, and a sampled guitar's bend repitches the whole sample.
 - There is no steel-string acoustic guitar, choir, or East Asian instrument beyond the erhu and the đàn tranh yet; such parts fall back to MS Basic's sparse General MIDI sounds, or to sounds you add.
-- Surge XT's oscillators start at a random phase, so a Surge part differs slightly each time it is synthesized, and some Surge XT effects (Tape, for one) and some VST3 plugins vary from take to take too; the render cache keeps one take until its inputs change. Everything else renders identically every time on the same computer.
+- Surge XT's oscillators start at a random phase, so a Surge part differs slightly each time it is synthesized, and some Surge XT effects (Tape, for one), VST3 plugins and music-skill plugins vary from take to take too; the render cache keeps one take until its inputs change. Everything else renders identically every time on the same computer.
 - Long pieces with many synth or effected parts use a lot of memory; when memory is short, the renderer runs fewer parts at once, or you can set `--jobs`.
 - On Linux and macOS the system's FluidSynth and FFmpeg can render samples slightly differently from Windows's pinned builds.
 

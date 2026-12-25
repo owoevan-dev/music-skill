@@ -22,6 +22,7 @@ or changed, so what is installed is what was reviewed (the record and the archiv
 
 import copy
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -175,7 +176,7 @@ def fetch_archive(owner, repo, commit, dest, tries=3, tag=None):
                         else ''
                     )
                 ) from None
-        except (OSError, TimeoutError) as e:
+        except (OSError, http.client.HTTPException) as e:
             if isinstance(e, FileExistsError) or attempt == tries - 1:
                 raise
         time.sleep(3 * 2**attempt)

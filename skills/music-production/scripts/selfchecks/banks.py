@@ -4008,7 +4008,7 @@ def own_folder_and_sfz_build_banks(S):
         off = np.abs(built(l, v) + (3 if 'volume' in words else 0) - 20 * np.log10(1 - track * (1 - c))).max()
         assert 0 <= depth <= 32767 and off <= within and not left['not_used']['opcodes'], (words, l, off, left)
         said = [n for n in left['approximated'] if 'amp_vel' in n]
-        assert said == [rises.format(off)] * (off >= 0.05), (words, off, left)
+        assert said == ([rises.format(off)] if off >= 0.05 else []), (words, off, left)
     # one velocity far under the rest does not bend the curve where it is heard
     (l,) = layers('<region> sample=s/x.wav lovel=60 amp_velcurve_60=.000001 amp_velcurve_61=.5')
     v = np.arange(61, 128.0)

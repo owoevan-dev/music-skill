@@ -6,6 +6,7 @@ selfcheck.checks' work folder, configuration, judging helpers and bank fixture. 
 (SCRIPTS)."""
 
 import copy
+import importlib.util
 import json
 import os
 import re
@@ -2057,7 +2058,7 @@ def clips_cut_copied_and_left_out(S):
     # the written one alone names goes with it (the passage validated, and its written score did not), and review reads
     # the clips as the copy plays them
     from excerpt import extract_played
-    from musiclib import perform
+    from musiclib import perform, review
 
     v2 = _song('Two clocks', [(x, 4) for x in 'abcde'])
     v2.project['performance'] = {'version': 2}
@@ -2075,7 +2076,14 @@ def clips_cut_copied_and_left_out(S):
         written['tracks'][-1]['clips'][0]['file'] = 'clips/line.wav'
         plan = clips.copy_plan(q, folder, work / 'clips_passage')
         assert [str(b.relative_to(work / 'clips_passage').as_posix()) for _, b, _ in plan] == ['clips/line.wav'], plan
-        assert _asked(q, folder, work / 'clips_passage_review')[1]['sections'][0]['active_tracks'] == ['keys']
+        # a review plugin is given the written score as it is, its clips on its own clock (they were the copy's)
+        given, own = [], review._review_plugins
+        review._review_plugins = lambda score, *_: given.append(score) or {}
+        try:
+            assert _asked(q, folder, work / 'clips_passage_review')[1]['sections'][0]['active_tracks'] == ['keys']
+        finally:
+            review._review_plugins = own
+        assert [t.get('clips') for t in given[0]['tracks']] == [t.get('clips') for t in written['tracks']], given
     alone = work / 'clips_passage_alone'  # and clean leaves that file where this passage is the folder's one project
     save_json(alone / 'song.json', q)
     assert (alone / 'clips' / 'line.wav').resolve() in clean.clip_files(alone, clean._folders(alone), {})
@@ -2146,7 +2154,7 @@ def clips_cut_copied_and_left_out(S):
     ]
     # compare: a changed clip at its place, and the listening starts there
     b = json.loads(json.dumps(p))
-    b['tracks'][-1]['clips'][1]['gain_db'] = -6
+    b['tracks'][-1]['clips'][1].update(gain_db=-6, file='clips/renamed.wav', comment='softer')  # (these two no edit)
     changes = compare.project_changes(p, b)
     assert changes['tracks']['rec']['clips'] == [
         {
@@ -2157,6 +2165,8 @@ def clips_cut_copied_and_left_out(S):
         }
     ], changes
     assert compare.changed_place(p, b) == (8, 3.0), compare.changed_place(p, b)
+    b['tracks'][-1]['clips'][1]['at'] = {'bar': 9, 'beat': 1}  # moved: the earlier of its two places
+    assert compare.changed_place(p, b) == compare.changed_place(b, p) == (8, 3.0), compare.changed_place(b, p)
     # a field of that name on a part of another engine is none of its clips (a project of 0.17 may hold one, which does
     # nothing: comparing two such ended in a traceback)
     old, new = copy.deepcopy(p), copy.deepcopy(p)
@@ -2474,6 +2484,8 @@ def clips_in_excerpts_loops_analysis_and_video(S):
     assert len(wrapped) == 8 * RATE and np.max(np.abs(head[: int(1.9 * RATE)])) < 1e-6 < np.max(
         np.abs(wrapped[int(0.2 * RATE) : int(1.8 * RATE)])
     )
+    if not importlib.util.find_spec('PIL'):
+        return {'groups': groups, 'peaks': peaks, 'pillow': 'not installed here: no picture and no video is made'}
     r = _cli('studio.py', 'still', out, '--at', 5, '--output', work / 'clips_still.png')
     assert r.returncode == 0 and (work / 'clips_still.png').is_file(), r.stderr[-600:]
     r = _cli('studio.py', 'video', out, '--output', work / 'clips_video.webm', '--config', cfg)

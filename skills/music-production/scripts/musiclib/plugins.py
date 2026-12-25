@@ -369,14 +369,24 @@ _mode = threading.local()
 
 
 def current():
-    """The snapshot this process holds, or None (the readers then run on the core files)."""
-    return _active
+    """The snapshot this thread holds for itself (`activate(..., own=True)`), else the one this process holds, or None (the
+    readers then run on the core files)."""
+    own = getattr(_mode, 'own', None)
+    return _active if own is None else own
 
 
 @contextmanager
-def activate(snapshot):
-    """Hold `snapshot` for every reader in this process, its threads included, until the block ends."""
+def activate(snapshot, own=False):
+    """Hold `snapshot` for every reader in this process, its threads included, until the block ends; with `own`, for this
+    thread's readers alone: two songs may be saved at once in one process, each read by its own configuration."""
     global _active
+    if own:
+        before, _mode.own = getattr(_mode, 'own', None), snapshot
+        try:
+            yield snapshot
+        finally:
+            _mode.own = before
+        return
     with _lock:
         before, _active = _active, snapshot
     try:
@@ -2867,8 +2877,9 @@ def call(plugin, function, /, config=None, **args):
     the plugin, its version and the function.  The plugin is the one the configuration enables with its `functions` use
     (plugin enable --code, on the user's word); it runs through the skill's runner (musiclib/pluginrun.py) in a
     process of its own, so nothing of it is imported into the script's (an import would write bytecode into its folder,
-    whose files are checked by their hashes).  The script pins nothing by this: the notes are saved in its score, and
-    the render needs no plugin for them.  `args` are the function's, each by its name, as its declaration types them."""
+    whose files are checked by their hashes).  The script pins nothing by this: the notes, once added to a part, are
+    saved in its score, and the render needs no plugin for them.  `args` are the function's, each by its name, as its
+    declaration types them."""
     from . import pluginrun
 
     # the configuration named decides, and nothing is held for this process: two threads of a script may each name one

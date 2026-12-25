@@ -349,8 +349,9 @@ Run a plugin's function for a composition script and return what it returned, ch
 the plugin, its version and the function.  The plugin is the one the configuration enables with its `functions` use
 (plugin enable --code, on the user's word); it runs through the skill's runner (musiclib/pluginrun.py) in a
 process of its own, so nothing of it is imported into the script's (an import would write bytecode into its folder,
-whose files are checked by their hashes).  The script pins nothing by this: the notes are saved in its score, and
-the render needs no plugin for them.  `args` are the function's, each by its name, as its declaration types them.
+whose files are checked by their hashes).  The script pins nothing by this: the notes, once added to a part, are
+saved in its score, and the render needs no plugin for them.  `args` are the function's, each by its name, as its
+declaration types them.
 
 ## `musiclib.clips`
 

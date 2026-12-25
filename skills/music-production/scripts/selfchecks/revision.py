@@ -23,7 +23,7 @@ def change_clip_window(S):
     at one written position, the anchor less the larger of the two spans of beats that 1.5 s covers on each render's
     played clock, a version-2 render's as its effective.json records it, refused when malformed."""
     rejects, work = S['rejects'], S['work']
-    from musiclib.compare import changed_anchor, clip_starts, clip_window, first_change, played_clock
+    from musiclib.compare import changed_anchor, changed_place, clip_starts, clip_window, first_change, played_clock
 
     a = example()
     a['clock']['tempo'] = [[0, 120]]
@@ -47,7 +47,8 @@ def change_clip_window(S):
     assert changed_anchor(a, moved) == later[1]['on'] - 2  # the earlier of a moved note's two places
     gone = copy.deepcopy(a)
     gone['tracks'][0]['notes'] = [n for n in gone['tracks'][0]['notes'] if n['id'] != notes[1]['id']]
-    assert changed_anchor(a, gone) == notes[1]['on']  # a removed note at its old place
+    # a removed or an added note at its place
+    assert changed_anchor(a, gone) == changed_anchor(gone, a) == notes[1]['on']
     whole = copy.deepcopy(a)
     whole['tracks'].append({**copy.deepcopy(a['tracks'][0]), 'id': 'added_part'})
     whole['mix']['target_lufs'] = -15
@@ -59,17 +60,68 @@ def change_clip_window(S):
     assert played.seconds(4) == 4.0, played.seconds(4)  # the tempo the render played, not the authored 120
     save_json(folder / 'effective.json', {'version': 1, 'clock': {'tempo_played': [[1, 60]]}})
     rejects(lambda: played_clock({'project': a, 'folder': folder}))
-    # a change heard only after the excerpts from its place (where a held note or a recording's fade ends otherwise) is
-    # where they start, as one of the mix is: they played the seconds before it, twice alike
-    pair = [{'project': p, 'folder': work / 'no_render'} for p in (a, b)]
-    assert clip_starts(*pair, 6.1) == ((4.0, 1.0), [9.0, 9.0], (4.5, 4.5)), clip_starts(*pair, 6.1)
-    for heard in (9.0, 18.02):  # (past the middle of an excerpt, though the first of them lies inside it)
-        assert clip_starts(*pair, heard) == (None, None, (heard - 1.5,) * 2), clip_starts(*pair, heard)
-    # and heard first in the mix before mastering: a master whose loudness moved with a shortened recording differs from
-    # its opening on
+    # a change heard only after the excerpts from its place (where a recording ends otherwise) is where they start, as one
+    # of the mix is: they played the seconds before it, twice alike
     at = lambda s: {'passages': [{'start_s': s}]}
-    for mix, first in ((at(8.21), 8.21), ({'identical': True}, 0.0)):
-        assert first_change({'files': {'premix': {'premix': mix}, 'master': {'master': at(0.0)}}}) == first
+    mixed = lambda s, **stems: {'files': {'stems': stems, 'premix': {'premix': at(s)}, 'master': {'master': at(0.0)}}}
+    pair = [{'project': p, 'folder': work / 'no_render'} for p in (a, b)]
+    assert clip_starts(*pair, mixed(6.1)) == ((4.0, 1.0), [9.0, 9.0], (4.5, 4.5)), clip_starts(*pair, mixed(6.1))
+    for heard in (9.0, 18.02):  # (past the middle of an excerpt, though the first of them lies inside it)
+        assert clip_starts(*pair, mixed(heard)) == (None, None, (heard - 1.5,) * 2), clip_starts(*pair, mixed(heard))
+    # from 4.5 and from 6.0 s: the later start counts
+    two_tempos = [pair[0], {'project': slow, 'folder': work / 'no_render'}]
+    assert clip_starts(*two_tempos, mixed(9.0))[:2] == ((4.0, 1.0), [9.0, 9.0]), clip_starts(*two_tempos, mixed(9.0))
+    # heard first in the mix before mastering: a master brought to its loudness anew can differ from its opening on
+    same = {'files': {'premix': {'premix': {'identical': True}}, 'master': {'master': at(0.0)}}}
+    assert (first_change(mixed(8.21)), first_change(same)) == (8.21, 0.0)
+    # and where notes or clips changed, in the stems of their parts: each is matched in level by itself, while the mix
+    # differs from its opening on (a part's level moved, or another part was played anew)
+    changed, other = a['tracks'][0]['id'], a['tracks'][1]['id']
+    told = mixed(0.0, **{changed: at(18.0), other: at(2.0)})
+    assert clip_starts(*pair, told) == (None, None, (16.5, 16.5)), clip_starts(*pair, told)
+    assert first_change(told, [changed, other]) == 2.0 and first_change(told) == 0.0
+    assert first_change(told, [changed, 'a part without a stem']) == 18.0
+    # a recording placed in seconds starts then at any tempo: read by its bar at 80 BPM, the excerpt at 120 BPM ended before it
+    placed = [copy.deepcopy(a), copy.deepcopy(a)]
+    for p, bpm, trim in zip(placed, (80, 120), ([0, 4], [1, 5])):
+        p['clock']['tempo'] = [[0, bpm]]
+        rec = {'file': 'rec.wav', 'sha256': '0' * 64, 'at': {'seconds': 24}, 'trim': trim}
+        p['tracks'].append({'id': 'rec', 'engine': 'clips', 'notes': [], 'clips': [rec], 'mix': {}})
+    both = clip_starts(*({'project': p, 'folder': work / 'no_render'} for p in placed), mixed(0.0, rec=at(24.0)))
+    assert both == (None, None, (22.5, 22.5)), both
+    # and beside a note that changed later it is what the excerpts start at (they began at the note, and it was over)
+    for p, note_of in zip(placed, (a, b)):
+        p['clock']['tempo'], p['tracks'][0] = [[0, 120]], note_of['tracks'][0]
+    both = [{'project': p, 'folder': work / 'no_render'} for p in placed]
+    assert clip_starts(*both, mixed(0.0, rec=at(3.0))) == (None, None, (1.5, 1.5)), clip_starts(*both, told)
+    assert clip_starts(*pair, mixed(3.0))[0] == (4.0, 1.0)  # no such clip changed: a mix edit is heard from there on
+    assert first_change(mixed(3.0, **{changed: {'identical': True}}), [changed]) == 3.0
+
+    # a note that is only made longer or shorter: where the shorter of the two ends as played, its gate counted; any other
+    # at its start
+    gated = lambda beats, velocity=80, **gate: (beats, {'velocity': velocity, **gate})
+    versions = [gated(4), gated(2.5), gated(2.5, 90), gated(4, gate=0.5), gated(3, gate=0.5), gated(4, gate=1.2)]
+    lengths = [copy.deepcopy(a) for _ in versions]
+    for p, (beats, played_as) in zip(lengths, versions):
+        next(n for n in p['tracks'][0]['notes'] if n['id'] == later[0]['id'])['duration'] = beats
+        p['tracks'][0]['performance']['notes'][later[0]['id']] = played_as
+    for x, y, beat in ((0, 1, 14.5), (0, 2, 12.0), (0, 3, 14.0), (3, 4, 13.5), (0, 5, 16.0)):
+        both = changed_anchor(lengths[x], lengths[y]), changed_anchor(lengths[y], lengths[x])
+        assert both == (beat, beat), (versions[x], versions[y], both)
+    back = copy.deepcopy(lengths)  # a part played backwards sounds as long as it is written, whatever the gate
+    for p in back:
+        p['tracks'][0]['reverse'] = True
+    assert (changed_anchor(back[3], back[4]), changed_anchor(back[0], back[3])) == (15.0, None), back[3]
+    # a gate cuts the note's time: half of the 5 s of six beats, four of them at 60 BPM and two at 120, end at beat 14.5
+    for p, beats in zip(lengths, (6, 8)):
+        p['clock']['tempo'] = [[0, 60], [16, 120]]
+        next(n for n in p['tracks'][0]['notes'] if n['id'] == later[0]['id'])['duration'] = beats
+        p['tracks'][0]['performance']['notes'][later[0]['id']] = {'velocity': 80, 'gate': 0.5}
+    assert abs(changed_anchor(*lengths[:2]) - 14.5) < 1e-4, changed_anchor(*lengths[:2])
+    # a removed note's place is read in the bars of the project that had it
+    waltz = copy.deepcopy(gone)
+    waltz['clock']['meter'] = [3, 4]
+    assert changed_place(a, waltz) == Clock(a).place(notes[1]['on']), changed_place(a, waltz)
     return {'written_start': written, 'starts_s': [round(x, 3) for x in starts]}
 
 
@@ -1105,6 +1157,36 @@ def compare_rewritten_level(S):
         e, _, _ = compare_audio(work / 'cmp_a.wav', work / f'cmp_{name}.wav', clock)
         out[name] = e['level_db']
     assert out['level'] == -6.02 and out['rewritten'] is None and out['quieter_rewrite'] is None, out
+    # a part cut to under half, or made more than twice as long, is matched where both sound: it differs from the cut on
+    # (it was left unmatched and seemed to change from its first second: its level is set from the whole of its sound)
+    cut = 1.2 * a
+    cut[n // 4 :] = 0
+    audio.write_wav(work / 'cmp_cut.wav', cut.astype(np.float32))
+    for x, y, level in (('a', 'cut', 1.58), ('cut', 'a', -1.58)):
+        shorter, _, _ = compare_audio(work / f'cmp_{x}.wav', work / f'cmp_{y}.wav', clock)
+        assert (shorter['level_db'], shorter['passages'][0]['start_s']) == (level, 1.0), shorter
+    # in both directions too where what was cut is quiet: most of the earlier file is silence in the later, whose power is
+    # nearly all in what stayed (seen from the longer one, no level had moved, and all of it had changed)
+    soft = a.copy()
+    soft[n * 3 // 8 :] *= 0.25
+    cut = 0.8 * soft
+    cut[n * 3 // 8 :] = 0
+    for name, b in (('soft', soft), ('soft_cut', cut)):
+        audio.write_wav(work / f'cmp_{name}.wav', b.astype(np.float32))
+    for x, y, level in (('soft', 'soft_cut', -1.94), ('soft_cut', 'soft', 1.94)):
+        shorter, _, _ = compare_audio(work / f'cmp_{x}.wav', work / f'cmp_{y}.wav', clock)
+        assert (shorter['level_db'], shorter['passages'][0]['start_s']) == (level, 1.5), shorter
+    # but a gain that leaves as it was under half a second, or under half of what both play, is not the file's; nor is the
+    # one that a sound moved from one side to the other gives in every window, which leaves nine tenths of its power
+    cut = 1.2 * a
+    cut[n // 16 :] = 0
+    third = np.concatenate([-2 * a[: n * 3 // 8], 1.2 * a[n * 3 // 8 : n * 5 // 8], 4 * a[n * 5 // 8 :]])
+    left, right = a[:, :1] * np.float32([1, 0.05]), a[:, :1] * np.float32([0.05, 1])
+    audio.write_wav(work / 'cmp_left.wav', left)
+    for of, name, b in (('a', 'cut', cut), ('a', 'third', third), ('left', 'right', right)):
+        audio.write_wav(work / f'cmp_{name}_2.wav', b.astype(np.float32))
+        short, _, _ = compare_audio(work / f'cmp_{of}.wav', work / f'cmp_{name}_2.wav', clock)
+        assert short['level_db'] is None, (name, short['level_db'])
     assert describe(e).startswith('no overall level'), describe(e)
     return out
 

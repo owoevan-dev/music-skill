@@ -6,6 +6,7 @@ selfcheck.checks' work folder, configuration, judging helpers and bank fixture. 
 (SCRIPTS)."""
 
 import copy
+import importlib.util
 import json
 import os
 import re
@@ -424,6 +425,12 @@ def every_kind_in_every_command(S):
         return [(name, STUDIO, 'audition', *argv, *ON)]
 
     own = 'own' if synth else 'box'
+    drawn = [
+        ('still', STUDIO, 'still', 'r', '--at', '1', '--output', 'still.png'),
+        ('video', STUDIO, 'video', 'r', '--output', 'r.webm', '--size', '320x240', '--fps', '10', *ON),
+    ]
+    if not importlib.util.find_spec('PIL'):  # Pillow, which draws them, is the user's to install
+        drawn = []
     at_once(
         [
             [
@@ -433,8 +440,7 @@ def every_kind_in_every_command(S):
             [
                 ('render, as pinned', STUDIO, *draft('song.json', 'r', ON)),
                 ('analyze', STUDIO, 'analyze', 'r', '--output', 'analysis'),
-                ('still', STUDIO, 'still', 'r', '--at', '1', '--output', 'still.png'),
-                ('video', STUDIO, 'video', 'r', '--output', 'r.webm', '--size', '320x240', '--fps', '10', *ON),
+                *drawn,
                 ('compare', STUDIO, 'compare', 'r', 'r', '--output', 'compared'),
             ],
             heard('audition pad', 'song.json', 'pad', 'bank'),
@@ -459,7 +465,8 @@ def every_kind_in_every_command(S):
     assert not wrong, json.dumps(wrong, indent=1, ensure_ascii=False)
     assert set(REFUSED) <= set(cells), set(REFUSED) - set(cells)
     ran = {c['command'] for c in cells.values()} & (TAKES_A_PIECE | TAKES_NONE)
-    assert ran | {'clean', 'vst3'} == TAKES_A_PIECE, ran ^ TAKES_A_PIECE
+    not_run = {'clean', 'vst3'} if drawn else {'clean', 'vst3', 'still', 'video'}
+    assert ran | not_run == TAKES_A_PIECE, ran ^ TAKES_A_PIECE
     # what each command wrote names every part of its piece; export-midi says which it left out
     for path in (
         'profile_on.json',
@@ -490,7 +497,8 @@ def every_kind_in_every_command(S):
     left = [p for at in ('heard_*/*/*', 'r1/render') for p in folder.glob(at)]
     assert not left, ('clean left', left)
     assert cell('validate after clean', STUDIO, 'validate', 'song.json', *ON), cells['validate after clean']
-    return {'kinds': len(kinds), 'cells': len(cells), 'refused': len(REFUSED), 'parts_on_sounds': pairs}
+    no_pictures = {} if drawn else {'pillow': 'not installed here: no picture and no video is made'}
+    return {'kinds': len(kinds), 'cells': len(cells), 'refused': len(REFUSED), 'parts_on_sounds': pairs, **no_pictures}
 
 
 LISTENED = ('soundfont', 'synth', 'surge', 'sfizz', 'plugin')  # the sounds audition's --sounds names

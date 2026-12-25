@@ -39,7 +39,7 @@ PULSES ('feel': the cymbal where the feel's drummers played it) and `cymbal` of 
 Each may be one value or one per section id, as Drummer's settings belong to a region.  `seed` comes from
 `seed(title)`.  None of these but `variation` has a default: a call without one (None) stops and names it.  `rolls`
 (0 to 1) adds trap's hi-hat rate changes on sixteenth pulses (beats.md); `phrase_bars` is the cycle the bars vary
-over; `programmed` gives each drum one velocity, as a step sequencer does.
+over; `programmed` gives each drum one velocity, as a step sequencer does, before a pattern's accents.
 
 `pattern` writes the groove on a step sequencer's grid instead of the layers: {voice: one bar}, a voice of
 PATTERN_VOICES and a bar of `steps` characters (sixteenths; twelve in 6/8), x a hit, o a probable hit taken with

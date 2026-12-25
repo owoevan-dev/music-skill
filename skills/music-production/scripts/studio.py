@@ -1331,6 +1331,10 @@ def cmd_run(args):
 
 
 def cmd_plugin(args):
+    import http.client
+    import tarfile
+    import zipfile
+
     from musiclib import pluginstall  # what fetches, publishes, enables and removes
 
     if args.action == 'measure':  # a plugin's own Surge XT patches, measured as the catalog's were
@@ -1339,7 +1343,11 @@ def cmd_plugin(args):
 
         print(files.joined(patchmeasure.measure_folder(args.folder, load_config(args.config))))
         return
-    print(plugin_fetch(args) if args.action == 'fetch' else pluginstall.run(args))
+    try:
+        print(plugin_fetch(args) if args.action == 'fetch' else pluginstall.run(args))
+    except (http.client.HTTPException, zipfile.BadZipFile, tarfile.TarError) as e:
+        # (none of them an OSError or a ValueError, which end in one line)
+        raise ValueError(f'the download broke off, or is not the archive it should be ({e!r}): try again') from e
     return
 
 

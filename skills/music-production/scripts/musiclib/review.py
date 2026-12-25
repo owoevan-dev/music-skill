@@ -3463,6 +3463,7 @@ def review(p, out, config=None, warnings=(), named=None):
         'prompts': [],
         'not_a_perceptual_quality_score': True,
     }
+    written = p  # what a review plugin is given as `score`
     if p is not playable:
         # a passage's clips as its copy plays them: they are cut on the played clock, the written score's on its own
         # (that score validated as it is, above)
@@ -3531,7 +3532,7 @@ def review(p, out, config=None, warnings=(), named=None):
     _review_unchanging(p, config, clock, summary, put, styles, L, ask, rep)
     _review_treatment(p, summary, put, styles, L, ask)
     _review_association(p, put)
-    asked_by_plugins = _review_plugins(p, playable, config, put, summary, named)
+    asked_by_plugins = _review_plugins(written, playable, config, put, summary, named)
     # Everything is composed before the first file is written, and what was written is recorded whatever stops the
     # review, so clean can take it (a failure part way left two files and no record).
     lines = [

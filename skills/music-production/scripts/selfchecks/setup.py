@@ -1294,6 +1294,7 @@ import contextlib, hashlib, http.client, importlib.util, io, json, os, runpy, si
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
+signal.signal(signal.SIGINT, signal.default_int_handler)
 scripts, work, case = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 sys.path.insert(0, str(scripts))
 from selfchecks.setup import fake_board

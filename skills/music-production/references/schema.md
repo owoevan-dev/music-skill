@@ -107,13 +107,13 @@ The example track illustrates fields, not a complete eight-bar composition. `stu
   | `clips` | recordings and sound effects placed in the piece (0.18) | `clips` |
 - SoundFont programs are MIDI 0–127. Drums use channel 10 (index 9), each drum part on its own port, so two kits keep their programs and controllers apart. Combined MIDI allocates additional ports after 15 melodic parts; DAW support for port metadata varies. Individual part MIDIs avoid that import ambiguity.
 - `range` constrains note pitches for this authored part. It does not certify acoustic playability.
-- `cc` holds `[beat, controller, value]`, on the clock the notes are played by, whatever the engine. The additive synth supports CC11 expression, CC1 delayed vibrato depth and CC74 brightness. SoundFont CC response depends on the preset. The compiler releases sustain at the end.
+- `cc` holds `[beat, controller, value]`, on the clock the notes are played by, on any engine that plays notes (a part that plays audio files takes none). The additive synth supports CC11 expression, CC1 delayed vibrato depth and CC74 brightness. SoundFont CC response depends on the preset. The compiler releases sustain at the end.
 
 ## A part's level, pan, EQ and sends
 
 The fields of a part's `mix` that the example shows. Its buses, compressor, effects and the rest are in [schema-mix.md](schema-mix.md).
 
-- `level_dbfs` is the chosen pre-effect reference level, not a target loudness for each part. It is reached from how the part plays, so softening a part's loudest notes, or its loudest clip, raises all the others (cellos came up about 5 dB in one piece): to change one passage, use `automation`.
+- `level_dbfs` is the chosen pre-effect reference level, not a target loudness for each part. It is reached from how the part plays, so softening a part's loudest notes, or its loudest clip, can raise all the others (cellos came up about 5 dB in one piece): to change one passage, use `automation`.
 - `level_mode` is `active_rms` (the default: the RMS level of the half seconds in which the part sounds) or `peak` (its loudest sample). A part that would need more than 60 dB to come to its level (45 before 0.18) stops the render as nearly silent. Very soft notes with a loud one among them can need that much by `active_rms`: play the soft ones louder, lower `level_dbfs`, or take `peak`.
 - Pan is −1 left to +1 right.
 - `eq` is a list of bands, applied in order:

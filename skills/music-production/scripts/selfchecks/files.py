@@ -3011,6 +3011,7 @@ def staging_left_by_no_error_and_no_ctrl_c(S):
     probe = (
         'import os, signal, sys\n'
         'from pathlib import Path\n'
+        'signal.signal(signal.SIGINT, signal.default_int_handler)\n'  # (ignored in what a shell runs with `&`)
         'sys.path.insert(0, sys.argv[1])\n'
         'from musiclib import files\n'
         'from concurrent.futures import ThreadPoolExecutor\n'
@@ -3101,6 +3102,7 @@ def staging_left_by_no_error_and_no_ctrl_c(S):
         'import json, os, signal, sys\n'
         'from pathlib import Path\n'
         'scripts, work, case, first = Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:]\n'
+        'signal.signal(signal.SIGINT, signal.default_int_handler)\n'
         'sys.path.insert(0, str(scripts))\n'
         'import fetch_soundbanks, soundbank\n'
         'from musiclib import files, pluginstall, sf3, trusted\n'

@@ -79,7 +79,7 @@ Also:
 - `rolls` (0 to 1): trap's hi-hat rate changes on a sixteenth pulse, thirty-seconds or triplets on a bar's last beat
   (beats.md).
 - `phrase_bars` (1, 2, 4 or 8): the cycle over which the bars vary.
-- `programmed=True`: one velocity per drum, as a step sequencer plays.
+- `programmed=True`: one velocity per drum, as a step sequencer plays, before a pattern's accents.
 - `pattern`: the groove written on a step sequencer's grid instead of the layers, one bar per voice: `{"kick": "x...x...x...x...", "snare": "....x.......x...", "closed_hat": "xoxoxoxoxoxoxoxo"}`, sixteen steps in 4/4 (twelve in 6/8), `x` a hit, `o` a probable hit taken with complexity's probability (drawn per bar of the phrase), `.` a rest. The voices: `kick`, `snare`, `clap`, `rim`, `closed_hat`, `pedal_hat`, `open_hat`, `ride`, `crash`, `tom_high`, `tom_mid`, `tom_low`. Leave `backbeat`, `kick`, `pulse` and `cymbal` out; fills, intensity, the drummers' velocities and `programmed` apply as before, and so does `variation` (complexity's value where it is not given), which adds kicks of its own in some bars of the phrase: give `phrase_bars=1`, with `fills=0`, to have the pattern alone, its probable hits then the same in every bar of one `complexity` (`variation=0` is the most repetitive of the drummers, who in `dance`, `afrocuban`, `latin_shuffle` and `neworleans` still changed a bar now and then). A style's documented pattern that no layer names goes here: reggae's one drop (kick and snare together on beat 3), a gallop doubled on the kick.
 
 Metal's patterns from the layers (Wikipedia, Blast beat; [rock-and-metal.md](rock-and-metal.md)), with `complexity` 0 to keep them exact:

@@ -92,7 +92,7 @@ again, into another `--into` too, keeps it.
 | `plugin enable <name>[@<version>]` | the configuration, the plugin's manifest and files | a new configuration | nothing | nothing |
 | `plugin disable <name>` | the configuration | a new configuration (the plugin stays installed) | nothing | nothing |
 | `plugin remove <name>@<version>` | the configuration, the plugin's files | a new configuration; deletes the plugin's own listed files whose hashes match, its manifest and its receipt | nothing | nothing |
-| `plugin pin <project> <name>` | the project, the configuration | a new project file | nothing | nothing |
+| `plugin pin <project> <name>` | the project, the configuration | a new project file (in another folder, the project's audio files and VST3 states beside it) | nothing | nothing |
 | `plugin fetch <plugin> <bank>` | the configuration, the plugin's bank recipe | without `--yes`: nothing; with it: the bank under `~/.music-skill/plugin-banks/`, its receipt, a new configuration | with `--yes`: the bank's archive from the host its recipe names | nothing of the plugin |
 | `plugin check <folder>` | the folder | nothing (with `--write-files`: the hashes in its manifest) | nothing | nothing |
 | `install <id>` (programs and plugins of the trusted list) | the trusted list, the configuration | without `--yes`: nothing; with it: `<runtime>/<id>/`, its receipt, a new configuration | without `--yes`: nothing; with it: the item's pinned file (none where `--archive-cache` holds it) | nothing of it |
@@ -101,10 +101,11 @@ again, into another `--into` too, keeps it.
 `plugin remove` leaves any file it did not install (changed, added or linked) and names it. A configuration that still
 enables a removed version can no longer use it.
 
-`doctor` lists every installed plugin, enabled or not, with what its manifest leaves out as optional, an enabled one's first
-problem (one not enabled is checked whole when it is enabled) and, where its commands may run, each command that names a step
-of SKILL.md's workflow (`| step words: run <plugin> <command>`), or the package its code asks for that this Python lacks
-(`| its code cannot run: ...`); one that is enabled but not installed is named too.
+`doctor`, once the configuration's renderer and banks pass, lists every installed plugin, enabled or not (`plugin list`
+needs no renderer), with what its manifest leaves out as optional, an enabled one's first problem (one not enabled is
+checked whole when it is enabled) and, where its commands may run, each command that names a step of SKILL.md's workflow
+(`| step words: run <plugin> <command>`), or the package its code asks for that this Python lacks (`| its code cannot
+run: ...`); one that is enabled but not installed is named too.
 A damaged plugin stops only the commands of a project that cannot do without it.
 
 ## Using a plugin
@@ -122,9 +123,9 @@ A damaged plugin stops only the commands of a project that cannot do without it.
 
 The commands that read a plugin take the configuration with `--config` (validate, review, round, render, audition, effects,
 vocabulary, start, revise, profile, export-midi, excerpt.py), or the file `MUSIC_SKILL_CONFIG` names (`review` then makes a
-plugin's questions with that file, and its own checks without one: [setup.md](setup.md)). A command reads the
-configuration's plugins only where the project or one of its own options names a plugin; a project that names none reads
-as before, whatever is installed.
+plugin's questions with that file, and its own checks without one: [setup.md](setup.md)). A command that takes a
+project reads the configuration's plugins only where the project or one of its own options names a plugin; a project that
+names none reads as before, whatever is installed. `sounds --config` offers the enabled plugins' patches beside the rest.
 
 ## Sound banks
 
@@ -153,8 +154,8 @@ and the receipt say how many of each. A bank of some hundred megabytes takes min
 with a long timeout or in the background.
 
 A part plays it as `"soundfont": "<plugin>:<bank>"` (an sfizz bank: `"sfizz": {"instrument": "<plugin>:<bank>"}`), and
-audition and `start` take `soundfont:<plugin>:<bank>:<bank number>:<program>` (the numbers read from the right); the
-project pins the plugin, which the part cannot sound without. Every command that plays or measures the part checks the
+audition and `start` take `soundfont:<plugin>:<bank>:<bank number>:<program>` (the numbers read from the right; an sfizz
+bank: `sfizz:<plugin>:<bank>`); the project pins the plugin, which the part cannot sound without. Every command that plays or measures the part checks the
 bank's files against its receipt by their hashes and stops, naming `plugin fetch`, where the bank is not fetched, was
 fetched for another version of the plugin, or changed; that fetch takes it again into a new configuration, the earlier
 files kept (a bank the configuration records whole is not fetched twice). `plugin remove` leaves a fetched bank, `clean`
@@ -215,15 +216,15 @@ naming the plugin and why. Both messages end with how to have that version:
 - not installed (or no configuration given), and the pin records the repository and commit it came from: the `plugin add`
   line, which previews it (with `--yes`, on the user's word, it installs it);
 - not installed, and the pin records none (that plugin was added from a folder): that the pin does not say, and what there
-  is to do here, enabling another version or adding one;
+  is to do here, enabling another version or adding one (with no configuration given, only that none is);
 - enabled, and not to be used: its problem, with the line for a plugin it needs that is off.
 
 In a line, `<config>` stands for the configuration in use and `<new config>` for a file to write. A reference with no pin, or
 to an entry the enabled plugin does not have, stops the command as before.
 
 A plugin that a piece names by its pin alone, for its questions or as where notes came from, changes nothing in how the
-piece opens and sounds when it is missing, so `validate` gives no warning for it: `review` says that its questions were
-not asked, with the same line on how to have it (`not_asked`), and a render's report.json that it was not read.
+piece opens and sounds when it is missing, so `validate` gives no warning for it: where it may have questions, `review` says
+that they were not asked, with the same advice (`not_asked`), and a render's report.json says that it was not read.
 
 When another version of the plugin is enabled than the one a project pins (another version, manifest or commit), the
 command reads the enabled one, with a warning naming both and the line that would pin the enabled one (given as a
@@ -237,8 +238,8 @@ render read for `compare` or `analyze` is data: two renders pinned to two versio
 ## Writing a plugin
 
 Every plugin has [a manifest](#the-manifest). For one that holds data, go on to [the kinds of data](#the-kinds-of-data); for one
-that is a program, skip them and go to [Plugins that run code](#plugins-that-run-code). Both end at [Check before
-publishing](#check-before-publishing).
+that is a program, skip them and go to [Plugins that run code](#plugins-that-run-code); one that is both needs both. Each ends
+at [Check before publishing](#check-before-publishing).
 
 ### The manifest
 
@@ -320,7 +321,8 @@ pages), a `taste` row a `choice` (with `why`). A gap row names its `family`.
 **synth_presets** (`{"entries": [...]}`): `{"id": "reed", ..., "entry": {"use": "a reedy lead", "patch": {"oscillators":
 [{"wave": "pulse", "width": 0.3}], "amp": {"attack": 0.02, "decay": 0.2, "sustain": 0.7, "release": 0.25}}}}`, the patch's
 fields as [schema-sounds.md](schema-sounds.md#synth-the-built-in-synthesizer) gives a synth part's. A project that plays one
-keeps a copy of its patch: say in your README whether users may share projects that hold it.
+may hold a copy of its patch (`kept`, [above](#projects-record-their-plugins)): say in your README whether users may share
+projects that do.
 
 **lineups** (0.18, `{"entries": [...]}`): `{"id": "trio", ..., "entry": {"use": "a piano trio", "parts": ["piano harmony vcsl
 0:0", "bass bass bass_sneaky 0:32", "drums drums default 128:32"]}}`, each part a `--part` of `start` ("<id> <role>
@@ -333,9 +335,11 @@ plugin's own (`synth:<plugin>:<id>`, `surge:<plugin>:<id>`, `plugin:<plugin>:<in
 {"kick": "x.....x...x.....", "snare": "....x.......x..."}, "accents": {"snare": "....>.......>..."}, "use": "a two-step
 groove"}}`: one bar per voice in the blocks' steps (sixteenths; twelve in 6/8 and in 3/4), `x` a hit, `o` a probable hit,
 `.` a rest, as an inline pattern of the blocks is written; `accents` a mask of its own, `>` raising that hit's velocity
-by 10 after the dynamics. `blocks.drums` plays its voices (each a drum voice `drums` takes), `blocks.bass` and
-`blocks.accompaniment` its one voice or the one `pattern_voice=` names, with `pattern='<plugin>:<id>'` and `config=`;
-only in bars of its own meter ([compose-helpers-blocks.md](compose-helpers-blocks.md)). What a pattern does not hold is
+by 10 after the dynamics. A voice's name is lower-case letters and digits, with single `_` or `-` between them.
+`blocks.drums` plays its voices, each named as [building-blocks.md](building-blocks.md) names them for its own `pattern`
+(`closed_hat`; `plugin check` lets `hat` pass, which no kit has), `blocks.bass` and `blocks.accompaniment` its one voice,
+whatever its name, or the one `pattern_voice=` names, with `pattern='<plugin>:<id>'` and `config=`; only in bars of its own
+meter ([compose-helpers-blocks.md](compose-helpers-blocks.md)). What a pattern does not hold is
 the piece's to decide, as with a pattern of its own: a block stops and names each of these that is missing, for none has
 a default ([building-blocks.md](building-blocks.md#settings-not-defaults)):
 
@@ -523,9 +527,10 @@ its folder and names it in `result.json`'s `files`. The value is a block's resul
 `duration` in beats (quarter notes), `on` from the start of the piece and a `duration` of at least 1/960, as a project's
 notes; `pitch` a MIDI key (for drums, the kit's) and `velocity` 1 to 127, 80 where it is left out, both whole numbers.
 It is checked (at most 100,000 notes, each within a project's bounds) and returned with the record naming the plugin,
-its version and the function. Nothing of the plugin is imported into the script's own process. The notes returned are
-saved in the score, and the render needs no plugin for them. The call pins nothing: a script that wants its `song.json`
-to say where the notes came from declares the pin itself (`song.pin`, the line `plugin list` prints).
+its version and the function. Nothing of the plugin is imported into the script's own process. Added to a part
+(`blocks.add`, as above), the notes are saved in the score, and the render needs no plugin for them. The call pins
+nothing: a script that wants its `song.json` to say where the notes came from declares the pin itself (`song.pin`, the
+line `plugin list` prints).
 
 ### Review questions
 
@@ -547,10 +552,13 @@ to say where the notes came from declares the pin itself (`song.pin`, the line `
   drum part's kit): a bank numbers its presets as it likes, so `program` 0 is a piano in the default bank and a guitar in a
   bank of guitars. The name need not hold the instrument's (`Grand Kawai` and `Upright Knight` are pianos, `Upright Bass` is
   not): `studio.py instruments piano --config <config>` lists what the installed banks have for a word. It is `null` for a part
-  of another engine, whose own fields name its sound. `notes` are the part's as the render plays them, by the ids they have
-  in the score: `on` and `off` are the seconds at which the key goes down and comes up, as in the MIDI files of the render,
-  with the tempo map, the slowings, the swing and the strum in them. The sound may last past `off`, by its release or under
-  the pedal (which `performance` has, in beats).
+  of another engine, whose own fields name its sound. `notes` are the part's as performed: look their ids up in
+  `performance`, for a passage that starts while the pedal holds notes strikes those again, and its `score` does not have
+  them. `on` and `off` are the seconds at which the key goes down and comes up, with the tempo map, the slowings, the swing
+  and the strum in them (a part played by string has each string's notes by themselves, and one played backwards sounds
+  over its notes as written). They are not a list of the sounds struck: the render may join slurred notes into one, or play
+  two keys of a kit as the same drum. The sound may last past `off`, by its release or
+  under the pedal (which `performance` has, in beats).
 
 `performance` and `parts` are made with the configuration that enables the plugin: the one `--config` names or, where it is
 left out, `MUSIC_SKILL_CONFIG`.
@@ -559,7 +567,8 @@ Its `result.json` holds `"questions"`: at most 200, each `{"id": "<kind>:<target
 once. The kind is of lower-case letters, digits and hyphens; the target is a part, a section, a note or two joined by `+`,
 with no colon, no space and no control character (in an id that holds a space, write `_` for it). The whole list is checked
 before any is put. Each is asked as `<plugin>.<kind>:<target>`, in the summary and `score_review.json` beside the core's,
-and a decision answers it as it answers the core's; the checked list is kept in the review's folder
+and a decision answers it as it answers the core's: a line of the project's `decisions` that begins with it, as in
+`"hands-pack.stretch:piano: the tenths are rolled"`. The checked list is kept in the review's folder
 (`plugin_questions_<plugin>.json`).
 
 A decision goes on answering its question whatever comes later, so `round` names each answered question that has changed
@@ -574,8 +583,8 @@ since the round before. All it can compare of a plugin's is the text:
 
 It adds questions and never changes one of the core's, so a plugin named as one of the core's question kinds (`plan`,
 `stiffness` and the rest) cannot declare `review`. A crash, an overrun or a malformed list leaves every core result and is
-named under `plugin_problems`. A pinned plugin that is missing, off, or without its `review` use enabled runs nothing and is
-named under `not_asked`, with how to have it ([outputs.md](outputs.md#score_reviewjson-review) has each case).
+named under `plugin_problems`. A pinned plugin that is missing, off, or without its `review` use enabled runs nothing and,
+where it may have questions, is named under `not_asked` ([outputs.md](outputs.md#score_reviewjson-review) has each case).
 
 ### Part engines and effects
 

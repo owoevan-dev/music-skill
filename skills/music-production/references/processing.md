@@ -76,7 +76,8 @@ A part's raw take passes through these, in this order (musiclib/render.py), each
 4. the effects (`effects`), in the order listed: chorus, phaser, bitcrush, tremolo, flanger;
 5. the compressor (`compressor`);
 6. Surge XT's effects (`surge_fx`) or VST3 effects of your own (`vst3_fx`: a part takes one of the two), in the order listed,
-   then a 5 Hz DC filter and the part brought back to the level it entered the chain at;
+   then a 5 Hz DC filter and the part brought back to the level it entered the chain at; then the effects of plugins that
+   run code (`plugin_fx`, 0.18), in the order listed;
 7. its width and its static pan (a part on the stage or one that moves takes its place instead, after the automation), its
    automation, its stage position or movement, then the production tools (wow and flutter, filter sweep, saturation, gate by
    pattern, delay, ducking);

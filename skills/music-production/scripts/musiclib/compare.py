@@ -180,6 +180,9 @@ def project_changes(a, b):
     }
     ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
 
+    def unheard(c0, c1):  # another name of the same recording, and a comment, are no edit
+        return clips.NOT_SOUND if c0.get('sha256') == c1.get('sha256') else ('comment',)
+
     def clip_at(c0, c1):  # a clip's place: the new one's, or the removed one's on the clock before
         c, clock = (c1, cb) if c1 is not None else (c0, ca)
         return at(clock, clips.start_beat(c, clock))
@@ -202,7 +205,7 @@ def project_changes(a, b):
                     'clip': k,
                     'at': clip_at(c0, c1),
                     'change': 'added' if c0 is None else 'removed' if c1 is None else 'changed',
-                    **({'fields': _diff(c0, c1)} if c0 is not None and c1 is not None else {}),
+                    **({'fields': _diff(c0, c1, skip=unheard(c0, c1))} if c0 is not None and c1 is not None else {}),
                 }
                 for k, c0, c1 in clips.changed(x, y)
             ],
@@ -459,31 +462,42 @@ def compare_audio(before, after, clock, mix=False):
         n = max(len(a), len(b))
         a, b = (np.concatenate([x, np.zeros((n - len(x), x.shape[1]))]) for x in (a, b))
     pa, pb, pab = _power(a * a), _power(b * b), _power(a * b)
-    # One gain for the whole file: the median of the windows' own least-squares gains, refined over the windows within
-    # about 0.01 dB of it, so a local change does not pull it.
-    active = pa > max(pa.max(), pb.max()) * 1e-6
-    gain = 1.0
-    if active.any():
-        ratios = pab[active] / pa[active]
-        g0 = float(np.median(ratios))
-        if g0 > 0:
-            agree = np.zeros_like(active)
-            agree[active] = np.abs(ratios - g0) <= 1e-3 * g0
-            gain = float(pab[agree].sum() / pa[agree].sum()) if agree.any() else g0
-    level = 20 * math.log10(gain)
-    if abs(level) < 0.005:
-        gain, level = 1.0, 0.0
-    r = b - gain * a
-    pr = _power(r * r)
-    # One gain describes the file only where matching by it leaves at most half the file's power.  Where more of the
-    # file changed than moved in level (a part rewritten, a return of rewritten parts) the windows' gains scatter and
-    # their median means nothing (it gave a rewritten harp -332 dB): no level is reported, and the change is the plain
-    # difference.
-    either = active | (pb > max(pa.max(), pb.max()) * 1e-6)
+    sounds = max(pa.max(), pb.max()) * 1e-6
+    active, both = pa > sounds, (pa > sounds) & (pb > sounds)
+
+    def one_gain(windows):
+        """One gain for the whole file: the median of these windows' own least-squares gains, refined over those within
+        about 0.01 dB of it, so a local change does not pull it."""
+        ratios = pab[windows] / pa[windows]
+        g0 = float(np.median(ratios)) if len(ratios) else 0.0
+        if g0 <= 0:
+            return 1.0
+        agree = np.zeros_like(windows)
+        agree[windows] = np.abs(ratios - g0) <= 1e-3 * g0
+        return float(pab[agree].sum() / pa[agree].sum()) if agree.any() else g0
+
+    def matched(gain):
+        """(the gain and its level, what is left of the later file less the earlier at that gain, its power by window)"""
+        level = 20 * math.log10(gain)
+        if abs(level) < 0.005:
+            gain, level = 1.0, 0.0
+        r = b - gain * a
+        return gain, level, r, _power(r * r)
+
+    # The gain is that of the windows both files play: over all of the earlier's, a part cut to under half has silence for
+    # its median.  One gain describes the file only where matching by it leaves at most half the file's power.  Where more
+    # of the file changed than moved in level (a part rewritten, a return of rewritten parts) the windows' gains scatter
+    # and their median means nothing (it gave a rewritten harp -332 dB): no level is reported, and the change is the plain
+    # difference.  But a part cut short or made longer moved in level all the same, for that is set from the whole of its
+    # sound: a gain that leaves most of what both files play as it was, half a second or more, is the file's (else the
+    # part seemed to change from its first second on).
+    gain, level, r, pr = matched(one_gain(both))
+    either = active | (pb > sounds)
     if either.any() and pr[either].sum() > 0.5 * pb[either].sum():
-        gain, level = 1.0, None
-        r = b - a
-        pr = _power(r * r)
+        alike = both & (_db(pr) <= _db(np.maximum(gain * gain * pa, pb)) - UNDER_SIGNAL_DB)
+        if alike.sum() < max(both.sum() / 2, 0.5 * RATE / HOP):
+            gain, level, r = 1.0, None, b - a
+            pr = _power(r * r)
     louder = np.maximum(gain * gain * pa, pb)
     level_ref = _near_max(louder) if mix else louder
     counted = (_db(pr) > FLOOR_DB) & (_db(pr) > _db(level_ref) - UNDER_SIGNAL_DB)
@@ -804,11 +818,15 @@ def compare(before, after, differences=None):
     }
 
 
-def first_change(result):
-    """Where a change is first heard, in seconds: the first passage of the mix before mastering that is more than the
-    parts' level moves, or of the master where that mix has none (only the mastering changed); else the first passage of
-    either.  The mix goes first because a master brought to its loudness anew can differ from its start (a recording cut
-    to under half was looked for at the piece's opening)."""
+def first_change(result, parts=()):
+    """Where a change is first heard, in seconds: where notes or clips changed, the first passage of the stems of those
+    `parts` (each is matched in level by itself, and no other part's new take lies over it); else the first passage of the
+    mix before mastering that is more than the parts' level moves, or of the master where that mix has none (only the
+    mastering changed); else the first passage of either.  The mix goes first because a master brought to its loudness
+    anew can differ from its start."""
+    stems = [result['files'].get('stems', {}).get(p, {}).get('passages') for p in parts]
+    if any(stems):
+        return min(passages[0]['start_s'] for passages in stems if passages)
     for real_only in (True, False):
         for group, name in (('premix', 'premix'), ('master', 'master')):
             passages = result['files'].get(group, {}).get(name, {}).get('passages') or []
@@ -824,56 +842,56 @@ def first_change(result):
 NOT_PLAYED = ('in', 'comment')
 
 
-def _plays(entry):
-    return {k: v for k, v in (entry or {}).items() if k not in NOT_PLAYED}
+def _plays(entry, but=()):
+    return {k: v for k, v in (entry or {}).items() if k not in NOT_PLAYED and k not in but}
+
+
+def _changes(a, b):
+    """(part, clock, beat) of each place where a note or a clip that changed from project a to project b plays otherwise,
+    in the parts both hold, each on its own project's clock: a removed one at its old place, an added one at its new, a
+    changed one where it starts, in both; or, for a note that only ends elsewhere (another duration or gate), where the
+    shorter ends as played (a part played backwards sounds as long as it is written, whatever the gate).  A clip placed in
+    seconds has no bar of its own (clock and beat None), and where a clip ends the score need not say: both are measured
+    (clip_starts)."""
+    ca, cb = Clock(a), Clock(b)
+    ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
+    for tid in (i for i in tb if i in ta):
+        nx, ny = ({n['id']: n for n in t['notes']} for t in (ta[tid], tb[tid]))
+        vx, vy = ((t.get('performance') or {}).get('notes') or {} for t in (ta[tid], tb[tid]))
+        backwards = ta[tid].get('reverse') and tb[tid].get('reverse')
+        yield from ((tid, ca, n['on']) for i, n in nx.items() if i not in ny)
+        for i, n in ny.items():
+            if i not in nx:
+                yield tid, cb, n['on']
+                continue
+            versions = ((nx[i], vx.get(i) or {}, ca), (n, vy.get(i) or {}, cb))
+            begins = [(_plays(m, ('duration',)), _plays(v, ('gate',))) for m, v, _ in versions]
+            gates = [1 if backwards else v.get('gate', 1) for _, v, _ in versions]
+            lasts = [m['duration'] * gate for (m, _, _), gate in zip(versions, gates)]
+            if begins[0] != begins[1]:
+                yield from ((tid, clock, m['on']) for m, _, clock in versions)
+            elif lasts[0] != lasts[1]:  # a gate cuts a note's time, whatever the tempo does inside it
+                for (m, _, clock), gate in zip(versions, gates):
+                    start, end = clock.seconds(m['on']), clock.seconds(m['on'] + m['duration'])
+                    yield tid, clock, clock.beat(start + (end - start) * gate)
+        for _, *versions in clips.changed(ta[tid], tb[tid]):  # a clip removed, added or changed, at its start
+            for c, clock in zip(versions, (ca, cb)):
+                if c is not None:
+                    yield (tid, clock, clips.start_beat(c, clock)) if 'bar' in c['at'] else (tid, None, None)
 
 
 def changed_anchor(a, b):
-    """The earliest written position (beats) among the notes that changed from project a to project b, in the parts
-    both hold: a removed note at its old position, an added one at its new, a moved one at the earlier of the two, a
-    repitch or a new length, velocity, gate or timing where it stands; None where no note changed (a mix edit, a whole
-    new part, a retake)."""
-    ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
-    found = []
-    for tid in (i for i in tb if i in ta):
-        nx, ny = {n['id']: n for n in ta[tid]['notes']}, {n['id']: n for n in tb[tid]['notes']}
-        vx = (ta[tid].get('performance') or {}).get('notes') or {}
-        vy = (tb[tid].get('performance') or {}).get('notes') or {}
-        found += [n['on'] for i, n in nx.items() if i not in ny]
-        for i, n in ny.items():
-            if i not in nx:
-                found.append(n['on'])
-            elif _plays(nx[i]) != _plays(n) or _plays(vx.get(i)) != _plays(vy.get(i)):
-                found.append(min(nx[i]['on'], n['on']))
-        ca, cb = (Clock(a), Clock(b)) if clips.changed(ta[tid], tb[tid]) else (None, None)
-        for _, c0, c1 in clips.changed(ta[tid], tb[tid]):  # a clip removed, added or changed, at its start
-            found.append(min(clips.start_beat(c, k) for c, k in ((c0, ca), (c1, cb)) if c is not None))
-    return min(found) if found else None
+    """The earliest place of a change (_changes) in beats, one count for both projects; None where no note, and no
+    clip placed by its bar, changed (a mix edit, a whole new part, a retake)."""
+    return min((beat for _, clock, beat in _changes(a, b) if clock is not None), default=None)
 
 
 def changed_place(a, b):
-    """(bar, beat), both from 1, of the earliest note that changed from project a to project b, as changed_anchor finds
-    them, each position read in the bars of its own project: a revision that changes a meter moves the bar lines after
-    it, and one count of beats then names two places in the music.  None where no note changed."""
-    from .model import Clock
-
-    ca, cb = Clock(a), Clock(b)
-    where = lambda clock, beat: tuple(round(x, 6) for x in clock.place(beat))
-    ta, tb = {t['id']: t for t in a['tracks']}, {t['id']: t for t in b['tracks']}
-    found = []
-    for tid in (i for i in tb if i in ta):
-        nx, ny = {n['id']: n for n in ta[tid]['notes']}, {n['id']: n for n in tb[tid]['notes']}
-        vx = (ta[tid].get('performance') or {}).get('notes') or {}
-        vy = (tb[tid].get('performance') or {}).get('notes') or {}
-        found += [where(ca, n['on']) for i, n in nx.items() if i not in ny]
-        for i, n in ny.items():
-            if i not in nx:
-                found.append(where(cb, n['on']))
-            elif _plays(nx[i]) != _plays(n) or _plays(vx.get(i)) != _plays(vy.get(i)):
-                found.append(min(where(ca, nx[i]['on']), where(cb, n['on'])))
-        for _, c0, c1 in clips.changed(ta[tid], tb[tid]):  # a clip removed, added or changed, at its start
-            found.append(min(where(k, clips.start_beat(c, k)) for c, k in ((c0, ca), (c1, cb)) if c is not None))
-    return min(found) if found else None
+    """(bar, beat), both from 1, of the earliest place of a change (_changes), each read in the bars of its own project: a
+    revision that changes a meter moves the bar lines after it, and one count of beats then names two places in the
+    music.  None where no note, and no clip placed by its bar, changed."""
+    places = (clock.place(beat) for _, clock, beat in _changes(a, b) if clock is not None)
+    return min((tuple(round(x, 6) for x in place) for place in places), default=None)
 
 
 def clip_window_at(before, after, place, lead_in=1.5):
@@ -909,17 +927,21 @@ def clip_window(before, after, anchor, lead_in=1.5):
     return written, (before.seconds(written), after.seconds(written))
 
 
-def clip_starts(before, after, start, seconds=8.0, lead_in=1.5):
+def clip_starts(before, after, result, seconds=8.0, lead_in=1.5):
     """(the (bar, beat) both excerpts start before, their written starts, their times): from the earliest changed note's
-    or clip's place, as clip_window_at has them; or (None, None, times), both `lead_in` before `start`, where the change
+    or clip's place, as clip_window_at has them; or (None, None, times), both `lead_in` before the place where the change
     is first heard (first_change), where no note or clip changed, or where that is past the middle of an excerpt from its
-    place (a held note or a recording that ends otherwise is heard to change long after it starts)."""
-    anchor = changed_place(written_score(before['project']), written_score(after['project']))
+    place (a recording that ends otherwise is heard to change long after it starts), or before one, where a clip placed in
+    seconds changed (it has no place in _changes, and may be what is heard)."""
+    projects = [written_score(r['project']) for r in (before, after)]
+    changes, anchor = list(_changes(*projects)), changed_place(*projects)
+    heard = first_change(result, {part for part, _, _ in changes})
     if anchor is not None:
         written, starts = clip_window_at(played_clock(before), played_clock(after), anchor, lead_in)
-        if start <= max(starts) + seconds / 2:
+        earlier = heard < min(starts) and any(clock is None for _, clock, _ in changes)
+        if heard <= max(starts) + seconds / 2 and not earlier:
             return anchor, written, starts
-    return None, None, (max(0.0, start - lead_in),) * 2
+    return None, None, (max(0.0, heard - lead_in),) * 2
 
 
 def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
@@ -929,11 +951,10 @@ def clip(cfg, result, out, seconds=8.0, lead_in=1.5):
     out = Path(out)
     if files.occupied(out):  # in any form, a dangling link included
         raise ValueError(f'{out} exists; outputs never overwrite, so choose a new path')
-    start = first_change(result)
-    if start is None:
+    if first_change(result) is None:
         return None
     before, after = load(result['before']), load(result['after'])
-    anchor, written, starts = clip_starts(before, after, start, seconds, lead_in)
+    anchor, written, starts = clip_starts(before, after, result, seconds, lead_in)
     n = int(seconds * RATE)
     work = out.parent / (out.stem + '_work')
     work.mkdir(parents=True, exist_ok=False)

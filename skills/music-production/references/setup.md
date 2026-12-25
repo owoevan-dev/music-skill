@@ -75,7 +75,7 @@ Without Surge XT the bootstrap says so and carries on, and Surge parts play thei
 
 - Surge XT and Surge XT Effects (GPL-3.0-or-later) and pedalboard (GPL-3.0) are GPL programs; for a part of engine `surge` and a part's `mix.surge_fx` chain (0.11) they run inside `scripts/surge_host.py` and `scripts/surgefx_host.py`, and where you configure them as VST3 plugins of your own (0.14: `add-vst3` or `install`, for engine `vst3` and `mix.vst3_fx`) inside the general host `scripts/vst3_host.py`, as any VST3 plugin you configure does: GPL-3.0-or-later programs the renderer, `vst3 setup` and `vst3 check` start as their own processes and exchange files with, so the rest of the skill stays MIT, and what you render with them is yours.
 - Surge XT Effects comes from the same pinned archive as Surge XT, into its own folder, its binary checked by its own hash; without it a part plays without its `mix.surge_fx` chain, and the render says so. Its nineteen effect types and the 75 Airwindows algorithms inside it need nothing more downloaded.
-- An optional piece that fails to install (no wheel for this Python, a Python without pip, a changed file) is skipped with its reason and the configuration is still written. A patch that cannot be had holds up no other, and the setup run again fetches only what its cache lacks (a file there that does not match its lock is set aside under a new name and fetched again; `--offline` names it instead). A connection lost for good ends the fifty patches after its four tries, and the catalog after eight patches in a row, whose line says how many the cache keeps.
+- An optional piece that fails to install (no wheel for this Python, a Python without pip, a changed file) is skipped with its reason and the configuration is still written. A patch that is refused, or is not the one locked, holds up no other of the fifty, or of the catalog, and the setup run again fetches only what its cache lacks (a file there that does not match its lock is set aside under a new name and fetched again; `--offline` names it instead). One that a lost connection or a busy server keeps back through four tries ends the fifty patches; in the catalog eight such in a row do, and its line says how many the cache keeps. Where one of the fifty is missing, the configuration is written without Surge XT, its effects and the catalog.
 - Loading the plugin and a patch takes under a second per part; afterwards the render cache keeps the part's take.
 
 ## Where later sessions find the configuration
@@ -88,7 +88,7 @@ The configuration is a small file, and the one the setup writes may lie apart fr
 To make a later session find it at once, set `MUSIC_SKILL_CONFIG` to its absolute path (a relative one is refused: each folder a command runs in would find another file), or name the path in your agent's instructions (`CLAUDE.md` for Claude Code, `AGENTS.md` for Codex).
 
 - `studio.py round`, `render`, `audition`, `instruments`, `video`, `doctor` and `start` take the file `MUSIC_SKILL_CONFIG` names when `--config` is left out, and say so on stderr (`NOTE: --config <path> (from MUSIC_SKILL_CONFIG)`); a `--config` given wins.
-- A configuration that lies in the folder of the project, piece, render or round a command works on (the two renders `compare` takes among them) is named in a `WARNING` line on stderr, as it may have come with that piece.
+- A configuration given to `studio.py` with `--config`, or taken as above, that lies in the folder of the project, piece, render or round the command works on (the two renders `compare` takes among them) is named in a `WARNING` line on stderr, as it may have come with that piece; `run` and `excerpt.py` do not look.
 - `review`, `analyze` and `compare` use a configuration's programs and banks only when it is named, and the selfcheck runs without one unless `--config` names it; a command that reads the plugins a project names takes them from the file `MUSIC_SKILL_CONFIG` names as well, and `review` makes a plugin's questions with it ([plugins.md](plugins.md#using-a-plugin)).
 - Every path option of `studio.py` (`--config`, `--output`, an install's `--runtime`, a registration's `--root` and the others, a `run`'s own options among them), `MUSIC_SKILL_CONFIG` and the setup's own paths read a leading `~/` (or `~` alone) as your home folder, in PowerShell too, which passes `~` to a program as it is; a name such as `~notes.json` stays that file.
 
@@ -124,7 +124,7 @@ This adds the banks in [soundbanks.md](soundbanks.md) to a new configuration: th
 The twenty-six come as this project built them: one xz-compressed SF2 each from the repository's release `soundbanks-1`, 3.3 GB in all, checked by size and SHA-256, then unpacked and checked against the build's locked hash, so each is byte for byte what a build from the sources gives.
 
 - Where the release cannot be reached or a file does not match, that bank is built from its sources instead; `--from-source` builds them all that way (larger downloads, and the builds take a while), and `--prebuilt-from <folder>` takes the assets from a local copy.
-- The six FreePats banks come from the same release, their files repacked unchanged as tar.xz (0.7 GB) and checked against the hashes of FreePats' own files; only where the release cannot be reached, or with `--from-source`, do they come from FreePats as .7z archives, which need a tar with LZMA or 7-Zip (Windows 10's own tar cannot read them).
+- The six FreePats banks come from the same release, their files repacked unchanged as tar.xz (0.7 GB) and checked against the hashes of FreePats' own files; only where one cannot be had there or does not match, or with `--from-source`, do they come from FreePats as .7z archives, which need a tar with LZMA or 7-Zip (Windows 10's own tar cannot read them).
 - All thirty-two are about 4.0 GB to download and 9.7 GB installed; each bank's sizes are in [soundbanks.md](soundbanks.md).
 - `--only` takes bank names (`--only vcsl,rusty`) and groups: `orchestra` (2.0 GB to download), `band` (2.0 GB), `world` (0.5 GB) and `examples`, the banks the published examples use (2.5 GB). The first two hold the piano.
 - `--delete-sources` deletes the downloads once every requested bank is verified (the banks stay, and a later install uses a bank in place with its locked hash as it is: only what is missing or changed is downloaded again).
@@ -178,8 +178,8 @@ A configuration names one FluidSynth and keeps it, though a later version of thi
    from pathlib import Path
 
    folder = Path('<the folder>')
-   kept = json.loads((folder / '<old>.json').read_text(encoding='utf-8'))
-   kept['fluidsynth'] = json.loads((folder / '<new>.json').read_text(encoding='utf-8'))['fluidsynth']
+   kept = json.loads((folder / '<old>.json').read_bytes())
+   kept['fluidsynth'] = json.loads((folder / '<new>.json').read_bytes())['fluidsynth']
    with open(folder / '<kept>.json', 'x', encoding='utf-8') as f:
        json.dump(kept, f, ensure_ascii=False, indent=2)
    ```
@@ -263,7 +263,7 @@ A plugin (0.14) is published by others in their own repositories ([plugins.md](p
 - A data plugin holds styles, synth presets, Surge XT patches, processing tools, line-ups, rhythm patterns, recipes of sound banks and writing vocabulary, which the skill reads and runs nothing of; a plugin that runs code provides a Python program for the uses it declares (commands, functions a composition script calls, questions `review` asks, instruments and effects), which runs only after the user enabled it with `plugin enable <name> --code`, on their word.
 - A sound bank a plugin gives the recipe of is downloaded by `studio.py plugin fetch <plugin> <bank> --yes`, on the user's word, into `~/.music-skill/plugin-banks/` ([plugins.md](plugins.md#sound-banks)).
 - The setup installs none.
-- On the user's word, `studio.py plugin add <repository>@<commit> --config <config> --output <new config> --yes` copies one into `~/.music-skill/plugins/<name>@<version>/` (or the folder `--into` names) and writes a new configuration that records it.
+- On the user's word, `studio.py plugin add <repository>@<commit> --config <config> --output <new config> --yes` copies one into `~/.music-skill/plugins/<name>@<version>/` (`--into` names another folder than `~/.music-skill/plugins`) and writes a new configuration that records it.
 - Without `--yes` it downloads the commit's archive (at most 50 MB) into a private staging folder, keeps it there for the install, checks it and shows what it would install; a local folder is read where it is.
 - A configuration bootstrap.py writes afresh records no plugin: add each again from its folder there (`plugin add <that folder> ... --yes`, which takes the same files as they are).
 

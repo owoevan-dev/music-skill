@@ -78,7 +78,7 @@ Everything the skill runs is in `skills/music-production/scripts/`. `studio.py` 
 
 A check's name says what it holds true, and `selfcheck.py` lists them all in the order they run (`ROSTER`, and `ROSTER_CONFIG` for those that need a renderer). A check is a function of `S` (the work folder, the configuration, the judging helpers and the bank fixture, and with a renderer the example project, its cache and `render`), named in its area's `CHECKS`, or in `CONFIG_CHECKS` when it needs a renderer: a new check is that function, its line there and its name in the roster. It also changes the number of checks the selfcheck runs: with a renderer always, and without one where it is placed in `ROSTER`. `tests/test_repository.py` keeps the two at its top (`CHECKS`, `CHECKS_WITH_A_RENDERER`), and this page, AGENTS.md and each README give them: the tests fail until all of them agree, naming the first page that does not. A few are named after the review that brought their cases, such as `fixes_of_review_p014a`: the name is a label the reports and `--only` use, and nothing more.
 
-`selfchecks/matrix.py` holds one piece with a part of every engine and everything a plugin can give a piece, and takes it through every command. A new command, engine or thing a plugin provides fails the selfcheck until the tables at the top of that file name it: the engine or the thing gets a part of the piece, and the command goes among those that take a piece, which are run on it, or those that take none. A cell the skill refuses is listed with the words of its refusal.
+`selfchecks/matrix.py` holds one piece with a part of every engine the configuration plays and everything a plugin can give a piece, and takes it through the commands that take a piece (those that draw only where Pillow is installed). A new command, engine or thing a plugin provides fails the selfcheck until the tables at the top of that file name it: the engine or the thing gets a part of the piece, and the command goes among those that take a piece, which are run on it, or those that take none. A cell the skill refuses is listed with the words of its refusal.
 
 The render cache names what it keeps by the code that made it, as Python parses that code (`codekey.py`). A comment, a docstring or a layout changed in a file therefore reuses a user's parts, and a changed statement in a module that makes a sound has them made again. `selfchecks/cachekeys.py` holds the list of the modules every synthesized part's name stands on (`CLOSURE`) and the table of what each name is made of. The renderer takes a new module in by itself where one of those imports it; add it to the list too, or a check fails and names it. The other names (of a character's bank, of the takes of effects and plugins, of a plugin's measurement) hold their few files one by one, and a check fails where one of those comes to import another module (`READS`): if it shapes what is kept, it goes into the name. No name holds the other files of `scripts/`, so a module of `musiclib/` does not import one (the check holds that too, and lists the two that do, for what shapes no sound).
 
@@ -95,7 +95,7 @@ An agent reads the guides in the middle of its work, often for one thing at a ti
 ```bash
 python3 -m venv .venv && . .venv/bin/activate        # Windows: py -m venv .venv, then .venv\Scripts\activate
 python -m pip install -r skills/music-production/requirements.txt
-python -m pip install pyyaml pytest
+python -m pip install pyyaml pytest pillow
 python -m pytest -q tests
 ```
 

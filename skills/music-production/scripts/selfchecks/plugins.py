@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -323,7 +324,7 @@ with open(out, 'wb') as f:
     f.write(b'RIFF' + struct.pack('<I', 36 + len(body)) + b'WAVE')
     f.write(b'fmt ' + struct.pack('<IHHIIHH', 16, fmt, channels, rate, rate * channels * bits // 8, channels * bits // 8, bits))
     f.write(b'data' + struct.pack('<I', len(body)) + body)
-print('stand-in sfizz_render wrote', out, len(spans), 'notes')
+print('stand-in sfizz_render wrote', len(spans), 'notes')
 """
 
 
@@ -1049,9 +1050,17 @@ def commands_write_new_configs(S):
     return {'commands': 7, 'needs': 'checked against the configuration'}
 
 
+def _breaks_off(n=-1):
+    """The `read` of a response whose connection closes inside a chunk."""
+    import http.client
+
+    raise http.client.IncompleteRead(b'', 5)
+
+
 class _github_stand_in:
-    """GitHub's archives served from memory through pluginstall's transport (`_open`): {url path: zip bytes}; any other
-    path is a 404, as a missing tag or commit is.  A response ends at codeload.github.com, as GitHub's do."""
+    """GitHub's archives served from memory through pluginstall's transport (`_open`): {url path: zip bytes, or a list of
+    what each request in turn gets, None a response that breaks off}; any other path is a 404, as a missing tag or commit
+    is.  A response ends at codeload.github.com, as GitHub's do."""
 
     def __init__(self, served):
         self.served, self.asked = served, []
@@ -1065,7 +1074,10 @@ class _github_stand_in:
             self.asked.append(path)
             if path not in self.served:
                 raise urllib.error.HTTPError(request.full_url, 404, 'Not Found', {}, None)
-            body = io.BytesIO(self.served[path])
+            answer = self.served[path].pop(0) if isinstance(self.served[path], list) else self.served[path]
+            body = io.BytesIO(answer)
+            if answer is None:
+                body.read = _breaks_off
             body.url = 'https://codeload.github.com' + path
             return body
 
@@ -1235,6 +1247,10 @@ def tag_previews_and_installs_its_commit(S):
     folder goes through every reader of pins and is compared by availability; an installed folder added again into
     a fresh --into keeps its repository folder."""
     rejects_with, work = S['rejects_with'], S['work']
+    import io
+    from argparse import Namespace
+
+    import studio
     from musiclib.builder import Song
 
     commit = 'c0ffee' + '0' * 34
@@ -1270,6 +1286,26 @@ def tag_previews_and_installs_its_commit(S):
         said = pluginstall.add('https://github.com/o/one@v1', base, work / 'cfg_tag_one.json', work / 'tag_home_one')
         assert f'tag: v1, which names the commit {commit} now' in said and 'Nothing is installed' in said, said
         assert not (work / 'cfg_tag_one.json').exists()
+        # a download that breaks off is tried again, and one that never comes whole ends in one line (in a traceback both)
+        one, asks = served['/o/one/archive/refs/tags/v1.zip'], {}
+        for tag, answers in (('late', [None, one]), ('never', [None] * 3), ('half', [one[: len(one) // 2]])):
+            served[f'/o/one/archive/refs/tags/{tag}.zip'] = answers
+            asks[tag] = Namespace(action='add', source=f'https://github.com/o/one@{tag}', config=base, yes=False)
+            asks[tag].output, asks[tag].into = work / f'cfg_tag_{tag}.json', work / f'tag_home_{tag}'
+        waited, clock = [], pluginstall.time
+        pluginstall.time = Namespace(**{**vars(clock), 'sleep': waited.append})
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                studio.cmd_plugin(asks['late'])
+            for tag, why in (('never', 'IncompleteRead'), ('half', 'BadZipFile')):
+                try:
+                    studio.cmd_plugin(asks[tag])
+                    raise AssertionError(f'{tag}: a download that never came whole was previewed')
+                except ValueError as e:
+                    assert why in str(e) and str(e).endswith('try again'), e
+        finally:
+            pluginstall.time = clock
+        assert 'Nothing is installed' in said.getvalue() and waited == [3, 3, 6], (waited, said.getvalue())
         out = work / 'cfg_tag.json'
         said = pluginstall.add('https://github.com/o/repo@v1', base, out, h, folder='plugins/alpha')
         assert f'tag: v1, which names the commit {commit} now' in said and 'folder plugins/alpha' in said, said
@@ -2253,7 +2289,9 @@ class _bank_transport:
             raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
         body = io.BytesIO(self.served[url])
         body.url = url.replace('banks.example.org', 'cdn.example.org')
-        body.headers = {'Content-Length': str(len(self.served[url]))}
+        body.headers = {'Content-Length': str(len(self.served[url] or b''))}
+        if self.served[url] is None:
+            body.read = _breaks_off
         return body
 
 
@@ -2442,11 +2480,23 @@ def bank_fetched_from_its_recipe(S):
             rejects_with(
                 (ValueError, OSError), lambda: fetched(bank, work / f'bank_cfg_bad_{bank}.json', config=current)
             )
+        # so is one that breaks off inside a chunk, and the command ends in one line (a traceback)
+        own, studio.plugin_fetch = studio.plugin_fetch, lambda args: own(args, _bank_transport(broken))
+        broken = {dict(rows)['piano_zip']['source']['url']: None}
+        ask = Namespace(action='fetch', name='test-pack', bank='piano_zip', config=Path(cfg), into=home_b, yes=True)
+        ask.output = work / 'bank_cfg_broken.json'
+        try:
+            studio.cmd_plugin(ask)
+            raise AssertionError('a bank whose download never came whole was taken')
+        except ValueError as e:
+            assert 'IncompleteRead' in str(e) and not ask.output.exists(), e
+        finally:
+            studio.plugin_fetch = own
     finally:
         fetch_soundbanks.time = clock
-    assert waited == [3, 6, 12] * 2, (
+    assert waited == [3, 6, 12] * 3, (
         waited
-    )  # the wrong size and the wrong hash; the others are refused as they are read
+    )  # the wrong size, the wrong hash, the broken one; the others are refused as they are read
     # more members than the limit, in each archive format (each counts its own), into a folder of its own: refused by the
     # count (the same home's published bank refused it first, and the count's two tests could go unnoticed)
     real = fetch_soundbanks.BANK_MEMBERS
@@ -4480,6 +4530,18 @@ def piece_opens_without_its_plugin(S):
     )
     said = validate(q)['warnings']
     assert len(said) == 1 and 'performance.prepared.authored.reed.synth.preset' in said[0], said
+    # and saved by a script with the configuration: both scores keep the patch (the authored one, which is read on its own
+    # as well, kept none, and the passage did not open without the plugin); a save that fails leaves both as they were
+    song = Song('Passage', bars=2, config=str(installed_config(S, 'reg')))
+    song.project = json.loads((work / 'p1_passage.json').read_text(encoding='utf-8'))
+    before, song.project['mix']['target_lufs'] = copy.deepcopy(song.project), 'loud'
+    rejects_with(ValueError, lambda: song.save(work / 'p1_passage_saved.json'))
+    song.project['mix'] = before['mix']
+    assert song.project == before
+    song.save(work / 'p1_passage_saved.json')
+    saved = json.loads((work / 'p1_passage_saved.json').read_text(encoding='utf-8'))
+    assert [plugins.kept_patch(s['plugins']['test-pack'], 'reed') for _, s in plugins.scores(saved)] == [REED] * 2
+    assert validate(saved)['warnings'] == said, validate(saved)['warnings']
     # each score plays its own fields over its own kept patch (a written score with another glide than its played copy)
     next(t for t in inner['tracks'] if t['id'] == 'reed')['synth']['glide_ms'] = 50
     both = plugins.resolve(q)
@@ -4527,6 +4589,36 @@ def piece_opens_without_its_plugin(S):
     ]  # its pins declared: the plugin is the next command's to read
     assert json.loads((folder / 'song.json').read_text(encoding='utf-8'))['plugins']['test-pack'] == first
     assert said == [], said
+    # two songs saved at once in one process, each by a configuration of its own: each is written with the version and the
+    # patches its own enables, and nothing is held for the process meanwhile, whether the other is at its patches or at
+    # its validation (a song saved then took the other's version, its hash and its patches)
+    from musiclib import builder
+
+    for module, step in ((plugins, 'kept_for'), (builder, 'validate')):
+        inside, saved, real = threading.Event(), threading.Event(), getattr(module, step)
+
+        def waits(*given, inside=inside, saved=saved, real=real):
+            if threading.current_thread() is not threading.main_thread():
+                inside.set()
+                saved.wait(60)
+            return real(*given)
+
+        at_once = [folder / f'{step}_{name}.json' for name in ('now', 'later')]
+        other = threading.Thread(target=script(str(work / 'cfg_p1_v2.json')).save, args=(at_once[1],))
+        setattr(module, step, waits)
+        try:
+            other.start()
+            assert inside.wait(60), f'the other save never came to {step}'
+            held = plugins.current()
+            script(str(installed_config(S, 'reg'))).save(at_once[0])
+        finally:
+            saved.set()
+            other.join()
+            setattr(module, step, real)
+        now, later = (json.loads(f.read_text(encoding='utf-8'))['plugins']['test-pack'] for f in at_once)
+        assert now == first and held is None, (step, now['version'], held)
+        width = later['kept']['synth_presets']['reed']['oscillators'][0]['width']
+        assert (later['version'], width) == ('0.2.0', 0.5), (step, later)
     # export-midi and profile as with the pack (the profile of a piece whose style is missing, and its written MIDI)
     save_json(work / 'p1_reed.json', p)
     outs = {}

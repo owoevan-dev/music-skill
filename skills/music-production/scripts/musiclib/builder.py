@@ -23,7 +23,7 @@ outside a range (7) arose there (a guardrail at the moment of writing: SWE-agent
 Bars and beats are counted from 1, as players count them; a beat is a quarter note, as everywhere in the project, so
 a bar of 6/8 holds beats 1 to 3.5.  A pitch is a MIDI number or a name (C4 is 60, F#3, Bb2)."""
 
-import json
+import copy
 import math
 import os
 import re
@@ -518,7 +518,7 @@ class Song:
         if not plugins.named(self.project) or plugins.current() is not None:
             return validate(self.project)
         if self.config:  # a configuration the author gave: its enabled plugins decide, none enabled included
-            with plugins.activate(plugins.registry(self._config_dict())):
+            with plugins.activate(plugins.registry(self._config_dict()), own=True):
                 return validate(self.project)
         with plugins.reading('pins'):
             return validate(self.project)
@@ -529,7 +529,7 @@ class Song:
         the pin then written as the enabled version's (with a warning, returned) where the script pins another and that
         version has every entry the piece names (else the pin stays, and validation refuses it naming both versions);
         else carried from the song.json at `path` where it pins the same version; a fresh script without a configuration
-        writes none."""
+        writes none.  The authored score inside a cut passage, which is read on its own as well, gets the same pins."""
         import contextlib
 
         from . import plugins
@@ -545,7 +545,7 @@ class Song:
         held = plugins.current()
         snap = held if held is not None else plugins.registry(self._config_dict()) if self.config and wanted else None
         moved = []
-        with plugins.activate(snap) if held is None and snap is not None else contextlib.nullcontext():
+        with plugins.activate(snap, own=True) if held is None and snap is not None else contextlib.nullcontext():
             for name, pin in list(record.items()):
                 if not isinstance(pin, dict):
                     continue  # validation names it
@@ -574,7 +574,9 @@ class Song:
                         if same and plugins.kept_patch(old, local) is not None
                     }
                     kept = {'synth_presets': kept} if kept else None
-                record[name] = {**pin, **({'kept': kept} if kept else {})}
+                for _, score in plugins.scores(self.project):
+                    if name in (score.get('plugins') or {}):
+                        score['plugins'][name] = copy.deepcopy({**pin, **({'kept': kept} if kept else {})})
         return moved
 
     def save(self, path):
@@ -584,10 +586,12 @@ class Song:
         itself) nothing there is the script's own: a song.json there was made by something else.  The flag alone decides, not a
         comparison of resolved paths, which a link swapped for a file between the two resolutions defeated:
         start's skeleton saves one file."""
+        from . import plugins
+
         path = Path(path)
         # the pins as the script declared them, back in place where the save fails: a save tried again on this Song
         # moves them again and says so (a moved pin kept from the failed one gave the second save no warning)
-        declared = json.loads(json.dumps(self.project['plugins'])) if 'plugins' in self.project else None
+        declared = [(s, copy.deepcopy(s['plugins'])) for _, s in plugins.scores(self.project) if 'plugins' in s]
         try:
             moved = self._keep_patches(path)
             summary = self.validated()
@@ -601,10 +605,8 @@ class Song:
                     f'{path} was made by something else while the song was saved; it is left as it is'
                 ) from None
         except BaseException:
-            if declared is None:
-                self.project.pop('plugins', None)
-            else:
-                self.project['plugins'] = declared
+            for score, pins in declared:
+                score['plugins'] = pins
             raise
         if summary.get('warnings'):
             print(files.joined(f'warning: {w}' for w in summary['warnings']))  # a warning carries the project's text

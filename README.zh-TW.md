@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 ## 它能做什麼
 
 - **作曲**：鋼琴、管弦樂、搖滾、爵士、電子、lo-fi、遊戲和動漫配樂，各有對應的寫法指南。最長 30 分鐘、64 個聲部，可以換拍號、改速度。每首曲子都從隨機抽出的十二個詞開始：agent 把這些詞和你的需求連成一個場景，用它決定你沒說到的部分，所以同一個需求做兩次，出來的曲子也會比較不像。你也可以自己給詞，或乾脆不要。
-- **音色**：32 套取樣音色庫（鋼琴、管弦樂、樂團、世界樂器……）、內建的合成器和鼓機，還有 Surge XT 和它的 3,008 個音色。0.14 起，也能接上你自己的 VST3 樂器和效果器，或直接演奏 SFZ 音色庫；0.18 起，還能把你自己的錄音和音效放進曲子裡。
+- **音色**：32 套取樣音色庫（鋼琴、管弦樂、樂團、世界樂器……）、內建的合成器和鼓機，還有 Surge Synth Team 開發的 Surge XT 和它的 3,008 個音色。0.14 起，也能接上你自己的 VST3 樂器和效果器，或直接演奏 SFZ 音色庫；0.18 起，還能把你自己的錄音和音效放進曲子裡。
 - **演奏**：不是機器那種死板的節奏。每個樂手在時間和力度上都會有起伏，和弦裡的音不會同時按下，主旋律可以圓滑奏，吉他可以推弦。
 - **混音與母帶**：匯流排、殘響、側鏈、跟著速度走的延遲、濾波掃頻，Surge XT 的效果和其中 75 種 Airwindows 演算法都能用，最後依你設定的目標響度做母帶。
 - **檢查**：`review` 抓樂譜的問題（刺耳的音程、平行五八度、和計畫對不上的地方），`analyze` 量響度和頻譜，`compare` 告訴你兩版之間到底改了哪裡。
@@ -342,6 +342,10 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 ## 參與貢獻
 
 歡迎在 [Issues](https://github.com/owoevan-dev/music-skill/issues) 回報錯誤、給試聽意見或推薦音色庫。使用上的問題和想法請到 [Discussions](https://github.com/owoevan-dev/music-skill/discussions)，也歡迎在那裡分享你用它做的音樂；做好的插件可以發到 [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) 分類。文件和翻譯的 Pull Request 也很歡迎，目前開放的範圍和流程寫在 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 致謝
+
+music-skill 的聲音來自許多人公開分享的成果。謝謝 Claes Johanson、Surge Synth Team 和 Surge XT 的每一位音色作者；錄製 Salamander 鋼琴的 Alexander Holm；提供錄音的 Versilian Studios、Karoryfer Samples、FreePats、bigcat instruments 和愛荷華大學電子音樂工作室；寫出 Airwindows 的 Chris Johnson；還有 FluidSynth、FFmpeg、pedalboard 和 MuseScore 的開發者。完整名單、出處和授權在 [THIRD_PARTY.md](THIRD_PARTY.md)。列名不代表這些作者參與或認可本專案。
 
 ## 授權
 

@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 ## What it can do
 
 - **Composition**: piano, orchestral, rock, jazz, electronic, lo-fi, game and anime music, each with a writing guide. Pieces of up to 30 minutes and 64 parts, with changes of meter and tempo. Each piece starts from twelve words drawn at random: the agent links them with your request into one scene, and the scene decides what you left open, so two pieces from one request come out less alike. You can give your own words, or none.
-- **Sounds**: 32 sampled sound banks (pianos, orchestra, band, world instruments…), built-in synthesizers and drum machines, and Surge XT with its 3,008 patches. From 0.14, also your own VST3 instruments and effects, and SFZ libraries played directly; from 0.18, also recordings and sound effects of your own, placed in the piece.
+- **Sounds**: 32 sampled sound banks (pianos, orchestra, band, world instruments…), built-in synthesizers and drum machines, and Surge XT, by the Surge Synth Team, with its 3,008 patches. From 0.14, also your own VST3 instruments and effects, and SFZ libraries played directly; from 0.18, also recordings and sound effects of your own, placed in the piece.
 - **Performance**: not a machine's rigid timing. Each player drifts a little in time and loudness, a chord's notes don't land at once, leads can play legato and guitars can bend.
 - **Mixing and mastering**: buses, reverbs, sidechain ducking, tempo-synced delays, filter sweeps, Surge XT's effects and the 75 Airwindows algorithms inside them, mastered to a loudness target you set.
 - **Checks**: `review` asks about the score (harsh intervals, parallel fifths and octaves, places that miss the plan), `analyze` measures loudness and spectrum, and `compare` shows what changed between two versions.
@@ -354,6 +354,10 @@ Whether the music is good is another matter, and only listening can tell. The pi
 ## Contributing
 
 Bug reports, listening notes and sound bank suggestions are welcome as [issues](https://github.com/owoevan-dev/music-skill/issues). Questions and ideas go to [Discussions](https://github.com/owoevan-dev/music-skill/discussions), where you can also share music you made with the skill, and plugins you made in its [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) category. Pull requests to the documents and translations are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says what is open for now and how a pull request goes.
+
+## Thanks
+
+What you hear from music-skill rests on work that other people share openly. Thanks to Claes Johanson, the Surge Synth Team and everyone who made a patch for Surge XT; to Alexander Holm, who recorded the Salamander piano; to Versilian Studios, Karoryfer Samples, FreePats, bigcat instruments and the University of Iowa Electronic Music Studios for their recordings; to Chris Johnson, who wrote Airwindows; and to the developers of FluidSynth, FFmpeg, pedalboard and MuseScore. The full list, with sources and licences, is in [THIRD_PARTY.md](THIRD_PARTY.md). A name here does not mean that its owner took part in this project or endorses it.
 
 ## Licence
 

@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 ## 할 수 있는 것
 
 - **작곡**: 피아노, 관현악, 록, 재즈, 일렉트로닉, lo-fi, 게임과 애니메이션 음악마다 작곡 가이드가 있습니다. 최대 30분, 64개 파트까지 쓸 수 있고 박자와 템포도 바꿀 수 있습니다. 모든 곡은 무작위로 뽑은 단어 열두 개에서 시작합니다. 에이전트가 그 단어들과 요청을 하나의 장면으로 엮고, 요청이 정하지 않은 것은 그 장면이 정하므로, 같은 요청으로 만든 두 곡도 덜 비슷해집니다. 단어를 직접 주거나, 단어 없이 만들 수도 있습니다.
-- **음색**: 샘플링 음원 32종(피아노, 관현악, 밴드, 세계 악기……), 내장 신시사이저와 드럼 머신, 그리고 Surge XT와 3,008개 프리셋. 0.14부터는 내 VST3 악기와 이펙트, SFZ 음원도 그대로 쓸 수 있고, 0.18부터는 내가 녹음한 소리와 효과음을 곡 안에 넣을 수도 있습니다.
+- **음색**: 샘플링 음원 32종(피아노, 관현악, 밴드, 세계 악기……), 내장 신시사이저와 드럼 머신, 그리고 Surge Synth Team이 개발하는 Surge XT와 3,008개 프리셋. 0.14부터는 내 VST3 악기와 이펙트, SFZ 음원도 그대로 쓸 수 있고, 0.18부터는 내가 녹음한 소리와 효과음을 곡 안에 넣을 수도 있습니다.
 - **연주**: 기계처럼 딱딱한 리듬이 아닙니다. 연주자마다 타이밍과 세기가 조금씩 흔들리고, 화음의 음은 동시에 울리지 않으며, 멜로디는 레가토로, 기타는 벤딩으로 연주할 수 있습니다.
 - **믹싱과 마스터링**: 버스, 리버브, 사이드체인, 템포에 맞춘 딜레이, 필터 스윕, Surge XT의 이펙트와 그 안의 75가지 Airwindows 알고리즘을 쓸 수 있고, 마지막에는 정한 목표 음량을 기준으로 마스터링합니다.
 - **검사**: `review`는 악보의 문제(귀에 거슬리는 음정, 평행 5도·8도, 계획과 맞지 않는 곳)를 묻고, `analyze`는 음량과 스펙트럼을 재며, `compare`는 두 버전 사이에 무엇이 바뀌었는지 알려 줍니다.
@@ -356,6 +356,10 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 설치 과정에서 
 ## 기여
 
 버그 보고, 들어 본 소감, 음원 제안은 [Issues](https://github.com/owoevan-dev/music-skill/issues)에서 환영합니다. 사용법 질문과 아이디어는 [Discussions](https://github.com/owoevan-dev/music-skill/discussions)에 남겨 주세요. 이 스킬로 만든 음악도 그곳에서 공유할 수 있습니다. 만든 플러그인은 [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) 카테고리에 올려 주세요. 문서와 번역에 대한 풀 리퀘스트를 환영합니다. 지금 열려 있는 범위와 진행 방식은 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
+
+## 감사의 말
+
+music-skill의 소리는 많은 분이 공개해 준 작업에 기대고 있습니다. Claes Johanson과 Surge Synth Team, Surge XT의 프리셋을 만든 모든 분, Salamander 피아노를 녹음한 Alexander Holm, 녹음을 제공한 Versilian Studios, Karoryfer Samples, FreePats, bigcat instruments, 아이오와 대학교 전자음악 스튜디오, Airwindows를 만든 Chris Johnson, 그리고 FluidSynth, FFmpeg, pedalboard, MuseScore의 개발자 여러분께 감사드립니다. 전체 목록과 출처, 라이선스는 [THIRD_PARTY.md](THIRD_PARTY.md)에 있습니다. 이름이 실렸다고 해서 이 프로젝트에 참여했거나 이를 지지한다는 뜻은 아닙니다.
 
 ## 라이선스
 

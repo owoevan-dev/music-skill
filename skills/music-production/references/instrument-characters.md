@@ -117,7 +117,8 @@ parameters (a `seed` changes its random detail) and never comes by default: `sta
 
 The four Iowa strings are `iowa_strings` 0:40 to 0:43 (violin, viola, cello, double bass). The section's tuning and entries are inside published measurements: its six voices' tunings scatter by 6 cents (a standard deviation), between the 0 or 5 cents that experienced listeners typically preferred and the 14 cents they typically chose as the most tolerable, in synthesized unison choir sections ([Ternström 1993](https://doi.org/10.1016/S0892-1997(05)80342-X)), and their fixed entries average 11.5 ms after the first, as professional string quartets average 3 and 12 ms after their leader ([Wing et al. 2014](https://doi.org/10.1098/rsif.2013.1125); the note-to-note scatter of those delays, a standard deviation of 24 to 28 ms, cannot be given inside one take). The other sizes (bigger's 20%, toward_erhu's 70% and its vibrato, breath's 18 dB, glass's stretch and 12 dB) have no published measurement behind them: they are the skill's choices. `toward_erhu` reads the `erhu` bank, which must be configured, and plays on the violin alone: the erhu holds no
 note under D4, so it has no spectrum to move a lower instrument toward. Hear a makeover with `audition --sounds
-soundfont:iowa_strings:0:40+character_file=glass.json`, the file in the project's folder holding the character.
+soundfont:iowa_strings:0:40+character_file=glass.json`, the file in the project's folder holding the character (words
+alone: `character:warm/singing@0.5`, a strength after `@`).
 
 ## Costs
 

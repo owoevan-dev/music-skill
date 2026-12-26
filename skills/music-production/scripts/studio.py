@@ -142,7 +142,8 @@ def parser_piece(command, project, as_json):
         '--clip',
         type=Path,
         metavar='MP3',
-        help='with --previous: an old-then-new MP3 of 8 seconds around the first change in the master, both at the same loudness',
+        help='with --previous: an old-then-new MP3 of 8 seconds from just before the first changed note (or where a change is '
+        'first heard), both at the same loudness',
     )
     rnd.add_argument('--json', action='store_true', help="print round.json instead of the steps' summaries")
     rnd.add_argument(
@@ -220,7 +221,8 @@ def parser_piece(command, project, as_json):
         '--clip',
         type=Path,
         metavar='MP3',
-        help='an old-then-new MP3 of 8 seconds around the first change in the master, both at the same loudness (needs --config)',
+        help='an old-then-new MP3 of 8 seconds from just before the first changed note (or where a change is first heard), '
+        'both at the same loudness (needs --config)',
     )
     cmp.add_argument('--config', type=Path, help='needed with --clip: FFmpeg measures and encodes it')
     cmp.add_argument('--json', action='store_true', help='print the full JSON instead of the summary')

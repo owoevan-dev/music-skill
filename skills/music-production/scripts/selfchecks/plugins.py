@@ -6627,7 +6627,7 @@ def fixes_of_walkthrough_014b(S):
         env=env,
     )
     assert r.returncode == 0 and 'Beyond the catalog' not in r.stdout, r.stdout[-700:]
-    # the documents: the nearest step, the effect's slot and the profiles in SKILL.md, where the render's other files are
+    # the documents: the nearest step, the effect's slot, where the profiles go, where the render's other files are
     docs = SCRIPTS.parent
     setup_md, skill_md = (
         (docs / 'references' / 'setup.md').read_text(encoding='utf-8'),
@@ -6639,7 +6639,8 @@ def fixes_of_walkthrough_014b(S):
         "write the slot with its plugin alone (`mix={'vst3_fx': [{'plugin': '<name>'}]}`)" in setup_md
         and 'a state no part names stays in `vst3/`' in setup_md
     )
-    assert "the part's `mix.vst3_fx`" in skill_md and 'unless `--profiles` names another folder' in skill_md
+    assert "the part's `mix.vst3_fx`" in skill_md and '(references/setup.md#measuring-a-sound-vst3-check)' in skill_md
+    assert 'give `review` and `round` the same `--profiles`' in setup_md
     assert (
         'described below' not in outputs_md
         and '`vst3_fx` (a part with `mix.vst3_fx`' in outputs_md
@@ -6819,7 +6820,7 @@ def fixes_of_walkthrough_014d(S):
         'x.json',
     )
     assert 'Same inputs, a new take (a sound that varies: Surge XT, a VST3 plugin): bell.' in told, told
-    # start names the setup and the check a vst3 part needs before round one
+    # start names the setup and the check a vst3 part needs before the first render
     cfg = work / 'w014d_cfg.json'
     save_json(cfg, {'vst3': {'synth_a': {'path': str(work / 'Synth A.vst3'), 'executable_sha256': 'b' * 64}}})
     piece = work / 'w014d_piece'
@@ -6852,7 +6853,7 @@ def fixes_of_walkthrough_014d(S):
         and (
             f'keys: set its sound with studio.py vst3 setup synth_a --project "{song}" --part keys --sound "<label>" '
             f'--config "{cfg}", and measure it with studio.py vst3 check synth_a --project "{song}" --part keys '
-            f'--config "{cfg}" before round one'
+            f'--config "{cfg}" before the first render'
         )
         in r.stdout
     ), (r.stdout, r.stderr)

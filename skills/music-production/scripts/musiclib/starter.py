@@ -544,7 +544,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
         + [
             f'{tid}: set its sound with studio.py vst3 setup {plugin} --project "{song}" --part {tid} --sound "<label>" '
             f'--config {named}, and measure it with studio.py vst3 check {plugin} --project "{song}" --part {tid} '
-            f'--config {named} before round one (references/setup.md).'
+            f'--config {named} before the first render (references/setup.md).'
             for tid, plugin in plugged
         ]
     )

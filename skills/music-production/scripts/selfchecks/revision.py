@@ -2560,6 +2560,9 @@ def revision_rounds_and_clean(S):
         len(shown) == 5
         and shown[0].startswith('Review of ')
         and shown[1].startswith('Render (draft) of ')
+        and shown[1].endswith(
+            f'To hear it now (tell the user, before you go on): {(proj / "r1" / "render" / "preview.mp3").absolute()}'
+        )
         and shown[2].startswith('Analysis of r1')
     ), shown
     q['tracks'][0]['notes'][0]['pitch'] += 2

@@ -1,6 +1,6 @@
 # Third-party software, sound banks and credits
 
-Nothing in this list is bundled in the repository, apart from what [Data](#data) names: 72 head responses of a published database, a correction to one recording of a sample library, and statistics computed from datasets that are not included. Setup downloads each item from its publisher (the sound banks built from sample libraries come, unless `--from-source`, as this project built them, from the repository's release), checks it against the SHA-256 pinned in `skills/music-production/references/runtime-lock.json` or `soundbank-lock.json`, and keeps it outside the skill folder.
+Nothing in this list is bundled in the repository, apart from this project's own three host programs (under [Software](#software)) and what [Data](#data) names: 72 head responses of a published database, a correction to one recording of a sample library, and statistics computed from datasets that are not included. Setup downloads each of the others from its publisher (the sound banks built from sample libraries come, unless `--from-source`, as this project built them, from the repository's release), checks it against the SHA-256 pinned in `skills/music-production/references/runtime-lock.json` or `soundbank-lock.json`, and keeps it outside the skill folder.
 
 ## Software
 

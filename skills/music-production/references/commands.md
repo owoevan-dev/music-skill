@@ -17,8 +17,8 @@ python <skill>/scripts/studio.py words    <project>   # the piece's twelve words
 python <skill>/scripts/studio.py round    <project>/song.json --config <config.json> --output <project>/r1
 python <skill>/scripts/studio.py round    <project>/song.json --config <config.json> --output <project>/r2 --previous <project>/r1 --clip <project>/r1_r2.mp3
 python <skill>/scripts/studio.py render   <project>/song.json --config <config.json> --output <project>/final
-python <skill>/scripts/studio.py clean    <project> --keep <project>/final --keep <project>/r2   # the final and the last round stay: lists what would go
-python <skill>/scripts/studio.py clean    <project> --keep <project>/final --keep <project>/r2 --remove   # once that list is right
+python <skill>/scripts/studio.py clean    <project> --keep <project>/final --keep <project>/<last round>   # lists what would go; a --keep for each that stays: the final, the last round where there is one, an earlier delivery until the new one is heard
+python <skill>/scripts/studio.py clean    <project> --keep <project>/final --keep <project>/<last round> --remove   # once that list is right
 python <skill>/scripts/studio.py validate <project>/song.json
 python <skill>/scripts/studio.py review   <project>/song.json --output <project>/review_a --config <config.json>
 python <skill>/scripts/studio.py analyze  <project>/r2 --span chorus:17-24 --reference synthwave --output <project>/r2/synthwave.json
@@ -75,7 +75,7 @@ The other commands do what a round does not:
 What each prints:
 
 - `review`, `render`, `analyze`, `compare` and `audition` print a short summary that ends with the file and the keys holding the full figures;
-- `round` prints its steps' summaries and ends with the next round's `--previous` (its figures are in the round's round.json), and `clean` prints what it would remove;
+- `round` prints each step's summary as soon as the step is done, the render's with where its MP3 is, and ends with the next round's `--previous` (its figures are in the round's round.json), and `clean` prints what it would remove;
 - `--json` prints the full JSON instead (for `round`, its round.json), and [outputs.md](outputs.md) lists the keys.
 
 `audition` plays one part's passage on several sounds in turn, in the mix and at one loudness.
@@ -159,7 +159,7 @@ A render never writes over a folder. For a new final after a change, render to a
 - A part processed from the same inputs into other samples is named too (`same_inputs_other_audio`).
 - What makes a part be synthesized again is under [The cache](#the-cache): its notes, its performance and the clock, a changed `clock.tail_seconds` too, after which a Surge XT part is a new take.
 
-So "only the intended parts and bars changed" allows for two things that follow from an edit: an overall level move of the changed part (and of what mixes it), and a release or reverb ringing on past the edited bar.
+So "only the intended parts and bars changed" allows for three things that follow from an edit: an overall level move of the changed part (and of what mixes it), a release or reverb ringing on past the edited bar, and a small level move of the master in every bar, since mastering sets its gain for the whole piece (the `premix` shows whether anything else moved).
 
 ## Writing with the builder
 
@@ -198,7 +198,7 @@ So "only the intended parts and bars changed" allows for two things that follow 
 
 ## clean
 
-- `studio.py clean <project> --keep <final render> --keep <last round>` lists the piece's older renders, rounds, standalone `review` folders and audition caches and the cache entries those two do not use; check the list, then run it again with `--remove`.
+- `studio.py clean <project> --keep <final render> --keep <last round>` (the final alone where the piece had no round) lists the piece's older renders, rounds, standalone `review` folders and audition caches and the cache entries those do not use; check the list, then run it again with `--remove`.
 - It removes only what the tools made for that piece, by the records they wrote, never follows a link, and leaves alone a folder a render, round or audition is still working in. It never removes a file that a clip of a project of yours in that folder names, nor a cache entry that holds one.
 - Of the cache it takes only the piece's own, beside the kept render or round or inside one of the piece's folders that goes, and no entry a render that stays still plays (an entry never goes with the folder holding it); it stops, removing nothing, if a kept render's `stem_receipts.json` does not name every part.
 - A review can be made again with one command, so it is not kept unless a note of yours is in its folder. A finished audition keeps its `audition.mp3` and `audition.json` (the listing names the MP3; the record stays with it); a `--clip` MP3 saved outside a round stays too.

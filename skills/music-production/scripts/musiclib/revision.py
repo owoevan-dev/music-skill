@@ -299,7 +299,12 @@ def revision_round(
             # (a round whose analysis failed was left as DRAFT_PASS beside its failed step)
             record['render_status'] = rendered['status']
             lap('render')
-            show(summary.render(rendered, output / 'render'))
+            # it can be heard from here on, while the round goes on to measure and compare it
+            mp3 = os.path.abspath(output / 'render' / 'preview.mp3')
+            show(
+                summary.render(rendered, output / 'render')
+                + f'\nTo hear it now (tell the user, before you go on): {mp3}'
+            )
             step = 'analyze'
             measured = analyze(output / 'render', spans, ref)
             save_json(output / 'render' / 'analysis.json', measured)

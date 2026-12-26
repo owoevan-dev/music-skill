@@ -109,7 +109,9 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 | 没有特别说 | 按步骤写，再修一到两轮 | 10～30 分钟 |
 | “仔细做”“精修”，或直接说要修几轮 | 修到没有值得改的地方，或修满你说的轮数 | 几个小时（以前修很多轮的曲子） |
 
-第一版一渲染好就能先听；快速做的曲子，之后也能让它接着做。前两个时间是 Claude Opus 5.6（high effort）在一台电脑上的实测。effort 的影响很大：同一个需求，调到 max 花了 2.3 倍的时间。
+第一版一渲染好就能先听。快速做的曲子没有经过修改，会比较粗糙，之后也能让它接着做。前两个时间是 Claude Opus 5.6（high effort）在一台电脑上的实测。effort 的影响很大：同一个需求，调到 max 花了 2.3 倍的时间。
+
+想固定用其中一种，说一次就好，例如“以后没特别说就用快速”。agent 会在它每次都会读的文件里加一行（Claude Code 是 `~/.claude/CLAUDE.md`，Codex 是 `~/.codex/AGENTS.md`），所以每个 agent 要各说一次。某一首另外说了别的，就按那次说的做。
 
 > **在做游戏吗？** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) 用同样的方式设计音效：每个声音都是可编辑的图层，不用音频生成模型，可导出到 Godot、Unity、Unreal、Roblox 和网页。
 

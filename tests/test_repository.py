@@ -246,10 +246,13 @@ def test_readmes_offer_every_language():
     # ... and says how to ask for each of SKILL.md's three ways to make a piece, which stand there alone
     ways = (SKILL / 'SKILL.md').read_text(encoding='utf-8').partition('\n### How much work\n')[2].partition('\n### ')[0]
     assert '| | quick | standard | polished |' in ways, 'SKILL.md: the table of the three ways, under How much work'
+    kept = ('`~/.claude/CLAUDE.md`', '`~/.codex/AGENTS.md`')  # where a default of the user's own is kept
+    assert all(file in ways for file in kept), 'SKILL.md: How much work names the files that keep a default'
     for name in readmes:  # a table of a head, a rule and three rows, none twice
         rows = (ROOT / name).read_text(encoding='utf-8').split('(skills/music-production/SKILL.md#how-much-work)')
         table = rows[1].split('\n\n')[1].split('\n') if len(rows) == 2 else []
         assert len(table) == len(set(table)) == 5, f'{name}: its table of the three ways'
+        assert all(file in rows[1].split('\n#')[0] for file in kept), f'{name}: where a default is kept'
 
 
 # FreePats credits its SF2 assembly with this address; the selfcheck tests that an absolute archive member is refused.

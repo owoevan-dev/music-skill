@@ -2,19 +2,20 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.19.0] - 2026-12-26
+## [0.19.0] - 2026-12-27
 
 You can say how much work a piece gets: quick, standard or polished. A project renders as it did.
 
 ### Added
 
 - **Three ways to make a piece**, chosen by what you say (SKILL.md, [How much work](skills/music-production/SKILL.md#how-much-work)). *Quick* ("quickly", "in a few minutes"): a short piece written in one go, its score reviewed before anything is rendered, one full render, only what is wrong mended. *Standard*, when you say nothing about it: one or two rounds of revision. *Polished* ("take your time", or a number of rounds): as many rounds as you name, else until nothing is worth changing, as before. In all three the agent tells you which one it takes and points you to the first render as soon as it is there. A quick or a standard piece comes with a word on what it did not get, and can be carried on from there. The twelve words, the project's checks and a full render with every check passed stay in all three.
-- The READMEs say how to ask for each and how long it took on our runs.
+- **A default of your own.** Say once which of the three you want whenever you do not say ("from now on, quick unless I say otherwise"), and the agent adds a line to the file it reads in every session (`~/.claude/CLAUDE.md` for Claude Code, `~/.codex/AGENTS.md` for Codex). What you say for a piece still comes first.
+- The READMEs say how to ask for each, how long it took on our runs, that a quick piece is rougher and how to set a default.
 
 ### Changed
 
 - **After the upgrade, once:** every stem is processed again from the takes the cache keeps, to the same samples, which takes seconds a piece. No part is synthesized again, so a Surge XT part keeps its take.
-- **A request that says nothing about it gets one or two rounds** (it had no limit), and once the full render is there only what is wrong is changed. Ask for polish, or name a number of rounds, to have more. In a standard piece sounds are tried out on the music (`audition`) after the first round, where it shows one to be wrong, not before it, so that you hear a first version sooner.
+- **A request that says nothing about it gets one or two rounds** (it had no limit) unless you set another default, and once the full render is there only what is wrong is changed. Ask for polish, or name a number of rounds, to have more. In a standard piece sounds are tried out on the music (`audition`) after the first round, where it shows one to be wrong, not before it, so that you hear a first version sooner.
 - `round` prints where its MP3 is as soon as it is rendered, before it goes on to measure and compare it.
 - After a change to a finished piece, `clean` is told to keep the version you had until you have heard the new one.
 - SKILL.md keeps its length: details that a guide holds in full (what each player's timing follows, what a revision keeps, `character`, the performance defaults, the kinds of plugin, the questions `review` asks) are now a line with a link to it.
@@ -22,6 +23,7 @@ You can say how much work a piece gets: quick, standard or polished. A project r
 ### Fixed
 
 - The help of `--clip` (`round`, `compare`) says where its excerpt begins: just before the first changed note, or where a change is first heard.
+- The code of conduct names the licence of the text it is adapted from (CC BY 4.0), and THIRD_PARTY.md says that this project's own three host programs are in the repository.
 
 ## [0.18.0] - 2026-12-26
 

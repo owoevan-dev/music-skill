@@ -109,7 +109,9 @@ Say how much work you want in plain words ([what the agent does for each](skills
 | nothing about it | written step by step, with one or two rounds of revision | 10 to 30 minutes |
 | "take your time", "polish it", or a number of rounds | rounds until nothing is worth changing, or as many as you name | hours, in earlier pieces with many rounds |
 
-You can listen as soon as the first version is rendered, and have a quick piece carried on later. The first two times are Claude Opus 5.6's at high effort on one PC. The effort setting makes a large difference: at max, the same request took 2.3 times as long.
+You can listen as soon as the first version is rendered. Expect a quick piece to be rougher, since it gets no round of revision; you can have it carried on later. The first two times are Claude Opus 5.6's at high effort on one PC. The effort setting makes a large difference: at max, the same request took 2.3 times as long.
+
+To make one of the three your default, say so once ("from now on, quick unless I say otherwise"). The agent adds a line to the file it reads in every session (`~/.claude/CLAUDE.md` for Claude Code, `~/.codex/AGENTS.md` for Codex), so each agent needs telling once. What you say for a piece still comes first.
 
 > **Making a game?** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) designs its sound effects the same way: every sound is built from editable layers, with no audio-generation model, and exports to Godot, Unity, Unreal, Roblox and the web.
 

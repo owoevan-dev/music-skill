@@ -357,7 +357,7 @@ Bug reports, listening notes and sound bank suggestions are welcome as [issues](
 
 ## Thanks
 
-What you hear from music-skill rests on work that other people share openly. Thanks to Claes Johanson, the Surge Synth Team and everyone who made a patch for Surge XT; to Alexander Holm, who recorded the Salamander piano; to Versilian Studios, Karoryfer Samples, FreePats, bigcat instruments and the University of Iowa Electronic Music Studios for their recordings; to Chris Johnson, who wrote Airwindows; and to the developers of FluidSynth, FFmpeg, pedalboard and MuseScore. The full list, with sources and licences, is in [THIRD_PARTY.md](THIRD_PARTY.md). A name here does not mean that its owner took part in this project or endorses it.
+What you hear from music-skill rests on work that other people share openly. Thanks to Claes Johanson, the Surge Synth Team and everyone who made a patch for Surge XT; to Alexander Holm, who recorded the Salamander piano, and kinwie, who made its FLAC edition; to Versilian Studios, Ivy Audio, Karoryfer Samples, FreePats, Andrea Biasior, Jeff Learman, the University of Iowa Electronic Music Studios and the sfzinstruments project for the recordings they share, and to bigcat instruments for the Karoryfer x bigcat cello; to Frank Wen, Michael Cowgill and S. Christian Collins, who made the SoundFonts that MS Basic builds on; to Chris Johnson, who wrote Airwindows; and to the developers of FluidSynth, FFmpeg, NumPy, pedalboard and MuseScore. The full list, with sources and licences, is in [THIRD_PARTY.md](THIRD_PARTY.md). A name here does not mean that its owner took part in this project or endorses it.
 
 ## Licence
 

@@ -345,7 +345,7 @@ python skills/music-production/scripts/fetch_soundbanks.py --config <folder>/loc
 
 ## 致謝
 
-music-skill 的聲音來自許多人公開分享的成果。謝謝 Claes Johanson、Surge Synth Team 和 Surge XT 的每一位音色作者；錄製 Salamander 鋼琴的 Alexander Holm；提供錄音的 Versilian Studios、Karoryfer Samples、FreePats、bigcat instruments 和愛荷華大學電子音樂工作室；寫出 Airwindows 的 Chris Johnson；還有 FluidSynth、FFmpeg、pedalboard 和 MuseScore 的開發者。完整名單、出處和授權在 [THIRD_PARTY.md](THIRD_PARTY.md)。列名不代表這些作者參與或認可本專案。
+music-skill 的聲音來自許多人公開分享的成果。謝謝 Claes Johanson、Surge Synth Team 和 Surge XT 的每一位音色作者；錄製 Salamander 鋼琴的 Alexander Holm，以及製作 FLAC 版的 kinwie；提供錄音的 Versilian Studios、Ivy Audio、Karoryfer Samples、FreePats、Andrea Biasior、Jeff Learman、愛荷華大學電子音樂工作室和 sfzinstruments 專案，以及參與製作 Karoryfer x bigcat 大提琴音色庫的 bigcat instruments；製作 MS Basic 前身音色庫的 Frank Wen、Michael Cowgill 和 S. Christian Collins；寫出 Airwindows 的 Chris Johnson；還有 FluidSynth、FFmpeg、NumPy、pedalboard 和 MuseScore 的開發者。完整名單、出處和授權在 [THIRD_PARTY.md](THIRD_PARTY.md)。列名不代表這些作者參與或認可本專案。
 
 ## 授權
 

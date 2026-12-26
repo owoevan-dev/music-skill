@@ -359,7 +359,7 @@ GPU もアカウントも音声モデルも要りません。セットアップ�
 
 ## 謝辞
 
-music-skill の音は、多くの人が公開してくれた成果に支えられています。Claes Johanson、Surge Synth Team、Surge XT のプリセットを作ったすべての方々、Salamander ピアノを録音した Alexander Holm、録音を提供している Versilian Studios、Karoryfer Samples、FreePats、bigcat instruments、アイオワ大学電子音楽スタジオ、Airwindows を書いた Chris Johnson、そして FluidSynth、FFmpeg、pedalboard、MuseScore の開発者の皆さんに感謝します。全体の一覧と出典、ライセンスは [THIRD_PARTY.md](THIRD_PARTY.md) にあります。ここに名前があることは、このプロジェクトへの参加や推奨を意味しません。
+music-skill の音は、多くの人が公開してくれた成果に支えられています。Claes Johanson、Surge Synth Team、Surge XT のプリセットを作ったすべての方々、Salamander ピアノを録音した Alexander Holm とその FLAC 版を作った kinwie、録音を提供している Versilian Studios、Ivy Audio、Karoryfer Samples、FreePats、Andrea Biasior、Jeff Learman、アイオワ大学電子音楽スタジオ、sfzinstruments プロジェクト、Karoryfer x bigcat のチェロ音源を共同制作した bigcat instruments、MS Basic の元になったサウンドフォントを作った Frank Wen、Michael Cowgill、S. Christian Collins、Airwindows を書いた Chris Johnson、そして FluidSynth、FFmpeg、NumPy、pedalboard、MuseScore の開発者の皆さんに感謝します。全体の一覧と出典、ライセンスは [THIRD_PARTY.md](THIRD_PARTY.md) にあります。ここに名前があることは、このプロジェクトへの参加や推奨を意味しません。
 
 ## ライセンス
 

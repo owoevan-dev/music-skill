@@ -359,7 +359,7 @@ GPU도, 계정도, 오디오 모델도 필요 없습니다. 설치 과정에서 
 
 ## 감사의 말
 
-music-skill의 소리는 많은 분이 공개해 준 작업에 기대고 있습니다. Claes Johanson과 Surge Synth Team, Surge XT의 프리셋을 만든 모든 분, Salamander 피아노를 녹음한 Alexander Holm, 녹음을 제공한 Versilian Studios, Karoryfer Samples, FreePats, bigcat instruments, 아이오와 대학교 전자음악 스튜디오, Airwindows를 만든 Chris Johnson, 그리고 FluidSynth, FFmpeg, pedalboard, MuseScore의 개발자 여러분께 감사드립니다. 전체 목록과 출처, 라이선스는 [THIRD_PARTY.md](THIRD_PARTY.md)에 있습니다. 이름이 실렸다고 해서 이 프로젝트에 참여했거나 이를 지지한다는 뜻은 아닙니다.
+music-skill의 소리는 많은 분이 공개해 준 작업에 기대고 있습니다. Claes Johanson과 Surge Synth Team, Surge XT의 프리셋을 만든 모든 분, Salamander 피아노를 녹음한 Alexander Holm과 그 FLAC 판을 만든 kinwie, 녹음을 제공한 Versilian Studios, Ivy Audio, Karoryfer Samples, FreePats, Andrea Biasior, Jeff Learman, 아이오와 대학교 전자음악 스튜디오, sfzinstruments 프로젝트, Karoryfer x bigcat 첼로 음원을 함께 만든 bigcat instruments, MS Basic의 바탕이 된 사운드폰트를 만든 Frank Wen, Michael Cowgill, S. Christian Collins, Airwindows를 만든 Chris Johnson, 그리고 FluidSynth, FFmpeg, NumPy, pedalboard, MuseScore의 개발자 여러분께 감사드립니다. 전체 목록과 출처, 라이선스는 [THIRD_PARTY.md](THIRD_PARTY.md)에 있습니다. 이름이 실렸다고 해서 이 프로젝트에 참여했거나 이를 지지한다는 뜻은 아닙니다.
 
 ## 라이선스
 

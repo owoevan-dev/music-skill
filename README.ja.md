@@ -39,7 +39,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 ## できること
 
 - **作曲**：ピアノ、オーケストラ、ロック、ジャズ、エレクトロニック、lo-fi、ゲーム音楽、アニメ音楽のそれぞれに書き方のガイドがあります。最長 30 分、64 パートまで、拍子やテンポの変化にも対応します。どの曲も無作為に引いた 12 の単語から始まり、エージェントがそれを依頼と一つの場面に結びつけ、依頼で決めていないことはその場面が決めます。そのため同じ依頼から作った 2 曲も似にくくなります。自分で単語を渡すことも、単語なしにすることもできます。
-- **音色**：32 の音源（ピアノ、オーケストラ、バンド、世界の楽器……）、内蔵のシンセとドラムマシン、そして Surge XT と 3,008 のプリセット。0.14 からは、自分の VST3 インストゥルメントやエフェクト、SFZ 音源もそのまま使えます。0.18 からは、自分の録音や効果音を曲の中に置くこともできます。
+- **音色**：32 の音源（ピアノ、オーケストラ、バンド、世界の楽器……）、内蔵のシンセとドラムマシン、そして Surge Synth Team が開発する Surge XT と 3,008 のプリセット。0.14 からは、自分の VST3 インストゥルメントやエフェクト、SFZ 音源もそのまま使えます。0.18 からは、自分の録音や効果音を曲の中に置くこともできます。
 - **演奏**：機械のような杓子定規なリズムではありません。奏者ごとにタイミングと音量がゆるやかに揺れ、和音の音は同時には鳴らず、メロディはレガートで、ギターはチョーキングで弾けます。
 - **ミックスとマスタリング**：バス、リバーブ、サイドチェイン、テンポに合わせたディレイ、フィルタースイープ、Surge XT のエフェクトとその中の 75 の Airwindows アルゴリズムが使え、最後は設定した目標ラウドネスに向けてマスタリングします。
 - **チェック**：`review` は譜面の問題（耳障りな音程、平行 5 度・8 度、計画と合わないところ）を尋ね、`analyze` はラウドネスとスペクトルを測り、`compare` は 2 つの版のどこが変わったかを示します。
@@ -356,6 +356,10 @@ GPU もアカウントも音声モデルも要りません。セットアップ�
 ## コントリビュート
 
 不具合の報告、試聴しての感想、音源の提案は [Issues](https://github.com/owoevan-dev/music-skill/issues) で歓迎しています。使い方の質問やアイデアは [Discussions](https://github.com/owoevan-dev/music-skill/discussions) へどうぞ。このスキルで作った曲もそこで共有できます。作ったプラグインは [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) カテゴリーへどうぞ。ドキュメントと翻訳へのプルリクエストを歓迎します。いま受け付けている範囲と進め方は [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
+
+## 謝辞
+
+music-skill の音は、多くの人が公開してくれた成果に支えられています。Claes Johanson、Surge Synth Team、Surge XT のプリセットを作ったすべての方々、Salamander ピアノを録音した Alexander Holm とその FLAC 版を作った kinwie、録音を提供している Versilian Studios、Ivy Audio、Karoryfer Samples、FreePats、Andrea Biasior、Jeff Learman、アイオワ大学電子音楽スタジオ、sfzinstruments プロジェクト、Karoryfer x bigcat のチェロ音源を共同制作した bigcat instruments、MS Basic の元になったサウンドフォントを作った Frank Wen、Michael Cowgill、S. Christian Collins、Airwindows を書いた Chris Johnson、そして FluidSynth、FFmpeg、NumPy、pedalboard、MuseScore の開発者の皆さんに感謝します。全体の一覧と出典、ライセンスは [THIRD_PARTY.md](THIRD_PARTY.md) にあります。ここに名前があることは、このプロジェクトへの参加や推奨を意味しません。
 
 ## ライセンス
 

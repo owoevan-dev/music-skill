@@ -13,9 +13,15 @@ bounded on the played grid: it keeps the stroke's order with the strokes around 
 them, or their written gap where that was smaller (a flam stays two strokes), else it is shortened, to nothing where
 nothing fits, and it stays inside validation's 100 ms.  The hi-hats are lowered only where the part's
 `performance.shaped` does not name `cymbals` and a section's closed hi-hats all have one velocity (nothing shaped them:
-accents written by hand stay); every velocity changed is rounded and kept in 1-127.  Fixed offsets, nothing random."""
+accents written by hand stay); every velocity changed is rounded and kept in 1-127.  Fixed offsets, nothing random.
+
+And, in a piece that asks for it by name (`performance.on`: "strokes"), the hand that keeps the time played unevenly
+(`strokes`, below): drawn, the same on every render."""
 
 import bisect
+import hashlib
+import statistics
+from collections import Counter
 
 ROCK_POP = ('rock', 'pop', 'jpop')
 BACKBEAT_MS = 4.0
@@ -24,6 +30,13 @@ FUNK_MS = 3.0
 HAT_STEPS = 10
 CLEAR_S = 0.015
 TIMING_LIMIT_MS = 99.0
+# How far a stroke of the time-keeping hand strays from its written loudness, as a share of it (one standard deviation):
+# the smallest size that takes the parts agents wrote with this skill into the drummers' middle half (measured:
+# performance-and-mix.md).
+STRAY = 0.17
+MOST = 2.5  # standard deviations
+TIME_KEEPERS = (42, 51, 53, 59)  # the closed hi-hat, the ride and its bell, a second ride (the General MIDI drum map)
+MACHINE_KITS = ((128, 24), (128, 25))  # the default bank's Electronic and TR-808 kits: a machine's evenness is its own
 
 
 def feel_of(project):
@@ -139,3 +152,55 @@ def _hats(played, t, clock, roles, steps):
                 perf[n['id']]['velocity'] = int(max(1, min(127, round(perf[n['id']]['velocity'] - steps(n['on'])))))
                 lowered += 1
     return lowered
+
+
+def stray(seed, beat, key):
+    """A normal number cut at MOST, from the piece's seed, a stroke's written place in the piece and the key that sounds:
+    a stroke added or moved leaves the others' as they were, and a passage's are its piece's."""
+    drawn = hashlib.sha256(f'{seed}:stroke:{round(beat * 1_000_000)}:{key}'.encode()).digest()[:8]
+    u = (int.from_bytes(drawn, 'big') + 0.5) / 2**64
+    return max(-MOST, min(MOST, statistics.NormalDist().inv_cdf(u)))
+
+
+def strokes(played, t, font, start, clock, record, note, switched_off):
+    """Each stroke of the hand that keeps the time (closed hi-hat, ride) its own loudness, in a piece that asks for it by
+    name (`performance.on`): a velocity v plays at v x (1 + STRAY x stray).  `start` is the beat of its piece a passage
+    begins on.
+
+    On a sampled kit known to follow the General MIDI drum map, but for the kits sampled from machines; not where the
+    rhythm is electronic music's.  A section's feel changes nothing here: it is about when the notes fall, and the
+    drummers measured played to a click.  Two strokes that sound as one (one key at one moment, through a `key_map`) stay
+    as written: the louder of them plays (midi.remap), with its length and its take."""
+    from .review import unpitched
+
+    if 'strokes' not in (played.get('performance') or {}).get('on', ()) or not t['notes'] or not unpitched(t):
+        return
+    from . import kits, plugins, styles
+    from .perform import seed
+    from .played import sounded
+
+    left = lambda why: note(record, 'skipped', t['id'], 'strokes', why)
+    if switched_off(played, t, 'strokes'):
+        return left('switched off')
+    if t['engine'] != 'soundfont' or not kits.trusted(t, font):
+        return left('not a sampled kit known to follow the General MIDI drum map')
+    if kits.kit_program(t, font) in MACHINE_KITS:
+        return left("a kit sampled from a drum machine: a machine's evenness is its own")
+    rhythm = styles.governing(plugins.parse_style(played.get('style')), 'rhythm') or ''
+    if rhythm.split(':')[-1].split('/')[0] == 'electronic':  # (a plugin's entry: "<plugin>:<family>/<sub-style>")
+        return left(f"the rhythm is {rhythm}: a machine's evenness is its own")
+    mapped = {int(k): v for k, v in (t.get('key_map') or {}).items()}
+    key_of = lambda n: mapped.get(n['pitch'], n['pitch'])
+    heard = sounded(t, clock)
+    at = Counter((n['tick'], key_of(n)) for n in heard)
+    alone = {n['id'] for n in heard if at[n['tick'], key_of(n)] == 1}
+    perf, number, drawn = t['performance']['notes'], seed(played), 0
+    for n in t['notes']:
+        key = key_of(n)
+        if key in TIME_KEEPERS and n['id'] in alone:
+            v = perf[n['id']]['velocity'] * (1 + STRAY * stray(number, start + n['on'], key))
+            perf[n['id']]['velocity'] = int(max(1, min(127, round(v))))
+            drawn += 1
+    if not drawn:
+        return left('no closed hi-hat or ride')
+    note(record, 'applied', t['id'], f'strokes ({drawn} drawn)')

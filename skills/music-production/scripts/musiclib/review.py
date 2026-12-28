@@ -2404,6 +2404,8 @@ def places(summary, qid):
         return (
             ((summary.get('outside_chord') or {}).get('not_resolved_by_step') or {}).get(kind.split('.', 1)[1]) or {}
         ).get('places')
+    if qid == 'clash':  # the one question about more than are asked one by one
+        return (summary.get('vertical_minor_seconds_ninths') or {}).get('exposed_places')
     key = {
         'vertical': 'vertical_minor_seconds_ninths',
         'parallels': 'parallel_fifths_octaves',
@@ -2627,7 +2629,10 @@ def _review_clashes(p, clock, summary, put, L, ask):
     # by itself and answered by its own decision, so that a decision about the count hides none that comes later;
     # more than `one_by_one` are a matter of the style or of the voicing, and the count's question names them.
     clash = L('clash')
-    exposed_count, found = exposed(p, clock, L('vertical').get('widest', 13), clash['beats']) if v['count'] else (0, [])
+    widest = L('vertical').get('widest', 13)
+    exposed_count, found = (
+        exposed(p, clock, widest, clash['beats'], max(40, int(clash['one_by_one']))) if v['count'] else (0, [])
+    )
     v['exposed_count'] = exposed_count
     v['exposed'] = [{k: x[k] for k in x if k != 'tracks'} for x in found]
     # a question of its own for each, by the two notes: a note's id is its part's own, so each is named with its part,
@@ -2636,8 +2641,12 @@ def _review_clashes(p, clock, summary, put, L, ask):
         f'{part}.{i}' if i else f'{part}@{x["beat"]:g}@{pitch}'
         for i, part, pitch in zip(x['ids'], x['tracks'], x['pitches'])
     )
-    few = 0 < exposed_count <= clash['one_by_one'] and ask('clash')
-    singly = found if ask('vertical') and few else []
+    # A style whose people write them as a rule gives the number a piece of its length may hold (`per_100_bars`, else 0), and one
+    # that does not ask of the count has them asked about where it gives `clash` a limit of its own.
+    many = exposed_count > clash['per_100_bars'] * p['clock']['bars'] / 100 and ask('clash')
+    few = many and exposed_count <= clash['one_by_one']
+    alone = not ask('vertical') and bool(summary['limits']['checks']['clash']['set_by'])
+    singly = found if few and (alone or ask('vertical')) else []
     if v['count'] and ask('vertical'):
         n = exposed_count
         count = v['count']
@@ -2663,6 +2672,13 @@ def _review_clashes(p, clock, summary, put, L, ask):
                 if wider
                 else ''
             ),
+        )
+    elif alone and many and not few:
+        # of them all, not of the longest alone: the forty-first moved without a word
+        v['exposed_places'] = place_digest(exposed(p, clock, widest, clash['beats'], 4_000)[1], exposed_count)
+        put(
+            'clash',
+            f'{exposed_count} minor seconds and ninths begin on a downbeat or a half-bar and sound a beat or more, as written (the longest at {found[0]["at"]}), more than {clash["per_100_bars"]:g} in 100 bars. Check whether each is a prepared tension or an accidental voicing.',
         )
     for x in singly:
         lasts = x['overlap_beats']
@@ -2731,6 +2747,26 @@ def _review_voice_leading(p, clock, summary, put, L, ask):
         )
 
 
+def _bars_in_a_row(returns, sections):
+    """{section: the most bars that come back in a row with it}: neighbouring sections that repeat neighbouring ones are one
+    return, and of the earlier ones like it the section goes with those that make the longest (of V A V B V B the last V B
+    repeats the V B before it, though V came first beside A).  A run of sections longer than the way back to what it
+    repeats runs over itself, and counts for that way."""
+    first = {r['section']: r['repeats'] for r in returns}
+    like, bars = [first.get(s['id'], s['id']) for s in sections], [s['bars'] for s in sections]
+    out = {}
+    for back in range(1, len(like)):
+        at = back
+        while at < len(like):
+            end = at
+            while end < len(like) and like[end] == like[end - back]:
+                end += 1
+            for s in sections[at:end]:
+                out[s['id']] = max(out.get(s['id'], 0), min(sum(bars[at:end]), sum(bars[at - back : at])))
+            at = max(end, at + 1)
+    return out
+
+
 def _review_repetition(p, clock, summary, put, L, ask):
     """What repeats: static spans, part loops, literal returns, thinner arrivals, sections alike."""
     rep = summary['repetition'] = repetition(
@@ -2754,10 +2790,14 @@ def _review_repetition(p, clock, summary, put, L, ask):
             identifier('repetition', *l['tracks']),
             f'Bars {l["from_bar"]}-{l["to_bar"]}: {who} {"repeat" if len(l["tracks"]) > 1 else "repeats"} a {cyc}-bar pattern unchanged for {l["bars"]} bars. Dance music brings new sounds in at the downbeats of its phrases (Smith 2021): at an 8- or 16-bar edge try a fill, a dropout and return, or a variation of the pattern (development-and-groove.md).',
         )
+    over, in_a_row = L('literal_returns')['over_bars'], _bars_in_a_row(rep['literal_returns'], p['sections'])
     for r in rep['literal_returns'] if ask('literal_returns') else ():
+        back = in_a_row[r['section']]
+        if back <= over:
+            continue
         put(
             identifier('literal_returns', r['section']),
-            f'{r["section"]} repeats {r["repeats"]} note for note in every part; if the return should develop, change one thing: the melody, the harmony under it, the texture or the register (development-and-groove.md).',
+            f'{r["section"]} repeats {r["repeats"]} note for note in every part{f" ({back} bars in a row come back)" if over else ""}; if the return should develop, change one thing: the melody, the harmony under it, the texture or the register (development-and-groove.md).',
         )
     for w in rep['arrivals_thinner_than_before'] if ask('arrivals_thinner') else ():
         put(

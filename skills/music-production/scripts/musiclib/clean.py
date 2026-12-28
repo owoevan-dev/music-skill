@@ -42,7 +42,7 @@ import re
 from contextlib import suppress
 from pathlib import Path
 
-from . import clips, files
+from . import clips, files, sfizz
 from .files import linked, real_folder as _folder, regular_file as _file
 
 HEX64 = re.compile(r'[0-9a-f]{64}')
@@ -342,10 +342,16 @@ def _plan(folder, kind, record, inner, entries=()):
                 holder = h
                 break
         listed = records.setdefault(holder, files.recorded(holder))
-        entry = listed.get(p.relative_to(holder).as_posix())
+        rel = p.relative_to(holder).as_posix()
+        entry = listed.get(rel)
         if holder not in journals:
             journals[holder] = files.proofs(holder)
-        if (entry is not None and files.unchanged(p, entry)) or files.proven(holder, p, journals[holder]):
+        proof = journals[holder]
+        if (
+            (entry is not None and files.unchanged(p, entry))
+            or files.proven(holder, p, proof)
+            or sfizz.half_copied(rel, proof)
+        ):
             # A file the record lists unchanged, or one the journal proves a stopped run was writing.
             take.append((p, files.stamp(p)))
             size += files.lstat(p).st_size

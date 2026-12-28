@@ -429,8 +429,9 @@ class Watched(queue.Queue):  # says when the setup's thread waits for the downlo
             ended['given'] += gone and is_lost(future)
             return future
         finally:
-            if case == 'draining' and after_press and not busy:
-                busy.append(1)  # the setup's thread busy for a second after the Ctrl-C (a slow progress line)
+            if case == 'draining' and pressed and not busy:
+                busy.append(1)  # the setup's thread busy for a second after the Ctrl-C (a slow progress line); from the
+                # press on, not from when `press` goes on: this thread may be the first to go on after the signal
                 time.sleep(1.0)
 
 
@@ -2907,7 +2908,7 @@ def a_bank_fluidsynth_is_not_safe_with_is_refused(S):
     audio.run = lambda _, __, label, timeout=audio.RUN_SECONDS: waits.append((label, timeout)) or 'a version'
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(OSError):  # after them it starts ff.exe
-            studio.cmd_doctor(argparse.Namespace(config=str(clean_cfg)))
+            studio.cmd_doctor(argparse.Namespace(config=str(clean_cfg), banks=False))
     finally:
         audio.run = before
     assert waits == [('fluidsynth', audio.RUN_SECONDS), ('ffmpeg', audio.RUN_SECONDS)], waits
@@ -2948,6 +2949,62 @@ def a_bank_fluidsynth_is_not_safe_with_is_refused(S):
         and not [x for x in printed if 'warning' in x.lower()]
     ), said.stdout[-600:] + said.stderr[-600:]
     return {'destinations_refused': 14, 'routes': 6}
+
+
+def doctor_reads_the_other_banks_whole_when_asked(S):
+    # doctor reads the programs and the default bank whole. Of each other bank it reads the tables, says that it did no
+    # more, and --banks reads them all: a render checks each bank it plays (named_bank_verified_at_first_use).
+    work, xf_bank = S['work'], S['xf_bank']
+    import contextlib, io
+    import studio
+    from musiclib import loop
+
+    w = work / 'doctor_banks'
+    w.mkdir()
+    whole = xf_bank().read_bytes()
+    at = whole.index(b'smpl') + 8  # the first byte of its sound: no table holds it
+    for n in ('fs.exe', 'ff.exe', 'main.sf2', 'one.sf2', 'two.sf2'):
+        (w / n).write_bytes(whole if n.endswith('sf2') else n.encode())
+    entry = lambda n: {'path': str(w / n), 'sha256': file_hash(w / n)}
+    cfg = {'fluidsynth': entry('fs.exe'), 'ffmpeg': entry('ff.exe'), 'soundfont': entry('main.sf2')}
+    save_json(w / 'alone.json', cfg)
+    save_json(w / 'three.json', {**cfg, 'soundfonts': {'one': entry('one.sf2'), 'two': entry('two.sf2')}})
+
+    def says(config, *more):
+        """doctor's last line, or what stopped it."""
+        out, args = io.StringIO(), studio.build_parser().parse_args(['doctor', '--config', str(w / config), *more])
+        try:
+            with contextlib.redirect_stdout(out):
+                studio.cmd_doctor(args)
+        except ValueError as e:
+            return str(e)
+        return out.getvalue().splitlines()[-1]
+
+    before = audio.run, loop.has_vorbis
+    audio.run, loop.has_vorbis = (lambda _, __, label, *a, **k: 'a version'), (lambda c: True)
+    try:
+        read = 'PASS: paths and pinned checksums verified; no malware scan implied'
+        assert says('alone.json') == says('alone.json', '--banks') == says('three.json', '--banks') == read
+        left = says('three.json')
+        assert left.startswith('PASS') and 'default (2) are there, not read whole' in left and '--banks' in left, left
+        for name, banks_alone in (('two.sf2', True), ('main.sf2', False), ('ff.exe', False)):
+            held = bytearray((w / name).read_bytes())
+            place = at if name.endswith('sf2') else 0
+            held[place] ^= 1
+            kept = (w / name).read_bytes()
+            (w / name).write_bytes(held)
+            assert 'hash mismatch' in says('three.json', '--banks'), name
+            assert (says('three.json') == left) is banks_alone, (name, says('three.json'))
+            assert banks_alone or 'hash mismatch' in says('three.json'), name
+            (w / name).write_bytes(kept)
+        # its tables are read all the same, and a bank that is gone is gone
+        (w / 'two.sf2').write_bytes(whole + b'xx')
+        assert 'RIFF header' in says('three.json'), says('three.json')
+        (w / 'two.sf2').unlink()
+        assert 'Missing dependency: soundfonts.two' in says('three.json'), says('three.json')
+    finally:
+        audio.run, loop.has_vorbis = before
+    return {'banks': 3, 'changed': 3}
 
 
 def lite_banks_install_only_by_their_locked_hash(S):
@@ -3336,7 +3393,7 @@ def read_by_another_skill(S):
     # - the entries `ffmpeg`, `fluidsynth`, `soundfont` and every `soundfonts.<name>`, each with `path`,
     #   `sha256` and `license` as text;
     # - `scripts/studio.py` in the skill's folder, and `doctor --config` ending 0 where the setup passes and
-    #   otherwise where a file is not the one the configuration names;
+    #   otherwise where a file is not the one the configuration names (a bank beside the default: with `--banks`);
     # - FFmpeg's coders and filters it encodes, decodes and measures with;
     # - the first word of the licence of every bank the setup installs (it plays a bank only where that says
     #   the sounds made with it ask no credit).
@@ -3510,6 +3567,7 @@ CHECKS = {
     'a_python_without_pip_is_told_before_any_download': a_python_without_pip_is_told_before_any_download,
     'the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder': the_selfcheck_keeps_its_temporary_files_and_bytecode_in_its_work_folder,
     'surge_xt_effects_come_from_the_pinned_archive': surge_xt_effects_come_from_the_pinned_archive,
+    'doctor_reads_the_other_banks_whole_when_asked': doctor_reads_the_other_banks_whole_when_asked,
     'lite_banks_install_only_by_their_locked_hash': lite_banks_install_only_by_their_locked_hash,
     'lite_editions_are_read_as_their_full_banks': lite_editions_are_read_as_their_full_banks,
     'setup_states_the_locked_sizes': setup_states_the_locked_sizes,

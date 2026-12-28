@@ -54,6 +54,7 @@ Two forms: a glide on one sample (the default), and the bank's legato presets cr
 
 `performance.legato` (SoundFont tracks): `{"max_interval": 5, "glide_ms": 25, "gap_ms": 40, "max_notes": 4}`, with a `performance.bend_range` of at least `max_interval` plus the largest written bend (the default of 2 is refused here: write `"bend_range": 5`).
 
+- **A slur holds only where the first note reaches the next as played**, within `gap_ms`: a second note played later than the first (`timing_ms`), or a first note its `gate` ends sooner, can leave more than that between them, and the second is then struck anew.
 - At render time only, notes that follow within `gap_ms`, change pitch and stay within `max_interval` of the group's first note sound as one sample (up to `max_notes` per attack) and the wheel glides to each later pitch over `glide_ms`; authored `bend` adds on top (the two curves are summed; the glide arrives at a joined note's pitch at its onset, so a bend written from there is measured from that note: a bend from two semitones below into an E4 slurred from C4 starts on D4, and one written earlier, while the glide is still on its way, lies lower by what the glide has left to go).
 - `bend_range` must cover `max_interval` plus the largest authored bend.
 - The part plays one line: two notes that overlap as written are refused, so a double stop's second note goes to a part of its own.
@@ -109,5 +110,5 @@ A drum part:
 
 ## `performance.defaults` and `shaped`
 
-- `performance.defaults` (a version-2 project): `false` turns the performance by default off for the part, or an object turns single defaults off, each set to false (`{"strum": false}`; `swells`, `piano`, `strum`, `drums`). Left out, or null, they are on; `true` alone is refused, and a `true` in the object changes nothing: a default the project turns off (`performance.off`) stays off.
+- `performance.defaults` (a version-2 project): `false` turns the performance by default off for the part, or an object turns single defaults off, each set to false (`{"strum": false}`; `swells`, `piano`, `strum`, `drums`, `strokes`). Left out, or null, they are on; `true` alone is refused, and a `true` in the object changes nothing: a default the project turns off (`performance.off`), or does not ask for (`performance.on`), stays off.
 - `performance.shaped` is written by `musiclib.expression.apply`: what it has already shaped in the part's notes (`"strum"`, `"cymbals"`), so that the defaults do not shape it again.

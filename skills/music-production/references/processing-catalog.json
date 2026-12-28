@@ -500,9 +500,10 @@
     }
    },
    "repeat": "exact",
-   "watch": "Filtering the repeats' highs darkens them and pushes them back.",
+   "watch": "0.75 is a dotted eighth, one choice of several: the time follows what the echo is for (processing.md, An echo's time). Filtering the repeats' highs darkens them and pushes them back.",
    "sources": [
     "electronic.md",
+    "processing.md",
     "kinds:S18"
    ]
   },

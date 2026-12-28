@@ -196,7 +196,7 @@ They have no palm-muted, harmonic or slide samples. The points below write those
 - **The lead.** `fsbs_dist2`, centred or slightly off centre:
   - `performance.legato`, so connected notes slur as hammer-ons and pull-offs do;
   - bends into long notes, vibrato on held notes and slides between positions (`bend_range` 12; [performance-and-mix.md](performance-and-mix.md));
-  - a `delay` of a dotted eighth (0.75 beats) about 18 dB down, and the plate.
+  - a `delay` about 18 dB down ([its time](processing.md#an-echos-time)), and the plate.
 - **Twin leads.** Traditional heavy metal harmonises its guitars, and melodic death metal makes harmonised riffs its melody (Wikipedia, Iron Maiden; Melodic death metal). Write the second lead a diatonic third or sixth from the first and pan the two apart.
 - **Scales**, from the style articles (Wikipedia, in Sources):
   - minor pentatonic and the blues scale for rock leads, and in traditional heavy metal solos over Aeolian and Phrygian riffs;

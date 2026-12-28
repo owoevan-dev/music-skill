@@ -27,16 +27,17 @@ verdict on how the music sounds.
   make the cut with `level_dbfs` or let the part rest.
 - The whole master: its long-term spectrum (slope over 100 Hz-4 kHz, low and top ends; `tonal_balance`), its width
   per band (`side_minus_mid_db`) and its peak-to-loudness ratio, against published measurements of commercial
-  recordings and, with a reference, against that reference: a measured demo of the genre from tonal-references.json,
-  another render or a WAV file.  Pestana et al. (2013)'s slope over 100 Hz-10 kHz is set beside the mean of the
-  number ones of the genre that governs the piece's mix axis (`published_genre`, from style-maps.json).
+  recordings and, with a reference, against that reference: another render or a WAV file.  Pestana et al. (2013)'s
+  slope over 100 Hz-10 kHz is set beside the mean of the number ones of the genre that governs the piece's mix axis
+  (`published_genre`, from style-maps.json).
 - Warnings from the stem receipts: parts whose dynamics sat between two recorded takes that disagree in phase, and
   Surge XT parts that played their fallback preset.
 - In a bus-chain render, what the project and the spaces' impulse responses say of the reverb (`reverb`): the early
   decay time of the spaces as the project's sends weight them, and the mix's clarity.
 """
 
-import json
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import math
 from pathlib import Path
 import tempfile
@@ -50,7 +51,8 @@ from .model import Clock, load_project, sounded
 RATE = audio.RATE
 BANDS = [(20, 60), (60, 250), (250, 800), (800, 2500), (2500, 6000), (6000, 16000)]
 NPERSEG, HOP = 4096, 1024
-REFERENCES = Path(__file__).resolve().parents[2] / 'references' / 'tonal-references.json'
+READERS = 8  # parts measured at once
+COPIES = 6.5  # what measuring one takes at its most, in copies of the piece at 16 bytes a frame
 OCTAVE_NAMES = {-5: '31', -4: '63', -3: '125', -2: '250', -1: '500', 0: '1k', 1: '2k', 2: '4k', 3: '8k', 4: '16k'}
 
 
@@ -314,12 +316,8 @@ def no_links_in(folder):
 
 
 def load_reference(spec, config=None):
-    """(name, long_term measures) of a reference: a name in tonal-references.json, a render folder (its master.wav
-    and report.json), or a WAV file, which FFmpeg converts to 48 kHz and meters in a temporary folder (needs a
-    config).  Nothing of a WAV reference is kept."""
-    table = json.loads(REFERENCES.read_text(encoding='utf-8'))['references']
-    if spec in table:
-        return spec, table[spec]
+    """(name, long_term measures) of a reference: a render folder (its master.wav and report.json), or a WAV file, which
+    FFmpeg converts to 48 kHz and meters in a temporary folder (needs a config).  Nothing of a WAV reference is kept."""
     path = Path(spec)
     if path.is_dir():
         # Held while it is read, as analyze and compare hold theirs: clean leaves it alone meanwhile, and a render
@@ -370,7 +368,10 @@ def load_reference(spec, config=None):
             measures = long_term(np.array(master), meter)
             del master
         return path.name, measures
-    raise ValueError(f'--reference {spec}: not one of {", ".join(sorted(table))}, a render folder or a WAV file')
+    raise ValueError(
+        f"--reference {spec}: neither a render folder nor a WAV file. The seven named references, pieces of this skill's "
+        'own, were taken out in 0.20: name a recording you have the right to use, as WAV, or another render.'
+    )
 
 
 def octaves(third_octaves):
@@ -684,6 +685,32 @@ def region_names(sections, bar_spans):
         seen.add(name)
 
 
+def _readers(parts, frames):
+    """How many parts to measure at once: as many as four fifths of the free memory hold, eight at the most; one where
+    the free memory cannot be read (macOS)."""
+    from . import render
+
+    free = render.free_memory(guess=False)
+    if free is None:
+        return 1
+    return max(1, min(READERS, parts, int(0.8 * free / (COPIES * 16 * max(1, frames)))))
+
+
+def _in_order(read, jobs, threads):
+    """read(job) for each of the jobs, in their order, on so many threads; no more results wait than there are threads."""
+    if threads == 1:
+        yield from map(read, jobs)
+        return
+    with ThreadPoolExecutor(threads) as pool:
+        waiting = deque()
+        for job in jobs:
+            if len(waiting) == threads:
+                yield waiting.popleft().result()
+            waiting.append(pool.submit(read, job))
+        while waiting:
+            yield waiting.popleft().result()
+
+
 def analyze(render_dir, bar_spans=(), reference=None):
     """`bar_spans`: (name, first bar, last bar), 1-based and inclusive, measured like the sections.  `reference`:
     (name, measures) from load_reference.  A part that plays audio files is read by the spans the render saved
@@ -784,12 +811,16 @@ def _analyze(render_dir, bar_spans=(), reference=None):
             raise ValueError(
                 f'{render_dir}: the report assigns parts to the bus {b}, and returns/bus_{b}.wav is missing'
             )
-    for t in p['tracks']:
+
+    def measured(t):
         y, _ = audio.read_wav(render_dir / 'stems' / f'{t["id"]}.wav')
-        tops[t['id']] = top_power(y)
-        ky = k_filter(y)
-        stems[t['id']] = {sid: round(level(ky[a:b]), 2) for sid, a, b in regions}
-        del ky
+        top, ky = top_power(y), k_filter(y)
+        return y, top, {sid: round(level(ky[a:b]), 2) for sid, a, b in regions}
+
+    # side by side, and added up here in the project's order, so that every sum is the one a single thread makes
+    side_by_side = _in_order(measured, p['tracks'], _readers(len(p['tracks']), len(master)))
+    for (y, top, levels), t in zip(side_by_side, p['tracks']):
+        tops[t['id']], stems[t['id']] = top, levels
         for sid, a, b in regions:
             seg = np.asarray(y[a:b], dtype=np.float64)
             sums[sid][0 if t['id'] in groups[sid] else 1][: len(seg)] += seg
@@ -842,8 +873,8 @@ def _analyze(render_dir, bar_spans=(), reference=None):
         warnings.append(
             f'the master falls {-slope:g} dB per octave over 100 Hz-4 kHz, far {"darker" if slope < -8 else "brighter"} '
             'than commercial recordings, which average about 4.5-5 (Pestana et al. 2013; Elowsson and Friberg '
-            '2017): check the bass and pads against the cymbals and leads, and compare with a reference of the '
-            'genre (--reference).'
+            '2017): check the bass and pads against the cymbals and leads (--reference holds it against a recording '
+            'you name).'
         )
     genre = published_genre(p, report.get('plugins') if 'plugins' in report else None)
     if genre is not None and here['tonal_balance']['slope_log_log_100hz_10khz'] is not None:

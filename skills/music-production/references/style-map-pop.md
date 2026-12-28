@@ -30,8 +30,13 @@ by author and year, in [pop-and-ballad.md](pop-and-ballad.md) unless listed belo
   100 Hz–10 kHz, disco −0.80 (the `disco` entry's reference) and rock −0.98: the steeper, the less top. `analyze`
   sets the master beside it ([performance-and-mix.md](performance-and-mix.md), Brightness and air).
 
-`review` keeps every default for the family: its questions on restatement and pushes rest on pop and rock melodies
-(Summach 2011; Tan, Lustig and Temperley 2019).
+`review` keeps its questions on restatement and pushes for the whole family: they rest on pop and rock melodies
+(Summach 2011; Tan, Lustig and Temperley 2019). For the next two entries it asks by what 885 Chinese pop songs do,
+arranged for melody and piano (POP909, Wang et al. 2020; counted for 0.20, the songs of 100 BPM and more apart from the
+slower ones). About nine in ten hold a minor second or a minor ninth between two sounding notes, so how many there are is
+no question. Those that begin on a downbeat or a half-bar and last a beat or more are asked about, past 3 in 100 bars in
+a ballad and past 5 in up-tempo pop. A return note for note is asked about in a ballad where more than 17 bars in a row
+come back, and not in up-tempo pop, where 68% of the songs have eight such bars or more.
 
 ## Up-tempo pop
 

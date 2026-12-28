@@ -136,14 +136,14 @@ def parser_piece(command, project, as_json):
     )
     rnd.add_argument(
         '--reference',
-        help='analyze against a reference: a name in references/tonal-references.json, a render or round folder, or a WAV file',
+        help='analyze against a reference: a WAV file of a recording, or another render or round folder',
     )
     rnd.add_argument(
         '--clip',
         type=Path,
         metavar='MP3',
-        help='with --previous: an old-then-new MP3 of 8 seconds from just before the first changed note (or where a change is '
-        'first heard), both at the same loudness',
+        help='with --previous: an old-then-new MP3, 8 seconds of each from just before the first changed note (or where a '
+        'change is first heard), both at the same loudness',
     )
     rnd.add_argument('--json', action='store_true', help="print round.json instead of the steps' summaries")
     rnd.add_argument(
@@ -199,7 +199,7 @@ def parser_piece(command, project, as_json):
     )
     analyze.add_argument(
         '--reference',
-        help='compare the whole master with a reference: a name in references/tonal-references.json, a render folder or a WAV file',
+        help='compare the whole master with a reference: a WAV file of a recording, or another render or round folder',
     )
     analyze.add_argument('--config', type=Path, help='needed with a WAV reference: FFmpeg converts and meters it')
     analyze.add_argument('--json', action='store_true', help='print the full JSON instead of the summary')
@@ -221,8 +221,8 @@ def parser_piece(command, project, as_json):
         '--clip',
         type=Path,
         metavar='MP3',
-        help='an old-then-new MP3 of 8 seconds from just before the first changed note (or where a change is first heard), '
-        'both at the same loudness (needs --config)',
+        help='an old-then-new MP3, 8 seconds of each from just before the first changed note (or where a change is first '
+        'heard), both at the same loudness (needs --config)',
     )
     cmp.add_argument('--config', type=Path, help='needed with --clip: FFmpeg measures and encodes it')
     cmp.add_argument('--json', action='store_true', help='print the full JSON instead of the summary')
@@ -495,11 +495,16 @@ def parser_setup(command):
     """The setup: doctor, configure, add-soundfont (build_parser calls each group in order)."""
     doctor = command(
         'doctor',
-        'Check a renderer configuration: each program and bank there, by path and SHA-256',
+        'Check a renderer configuration: the programs and the default bank by path and SHA-256, the other banks by path',
         'python studio.py doctor --config ~/.music-skill/local-config.json',
     )
     doctor.add_argument(
         '--config', type=Path, help='the configuration to check (default: the file MUSIC_SKILL_CONFIG names)'
+    )
+    doctor.add_argument(
+        '--banks',
+        action='store_true',
+        help='read every other bank whole too and check its SHA-256, as a render does for each bank it plays',
     )
     configure = command(
         'configure',
@@ -1309,6 +1314,11 @@ def cmd_add_sfz_or_tool(args):
                 else ''
             )
         )
+        if not isinstance(base.get('sfizz'), dict):  # registered all the same: the player can come after
+            print(
+                f'Nothing plays it yet: {sfizz.NO_PLAYER}. Without sfizz, soundbank.py sfz builds a SoundFont of it '
+                '(references/soundbank-building.md).'
+            )
         return
     path = args.path.absolute()
     if not files.regular_file(path):
@@ -1556,7 +1566,7 @@ def cmd_doctor(args):
     from musiclib.audio import load_config, run
     import numpy, tempfile
 
-    c = load_config(args.config, all_banks=True)
+    c = load_config(args.config, all_banks=args.banks)
     from musiclib.bankcheck import refuse_unsafe
 
     for entry in [c['soundfont'], *c.get('soundfonts', {}).values()]:
@@ -1667,6 +1677,20 @@ def cmd_doctor(args):
                 (why if why.startswith('VST3 plugin') else f'VST3 plugin {files.one_line(str(name))}: {why}')
                 + '; the parts and slots that name it cannot render'
             )
+    # engine sfizz's player, checked by its hash as a render checks it, and the SFZ instruments registered for it (a
+    # configuration that registered one and names no player passed without a word).  As above, no failure of doctor's.
+    from musiclib import sfizz
+
+    named = c.get('sfz_instruments') if isinstance(c.get('sfz_instruments'), dict) else {}
+    if named or c.get('sfizz'):
+        try:
+            sfizz.program(c)
+            e = c['sfizz']  # text a configuration holds; its version and licence may be left out
+            said = [e.get('version'), e.get('license'), 'its binary matches its configured SHA-256']
+        except ValueError as err:
+            said = [f'cannot play: {err}']
+        said = [files.one_line(str(x)) for x in said if x]
+        print(' | '.join(['sfizz', *said, f'SFZ instruments registered: {len(named)}']))
     try:
         from PIL import __version__ as pillow
         import re
@@ -1683,7 +1707,17 @@ def cmd_doctor(args):
         print('Pillow: not installed; only still and video need it (python -m pip install pillow)')
     for line in doctor_plugin_lines(c):
         print(line)
-    print('PASS: paths and pinned checksums verified; no malware scan implied')
+    unread = 0 if args.banks else len(c.get('soundfonts', {}))
+    print(
+        'PASS: paths and pinned checksums verified'
+        + (
+            f'; the banks beside the default ({unread}) are there, not read whole: a render does that for each '
+            'it plays, doctor --banks for all'
+            if unread
+            else ''
+        )
+        + '; no malware scan implied'
+    )
     return
 
 

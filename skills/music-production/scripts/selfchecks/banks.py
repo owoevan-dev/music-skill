@@ -3585,7 +3585,7 @@ def own_folder_and_sfz_build_banks(S):
     work = S['work']
     import subprocess, sys
     import soundbank as sb
-    from musiclib import loop, sf2
+    from musiclib import loop, sf2, sfz
 
     src = work / 'own_src'
     (src / 'samples').mkdir(parents=True)
@@ -4125,13 +4125,9 @@ def own_folder_and_sfz_build_banks(S):
         else (os.symlink(outside, cases / 'j', target_is_directory=True) or True)
     )
     assert junction
-    # 391 bytes to 4 MB
-    doubling = (
-        '#define $A x\n'
-        + ''.join(f'#define ${"A" * k} ${"A" * (k - 1)}${"A" * (k - 1)}\n' for k in range(2, 24))
-        + '<region> sample=$'
-        + 'A' * 23
-    )
+    # 519 bytes to 4 MB
+    doubling = '#define $n01 x\n' + ''.join(f'#define $n{k:02d} $n{k - 1:02d}$n{k - 1:02d}\n' for k in range(2, 24))
+    doubling += '<region> sample=$n23'
     for text, words in (
         ('<region> sample=s/x.wav volume=100000', 'outside -144.6 to 24'),
         ('<region> sample=s/x.wav tune=' + '9' * 400, 'is outside'),
@@ -4343,20 +4339,103 @@ def own_folder_and_sfz_build_banks(S):
         [62, 62],
     ]
     assert [l['keys'] for l in layers('#define $part inc/b.sfz\n#include "$part"\n')] == [[61, 61]]
+    # an #include or a #define stands wherever on a line sfizz 1.2.3 takes one, and what follows it is read (each tried
+    # there on 2026-12-27): after a header, an opcode or another of them it was passed over, and its regions left out
+    own = '<region> sample=s/x.wav key=62'
+    (cases / 'inc two').mkdir()
+    (cases / 'inc two' / 'c.sfz').write_bytes((cases / 'inc' / 'b.sfz').read_bytes())
+    for text in (
+        f'{own}\n<group> #include "inc/b.sfz"\n',
+        f'{own}\n<group>#include"inc/b.sfz"\n',
+        f'{own}\n<group> volume=-1 #include "inc/b.sfz"\n',
+        f'{own} #include "inc/b.sfz"\n',
+        f'#include "inc/b.sfz" {own}\n',
+        f'#define $part inc/b.sfz #include "$part"\n{own}\n',
+        f'{own}\n<control> #define $part inc/b.sfz\n<group> #include "$part"\n',
+        f'{own}\n<group> #define $part inc/b.sfz #include "$part"\n',
+        f'<global> volume=-1 #define $part inc/b.sfz\n{own}\n#include "$part"\n',
+        f'#define $dir inc #define $part b.sfz\n{own}\n#include "$dir/$part"\n',
+        f'#define $part inc/b.sfz <group> volume=-1\n{own}\n#include "$part"\n',
+        f'<control> #define $far 61\n{own}\n<region> sample=s/x.wav key=$far\n',
+        # a name within another's value
+        f'#define $folder inc\n#define $part $folder/b.sfz\n{own}\n<group> #include "$part"\n',
+        f'#define $folder 61\n#define $part $folder\n{own}\n<region> sample=s/x.wav key=$part\n',
+        # of two names that begin alike the shorter, also where another's value brings them ($d, then c)
+        f'#define $d in\n#define $dc out\n{own}\n#include "$dc/b.sfz"\n',
+        f'#define $d in\n#define $dc out\n#define $part $dc/b.sfz\n{own}\n#include "$part"\n',
+        f'#define $k1 99\n#define $k 6\n{own}\n<region> sample=s/x.wav key=$k1\n',
+        f'#define $k 6\n#define $k1 99\n#define $n $k\n{own}\n<region> sample=s/x.wav key=$n1\n',
+        # a value is one word, and what follows it on the line is read on
+        f'#define $part inc/b.sfz volume=-6\n{own}\n#include "$part"\n',
+        f'#define $dir inc pan=10\n#define $part $dir/b.sfz volume=-6\n{own}\n<group> #include "$part"\n',
+        f'#define $dir inc two\n{own}\n#include "$dir/b.sfz"\n',
+        f'#define $none\n#define$part inc/b\n{own}\n#include "$part$none.sfz"\n',
+    ):
+        assert sorted(l['keys'] for l in layers(text)) == [[61, 61], [62, 62]], text
+    assert [l['keys'] for l in layers('#include "inc/b.sfz" #include "inc/b.sfz"\n')] == [[61, 61]] * 2
+    said = lambda text: (cases / 'case.sfz').write_text(text, encoding='utf-8') and sfz.read(cases / 'case.sfz', cases)
+    for between in (' ', '\n'):
+        assert said(f'<global>{between}#define $x 3 volume=-6\n{own}\n')['regions'][0]['volume'] == '-6', between
+    # an opcode after a #define stands where it is written, and can use the name (the whole line was the name's value)
+    use = said(
+        f'<group>\n#define $base 61 pitch_keycenter=$base\n<region> sample=s/x.wav lokey=$base hikey=62\n{own}\n'
+    )
+    assert [(r['lokey'], r['pitch_keycenter'], r.get('volume')) for r in use['regions']] == [
+        ('61', '61', None),
+        ('62', '62', None),
+    ], use
+    after = said('#include "inc/b.sfz" #define $far 62 volume=-6\n<region> sample=s/x.wav key=$far\n')['regions']
+    assert [(r['lokey'], r.get('volume')) for r in after] == [('61', '-6'), ('62', None)], after
+    two = said(f'<group>\n#define $near 1 #define $far 61 volume=-6\n<region> sample=s/x.wav key=$far\n{own}\n')
+    assert [(r['lokey'], r.get('volume')) for r in two['regions']] == [('61', '-6'), ('62', '-6')], two
+    # as many files as an instrument brings in (a piano of 60 was refused), as deep as sfizz goes, and no deeper
+    assert len(layers('#include "inc/b.sfz"\n' * 60)) == 60
+    for deep, last in ((31, own), (32, own)):
+        for k in range(1, deep + 1):
+            (cases / 'inc' / f'd{k}.sfz').write_text(
+                f'#include "inc/d{k + 1}.sfz"\n' if k < deep else last, encoding='utf-8'
+            )
+        if deep == 31:
+            assert [l['keys'] for l in layers('#include "inc/d1.sfz"\n')] == [[62, 62]]
+    S['rejects_with'](ValueError, lambda: layers('#include "inc/d1.sfz"\n'))
+    most, sfz.MAX_INCLUDES = sfz.MAX_INCLUDES, 5
+    try:
+        assert len(layers('#include "inc/b.sfz"\n' * 4)) == 4
+        S['rejects_with'](ValueError, lambda: layers('#include "inc/b.sfz"\n' * 5))
+    finally:
+        sfz.MAX_INCLUDES = most
+    # whether an instrument asks sfizz to read its samples whole: the last word of its <control> headers
+    for text, whole in (
+        ('', False),
+        ('<control> hint_ram_based=1\n', True),
+        ('<control> hint_ram_based=on\n', True),
+        ('<control> hint_ram_based=1\n<control> hint_ram_based=0\n', False),
+        ('<global> hint_ram_based=1\n', False),
+        # sfizz passes over the whole line a byte order mark stands in: then it is not sure (tried there, 2026-12-27)
+        ('\ufeff<control> hint_ram_based=1\n', None),
+        ('\ufeff<control>\nhint_ram_based=1\n', None),
+        ('<control> hint_ram_based=1\n#include "inc/marked.sfz"\n', None),
+        ('\ufeff// no word of it\n', False),
+    ):
+        (cases / 'inc' / 'marked.sfz').write_text('\ufeff<control> hint_ram_based=0\n', encoding='utf-8')
+        assert said(text + own)['read_whole'] is whole, text
     # an #include's name grown by #define names that double at each step is refused before it grows (1 KB made a
     # name of 4 MB, and more steps grew it without end)
-    chain = (
-        '#define $A x\n'
-        + ''.join(f'#define ${"A" * (k + 1)} ${"A" * k}${"A" * k}\n' for k in range(1, 23))
-        + '#include "$'
-        + 'A' * 23
-        + '"\n'
-    )
+    chain = '#define $n01 x\n' + ''.join(f'#define $n{k + 1:02d} $n{k:02d}$n{k:02d}\n' for k in range(1, 23))
+    chain += '#include "$n23"\n'
     try:
         layers(chain)
         raise AssertionError('an #include name grown past any path taken')
     except ValueError as e:
         assert 'grows past' in str(e), str(e)
+    # a name that names itself, by itself or through another, stops (sfizz 1.2.3 goes round for ever)
+    for ring in ('#define $a x$a\n', '#define $a $b\n#define $b $a\n'):
+        for use in ('#include "$a"\n', '<region> sample=s/x.wav key=$a\n'):
+            try:
+                layers(ring + use)
+                raise AssertionError(f'a #define that names itself taken: {ring + use}')
+            except ValueError as e:
+                assert 'one that names itself' in str(e), str(e)
     # a sample kept from its first frame with a second of silence before its tone builds: it was measured over that
     # second and refused as silent
     late = np.concatenate(

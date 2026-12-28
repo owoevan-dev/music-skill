@@ -818,15 +818,15 @@ def compare(before, after, differences=None):
     }
 
 
-def first_change(result, parts=()):
+def first_change(result, parts=(), parted=None):
     """Where a change is first heard, in seconds: where notes or clips changed, the first passage of the stems of those
-    `parts` (each is matched in level by itself, and no other part's new take lies over it); else the first passage of the
-    mix before mastering that is more than the parts' level moves, or of the master where that mix has none (only the
-    mastering changed); else the first passage of either.  The mix goes first because a master brought to its loudness
-    anew can differ from its start."""
-    stems = [result['files'].get('stems', {}).get(p, {}).get('passages') for p in parts]
-    if any(stems):
-        return min(passages[0]['start_s'] for passages in stems if passages)
+    `parts` (each is matched in level by itself, and no other part's new take lies over it), or the second `parted` has
+    for a part (_parted); else the first passage of the mix before mastering that is more than the parts' level moves,
+    or of the master where that mix has none (only the mastering changed); else the first passage of either.  The mix
+    goes first because a master brought to its loudness anew can differ from its start."""
+    stems = {p: result['files'].get('stems', {}).get(p, {}).get('passages') for p in parts}
+    if any(stems.values()):
+        return min((parted or {}).get(p, passages[0]['start_s']) for p, passages in stems.items() if passages)
     for real_only in (True, False):
         for group, name in (('premix', 'premix'), ('master', 'master')):
             passages = result['files'].get(group, {}).get(name, {}).get('passages') or []
@@ -907,6 +907,26 @@ def clip_window_at(before, after, place, lead_in=1.5):
     return starts, (before.seconds(starts[0]), after.seconds(starts[1]))
 
 
+def _parted(before, after, part):
+    """The second at which the two versions of a part whose recordings changed part, each at the gain its own render gave
+    it (`gain_db` of its receipt), by the limits compare_audio has; or None where they do not first agree for half a
+    second of sound, or where that gain or a stem is not there.  compare_audio takes the gain from the sound, and of a
+    recording cut short within a long fade more than half of what is left is the fade: the part then seems another from
+    its first moment on."""
+    stems = [_files(r)['stems'].get(part) for r in (before, after)]
+    gains = [r['receipts'].get(part, {}).get('gain_db') for r in (before, after)]
+    if not all(stems) or not all(isinstance(g, (int, float)) for g in gains):
+        return None
+    a, b = (np.asarray(audio.read_wav(f)[0], dtype=np.float64) for f in stems)
+    n = max(len(a), len(b))
+    a, b = (np.concatenate([x, np.zeros((n - len(x), x.shape[1]))]) for x in (a, b))
+    a *= 10 ** ((gains[1] - gains[0]) / 20)
+    louder, pr = np.maximum(_power(a * a), _power(b * b)), _power((b - a) ** 2)
+    differs = np.flatnonzero((_db(pr) > FLOOR_DB) & (_db(pr) > _db(louder) - UNDER_SIGNAL_DB))
+    alike = louder[: differs[0]] > louder.max() * 1e-6 if len(differs) else np.zeros(0)
+    return float(differs[0] * HOP / RATE) if alike.sum() >= 0.5 * RATE / HOP else None
+
+
 def played_clock(render):
     """The clock a render played (perform.played_clock: a version-2 render's as its effective.json records it)."""
     from .perform import played_clock as clock_of
@@ -935,7 +955,10 @@ def clip_starts(before, after, result, seconds=8.0, lead_in=1.5):
     seconds changed (it has no place in _changes, and may be what is heard)."""
     projects = [written_score(r['project']) for r in (before, after)]
     changes, anchor = list(_changes(*projects)), changed_place(*projects)
-    heard = first_change(result, {part for part, _, _ in changes})
+    parts, stems = {part for part, _, _ in changes}, result['files'].get('stems', {})
+    recorded = [t['id'] for t in projects[1]['tracks'] if t['id'] in parts and clips.audio_part(t)]
+    parted = {i: _parted(before, after, i) for i in recorded if stems.get(i, {}).get('passages')}
+    heard = first_change(result, parts, {i: at for i, at in parted.items() if at is not None})
     if anchor is not None:
         written, starts = clip_window_at(played_clock(before), played_clock(after), anchor, lead_in)
         earlier = heard < min(starts) and any(clock is None for _, clock, _ in changes)

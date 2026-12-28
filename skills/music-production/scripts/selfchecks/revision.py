@@ -23,7 +23,15 @@ def change_clip_window(S):
     at one written position, the anchor less the larger of the two spans of beats that 1.5 s covers on each render's
     played clock, a version-2 render's as its effective.json records it, refused when malformed."""
     rejects, work = S['rejects'], S['work']
-    from musiclib.compare import changed_anchor, changed_place, clip_starts, clip_window, first_change, played_clock
+    from musiclib.compare import (
+        changed_anchor,
+        changed_place,
+        clip_starts,
+        clip_window,
+        compare_audio,
+        first_change,
+        played_clock,
+    )
 
     a = example()
     a['clock']['tempo'] = [[0, 120]]
@@ -82,20 +90,57 @@ def change_clip_window(S):
     assert first_change(told, [changed, other]) == 2.0 and first_change(told) == 0.0
     assert first_change(told, [changed, 'a part without a stem']) == 18.0
     # a recording placed in seconds starts then at any tempo: read by its bar at 80 BPM, the excerpt at 120 BPM ended before it
-    placed = [copy.deepcopy(a), copy.deepcopy(a)]
+    placed, stands = [copy.deepcopy(a), copy.deepcopy(a)], {'folder': work / 'no_render', 'receipts': {}}
     for p, bpm, trim in zip(placed, (80, 120), ([0, 4], [1, 5])):
         p['clock']['tempo'] = [[0, bpm]]
         rec = {'file': 'rec.wav', 'sha256': '0' * 64, 'at': {'seconds': 24}, 'trim': trim}
         p['tracks'].append({'id': 'rec', 'engine': 'clips', 'notes': [], 'clips': [rec], 'mix': {}})
-    both = clip_starts(*({'project': p, 'folder': work / 'no_render'} for p in placed), mixed(0.0, rec=at(24.0)))
+    both = clip_starts(*({'project': p, **stands} for p in placed), mixed(0.0, rec=at(24.0)))
     assert both == (None, None, (22.5, 22.5)), both
     # and beside a note that changed later it is what the excerpts start at (they began at the note, and it was over)
     for p, note_of in zip(placed, (a, b)):
         p['clock']['tempo'], p['tracks'][0] = [[0, 120]], note_of['tracks'][0]
-    both = [{'project': p, 'folder': work / 'no_render'} for p in placed]
+    both = [{'project': p, **stands} for p in placed]
     assert clip_starts(*both, mixed(0.0, rec=at(3.0))) == (None, None, (1.5, 1.5)), clip_starts(*both, told)
     assert clip_starts(*pair, mixed(3.0))[0] == (4.0, 1.0)  # no such clip changed: a mix edit is heard from there on
     assert first_change(mixed(3.0, **{changed: {'identical': True}}), [changed]) == 3.0
+
+    # a recording cut short that keeps a long fade out: most of what is left is the fade, and matched by the sound the two
+    # versions differ from their start (the excerpts played what both have, twice, and ended before the change); at the
+    # gain each render gave the part they part where the fade begins.  Without that gain, for another recording, or where
+    # a compressor took the gain back (`held`: as loud as before, though given 3 dB more), as before
+    noise = np.random.default_rng(5).standard_normal((20 * 48000, 1)).astype(np.float32) * 0.05
+    takes = {}
+    for name, x, seconds, fade, gain, heard in (
+        ('long', noise, 20, 7, 0.0, 0.0),
+        ('short', noise, 12, 7, 3.0, 3.0),
+        ('other', noise[::-1], 12, 7, 3.0, 3.0),
+        ('held', noise, 12, 3, 3.0, 0.0),
+    ):
+        y = np.zeros(((seconds + 2) * 48000, 1), dtype=np.float32)
+        y[: seconds * 48000] = x[: seconds * 48000]
+        y[(seconds - fade) * 48000 : seconds * 48000] *= np.linspace(1, 0, fade * 48000, dtype=np.float32)[:, None]
+        p = copy.deepcopy(placed[1])
+        p['tracks'][0], p['tracks'][-1]['clips'][0]['trim'] = copy.deepcopy(a['tracks'][0]), [0, seconds]
+        p['tracks'][-1]['clips'][0]['sha256'] = ('1' if name == 'other' else '0') * 64
+        p['tracks'][-1]['clips'][0]['at'] = {'bar': 1, 'beat': 1}
+        folder = work / f'fade_{name}'
+        (folder / 'stems').mkdir(parents=True)
+        audio.write_wav(folder / 'stems' / 'rec.wav', y * np.float32(10 ** (heard / 20)))
+        takes[name] = {'project': p, 'folder': folder, 'receipts': {'rec': {'track': 'rec', 'gain_db': gain}}}
+    for x, y, by_sound, start in (
+        ('long', 'short', 0.0, 3.5),
+        ('short', 'long', 0.0, 3.5),
+        ('long', 'other', 0.0, 0.0),
+        ('long', 'held', 9.0, 7.5),
+    ):
+        files = [takes[k]['folder'] / 'stems' / 'rec.wav' for k in (x, y)]
+        told = mixed(0.0, rec=compare_audio(*files, Clock(a))[0])
+        assert abs(told['files']['stems']['rec']['passages'][0]['start_s'] - by_sound) < 0.15, told
+        *place, begins = clip_starts(takes[x], takes[y], told)
+        assert abs(begins[0] - start) < 0.15 and begins[0] == begins[1], (x, y, place, begins)
+        unsaid = clip_starts(takes[x], {**takes[y], 'receipts': {'rec': {'track': 'rec'}}}, told)[2]
+        assert abs(unsaid[0] - max(0.0, by_sound - 1.5)) < 0.15, (x, y, unsaid)
 
     # a note that is only made longer or shorter: where the shorter of the two ends as played, its gate counted; any other
     # at its start
@@ -2675,6 +2720,20 @@ def revision_rounds_and_clean(S):
         and abs(got['integrated_lufs_difference'] - 6.02) <= 0.15
         and all(v is not None and abs(v) <= 0.1 for v in spectra)
     ), got
+    # A round's folder is a reference too, read as its render; a name that is neither is refused by `round` before
+    # anything is written (it had answered to seven names, pieces of this skill's own, until 0.20).
+    ref = studio('analyze', proj / 'r2', '--reference', proj / 'r1', '--output', proj / 'r2_against_r1.json')
+    assert ref.returncode == 0, ref.stderr[-800:]
+    got = json.loads((proj / 'r2_against_r1.json').read_text(encoding='utf-8'))['reference_comparison']
+    assert got['reference'] == 'r1/render', got
+    ref = studio(
+        'round', proj / 'song.json', '--config', config, '--output', proj / 'r_named', '--reference', 'orchestral'
+    )
+    assert (
+        ref.returncode == 2
+        and '--reference orchestral: neither a render folder nor a WAV file' in ref.stderr
+        and not (proj / 'r_named').exists()
+    ), ref.stderr[-500:]
     measured = studio('analyze', proj / 'r2')
     assert (
         measured.returncode == 2

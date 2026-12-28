@@ -127,7 +127,7 @@ KNOWN = {
         'performance',
         'plugins',
     },
-    'project performance': {'version', 'off', 'comment', 'prepared'},
+    'project performance': {'version', 'off', 'on', 'comment', 'prepared'},
     'association': {
         'source',
         'seed',
@@ -322,13 +322,15 @@ KNOWN = {
 }
 
 # The defaults of version 2's performance (musiclib/perform.py): those a project turns off as a whole (`performance.off`),
-# and those a part turns off (`performance.defaults`).
+# those it asks for by name (`performance.on`), and those a part turns off (`performance.defaults`).
 PERFORMANCE_OFF = ('tempo', 'swells', 'piano', 'strum', 'drums')
-PART_DEFAULTS = ('swells', 'piano', 'strum', 'drums')
+PERFORMANCE_ON = ('strokes',)
+PART_DEFAULTS = ('swells', 'piano', 'strum', 'drums', 'strokes')
 
 
 def performance_shape(perf, warnings):
-    """A project's `performance`: {"version": 1 or 2, "off": [the defaults turned off for the whole piece]}."""
+    """A project's `performance`: {"version": 1 or 2, "off": [the defaults turned off for the whole piece], "on": [those
+    it asks for by name]}."""
     shape(perf, dict, 'performance')
     unknown_fields(perf, 'project performance', 'performance', warnings)
     v = perf.get('version', 1)
@@ -337,6 +339,13 @@ def performance_shape(perf, warnings):
     off = perf.get('off', [])
     if not isinstance(off, list) or any(x not in PERFORMANCE_OFF for x in off) or len(set(off)) != len(off):
         raise ValueError(f'performance.off lists defaults to turn off, each once: {", ".join(PERFORMANCE_OFF)}')
+    on = perf.get('on', [])
+    if not isinstance(on, list) or any(x not in PERFORMANCE_ON for x in on) or len(set(on)) != len(on):
+        raise ValueError(
+            f'performance.on lists the defaults the piece asks for by name, each once: {", ".join(PERFORMANCE_ON)}'
+        )
+    if 'on' in perf and v != 2:
+        raise ValueError('performance.on adds to the performance by default: it needs performance.version 2')
     if 'prepared' in perf:
         # a passage cut from a version-2 piece's effective copy (excerpt.extract_played writes it)
         prep = perf['prepared']

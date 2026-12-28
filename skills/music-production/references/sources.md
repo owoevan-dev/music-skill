@@ -337,6 +337,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Weisethaunet, H. (2001). [Is there such a thing as the 'blue note'?](https://www.cambridge.org/core/journals/popular-music/article/is-there-such-a-thing-as-the-blue-note/EE4A6BCF75165945F6024E01D7F56C31) *Popular Music* 20(1), 99–116.
 - Wikipedia, read 6 November 2026: [Blues](https://en.wikipedia.org/wiki/Blues), [Twelve-bar blues](https://en.wikipedia.org/wiki/Twelve-bar_blues) and [Bossa nova](https://en.wikipedia.org/wiki/Bossa_nova), with the sources they cite.
 - TalkingBass (2019). [Bossa nova bass lines: a beginner's guide](https://www.talkingbass.net/bossa-nova-bass-lines-beginners/). The two-feel and the dotted-quarter–eighth figure on root and fifth, read 6 November 2026.
+- Xi, Q. et al. (2018), GuitarSet: in [performance-and-mix.md](performance-and-mix.md).
 - Danielsen, A., Johansson, M., Brøvig, R., Sandvik, B. and Bøhler, K. K. (2023). [Shaping rhythm: timing and sound in five groove-based genres](https://doi.org/10.1017/S0261143023000041). *Popular Music* 42(1).
 
 ## measuring.md
@@ -427,9 +428,11 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Elowsson, A. and Friberg, A. (2017). [Long-term average spectrum in popular music and its relation to the level of the percussion](https://www.aes.org/e-lib/browse.cfm?elib=18638). AES 142nd Convention, Berlin, paper 9762. Read in its abstract.
 - Fabiani, M. and Friberg, A. (2011). Influence of pitch, loudness, and timbre on the perception of instrument dynamics. *Journal of the Acoustical Society of America* 130(4), EL193–EL199.
 - Flint, T. (2005). [Q. Should I always pan my vocals to the centre of the mix?](https://www.soundonsound.com/sound-advice/q-should-always-pan-my-vocals-centre-mix) *Sound On Sound*, February 2005.
+- Freire, S., Armondes, A., Viana, J. and Silva, R. (2018). [Strumming on an Acoustic Nylon Guitar: Microtiming, Beat Control and Rhythmic Expression in Three Different Accompaniment Patterns](https://doi.org/10.5281/zenodo.1422685). *Proceedings of the 15th Sound and Music Computing Conference*. The time from string to string.
 - Friberg, A. (1995). *A Quantitative Rule System for Musical Performance*. Doctoral thesis, KTH, Stockholm. Read in its summary (KTH's music performance pages): the phrase arch (an accelerando and a final ritardando over a phrase, the sound level coupled to them, their amount depending on style) and the final ritard; it gives no single amount.
 - Friberg, A., Bresin, R. and Sundberg, J. (2006). Overview of the KTH rule system for musical performance. *Advances in Cognitive Psychology* 2(2–3), 145–161.
 - Frühauf, J., Kopiez, R. and Platz, F. (2013). Music on the timing grid: the influence of microtiming on the perceived groove quality of a simple drum pattern performance. *Musicae Scientiae* 17(2), 246–260.
+- Gillick, J. et al. (2019), the Groove MIDI Dataset: in [arrangement.md](arrangement.md).
 - Goebl, W. (2001). Melody lead in piano performance: expressive device or artifact? *Journal of the Acoustical Society of America* 110(1), 563–572.
 - Grimes, D. R. (2014). [String Theory: The Physics of String-Bending and Other Electric Guitar Techniques](https://doi.org/10.1371/journal.pone.0102088). *PLoS ONE* 9(7), e102088.
 - Hämäläinen, P. (2002). Smoothing of the control signal without clipped output in digital peak limiters. *Proceedings of the 5th International Conference on Digital Audio Effects (DAFx-02)*, Hamburg, 195–198. A running maximum over the look-ahead, then an average over no more than it, keeps a smoothed limiter from ever passing a peak.
@@ -451,6 +454,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - White, P., Inglis, S. et al. (2003). [Using Your DAW's Compressors & Limiters](https://www.soundonsound.com/techniques/using-your-daws-compressors-limiters). *Sound On Sound*.
 - White, P. (2009). [Creating A Sense Of Depth In Your Mix](https://www.soundonsound.com/techniques/creating-sense-depth-your-mix). *Sound On Sound*, February 2009.
 - Wing, A. M. and Kristofferson, A. B. (1973). [Response delays and the timing of discrete motor responses](https://doi.org/10.3758/BF03198607). *Perception & Psychophysics* 14(1), 5–12. A timekeeper and a motor delay after it, each independent from one response to the next.
+- Xi, Q., Bittner, R. M., Pauwels, J., Ye, X. and Bello, J. P. (2018). GuitarSet: a dataset for guitar transcription. *Proceedings of the 19th ISMIR Conference*, Paris. Its annotations, [version 1.1.0](https://doi.org/10.5281/zenodo.3371780), CC BY 4.0: six players on an acoustic guitar with a pickup for each string. Measured here on its accompaniments (160 with 16 strums or more): a strum is notes on three strings or more, each no more than 40 ms after the one before; the time from string to string is its length over its strings less one; a chord's length is its notes' over the time to the next start; medians over a part, every player counting the same.
 - Yamaha. [How to Use Keyboard Pedals](https://hub.yamaha.com/keyboards/k-how-to/how-to-use-keyboard-pedals/). Yamaha Hub.
 - Senn, O. et al. (2016): in [development-and-groove.md](development-and-groove.md).
 
@@ -477,6 +481,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Elowsson, A. and Friberg, A. (2017). [Long-term Average Spectrum in Popular Music and its Relation to the Level of the Percussion](https://www.aes.org/e-lib/browse.cfm?elib=18638). AES 142nd Convention.
 - Flint, T. (2005). [Q. Should I always pan my vocals to the centre of the mix?](https://www.soundonsound.com/sound-advice/q-should-always-pan-my-vocals-centre-mix) *Sound On Sound*, February 2005.
 - Frühauf, J., Kopiez, R. and Platz, F. (2013). Music on the timing grid: the influence of microtiming on the perceived groove quality of a simple drum pattern performance. *Musicae Scientiae* 17(2), 246–260.
+- Gerdes, K. and Siedenburg, K. (2023). [Lead-vocal level in recordings of popular music 1946–2020](https://doi.org/10.1121/10.0017773). *JASA Express Letters* 3(4), 043201. Read in its abstract.
 - Gotham, M. et al. *Open Music Theory*, version 2: Hughes, B. and Lavengood, M., [Verse-Chorus Form](https://viva.pressbooks.pub/openmusictheory/chapter/verse-chorus-form/), [Four-Chord Schemas](https://viva.pressbooks.pub/openmusictheory/chapter/4-chord-schemas/) and [Melody and Phrasing](https://viva.pressbooks.pub/openmusictheory/chapter/melody-and-phrasing/); Hanenberg, S., [Drumbeats](https://viva.pressbooks.pub/openmusictheory/chapter/drumbeats/); Lavengood, M., [Jazz Voicings](https://pressbooks.nebraska.edu/openmusictheory/chapter/jazz-voicings/). Summach (2012) is quoted from Verse-Chorus Form.
 - Léveillé Gauvin, H. (2018). Drawing listener attention in popular music: Testing five musical features arising from the theory of attention economy. *Musicae Scientiae* 22(3), 291–304. doi:10.1177/1029864917698010
 - McAdams, S., Goodchild, M. and Soden, K. (2022). [A Taxonomy of Orchestral Grouping Effects Derived from Principles of Auditory Perception](https://doi.org/10.30535/mto.28.3.6). *Music Theory Online* 28(3).
@@ -509,6 +514,7 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Mutable Instruments. [Clouds user manual](https://pichenette.readthedocs.io/en/latest/modules/clouds/manual/) (a mirror; the module was discontinued in 2017).
 - Mynett, M. (2009). [Mixing Metal](https://www.soundonsound.com/techniques/mixing-metal). *Sound On Sound*, December 2009.
 - Mynett, M. (2018). [Q. Are EQ cuts more effective on electric guitar than EQ boosts?](https://www.soundonsound.com/sound-advice/q-are-eq-cuts-more-effective-electric-guitar-eq-boosts) *Sound On Sound*, June 2018.
+- Producer Hive. [Delay & Reverb Time Calculator](https://producerhive.com/delay-reverb-time-calculator/), read 27 December 2026: its starting points for a vocal, for guitars and arpeggios, for a slapback, and which echoes land on a swung groove.
 - Robjohns, H. (2003). [Recording A Jazz Band On Location: Part 1](https://www.soundonsound.com/techniques/recording-jazz-band-location-part-1). *Sound On Sound*, July 2003.
 - Rogers, N. (2021). [Saturation Strategies](https://www.soundonsound.com/techniques/saturation-strategies). *Sound On Sound*, May 2021.
 - Rogers, N. (2022). [Drum Compression](https://www.soundonsound.com/techniques/drum-compression). *Sound On Sound*, August 2022.
@@ -517,9 +523,11 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
 - Senior, M. (2012). [Mixing Bass](https://www.soundonsound.com/techniques/mixing-bass). *Sound On Sound*, September 2012.
 - Senior, M. (2015). [Richard King: How To Record Acoustic Ensembles](https://www.soundonsound.com/people/richard-king-how-record-acoustic-ensembles). *Sound On Sound*, September 2015.
 - Senior, M. (2019). [Q. How do I make guitars sound more 'epic'?](https://www.soundonsound.com/sound-advice/q-how-do-make-guitars-sound-more-epic) *Sound On Sound*, May 2019.
+- Smith, G. (2012). [Creating & Using Custom Delay Effects](https://www.soundonsound.com/techniques/creating-using-custom-delay-effects). *Sound On Sound*, May 2012.
 - Smith, J. O. III. [DC Blocker](https://ccrma.stanford.edu/~jos/filters/DC_Blocker.html). *Introduction to Digital Filters with Audio Applications*, CCRMA, Stanford University.
 - Sound On Sound. [DC-Offset](https://www.soundonsound.com/glossary/dc-offset), in its glossary.
 - Steinberg. [VST 3 SDK: IAudioProcessor, getLatencySamples](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/classSteinberg_1_1Vst_1_1IAudioProcessor.html).
+- Walden, J. (2025). [Cubase 14: Clean Guitar Tones With VST Amp Rack](https://www.soundonsound.com/techniques/cubase-14-clean-guitar-tones-vst-amp-rack). *Sound On Sound*, February 2025.
 - White, P. (1996). [Producing & Recording Electric Guitar Styles](https://www.soundonsound.com/techniques/producing-recording-electric-guitar-styles). *Sound On Sound*, November 1996.
 - White, P. (1997). [Multi-effects Explained: Part 3 (Effects Order: Which Is Best?)](https://www.soundonsound.com/techniques/multi-effects-explained-part-3). *Sound On Sound*, September 1997.
 - White, P. (2002). [Using Plug-ins (Routing and Ordering of Plug-ins for Recording and Mixing Tasks)](https://www.soundonsound.com/techniques/using-plug-ins). *Sound On Sound*, February 2002.
@@ -867,6 +875,14 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
   *Music Theory Online* 19(4).
 - Tan, I., Lustig, E. and Temperley, D. (2019), in [development-and-groove.md](development-and-groove.md): pushes in rock
   melodies.
+- What `review` asks of romantic music was counted here on 100 piano works from the Fryderyk Chopin Institute's
+  [Polish Music Heritage in Open Access](https://github.com/pl-wnifc/humdrum-polish-scores) (71) and
+  [First Editions of Fryderyk Chopin's Music](https://github.com/pl-wnifc/humdrum-chopin-first-editions) (29), both
+  CC BY 4.0, each hand one part; and on 9 songs and 7 string quartets by composers at work between 1800 and 1910, both CC0:
+  Gotham, M. R. H. and Jonas, P. (2022). [The OpenScore Lieder Corpus](https://doi.org/10.17613/1my2-dm23). *Music Encoding
+  Conference Proceedings 2021*, 131–136; Gotham, M. R. H., Redbond, M., Bower, B. and Jonas, P. (2023). [The "OpenScore
+  String Quartet" Corpus](https://doi.org/10.1145/3625135.3625155). *DLfM 2023*, 49–57. The limits hold for one piece in
+  ten or fewer going past them, the three kinds counting the same.
 - Inglis, S. (2001). [Mixing Programmed & Real Instruments Successfully](https://www.soundonsound.com/techniques/mixing-programmed-real-instruments-successfully). *Sound On Sound*, September 2001.
 - Senior, M. (2012). [Q. How should I treat my sample library orchestral parts?](https://www.soundonsound.com/sound-advice/q-how-should-treat-my-sample-library-orchestral-parts). *Sound On Sound*.
 - Senior, M. (2015). [Richard King: How To Record Acoustic Ensembles](https://www.soundonsound.com/people/richard-king-how-record-acoustic-ensembles). *Sound On Sound*, September 2015.
@@ -890,6 +906,11 @@ the moves above; they are not a recipe that makes a piece good. Listening decide
   games with a lean toward EDM and danceable pop; the annotations under the MIT licence. The tempos and section
   lengths by the set's genre labels are measured here: the metadata's BPM, and the downbeats from each section's
   start to the next.
+- Wang, Z., Chen, K., Jiang, J., Zhang, Y., Xu, M., Dai, S., Gu, X. and Xia, G. (2020). [POP909: A Pop-song Dataset
+  for Music Arrangement Generation](https://arxiv.org/abs/2008.07142). *Proceedings of ISMIR 2020*: 909 Chinese pop songs
+  arranged for melody and piano by professional musicians; MIT licence. Counted here: the 885 whose beats are not in three
+  parts, 699 under 100 BPM and 186 of 100 and more by their marked beats, bars by the marked downbeats, notes put on the
+  nearest sixteenth; `review`'s own questions asked of each. The limits hold for one song in ten or fewer going past them.
 - Wikipedia, read 9 November 2026: [Pop music](https://en.wikipedia.org/wiki/Pop_music),
   [Dance-pop](https://en.wikipedia.org/wiki/Dance-pop),
   [Sentimental ballad](https://en.wikipedia.org/wiki/Sentimental_ballad) (with the power ballad),

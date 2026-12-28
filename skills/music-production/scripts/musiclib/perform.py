@@ -4,19 +4,15 @@ skipped to each part and why.  The authored project is never changed: the copy i
 authored one keeps the project's identity, the snapshot, the score comparison and the written MIDI.  A version-1 project,
 and a passage already prepared from its whole piece, play as they are.
 
-The defaults themselves (the conductor's tempo line, swells, the piano, strums, drums) are added here one by one; each
-records what it applied and what it skipped, so that the receipts say it on a cache hit as on a miss."""
+The defaults themselves (the conductor's tempo line, swells, the piano, strums, drums; and, in a piece that asks for it
+by name, the drums' uneven strokes) are added here one by one; each records what it applied and what it skipped, so that
+the receipts say it on a cache hit as on a miss.  Their names: model.PERFORMANCE_OFF, PERFORMANCE_ON, PART_DEFAULTS."""
 
 import bisect
 import copy
 import hashlib
 import re
 from collections import defaultdict
-
-# The names `performance.off` may hold: the defaults a project can turn off as a whole (schema.md).
-OFF_NAMES = ('tempo', 'swells', 'piano', 'strum', 'drums')
-# The defaults a part can turn off with `performance.defaults` (the conductor's tempo is one for the whole piece).
-PART_DEFAULTS = ('swells', 'piano', 'strum', 'drums')
 
 
 def version(project):
@@ -103,6 +99,7 @@ def _build(project, fonts, tempo):
                 played, t, preset_name(t, fonts), (fonts or {}).get(t['id']), clock, record, _note, switched_off
             )
             drumfeel.apply(played, t, (fonts or {}).get(t['id']), clock, record, _note, switched_off)
+            drumfeel.strokes(played, t, (fonts or {}).get(t['id']), 0.0, clock, record, _note, switched_off)
         except ValueError as e:
             # a default that cannot be drawn for a part (its notes refused as played on this clock) leaves the part as
             # written, said; the copy is then checked as a whole, and the conductor's line withdrawn if that is the cause
@@ -116,7 +113,7 @@ def _build(project, fonts, tempo):
 
 
 def part_defaults(played, t, fonts, record):
-    """The defaults one part takes (strum, swells, piano, drums), applied to `t` in `played` on its clock as it stands
+    """The defaults one part takes (strum, swells, piano, drums, strokes), applied to `t` in `played` on its clock as it stands
     (a prepared passage's, the conductor's line already in it), each written in `record`: a sound auditioned on a saved
     passage takes what the whole piece would give it."""
     from .played import TPQ, Clock
@@ -124,12 +121,12 @@ def part_defaults(played, t, fonts, record):
 
     clock = Clock(played)
     prep = (played.get('performance') or {}).get('prepared')
-    _strum_part(
-        played, t, fonts, clock, record, int(prep.get('start_tick', 0)) / TPQ if isinstance(prep, dict) else 0.0
-    )
+    start = int(prep.get('start_tick', 0)) / TPQ if isinstance(prep, dict) else 0.0  # the passage's place in its piece
+    _strum_part(played, t, fonts, clock, record, start)
     swells.apply(played, t, fonts, clock, record, _note, switched_off)
     piano.apply(played, t, preset_name(t, fonts), (fonts or {}).get(t['id']), clock, record, _note, switched_off)
     drumfeel.apply(played, t, (fonts or {}).get(t['id']), clock, record, _note, switched_off)
+    drumfeel.strokes(played, t, (fonts or {}).get(t['id']), start, clock, record, _note, switched_off)
 
 
 def passage_record(project):

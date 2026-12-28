@@ -70,7 +70,7 @@ A close upper chord tone can distract from the tune even when the chord symbol i
 - A drummer has four limbs. Two toms do not sound together with a ride, a crash and the hi-hat, and hi-hats usually stop during a tom fill.
 - Patterns change from section to section, for example from hi-hat in the verse to ride in the chorus.
 - A small fill at the end of an eight-bar section leads into the next.
-- Velocities vary with intent rather than at random: a little harder toward the end of a bar or of a verse, the last snare before a chorus harder, every other hi-hat hit softer for the weaker hand.
+- Velocities vary with intent rather than at random: a little harder toward the end of a bar or of a verse, the last snare before a chorus harder, every other hi-hat hit softer for the weaker hand. The rock and pop drummers of the Groove MIDI Dataset play the closed hi-hat between the beats at 0.75 of its velocity on them (middle half 0.57 to 0.87, measured here).
 - Ghost notes are quiet hits between the main ones.
 
 Timing: listeners rated an expert drummer's microtiming and a quantized version as alike in groove, and exaggerated deviations worse (Senn et al. 2016, in [development-and-groove.md](development-and-groove.md)).

@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.20.0] - unreleased
+
+A new piece's drums play less evenly, and no piece is held up against this skill's own any more. A project written before renders as it did, but for a part on an SFZ instrument that lost sound (the first line under Fixed).
+
+### Added
+
+- **Uneven strokes** (`"performance": {"version": 2, "on": ["strokes"]}`, which `studio.py start` writes for a new piece): on a sampled kit each stroke of the closed hi-hat and the ride plays a little louder or softer than written, as drummers' strokes do and the parts agents write do not. The size is measured on the Groove MIDI Dataset ([performance-and-mix.md](skills/music-production/references/performance-and-mix.md#the-performance-by-default-performanceversion-2)). Not on drum machines or in electronic music; `"performance": {"defaults": {"strokes": false}}` switches it off for a part. A project that does not name it plays as before.
+
+### Changed
+
+- **What `review` asks of ballads, up-tempo pop and romantic music** follows music people wrote, where it followed numbers this skill had set itself. It no longer asks there how many close clashes a piece holds (seven to nine in ten of people's pieces hold some); it asks about those held from a downbeat or a half-bar where there are more than in nine of ten of those pieces, and about a long return note for note by the same measure (in up-tempo pop, not at all). In romantic music it does not ask about block chords. What is not asked is still counted in `score_review.json`. Other styles are asked as before. A plugin's style can use the two new parameters, `clash.per_100_bars` and `literal_returns.over_bars`, and one that switches `vertical` off but gives `clash` a limit of its own has clashes asked about, which were passed over ([style-map-pop.md](skills/music-production/references/style-map-pop.md), [style-map-orchestral.md](skills/music-production/references/style-map-orchestral.md#romantic)).
+- **`studio.py doctor` no longer reads every bank**, which took 13 to 42 s with all 32 on the development computer. It checks the programs and the default bank as before, finds the others and reads their tables, and says so; a render checks each bank it plays, as before. `doctor --banks` reads them all.
+- **`analyze` measures up to eight parts at a time**, as many as the free memory holds: half the time over 19 finished pieces of 2 to 51 parts, with the same reports. On macOS, which does not tell its free memory, one at a time as before.
+- The guides give how six guitarists strum, and how long they hold a bossa nova chord, where one had asked for short notes with a number of its own.
+- **An echo's time** is chosen by what the echo is for, in one place ([processing.md](skills/music-production/references/processing.md#an-echos-time)), where five pages had named one value. The fields' defaults stay, so that a project that leaves the time out sounds as it did.
+- The guides give published figures, or none, where they gave this skill's own pieces' (how far a lead stands over the rest, a club master's loudness, what the buses do to a level).
+- The guides say when a slur holds (the first note has to reach the next as played), and give the time from string to string that guitarists were measured at beside the strum's own.
+- **After the upgrade, once:** every stem is processed again from the takes the cache keeps, to the same samples, which takes seconds a piece. Where the cache was kept, no part is synthesized again but those of engine `sfizz` (the first line under Fixed), so a Surge XT part keeps its take.
+
+### Removed
+
+- **The seven named references** of `analyze --reference` and `round --reference` (`jazz`, `synthwave`, `house`, `lofi`, `future_bass`, `chiptune`, `orchestral`): they were pieces of this skill's own, which no piece should be held against. `--reference` goes on taking a WAV file of a recording you have the right to use, or another render.
+
+### Fixed
+
+- **A note on an SFZ instrument (engine `sfizz`) could end before its sample did**, without a word: sfizz 1.2.3 reads the start of each sample first and the rest while the part plays, and stops the note where the rest comes too late (up to a second of sound in 2 of 12 takes of an instrument made for the trial). The render now has it read every sample before the first note, from a copy of the instrument in the render's own folder, and names a part for which it could not ([setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)). Each such part is synthesized again once, an older project's too, and can have sound that was missing.
+- `add-sfz` and the bank builder read an SFZ file's `#include` and `#define` as sfizz and ARIA do. One that follows a header, an opcode or another of them on its line was passed over, and the file it names with it; a name in another's value is replaced now; a value is one word, and what follows it on the line is read on (it was all the value); of two names that begin alike the shorter is taken (it was the longer). An instrument may have more than 32 files. One registered without such a file is to be registered again (`add-sfz --replace`): the render says so.
+- `add-sfz` and `doctor` say so when a configuration registers an SFZ instrument and names no sfizz to play it, and `doctor` checks the sfizz it does name. Both had passed without a word, and `validate --config` was the first to say it.
+- The clip of a change (`--clip`), where a recording was cut short or made longer and keeps a long fade out, begins where the two versions part. It could play eight seconds that both have.
+- THIRD_PARTY.md named the players and the engineer of other recordings of the University of Iowa's for its violin, viola, cello and double bass, from 0.16.1 until it was put right on 27 December 2026.
+- The Osiris Piano's licence line, which the setup writes into the configuration, names Versilian Studios, who recorded it, beside Karoryfer Samples.
+- Texts: a new piece's loudness target is −14 LUFS, where the READMEs gave the −16 of a project that names none; a loop's cue points are in its WAV alone; the output reference describes `effective.json`; two of the four Iowa winds are marked "With Vibrato" by their site, where the guide said none was; a change to a quick piece is standard work unless the user *or their default* says otherwise; which file Codex reads your instructions from; `--clip` plays eight seconds of each version.
+
 ## [0.19.0] - 2026-12-27
 
 You can say how much work a piece gets: quick, standard or polished. A project renders as it did.

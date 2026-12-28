@@ -100,7 +100,7 @@ An example plan, built from the points above: build by addition from verse to ch
 
 ## The mix
 
-- **The lead on top.** Read `lead_presence` in `analyze`. The finished pieces' values in [measuring.md](measuring.md) are data points, not targets.
+- **The lead on top.** Read `lead_presence` in `analyze` ([measuring.md](measuring.md)). In popular recordings the lead voice has stood about 1 dB over the accompaniment since about 1975, higher in pop and country, level with it in rock (Gerdes and Siedenburg 2023: voices, and another way of measuring): a place to look from, not a target.
 - **Brightness.** It comes from the percussion and the upper octaves (Elowsson and Friberg 2017). A ballad without drums is darker in `analyze`, and that is expected. Measured here, the recording and the touch change a piano's brightness more than EQ does ([performance-and-mix.md](performance-and-mix.md), A bright pop piano).
 - **Width and centre.** The lead, the bass, the kick and the snare are conventionally centred, and other parts spread for width (Flint 2005).
 - **Loudness.** Spotify plays tracks at −14 LUFS ([Spotify for Artists](https://support.spotify.com/us/artists/article/loudness-normalization/), Loudness normalization); deliver at `target_lufs` −14 with the bus chain.

@@ -284,7 +284,8 @@ abrasive. `electronic/future-bass`
 | `mix` | no source read beyond pumping ([electronic.md](electronic.md)) | |
 
 - **In this skill**: [electronic.md](electronic.md), Future bass: `future_bass_chord` or `sounds --role chords
-  --character wide`, ducked by the kick; an `lfo` on pitch or cutoff; `vocal_ah` chops with a dotted-eighth delay.
+  --character wide`, ducked by the kick; an `lfo` on pitch or cutoff; `vocal_ah` chops with a delay
+  ([its time](processing.md#an-echos-time)).
 - **Variants**:
   - *Kawaii future bass*: a happy, cute timbre with strong Japanese pop-culture influence; soft square waves and
     chiptune sounds, percussion, the squeaks of doors and beds, samples from anime or games (WP Future bass). Here:

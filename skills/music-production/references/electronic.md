@@ -27,7 +27,7 @@ Settle these from the request; what it leaves open is decided after the piece's 
 
 - **Use.** A club or DJ track opens and closes sparsely so a DJ can mix it (Wikipedia, Trance music); a game or video cue starts on the music and may loop ([game-music.md](game-music.md)).
 - **Length.** Count bars against seconds: at 128 BPM a 4/4 bar lasts 1.875 s, so 64 bars take 2 minutes.
-- **Loudness.** For a club master, `mix.loudness: "loud"`; for streaming, −14, the level Spotify plays tracks at, turning louder masters down ([pop-and-ballad.md](pop-and-ballad.md)).
+- **Loudness.** For a club master, `mix.loudness: "loud"`; for streaming, −14, the level Spotify plays tracks at by default, turning louder masters down ([pop-and-ballad.md](pop-and-ballad.md)).
 
 ## Form: breakdown, build-up, drop
 

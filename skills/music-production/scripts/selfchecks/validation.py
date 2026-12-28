@@ -656,11 +656,14 @@ def strokes_play_unevenly(S):
     passage cut, leaves the others as they were; keys are read as they sound, and of two strokes that sound as one the
     louder keeps its place, with its end; a machine's kit, an unknown one, electronic music and a part that switches it off
     stay as written, each with its reason; a section's feel, on the grid or free, changes none of it; `start` writes the
-    field, and anything in it but its names, once each and under version 2, is refused."""
+    field, and anything in it but its names, once each and under version 2, is refused; and a drum part set as the guide
+    says to set it plays at the velocities written, which no switch of them does alone."""
+    import re
     import statistics
+    import tempfile
     from hashlib import sha256
     from excerpt import extract_played
-    from musiclib import drumfeel, kits, midi, perform, starter
+    from musiclib import audio, drumfeel, kits, midi, perform, rawtake, starter, variation
     from musiclib.builder import Song
 
     default, rusty = {'sha256': kits.MS_BASIC}, {'sha256': kits.RUSTY}  # (no bank is opened: play, below)
@@ -857,6 +860,56 @@ def strokes_play_unevenly(S):
     song = json.loads((folder / 'song.json').read_text(encoding='utf-8'))
     assert song['performance'] == {'version': 2, 'on': ['strokes']}
     assert "performance={'version': 2, 'on': ['strokes']}" in (folder / 'compose.py').read_text(encoding='utf-8')
+
+    # The velocities the kit's sampler is given, on a kit whose hits were recorded in four takes on neighbouring
+    # velocities (no bank is opened), and those the render exports, each key's in time order.  Until 29 December 2026 the
+    # guide said that `round_robin` false plays the written ones: the performance by default still moved most of them.
+    four_takes = variation.cycle_layers([set()] + [{('hit', v % 4)} for v in range(1, 128)])
+
+    def velocities(performance):
+        p = piece(style='rock/punk', part={'performance': performance})
+        q = play(p)[0]
+        kit, folder = q['tracks'][0], Path(tempfile.mkdtemp(dir=S['work']))
+        real = audio.fluidsynth, variation.velocity_cycles
+        audio.fluidsynth, variation.velocity_cycles = lambda *a: None, lambda *a: dict.fromkeys(range(128), four_takes)
+        try:
+            rawtake.make(q, kit, Clock(q), {}, {'path': 'kit.sf2'}, folder, folder / 'take.wav', 1)
+        finally:
+            audio.fluidsynth, variation.velocity_cycles = real
+        midi.write(q, folder / 'kit.mid', [kit], single_stem=True)
+
+        def by_key(rows):
+            keys = {}
+            for at, key, velocity in sorted(rows):
+                keys.setdefault(key, []).append(velocity)
+            return keys
+
+        of_file = lambda name: by_key(
+            (n['tick'], n['pitch'], n['velocity']) for t in midi.read_own(folder / name)['tracks'] for n in t['notes']
+        )
+        wrote = {i: v for i, (key, v) in struck(p).items()}
+        return (
+            by_key((n['on'], n['pitch'], wrote[n['id']]) for n in p['tracks'][0]['notes']),
+            of_file('kit.mid'),
+            of_file('synth.mid'),
+        )
+
+    guide = (SCRIPTS.parent / 'references' / 'schema-performance.md').read_text(encoding='utf-8')
+    told = re.search(r'at exactly the velocities you wrote[^`]*`"performance": (\{[^`]*\})`', guide)
+    assert told, 'schema-performance.md does not say how a drum part plays at the velocities written'
+    written, exported, given = velocities(json.loads(told.group(1)))
+    assert sum(map(len, written.values())) == 304 and written == exported == given, told.group(1)
+    # and what each switch leaves: the exported file has the defaults' work and never the takes'
+    for left, wrote_out, sampled in (
+        ({}, False, False),
+        ({'round_robin': False}, False, False),
+        ({'defaults': False}, True, False),
+        ({'round_robin': False, 'defaults': {'strokes': False}}, False, False),  # rock's softer hats off the beat
+        ({'round_robin': False, 'defaults': {'drums': False}}, False, False),
+    ):
+        written, exported, given = velocities(left)
+        assert (exported == written, given == written) == (wrote_out, sampled), left
+        assert (given == exported) is (left.get('round_robin') is False), left
     return {'spread': {' '.join(k): round(v, 3) for k, v in spread.items()}}
 
 

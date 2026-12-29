@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.20.0] - unreleased
+## [0.20.0] - 2026-12-29
 
 A new piece's drums play less evenly, and no piece is held up against this skill's own any more. A project written before renders as it did, but for a part on an SFZ instrument that lost sound (the first line under Fixed).
 
@@ -14,11 +14,12 @@ A new piece's drums play less evenly, and no piece is held up against this skill
 
 - **What `review` asks of ballads, up-tempo pop and romantic music** follows music people wrote, where it followed numbers this skill had set itself. It no longer asks there how many close clashes a piece holds (seven to nine in ten of people's pieces hold some); it asks about those held from a downbeat or a half-bar where there are more than in about nine of ten of those pieces, and about a long return note for note by the same measure (in up-tempo pop, not at all). In romantic music it does not ask about block chords. What is not asked is still counted in `score_review.json`. Other styles are asked as before. A plugin's style can use the two new parameters, `clash.per_100_bars` and `literal_returns.over_bars`, and one that switches `vertical` off but gives `clash` a limit of its own has clashes asked about, which were passed over ([style-map-pop.md](skills/music-production/references/style-map-pop.md), [style-map-orchestral.md](skills/music-production/references/style-map-orchestral.md#romantic)).
 - **`studio.py doctor` no longer reads every bank**, which took 13 to 42 s with all 32 on the development computer. It checks the programs and the default bank as before, finds the others and reads their tables, and says so; a render checks each bank it plays, as before. `doctor --banks` reads them all.
-- **`analyze` measures up to eight parts at a time**, as many as the free memory holds: half the time over 19 finished pieces of 2 to 51 parts, with the same measurements. On macOS, where this version does not read how much memory is free, one at a time as before.
+- **`analyze` measures up to eight parts at a time**, as many as the free memory holds: about half the time over 15 finished pieces of 10 to 51 parts, a tenth less over four of 2 to 5, with the same measurements. On macOS, where this version does not read how much memory is free, one at a time as before.
 - The guides give how six guitarists strum, and how long they hold a bossa nova chord, where one had asked for short notes with a number of its own.
 - **An echo's time** is chosen by what the echo is for, in one place ([processing.md](skills/music-production/references/processing.md#an-echos-time)), where five pages had named one value. The fields' defaults stay, so that a project that leaves the time out sounds as it did.
 - The guides give published figures, or none, where they gave this skill's own pieces' (how far a lead stands over the rest, a club master's loudness, what the buses do to a level).
 - The guides say when a slur holds (the first note has to reach the next as played), and give the time from string to string that guitarists were measured at beside the strum's own.
+- **The READMEs are shorter**, in all five languages. Neither they nor `SKILL.md` give hours for a polished piece any more: that figure came from pieces made several at a time. One with ten rounds took 83 minutes, and the READMEs say that the PC was busy when the times were taken.
 - **After the upgrade, once:** every stem is processed again from the takes the cache keeps, to the same samples, which takes seconds a piece. Where the cache was kept, no part is synthesized again but those of engine `sfizz` (the first line under Fixed), so a Surge XT part keeps its take. In a ballad or a romantic piece the first round may name an answered question about a return (`literal_returns`) as moved: it now says how many bars come back, and its answer still holds.
 
 ### Removed

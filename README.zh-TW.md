@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 <table>
 <tr>
 <td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3"><img src="docs/images/twenty-called-nineteen-answered.jpg" alt="《應到二十，實到十九》的鋼琴捲簾的一個瞬間"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3">《應到二十，實到十九》</a></b><br>戰鬥民謠，提琴、撥弦和手鼓的大合奏，4:22<br><sub><a href="examples/twenty-called-nineteen-answered">製作過程</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="《墨未乾時》的鋼琴捲簾的一個瞬間"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">《墨未乾時》</a></b><br>古風無詞歌，二胡主奏，4:20<br><sub><a href="examples/while-the-ink-is-still-wet">製作過程</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="《墨未乾時》的鋼琴捲簾的一個瞬間"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">《墨未乾時》</a></b><br>古風無詞歌，二胡主奏，4:20<br><sub><a href="examples/while-the-ink-is-still-wet">製作過程</a> · <a href="https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.zh-TW.md#試聽">副歌的鋼琴版</a></sub></td>
 <td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3"><img src="docs/images/nettlewing.jpg" alt="《蕁麻之翼》的鋼琴捲簾的一個瞬間"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3">《蕁麻之翼》</a></b><br>演奏會鋼琴與弦樂，配 drum and bass，3:52<br><sub><a href="examples/nettlewing">製作過程</a></sub></td>
 </tr>
 <tr>
@@ -82,6 +82,8 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 想固定用其中一種，說一次就好，例如「以後沒特別說就用快速」。agent 會在它每次都會讀的檔案裡加一行（Claude Code 是 `~/.claude/CLAUDE.md`，Codex 是 `~/.codex/AGENTS.md`），所以每個 agent 要各說一次。某一首另外說了別的，就照那次說的做。
 
 > **在做遊戲嗎？** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) 用可以改的圖層做音效，能匯出到 Godot、Unity、Unreal、Roblox 和網頁。
+
+> **想改成鋼琴獨奏？** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.zh-TW.md) 能把整首歌改編成雙手彈的鋼琴譜，附指法。難度、華麗度、改編自由度和起伏都能分開調，從 1 到 5。目前還在實驗階段。
 
 ## 運作方式
 

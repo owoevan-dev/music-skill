@@ -2174,6 +2174,21 @@ def named_bank_first_use(S):
     with copied.open('ab') as f:
         f.write(b'\0')
     assert rejects(lambda: audio.soundfont_for(audio.load_config(work / 'lazy_banks.json'), t))
+    # one byte of its sound changed, and every take of it in the cache: the render stops all the same
+    shutil.copyfile(base, copied)
+    q['tracks'][0]['soundfont'] = 'alt'
+    save_json(work / 'alt_bank.json', q)
+    render(work / 'alt_bank.json', work / 'render_alt_bank', work / 'lazy_banks.json', cache)
+    with copied.open('r+b') as f:
+        f.seek(copied.stat().st_size // 2)
+        one = f.read(1)[0]
+        f.seek(-1, 1)
+        f.write(bytes([one ^ 1]))
+    try:
+        render(work / 'alt_bank.json', work / 'render_alt_changed', work / 'lazy_banks.json', cache)
+        raise AssertionError('a changed bank was played')
+    except ValueError as e:
+        assert 'hash mismatch' in str(e) and not (work / 'render_alt_changed').exists(), e
     return {
         'wrong_hash_passes_load': True,
         'stops_at_first_use': True,

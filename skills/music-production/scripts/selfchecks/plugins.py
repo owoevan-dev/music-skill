@@ -246,12 +246,40 @@ def _alive(pid):
         return False
 
 
-STAND_IN = """import math, os, struct, sys
+STAND_IN = """import hashlib, json, math, os, re, struct, sys, time
 import numpy as np
 args = dict(zip(sys.argv[1::2], sys.argv[2::2]))
 main, out, mid = args['--sfz'], args['--wav'], args['--midi']
 rate = int(args.get('--samplerate', '48000'))
 kind = os.path.basename(main)
+here = os.path.dirname(os.path.abspath(__file__))
+# the SFZ text with what it includes, wherever on a line sfizz takes an #include, and the last word on how samples are read
+def text_of(path):
+    text = open(path, encoding='utf-8', errors='replace').read()
+    def pulled(m):
+        part = os.path.join(os.path.dirname(main), m[1])
+        if os.path.exists(part):
+            return text_of(part)
+        print('Parse error in "' + kind + '" at line 1: Cannot open file for reading: ' + part)
+        return ''
+    return re.sub(r'#include[ \\t]*"([^"]+)"', pulled, re.sub(r'//.*|/[*](.|\\n)*?[*]/', ' ', text))
+text = text_of(main)
+found = sum(os.path.exists(os.path.join(os.path.dirname(main), m)) for m in re.findall(r'sample=(\\S+)', text))
+whole = ([''] + re.findall(r'hint_ram_based=(\\d)', text))[-1] == '1'
+if '-v' in sys.argv and kind != 'mute.sfz':
+    print(found, 'regions in the SFZ.')
+copied = main.find('.sfizz_copy')
+if copied >= 0 and kind == 'home.sfz':
+    sys.exit('it plays at home only')
+if copied >= 0 and os.path.exists(os.path.join(here, 'watch')):  # what this copy holds, and how many lie there with it
+    top = main[:copied + len('.sfizz_copy')]
+    held = [os.path.join(d, n) for d, _, names in os.walk(top) for n in names]
+    digest = lambda f: hashlib.sha256(open(f, 'rb').read()).hexdigest()
+    row = {os.path.relpath(f, top).replace(os.sep, '/'): digest(f) for f in held}
+    beside = [n for n in os.listdir(os.path.dirname(top)) if n.endswith('.sfizz_copy')]
+    with open(os.path.join(here, 'watched.jsonl'), 'a') as f:
+        f.write(json.dumps({'main': os.path.relpath(main, top).replace(os.sep, '/'), 'files': row, 'copies': len(beside)}) + '\\n')
+    time.sleep(0.5)
 # the synthesis MIDI read as sfizz_render reads it: each note a tone at its key's pitch, from its note-on to its note-off
 # and a 0.3 s release, the take running to the last release's end (sfizz_render plays on while voices sound)
 data = open(mid, 'rb').read()
@@ -293,6 +321,8 @@ def secs(t):
     return s + (t - at) * tempo / 1e6 / div
 release = 0.3
 spans = [(secs(on), secs(off), key, vel) for on, off, key, vel in notes]
+if kind == 'none.sfz' and spans:  # it ends well and has written nothing
+    sys.exit(0)
 n = int(math.ceil((max((e for _, e, _, _ in spans), default=0) + release) * rate))
 y = np.zeros(n)
 for s, e, key, vel in spans:
@@ -302,11 +332,13 @@ for s, e, key, vel in spans:
         continue
     k = np.arange(a, b)
     env = np.minimum(1.0, (k - a) / 480) * np.where(k < cut, 1.0, np.maximum(0.0, 1 - (k - cut) / (release * rate)))
+    if kind == 'race.sfz' and not whole:  # the rest of its sample came too late: the note ends with what was read first
+        env = np.where(k < a + 8192, env, 0.0)
     y[a:b] += 0.15 * (vel / 127) * np.sin(2 * np.pi * 440 * 2 ** ((key - 69) / 12) * (k - a) / rate) * env
-flaky = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flaky_failed_once')
+flaky = os.path.join(here, 'flaky_failed_once')
 if kind == 'short.sfz':
     y = y[:len(y) // 2]
-if kind == 'empty.sfz' or (kind == 'flaky.sfz' and not os.path.exists(flaky)):
+if kind == 'empty.sfz' or (kind == 'flaky.sfz' and spans and not os.path.exists(flaky)):
     if kind == 'flaky.sfz':
         open(flaky, 'w').close()
     y = y[:0]
@@ -330,9 +362,11 @@ print('stand-in sfizz_render wrote', len(spans), 'notes')
 
 def make_stand_in(folder):
     """A stand-in for sfizz_render (its options as the engine passes them): it reads the synthesis MIDI and plays each note as
-    a tone at its key (so two scores give two takes), with the faults its main file's name asks for (mono, nan, pcm16, loud, empty,
-    short, silent, and flaky: empty on its first run only); on Windows a .cmd that runs this Python on it, elsewhere an
-    executable script."""
+    a tone at its key (so two scores give two takes), and says with -v how many regions it finds, with the faults its main
+    file's name asks for (mono, nan, pcm16, loud, empty, short, silent, flaky: empty on its first notes only, race: each
+    note cut short where its samples are not read whole, mute: no count, home: not from a copy, none: no take of notes);
+    with a file `watch` beside it, it notes what each copy it plays from holds (watched.jsonl).  On Windows a .cmd that runs this Python on it,
+    elsewhere an executable script."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / 'stand_in_sfizz.py'
@@ -5486,7 +5520,27 @@ def sfizz_engine_with_a_stand_in(S):
     r = subprocess.run(
         again + ['--replace', '--output', str(work / 'cfg_sfizz_replaced.json')], capture_output=True, text=True
     )
-    assert r.returncode == 0, r.stderr
+    assert r.returncode == 0 and 'Nothing plays it yet' not in r.stdout, r.stdout + r.stderr
+    # an instrument registered where no player is configured: the command says so and doctor too, which still passes
+    # (both had passed without a word, and the part was refused only once it was written)
+    save_json(work / 'cfg_no_player.json', {k: v for k, v in cfg.items() if k not in ('sfizz', 'sfz_instruments')})
+    bare = [str(work / 'cfg_no_player.json') if x == str(cfg_path) else x for x in again]
+    r = subprocess.run(bare + ['--output', str(work / 'cfg_unplayed.json')], capture_output=True, text=True)
+    assert r.returncode == 0 and f'Nothing plays it yet: {sfizz.NO_PLAYER}.' in r.stdout, r.stdout + r.stderr
+    save_json(work / 'cfg_other_player.json', {**cfg, 'sfizz': {**cfg['sfizz'], 'sha256': '0' * 64}})
+    save_json(work / 'cfg_unnamed_player.json', {**cfg, 'sfizz': {**cfg['sfizz'], 'version': '', 'license': ''}})
+    good = 'its binary matches its configured SHA-256 | SFZ instruments registered: 3'
+    other = f'sfizz_render at {prog} changed since it was configured: add-tool sfizz again to take it as it is'
+    for path, line in (
+        (cfg_path, f'sfizz | stand-in | MIT | {good}'),
+        (work / 'cfg_unnamed_player.json', f'sfizz | {good}'),
+        (work / 'cfg_unplayed.json', f'sfizz | cannot play: {sfizz.NO_PLAYER} | SFZ instruments registered: 1'),
+        (work / 'cfg_other_player.json', f'sfizz | cannot play: {other} | SFZ instruments registered: 3'),
+        (work / 'cfg_no_player.json', None),
+    ):
+        r = subprocess.run(studio + ['doctor', '--config', str(path)], capture_output=True, text=True)
+        said = [x for x in r.stdout.splitlines() if x.startswith('sfizz')]
+        assert r.returncode == 0 and said == ([line] if line else []), (said, r.stderr)
     replaced = json.loads((work / 'cfg_sfizz_replaced.json').read_text(encoding='utf-8'))['sfz_instruments']
     assert replaced['tone']['digest'] != entry['digest'] and replaced['nan'] == json.loads(
         json.dumps(cfg['sfz_instruments']['nan'])
@@ -5626,6 +5680,258 @@ def sfizz_engine_with_a_stand_in(S):
         'outside_notes': expected,
         'failed_take_run_again': True,
     }
+
+
+def sfz_samples_read_whole(S):
+    """An sfizz part is played from a copy of its instrument that has the program read every sample before the first note,
+    so that no note ends where a sample came too late: the copy byte for byte but for the main file's last line, one on
+    the disk at a time, gone after the take and after a failed one, the instrument's folder as it was.  Where that
+    cannot be, the part plays from the instrument's own files, which is said each time; a take whose copy failed is not
+    kept.  Whether the samples are read whole is in the take's key and follows the machine's memory, not the mix."""
+    import types
+    from musiclib import files, sfizz, summary, render as renderer
+    from musiclib.clean import clean
+    from musiclib.audio import absolute_paths, audio_hash, load_config
+    from musiclib.model import file_hash
+
+    if not S.get('config'):
+        raise AssertionError('needs a configuration')
+    folder = S['work'] / 'sfz_whole'
+    prog = make_stand_in(folder / 'program')
+    again = '<region> sample=../Samples/tone.wav key=40\n'
+
+    def library(name, file='race.sfz', head='', extra=''):
+        root = make_sfz_library(folder / name, name=file, extra=extra)
+        text = root / 'Programs' / file
+        text.write_bytes(head.encode() + text.read_bytes())
+        (root / 'Programs' / 'low.inc').write_text(again, encoding='utf-8')
+        return root
+
+    def registered(root, main='Programs/race.sfz'):
+        return sfizz.register(root, main, 'CC0-1.0', 'selfcheck')
+
+    # `#include` after a header, two on a line with no space before a name, and what stands after one
+    inline = registered(
+        library('inline', extra='<group> #include"low.inc" #include "low.inc" ' + again.replace('40', '36'))
+    )
+    assert set(inline['texts']) == {'Programs/race.sfz', 'Programs/group.inc', 'Programs/low.inc'}, inline['texts']
+    assert inline['key_ranges'] == [[36, 36], [40, 40], [48, 72]], inline['key_ranges']
+    two = library('two', extra=again.replace('tone', 'second'))
+    shutil.copyfile(two / 'Samples' / 'tone.wav', two / 'Samples' / 'second.wav')
+    two = registered(two)
+    marked = library('marked', head='\ufeff// <control> default_path=../Old/\n')
+    entries = {
+        'plain': registered(
+            library('plain', 'main.sfz'), 'Programs/main.sfz'
+        ),  # played without the fault, however read
+        'race': registered(library('race')),
+        'marked': registered(marked, 'Programs/./race.sfz'),
+        'inline': inline,
+        # as 0.19 registered it: without the file its reader passed over
+        'before': {**inline, 'texts': {k: v for k, v in inline['texts'].items() if not k.endswith('low.inc')}},
+        'bare': {**inline, 'texts': {k: v for k, v in inline['texts'].items() if not k.endswith('group.inc')}},
+        'two': {**two, 'samples': {k: v for k, v in two['samples'].items() if not k.endswith('second.wav')}},
+        'asks': registered(library('asks', extra='<control> hint_ram_based=1\n')),
+        'hidden': registered(library('hidden', head='\ufeff<control> hint_ram_based=1\n')),
+        'older': registered(library('older')),
+        **{k: registered(library(k, f'{k}.sfz'), f'Programs/{k}.sfz') for k in ('mute', 'home', 'nan', 'none')},
+    }
+    cfg = absolute_paths(
+        json.loads(Path(S['config']).read_text(encoding='utf-8')), Path(S['config']).resolve().parent, S['config']
+    )
+    cfg['sfizz'] = {
+        'path': str(prog),
+        'sha256': file_hash(prog),
+        'version': 'stand-in',
+        'license': 'MIT',
+        'source': 'x',
+    }
+    cfg['sfz_instruments'] = entries
+    save_json(folder / 'cfg.json', cfg)
+    # as if an earlier version had registered it, whose reader passed over what this one refuses
+    with open(folder / 'older' / 'Programs' / 'race.sfz', 'a', encoding='utf-8') as f:
+        f.write('<group> #include "gone.inc"\n')
+    S['rejects'](lambda: registered(folder / 'older'))
+    p = example()
+    lead = next(t for t in p['tracks'] if t['id'] == 'lead')
+    for k in ('program', 'bank'):
+        lead.pop(k, None)
+    lead.update(engine='sfizz')
+    count = iter(range(99))
+
+    def play(*names, memory=None, mix=None, again=None):
+        q, out = copy.deepcopy(p), folder / (again or f'r{next(count)}')
+        q['tracks'] = [
+            {**copy.deepcopy(lead), 'id': f'lead_{i}', 'sfizz': {'instrument': name}} for i, name in enumerate(names)
+        ]
+        for t in q['tracks']:
+            t['mix'].update(mix or {})
+        save_json(folder / f'{out.name}.json', q)
+        had = renderer.total_memory
+        renderer.total_memory = (lambda: memory) if memory else had
+        try:
+            renderer.render(
+                folder / f'{out.name}.json',
+                out,
+                folder / 'cfg.json',
+                folder / 'cache',
+                resume=again is not None,
+                draft=True,
+                quiet=('summary',),
+            )
+        finally:
+            renderer.total_memory = had
+        assert not list((out / 'logs').glob('*.sfizz_copy')), 'a copy was left'
+        report = json.loads((out / 'report.json').read_text(encoding='utf-8'))
+        rows = json.loads((out / 'stem_receipts.json').read_text(encoding='utf-8'))
+        said = {r['track']: r['sfz_streamed'] for r in rows if 'sfz_streamed' in r}
+        assert report.get('sfz_streamed', {}) == said and ('still reading' in summary.render(report, out)) == bool(said)
+        return rows if len(names) > 1 else rows[0]
+
+    loaded, clock, usage = load_config(folder / 'cfg.json'), Clock(p), shutil.disk_usage
+    frames = round((clock.end + clock.tail) * 48000)
+
+    def alone(name, whole=True, free=None):  # the take by itself: its samples, and why they were read as they played
+        t = {**copy.deepcopy(lead), 'sfizz': {'instrument': name}}
+        out, place = folder / name / 'entry' / 'raw.wav', folder / name / 'x.sfizz_copy'
+        out.parent.mkdir(exist_ok=True)
+        shutil.disk_usage = usage if free is None else lambda _: types.SimpleNamespace(free=free)
+        try:
+            why = sfizz.render({**p, 'tracks': [t]}, t, out, out.parent, loaded, frames, whole, place)
+            return audio_hash(out), why
+        finally:
+            shutil.disk_usage = usage
+            assert not place.exists(), 'a copy was left'
+
+    stands = {f: f.read_bytes() for name in entries for f in (folder / name).rglob('*') if f.is_file()}
+    right, cut = alone('plain')[0], alone('race', whole=False)[0]
+    raced = play('race')
+    assert right != cut and raced['raw_sha256'] == right, 'the ends of notes are missing, as where samples come late'
+    assert 'sfz_streamed' not in raced
+    # so little memory that the part would take over half of it: read as they play, said from the cache too, where a mix
+    # with another filter finds the take; not said where the instrument asks to have them read whole
+    for hit in (False, True):
+        little = play('race', memory=1_000_000_000, mix={'highpass': 200} if hit else None)
+        assert little['cache_hit'] == hit and 'GB of memory' in little['sfz_streamed'], little
+        assert little['raw_sha256'] == cut and little['cache_key'] != raced['cache_key'], little
+    # not sure whether it asks (a byte order mark, under which sfizz passes over the word; a text this reader refuses):
+    # its samples are counted, the part is named, and it plays
+    held = 2 * entries['asks']['samples']['Samples/tone.wav']['size']
+    for name, sure in (('asks', True), ('hidden', False), ('older', False)):
+        how = sfizz.reading(entries[name], 48000 * 30, 1_000_000_000)
+        assert how == {**how, 'whole': False, 'bytes': held} and (how['why'] is None) == sure, (name, how)
+    # a registration that lacks a file its text brings in: the program finds fewer regions in the copy
+    for _ in range(2):
+        before = play('before')
+        assert not before['cache_hit'] and 'register it again' in before['sfz_streamed'], before
+        assert '4 regions' in before['sfz_streamed'] and str(folder) not in before['sfz_streamed'], before
+
+    # a render stopped as it copied: the journal has a file's new name, not yet that it was made, and the render's own it
+    # is all the same, for --resume and for clean; a file of the user's there is kept, as anywhere in the folder
+    def stopped(name, *made):
+        half = folder / name / 'logs' / f'lead_0{sfizz.COPY}' / 'Samples' / '.tone.wav.0123456789ab.part'
+        half.parent.mkdir(parents=True)
+        with files.journaled(folder / name) as journal:
+            for row in ({'t': files.relative(folder / name, half)}, *made):
+                journal.append(row)
+        half.write_bytes(b'')
+        return half
+
+    (stopped('r0').parent / 'mine.txt').write_text('mine', encoding='utf-8')
+    S['rejects'](lambda: play('race', again='r0'))
+    (folder / 'r0' / 'logs' / f'lead_0{sfizz.COPY}' / 'Samples' / 'mine.txt').unlink()
+    assert play('race', again='r0')['raw_sha256'] == right
+    # nor is a file the render's for its name alone where the journal says which file was made under it
+    half = f'logs/lead_0{sfizz.COPY}/Samples/.tone.wav.0123456789ab.part'
+    another = stopped('r0', {'c': half, 'i': 1})
+    S['rejects'](lambda: play('race', again='r0'))
+    another.unlink()
+    another.parent.rmdir()
+    another.parent.parent.rmdir()
+    assert play('race', again='r0')['raw_sha256'] == right
+    stopped('r0')
+    clean(folder, [folder / 'r1'], remove=True)
+    assert not (folder / 'r0').exists() and (folder / 'r1').exists(), 'clean left the copy'
+    # what each copy holds, and that two parts have none at once
+    (folder / 'program' / 'watch').touch()
+    copying, loose = shutil.copyfileobj, []
+
+    def unshown():
+        """What lies in a folder with a journal that the journal does not show to be the render's own."""
+        those = set()
+        for journal in folder.rglob(files.JOURNAL):
+            home, found = journal.parent, files.proofs(journal.parent)
+            for f in files.tree(home):
+                record = f.name in (files.JOURNAL, files.RECORD) or files.is_lock_file(f)
+                half = sfizz.half_copied(files.relative(home, f), found)
+                if not record and not half and not files.proven(home, f, found):
+                    those.add(files.relative(folder, f))
+        return those
+
+    def watched(*args):
+        """As a file of a copy is written: a render stopped now would leave what no journal shows, for --resume to refuse
+        and clean to keep.  What is found is looked for again: the render's other part is at work meanwhile, and a file
+        of its own that came after the journal was read is in the journal by the next look."""
+        those, looks = unshown(), 0
+        while those and looks < 100:
+            time.sleep(0.05)
+            those, looks = those & unshown(), looks + 1
+        loose.extend(those)
+        return copying(*args)
+
+    shutil.copyfileobj = watched
+    try:
+        both = play('marked', 'inline')
+        (folder / 'program' / 'watch').unlink()
+        # where the cache's entry cannot be locked, the take is made in the render's own folder
+        locked, renderer.entry_lock = renderer.entry_lock, lambda *a, **k: contextlib.nullcontext(False)
+        try:
+            assert play('race')['raw_sha256'] == right
+        finally:
+            renderer.entry_lock = locked
+    finally:
+        shutil.copyfileobj = copying
+    assert not loose, f'files no journal shows to be the own of a render that copies: {sorted(set(loose))}'
+    assert not list(folder.rglob('*sfizz_take*'))  # and what the program wrote goes once it is read
+    assert {r['raw_sha256'] for r in both} == {right} and not any('sfz_streamed' in r for r in both), both
+    seen = [json.loads(x) for x in (folder / 'program' / 'watched.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert len(seen) == 2 and all(x['copies'] == 1 and x['main'] == 'Programs/race.sfz' for x in seen), seen
+    for name in ('marked', 'inline'):
+        want = {
+            rel: hashlib.sha256((folder / name / rel).read_bytes() + (sfizz.WHOLE if rel.endswith('race.sfz') else b''))
+            for rel in (*entries[name]['texts'], *entries[name]['samples'])
+        }
+        assert {k: h.hexdigest() for k, h in want.items()} in [x['files'] for x in seen], (name, seen)
+    # where it cannot be: no room, a program that counts no regions, one that does not play the copy; and a take refused
+    full = alone('race', free=1000)
+    assert full[0] == cut and 'GB free' in full[1], full
+    assert 'how many regions' in alone('mute')[1] and 'did not play a copy' in alone('home')[1]
+    # a file of opcodes missing: as many regions, but the program names the file; a sample: a region fewer, without a word
+    (folder / 'bare').mkdir()
+    for name, count in (('bare', '4 of its 4'), ('two', '1 of its 2')):
+        lacks = alone(name)
+        assert lacks[0] == cut and f'holds {count} regions' in lacks[1], (name, lacks)
+    # what the samples hold in memory is counted by their kind, against half of the machine's
+    kinds = {}
+    for kind in ('wav', 'aiff', 'flac', 'ogg'):
+        big = {**entries['race'], 'samples': {f'Samples/tone.{kind}': {'size': 2_000_000_000}}}
+        kinds[kind] = [sfizz.reading(big, frames, n * 1_000_000_000)['whole'] for n in (8, 10, 24, 26, 100, 102)]
+    assert kinds == {
+        'wav': [False] + [True] * 5,
+        'aiff': [False] + [True] * 5,
+        'flac': [False] * 3 + [True] * 3,
+        'ogg': [False] * 5 + [True],
+    }, kinds
+    S['rejects_with'](ValueError, lambda: alone('nan'))
+    # a program that wrote nothing: the take of the count before it, of no notes, is not the part's
+    try:
+        alone('none')
+    except ValueError as e:
+        assert 'wrote no take' in str(e), e
+    else:
+        raise AssertionError('a take that no program wrote was kept')
+    assert all(f.read_bytes() == b for f, b in stands.items()), "the instrument's folder was written to"
+    return {'copies_seen': len(seen), 'said': little['sfz_streamed']}
 
 
 def vst3_check_reads_pitch_and_bend_range(S):
@@ -10292,5 +10598,6 @@ CONFIG_CHECKS = {
     'plugin_review_given_the_played_performance': review_given_the_played_performance,
     'vst3_host_compensates_reported_latency': vst3_host_compensates_reported_latency,
     'sfizz_engine_with_a_stand_in': sfizz_engine_with_a_stand_in,
+    'sfz_samples_read_whole_from_a_copy': sfz_samples_read_whole,
     'render_folder_contract_says_what_it_wrote': contract_says_what_it_wrote,
 }

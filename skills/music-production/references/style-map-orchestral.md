@@ -78,6 +78,10 @@ dynamics; music that tells or depicts. `orchestral/romantic`
 - **In this skill**: [orchestration.md](orchestration.md) (the orchestra's sections, the hall, dynamic layers and
   legato), all orchestral banks; the bus chain with `"dynamics": "wide"`. The banks' winds are listed in
   [soundbanks.md](soundbanks.md); none holds an English horn or a contrabassoon.
+- **What `review` asks** follows music of the period, counted for 0.20: 100 piano works, 9 songs and 28 movements of
+  string quartets. A minor second or a minor ninth between two sounding notes is in 70-93% of each kind, and in 44% of the
+  piano works a hand plays its chords as blocks, so neither is asked about. Such a clash that begins on a downbeat or a
+  half-bar and lasts a beat or more is, past 4 in 100 bars, and a return note for note of more than 19 bars in a row.
 - **Variants**: the character piece for piano; the program symphony and symphonic poem.
 - **Neighbours**: Classical era (above); Impressionist: modes and parallel chords instead of functional chromaticism;
   Cinematic orchestral: the same language put to picture.

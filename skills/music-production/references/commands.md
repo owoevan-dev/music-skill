@@ -21,7 +21,7 @@ python <skill>/scripts/studio.py clean    <project> --keep <project>/final --kee
 python <skill>/scripts/studio.py clean    <project> --keep <project>/final --keep <project>/<last round> --remove   # once that list is right
 python <skill>/scripts/studio.py validate <project>/song.json
 python <skill>/scripts/studio.py review   <project>/song.json --output <project>/review_a --config <config.json>
-python <skill>/scripts/studio.py analyze  <project>/r2 --span chorus:17-24 --reference synthwave --output <project>/r2/synthwave.json
+python <skill>/scripts/studio.py analyze  <project>/r2 --span chorus:17-24 --reference <recording>.wav --config <config.json> --output <project>/r2/against_recording.json
 python <skill>/scripts/studio.py compare  <project>/r2 <project>/final --clip <project>/r2_final.mp3 --config <config.json>
 python <skill>/scripts/studio.py profile  <project>/song.json --output <project>/profile_r2.json --config <config.json>   # --config where the project names a plugin
 python <skill>/scripts/studio.py sounds   --role pad --character warm,slow --seed <piece seed>   # one line a patch; --without "decays,level swings": leave those out (quoted: a word holds a space); --centroid 600-900 --attack 0.1-0.3: by measured range; --id <id>: one patch's controls and figures (with --json, every figure); --config <config.json>: an enabled plugin's own patches searched with the catalog's, and --source <plugin> that plugin's alone (0.18)
@@ -62,7 +62,7 @@ Plugins (0.14, [plugins.md](plugins.md)): `plugin add`, `list`, `enable`, `disab
 
 ## What each is for
 
-`round` is the way to revise: one call per round, with one report. It validates the project, reviews the score with the configuration (so notes far from their samples are found), renders a draft (the same audio as a full render from the same cache; `mix.chain` is `"bus"` for a finished mix), analyzes it (`--reference` where a genre reference fits, `--span` for a passage) and compares it with the previous round, printing each step's summary.
+`round` is the way to revise: one call per round, with one report. It validates the project, reviews the score with the configuration (so notes far from their samples are found), renders a draft (the same audio as a full render from the same cache; `mix.chain` is `"bus"` for a finished mix), analyzes it (`--reference` for a recording to hold it against, `--span` for a passage) and compares it with the previous round, printing each step's summary.
 
 The other commands do what a round does not:
 
@@ -124,7 +124,7 @@ A render never writes over a folder. For a new final after a change, render to a
 
 - A render writes `master.wav` (24-bit), `master.flac` (not in a draft), `preview.mp3`, `composition.mid` (performed), `score.mid` (notation timing), one MIDI per part in `midi/` (but for a part that plays audio files, which is in none of these), processed stems in `stems/` (each part before its bus and without the shared reverbs) and `report.json`.
 - With `mix.chain` `"bus"`, `returns/` holds the buses that have parts and the reverb and delay returns in use, which add up to `premix.wav`, the mix before mastering, but for its first 5 ms, where the premix fades in from silence (not in a loop that begins at its first beat; the render's check reads from 10 ms on).
-- A project with `loop` also gets `loop.wav`, `loop.ogg` (where the FFmpeg has the libvorbis encoder) and `loop.json`: the loop with the tail folded back from its start, the loop points and a cue point per section written into the files. With `loop.layers`, every layer also comes as its own loop in `layers/`; a draft leaves out the Ogg copies and the layers, and the check that the MP3 decodes to the master's loudness.
+- A project with `loop` also gets `loop.wav`, `loop.ogg` (where the FFmpeg has the libvorbis encoder) and `loop.json`: the loop with the tail folded back from its start, the loop points written into both files and a cue point per section into the WAV. With `loop.layers`, every layer also comes as its own loop in `layers/`; a draft leaves out the Ogg copies and the layers, and the check that the MP3 decodes to the master's loudness.
 - Beside them the render keeps records of its own:
   - `project.json` (the project it rendered; the audio files a `clips` part names stay beside the piece's own project file),
   - `effective.json` (a version-2 render's performance),

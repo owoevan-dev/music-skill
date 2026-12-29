@@ -32,8 +32,8 @@ stay small.  Sizes and weights below are this module's starting values:
 - strummed guitar chords (opt-in `strum`, ms per string): the pick reaches the strings in order, low to high on a
   downstroke and high to low on an upstroke, and the hand alternates on the `strum_grid` steps, down on the even
   steps and up on the odd ones (with the default 0.5, down on the beat and up on the "and"), the usual rhythm-guitar
-  motion; a chord off the grid is a downstroke.  Upstrokes are a little faster and lighter.  No measurement of
-  string-to-string timing was read, so the step sizes are choices;
+  motion; a chord off the grid is a downstroke.  Upstrokes are a little faster and lighter.  The step sizes are
+  choices, beside five players' 5 to 12.5 ms from string to string (Freire et al. 2018);
 - a two-bar periodic accent pattern on hi-hat/ride (Raesaenen et al. 2015, above);
 - a bow-like expression arc (CC11) inside held chords of sustained parts.
 

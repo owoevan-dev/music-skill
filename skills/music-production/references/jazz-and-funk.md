@@ -120,7 +120,7 @@ A relaxed kind of samba born in late-1950s Rio de Janeiro, bossa nova is played 
   - The thumb keeps the bass regular: the root on beats 1 and 3, or the root and then the fifth. `blocks.accompaniment` with `figure='batida'` writes the chords' beat ([building-blocks.md](building-blocks.md)).
   - The fingers pluck the chord, three or four notes, syncopated against it. Wikipedia gives the basic one-bar pattern in 2/4: the thumb on 1 and 2, the chord on both eighths of beat 1 and the second sixteenth of beat 2. Written in 4/4 at 120–140, that is chords on beats 1 and 2 and the "and" of 3, the bass on 1 and 3.
   - Vary it in two-bar patterns that push a chord ahead of the bar line by an eighth; let the pushed chord ring over the bar line rather than striking it again on 1.
-  - Keep the notes short (`gate` 0.5–0.7) and the velocities soft, 50–75.
+  - Choose how long the chords ring, and keep the velocities soft, 50–75. Six guitarists' bossa nova parts held a chord for 0.54 to 0.97 of the time to the next one, three of them for a little over half of it (GuitarSet, Xi et al. 2018; our measurement). The block writes eighths: lengthen them for the longer hand.
 - **Harmony.** Major sevenths, minor sevenths and ninths, 6/9 chords, dominants with flat nines, sharp elevenths and thirteenths, half-diminished ii–V into minor, and chromatic lines through the inner voices or the bass. Bossa nova's "ambiguous" chords are often credited to jazz, but samba guitarists used similar structures before it (Wikipedia, Bossa nova).
   - Check each voicing against the tune: a semitone or minor ninth between them (a flat thirteenth in the tune over a voiced fifth, a natural ninth over a voiced flat nine, a natural note over its flattened form) sounds wrong, not rich. Leave the clashing note out of the chord or change the melody note.
   - On the guitar, keep the thumb's bass on or above E2: a D or E-flat root goes up an octave (D3 on the A string).
@@ -148,7 +148,7 @@ A relaxed kind of samba born in late-1950s Rio de Janeiro, bossa nova is played 
 | Solo sounds like scales | constant eighths, no rests, no target notes | phrase lengths, rests, chord tones on strong beats, a motif in sequence |
 | Funk feels busy | every part plays every sixteenth | rests, shorter notes, one part at a time on each sixteenth |
 | The blues sounds like a scale exercise | blue notes as plain semitones; no answers between phrases | bends and curls on the third and seventh; a fill in each line's last bar |
-| Bossa nova sounds stiff | the chord on every beat; loud, long guitar notes | the syncopated pattern above, short notes, soft velocities |
+| Bossa nova sounds stiff | the chord on every beat; loud guitar notes | the syncopated pattern above, soft velocities |
 
 ## Sources
 

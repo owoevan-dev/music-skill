@@ -172,6 +172,15 @@ Which tool for which effect:
 | sibilant or harsh highs | an `eq` cut first; Airwindows `DeBess` | a narrow cut where one band rings; a de-esser where it comes and goes |
 | a sound designed anew | `surge_fx` `nimbus` (granular), `frequency_shifter`, `ring_modulator`, `resonator`, `combulator`; Airwindows' Ambience and Noise groups | they change what the part is: hear them on the part (`studio.py audition`) |
 
+### An echo's time
+
+Choose it by what the echo is for; no source read here gives a time for a genre.
+
+- **Behind a voice or a lead**, filling the gaps between its phrases: a quarter note (`beats: 1`), quiet, with as much `feedback` as fills the gap (Smith 2012); a dotted eighth serves as well, and an eighth where the music is fast or busy (Producer Hive).
+- **Against played eighths**, as part of the rhythm (guitars, arpeggios, plucks): a dotted eighth (`beats: 0.75`), whose echoes fall between the notes and make running sixteenths (Smith 2012; Producer Hive). Walden (2025) sets a quarter-note echo beside it.
+- **A slapback**, which thickens a sound more than it repeats it: one echo (`feedback: 0`) after 60 to 180 ms (Smith 2012; 70 to 150 at Producer Hive), whatever the tempo. At a steady tempo `beats` is ms × BPM ÷ 60000, and it goes no lower than 0.0625.
+- **Where the sixteenths swing**: an eighth, a quarter or a half note, which land on the groove's own places, where a sixteenth or a dotted eighth falls beside them (Producer Hive).
+
 ## Surge XT's effects (`mix.surge_fx`)
 
 A chain of one to four effects from Surge XT Effects, applied in the order listed:

@@ -650,6 +650,269 @@ def drums_by_default(S):
     return {'backbeat_ms': round(4 * depth, 3), 'hat_steps': round(10 * depth)}
 
 
+def strokes_play_unevenly(S):
+    """In a piece that asks for it by name (`performance.on`: "strokes") each stroke of a sampled kit's closed hi-hat and
+    ride strays from its written loudness by about 17 %, and nothing else of the piece changes; a stroke added, or a
+    passage cut, leaves the others as they were; keys are read as they sound, and of two strokes that sound as one the
+    louder keeps its place, with its end; a machine's kit, an unknown one, electronic music and a part that switches it off
+    stay as written, each with its reason; a section's feel, on the grid or free, changes none of it; `start` writes the
+    field, and anything in it but its names, once each and under version 2, is refused; and a drum part set as the guide
+    says to set it plays at the velocities written, which no switch of them does alone."""
+    import re
+    import statistics
+    import tempfile
+    from hashlib import sha256
+    from excerpt import extract_played
+    from musiclib import audio, drumfeel, kits, midi, perform, rawtake, starter, variation
+    from musiclib.builder import Song
+
+    default, rusty = {'sha256': kits.MS_BASIC}, {'sha256': kits.RUSTY}  # (no bank is opened: play, below)
+    even = {42: 84, 51: 76, 53: 76}  # the hand that keeps the time, each key at one velocity
+
+    def piece(on=True, font=default, part=None, title='Sixteen bars', more=(), **project):
+        """Sixteen bars of a beat in no style: 128 closed hi-hats, 64 rides, 32 kicks, and the rest of a kit; a bass."""
+        s = Song(
+            title, bars=16, tempo=120, tail_seconds=2, performance={'version': 2, **({'on': ['strokes']} if on else {})}
+        )
+        s.section('a', 8).section('b', 8)
+        kit = s.part(
+            'kit',
+            'drums',
+            **{'engine': 'soundfont', 'bank': 0 if font is rusty else 128, 'program': 0, 'drums': True, **(part or {})},
+        )
+        bass = s.part('bass', 'bass', engine='soundfont', program=33)
+        bell = 51 if kit.track['engine'] == 'drum_synth' else 53  # (the drum machine has no bell)
+        for bar in range(1, 17):
+            for k in range(8):
+                kit.note(bar, 1 + k / 2, 42, 0.25, even[42])
+            for beat in (1, 2, 3, 4):
+                kit.note(bar, beat, bell if beat == 4 else 51, 0.5, even[51])
+            for beat, key, velocity in (
+                (1, 36, 100),
+                (3, 36, 100),
+                (2, 38, 96),
+                (4, 38, 96),
+                (4.5, 46, 80),
+                (1, 49, 90),
+                (3.5, 45, 88),
+            ):
+                kit.note(bar, beat, key, 0.25, velocity, timing_ms=3)
+            bass.note(bar, 1, 40, 2, 90)
+        for bar, beat, key, length, velocity, extra in more:
+            kit.note(bar, beat, key, length, velocity, **extra)
+        s.project.update(project)
+        validate(s.project)
+        return s.project
+
+    def play(p, font=default, make=perform.effective, **kw):
+        named, perform.preset_name = perform.preset_name, lambda track, fonts: 'Standard'
+        try:
+            return make(p, fonts={'kit': font}, **kw)
+        finally:
+            perform.preset_name = named
+
+    def struck(q):
+        """{note id: (written key, velocity)} of the kit, as the copy plays it."""
+        t = q['tracks'][0]
+        return {n['id']: (n['pitch'], t['performance']['notes'][n['id']]['velocity']) for n in t['notes']}
+
+    spread = {}
+    for name, font in (('default', default), ('rusty', rusty)):
+        (q, record), (plain, _) = play(piece(font=font), font), play(piece(on=False, font=font), font)
+        assert record['applied']['kit'] == ['strokes (192 drawn)'] and 'kit' not in record['skipped'], record
+        for hand, keys in (('hat', (42,)), ('ride', (51, 53))):
+            of = lambda copy: [v for key, v in struck(copy).values() if key in keys]
+            spread[name, hand] = statistics.pstdev(of(q)) / statistics.fmean(of(q))
+            assert statistics.pstdev(of(plain)) == 0 and 0.13 < spread[name, hand] < 0.21, spread
+        back = copy.deepcopy(
+            q
+        )  # the drawn velocities put back, and the field out: the copy without it, value for value
+        for n in back['tracks'][0]['notes']:
+            if n['pitch'] in even:
+                back['tracks'][0]['performance']['notes'][n['id']]['velocity'] = even[n['pitch']]
+        del back['performance']['on']
+        assert back == plain
+        # no other part's take is made anew for it: what a take's key holds of the performance is that part's
+        assert perform.identity(record, 'bass') == perform.identity(play(piece(on=False, font=font), font)[1], 'bass')
+    whole = struck(play(piece())[0])
+    assert whole == struck(play(piece())[0])
+
+    # the rule in full, written out anew: what a piece of 0.20 plays, every later version is to play
+    def ruled(q, at, key, velocity):
+        drawn = sha256(f'{perform.seed(q)}:stroke:{round(at * 1_000_000)}:{key}'.encode()).digest()[:8]
+        z = statistics.NormalDist().inv_cdf((int.from_bytes(drawn, 'big') + 0.5) / 2**64)
+        return min(127, max(1, round(velocity * (1 + 0.17 * max(-2.5, min(2.5, z))))))
+
+    second = [(bar, beat + 0.25, 59, 0.25, 70, {}) for bar in range(1, 17) for beat in (1, 2, 3, 4)]  # the other ride
+    q = play(piece(title='Two rides', more=second))[0]
+    plays, wrote = struck(q), {**even, 59: 70}
+    for n in q['tracks'][0]['notes']:
+        if n['pitch'] in wrote:
+            assert plays[n['id']][1] == ruled(q, n['on'], n['pitch'], wrote[n['pitch']]), (n, plays[n['id']])
+    # a stroke added, and a passage cut, keep every other stroke's
+    more = struck(play(piece(more=[(3, 2.25, 42, 0.25, 84, {}), (3, 2.75, 51, 0.25, 76, {})]))[0])
+    assert len(more) == len(whole) + 2 and all(more[i] == v for i, v in whole.items())
+    cut = play(piece(), make=extract_played, first_bar=5, bars=3)
+    assert len(struck(cut)) == 3 * 19 and all(whole[i] == v for i, v in struck(cut).items())
+    # a kit tried on a saved passage draws what the piece draws, by the passage's place in it
+    again = copy.deepcopy(cut)
+    again['tracks'][0] = copy.deepcopy(cut['performance']['prepared']['authored']['tracks'][0])
+    assert struck(again) != struck(cut)
+    said = {'version': 2, 'depth': 1.0, 'off': [], 'applied': {}, 'skipped': {}}
+    play(again, make=lambda p, fonts: perform.part_defaults(p, p['tracks'][0], fonts, said))
+    assert struck(again) == struck(cut) and said['applied']['kit'] == ['strokes (36 drawn)'], said
+
+    # by the key that sounds: 44 sent to the closed hi-hat is one, and a closed hi-hat sent to the snare is none
+    sent = struck(
+        play(piece(part={'key_map': {'44': 42}}, more=[(5, 1.25, 44, 0.25, 84, {}), (5, 1.75, 44, 0.25, 84, {})]))[0]
+    )
+    assert len({v for key, v in sent.values() if key == 44} | {84}) > 1, sent
+    q, record = play(piece(part={'key_map': {'42': 38}}))
+    assert {v for key, v in struck(q).values() if key == 42} == {84} and record['applied']['kit'] == [
+        'strokes (64 drawn)'
+    ]
+
+    # two strokes that sound as one: which one plays, and how long, is as without the field.  Both at once, where the draw
+    # would take both to 127 and the first written would win; and a late pickup beside the next downbeat
+    def one_key(on, title, timed):
+        extra = (
+            [(8, 4.9375, 44, 0.03125, 90, {'timing_ms': 31.25, 'id': 'other'})]
+            if timed
+            else [(9, 1, 44, 0.125, 110, {'id': 'other'})]
+        )
+        s = Song(
+            title,
+            bars=16,
+            tempo=120,
+            tail_seconds=2,
+            performance={'version': 2, 'off': ['tempo'], **({'on': ['strokes']} if on else {})},
+        )
+        s.section('a', 8).section('b', 8)
+        kit = s.part('kit', 'drums', engine='soundfont', bank=128, program=0, drums=True, key_map={'44': 42})
+        for bar, beat, key, length, velocity, more_fields in extra:
+            kit.note(bar, beat, key, length, velocity, **more_fields)
+        kit.note(9, 1, 42, 0.5, 95 if timed else 120, id='down')
+        kit.note(9, 2, 42, 0.5, 95, id='next')
+        validate(s.project)
+        q = play(s.project)[0]
+        return [
+            (n['id'], n['tick'], n['end_tick'], n['velocity'])
+            for n in midi.synthesis_notes(q['tracks'][0], Clock(q))[0]
+            if n['id'] != 'next'
+        ]
+
+    seed = lambda title: perform.seed({'title': title})
+    both = next(t for t in map(str, range(999)) if drumfeel.stray(seed(t), 32.0, 42) > 1)
+    pickup = next(t for t in map(str, range(999)) if drumfeel.stray(seed(t), 31.9375, 42) > 1)
+    for title, timed in ((both, False), (pickup, True)):
+        written, drawn = one_key(False, title, timed), one_key(True, title, timed)
+        assert len(written) == 1 and written[0][0] == 'down' and drawn == written, (title, timed, written, drawn)
+
+    # as written, and why
+    borrowed = {'style': {'primary': 'rock/punk', 'borrow': {'rhythm': 'electronic/house'}}}
+    for why, p, font in (
+        ('drum map', piece(part={'engine': 'drum_synth', 'bank': 0}), default),
+        ('drum map', piece(), {'sha256': '0' * 64}),
+        ('machine', piece(part={'program': 24}), default),
+        ('machine', piece(part={'program': 25}), default),
+        ('electronic/house', piece(style='electronic/house'), default),
+        ('electronic/house', piece(**borrowed), default),
+        ('switched off', piece(part={'performance': {'defaults': {'strokes': False}}}), default),
+        ('switched off', piece(part={'performance': {'defaults': False}}), default),
+    ):
+        q, record = play(p, font)
+        assert why in record['skipped']['kit']['strokes'] and 'strokes' not in str(record['applied'].get('kit')), (
+            why,
+            record,
+        )
+        assert all(v == even.get(key, v) for key, v in struck(q).values() if key != 42 or p.get('style') is None), why
+    # a section's feel is about when the notes fall: the drummers measured played to a click.  (Until 28 December 2026,
+    # before a release had it, a section the plan called "grid" stayed as written, also where its style is one on the grid
+    # and the word changes nothing else: a boom bap asked for "like a real drummer" lost its strokes by it.)
+    for style in ({}, {'style': 'beats/boom-bap'}):
+        for feel in ('grid', 'free'):
+            plan = {'plan': {'identity': 'x', 'sections': [{'section': i, 'feel': feel} for i in 'ab']}}
+            q, record = play(piece(**style, **plan))
+            assert record['applied']['kit'] == ['strokes (192 drawn)'] and struck(q) == whole, (style, feel, record)
+
+    # the field, and what `start` writes of it
+    for bad in (
+        {'on': ['strokes']},
+        {'version': 1, 'on': ['strokes']},
+        {'on': []},
+        {'version': 1, 'on': []},
+        {'version': 2, 'on': ['loud']},
+        {'version': 2, 'on': ['drums']},
+        {'version': 2, 'on': ['strokes', 'strokes']},
+        {'version': 2, 'on': 'strokes'},
+        {'version': 2, 'on': None},
+        {'version': 2, 'off': ['strokes']},
+    ):
+        try:
+            validate({**example(), 'performance': bad})
+        except ValueError as e:
+            assert 'performance.o' in str(e), (bad, e)
+        else:
+            raise AssertionError(f'taken: {bad}')
+    assert not validate(piece())['warnings']
+    folder = Path(S['work']) / 'strokes_started'
+    starter.start(folder, 'A beat', ['a:2'], ['kit drums'])
+    song = json.loads((folder / 'song.json').read_text(encoding='utf-8'))
+    assert song['performance'] == {'version': 2, 'on': ['strokes']}
+    assert "performance={'version': 2, 'on': ['strokes']}" in (folder / 'compose.py').read_text(encoding='utf-8')
+
+    # The velocities the kit's sampler is given, on a kit whose hits were recorded in four takes on neighbouring
+    # velocities (no bank is opened), and those the render exports, each key's in time order.  Until 29 December 2026 the
+    # guide said that `round_robin` false plays the written ones: the performance by default still moved most of them.
+    four_takes = variation.cycle_layers([set()] + [{('hit', v % 4)} for v in range(1, 128)])
+
+    def velocities(performance):
+        p = piece(style='rock/punk', part={'performance': performance})
+        q = play(p)[0]
+        kit, folder = q['tracks'][0], Path(tempfile.mkdtemp(dir=S['work']))
+        real = audio.fluidsynth, variation.velocity_cycles
+        audio.fluidsynth, variation.velocity_cycles = lambda *a: None, lambda *a: dict.fromkeys(range(128), four_takes)
+        try:
+            rawtake.make(q, kit, Clock(q), {}, {'path': 'kit.sf2'}, folder, folder / 'take.wav', 1)
+        finally:
+            audio.fluidsynth, variation.velocity_cycles = real
+        midi.write(q, folder / 'kit.mid', [kit], single_stem=True)
+
+        def by_key(rows):
+            keys = {}
+            for at, key, velocity in sorted(rows):
+                keys.setdefault(key, []).append(velocity)
+            return keys
+
+        of_file = lambda name: by_key(
+            (n['tick'], n['pitch'], n['velocity']) for t in midi.read_own(folder / name)['tracks'] for n in t['notes']
+        )
+        wrote = {i: v for i, (key, v) in struck(p).items()}
+        return (
+            by_key((n['on'], n['pitch'], wrote[n['id']]) for n in p['tracks'][0]['notes']),
+            of_file('kit.mid'),
+            of_file('synth.mid'),
+        )
+
+    guide = (SCRIPTS.parent / 'references' / 'schema-performance.md').read_text(encoding='utf-8')
+    told = re.search(r'at exactly the velocities you wrote[^`]*`"performance": (\{[^`]*\})`', guide)
+    assert told, 'schema-performance.md does not say how a drum part plays at the velocities written'
+    written, exported, given = velocities(json.loads(told.group(1)))
+    assert sum(map(len, written.values())) == 304 and written == exported == given, told.group(1)
+    # and what each switch leaves: the exported file has the defaults' work and never the takes'
+    for left, wrote_out, sampled in (
+        ({}, False, False),
+        ({'round_robin': False}, False, False),
+        ({'defaults': False}, True, False),
+        ({'round_robin': False, 'defaults': {'strokes': False}}, False, False),  # rock's softer hats off the beat
+        ({'round_robin': False, 'defaults': {'drums': False}}, False, False),
+    ):
+        written, exported, given = velocities(left)
+        assert (exported == written, given == written) == (wrote_out, sampled), left
+        assert (given == exported) is (left.get('round_robin') is False), left
+    return {'spread': {' '.join(k): round(v, 3) for k, v in spread.items()}}
+
+
 def strum_default(S):
     """Under version 2 a guitar preset's chords of three notes or more are strummed (down on the beat, by pitch
     here), bounded so that no strummed note comes within 15 ms of the next attack on its key (narrowed, or the chord
@@ -2920,6 +3183,7 @@ CHECKS = {
     'swells_by_default_follow_the_performed_velocities': swells_by_default,
     'piano_pedalled_from_its_harmony_and_its_melody_voiced': piano_by_default,
     'drums_backbeat_and_hats_by_style': drums_by_default,
+    'strokes_play_unevenly_where_the_piece_asks': strokes_play_unevenly,
     'strum_default_is_bounded_and_skipped_where_baked': strum_default,
     'tools_of_0_12_decisions_voicing_hits_and_warnings': tools_of_0_12,
     'vocabulary_checked_and_short_listed_by_seed_and_function': vocabulary_shortlist,

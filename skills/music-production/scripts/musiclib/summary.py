@@ -466,6 +466,12 @@ def render(report, folder):
             + (f' and {len(unheard) - 10} more' if len(unheard) > 10 else '')
             + ': only silence plays there. Check the file, its trim and its gain_db.'
         )
+    if report.get('sfz_streamed'):
+        lines.append(
+            'Played while sfizz was still reading their samples: '
+            + '; '.join(f'{k} ({v})' for k, v in report['sfz_streamed'].items())
+            + '. sfizz_render 1.2.3 can cut a note short so, and does not say it.'
+        )
     recorded = (report.get('midi_left_out') or {}).get('parts')
     if recorded:
         lines.append(f'In none of the MIDI files: {", ".join(recorded)} (audio files, no notes).')

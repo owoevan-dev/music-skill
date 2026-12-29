@@ -363,6 +363,9 @@ def key_fixtures(here):
         'guitar': {'path': str(lite), 'sha256': lite_guitar},
     }
     bank, instrument = {'sha256': hx('8')}, {'files': hx('c')}
+    # an SFZ instrument of no samples, read whole where the computer has the memory for it
+    (here / 'i.sfz').write_text('<region> sample=*sine\n', encoding='utf-8')
+    placed, computer = {'root': str(here), 'main': 'i.sfz'}, {'memory': 64e9}
     piece = {
         'clock': {'bars': 2, 'meter': [4, 4], 'tempo': [[0, 120]]},
         'sections': [{'id': 'a', 'start_bar': 0, 'bars': 2}],
@@ -400,7 +403,7 @@ def key_fixtures(here):
         if t['engine'] == 'surge':
             deps['surge'] = surge.dependencies(cfg, t)
         if t['engine'] == 'sfizz':
-            deps['sfizz'] = sfizz.dependencies(cfg, t)
+            deps['sfizz'], _ = sfizz.dependencies(cfg, t, 9600, computer['memory'])
         if t['engine'] == 'vst3':
             deps['vst3'] = vst3.dependencies(cfg, piece, t, here, here)[0]
         return digest(render.synthesis_identity(piece, clock, t, deps, code))
@@ -457,7 +460,7 @@ def key_fixtures(here):
         'a take: Surge XT': (lambda: take(surge_part), (sampled - {'data: bank'}) | SURGE),
         'a take: sfizz': (
             lambda: take(part('sfizz', sfizz={'instrument': 'i'})),
-            CLOSURE | PRESETS | {'sfizz', 'program: sfizz', 'data: sfizz instrument'},
+            CLOSURE | PRESETS | {'sfizz', 'program: sfizz', 'data: sfizz instrument', 'computer: its memory'},
         ),
         'a take: a VST3 part': (lambda: take(part('vst3', vst3=dict(state))), CLOSURE | PRESETS | VST3),
         'a stem': (lambda: stem({}), processed),
@@ -514,6 +517,8 @@ def key_fixtures(here):
         'data: bank': (bank, 'sha256', hx('b')),
         'data: erhu bank': (cfg, 'erhu', hx('b')),
         'data: sfizz instrument': (instrument, 'files', hx('b')),
+        'computer: its memory': (computer, 'memory', 1e9),  # half of it does not hold an SFZ part read whole
+        'computer: memory to spare': (computer, 'memory', 65e9),  # (in no row: how the samples are read stays)
         'data: surge patch': (patch, 'sha256', hx('b')),
         'data: synth presets': (synth, 'PRESETS_FILE', another(synth.PRESETS_FILE)),
         'data: surge presets': (surge, 'PRESETS_FILE', another(surge.PRESETS_FILE)),
@@ -531,7 +536,7 @@ def key_fixtures(here):
         held(vst3, 'locate', lambda cfg, name: ('p', 'b', None, 'l')),
         held(vst3, 'check_state', lambda *a, **k: 's'),
         held(vst3, 'events', lambda *a, **k: []),
-        held(sfizz, 'instrument', lambda cfg, name: {}),
+        held(sfizz, 'instrument', lambda cfg, name: placed),
         held(sfizz, 'verify', lambda entry, name: dict(instrument)),
         held(sfizz, 'program', lambda cfg: 'sfizz_render'),
         held(audio, 'soundfont_for', lambda cfg, t: ('guitar', cfg['guitar'])),

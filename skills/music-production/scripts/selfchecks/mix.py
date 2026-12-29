@@ -10,6 +10,7 @@ import json
 import numpy as np
 import shutil
 import subprocess
+import sys
 from make_example import example
 from musiclib import audio, midi, model
 from musiclib.model import Clock, file_hash, performed, save_json, validate
@@ -597,17 +598,41 @@ def tonal_reference(S):
         and dark['side_minus_mid_db']['20-120'] == -60
         and abs(pink['side_minus_mid_db']['2000-16000']) < 0.5
     ), (told, dark['side_minus_mid_db'], pink['side_minus_mid_db'])
-    table = json.loads(analysis.REFERENCES.read_text(encoding='utf-8'))['references']
-    assert all(
-        -8 <= r['tonal_balance']['slope_db_per_octave_100hz_4khz'] <= -1.5 and r['loudness']['plr_db'] > 0
-        for r in table.values()
-    ), sorted(table)
-    return {
-        'slopes': slopes,
-        'log_log_slopes': ll,
-        'darker_by': darker['slope_difference_db_per_octave'],
-        'references': sorted(table),
-    }
+    # A reference is a render folder or a WAV file.  A name that is neither says so, `house` and the six other names of
+    # 0.19 among them (they stood for pieces of this skill's own), and a folder called `house` is read as the folder it is.
+    here = Path(S['work']) / 'references_by_name'
+    (here / 'house').mkdir(parents=True)
+    audio.write_wav(here / 'house' / 'master.wav', coloured(1.6))
+    (here / 'house' / 'report.json').write_text(json.dumps({'master': meter}), encoding='utf-8')
+    code = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from musiclib.analysis import load_reference
+for name in ('house', 'jazz', 'no_such.wav'):
+    try:
+        got = load_reference(name)
+        print(json.dumps([got[0], got[1]['tonal_balance']['slope_db_per_octave_100hz_4khz']]))
+    except ValueError as e:
+        print(json.dumps(str(e)))
+"""
+    out = subprocess.run(
+        [sys.executable, '-c', code, str(SCRIPTS)], cwd=here, capture_output=True, encoding='utf-8', check=True
+    )
+    (name, slope), *refused = [json.loads(line) for line in out.stdout.splitlines()]
+    assert name == 'references_by_name/house' and abs(slope + 4.8) < 0.3, (name, slope)
+    assert len(refused) == 2 and all(
+        'neither a render folder nor a WAV file' in x and 'taken out in 0.20' in x for x in refused
+    ), refused
+    empty = here / 'empty'
+    empty.mkdir()
+    out = subprocess.run(
+        [sys.executable, str(SCRIPTS / 'studio.py'), 'analyze', str(empty), '--reference', 'synthwave'],
+        cwd=here,
+        capture_output=True,
+        encoding='utf-8',
+    )
+    assert out.returncode == 2 and '--reference synthwave: neither' in out.stderr and not any(empty.iterdir()), out
+    return {'slopes': slopes, 'log_log_slopes': ll, 'darker_by': darker['slope_difference_db_per_octave']}
 
 
 def facing(S):
@@ -5862,6 +5887,89 @@ def a_failed_pass_leaves_no_scratch_file(S):
     return {'passes_failed': 5}
 
 
+def analysis_measures_parts_side_by_side(S):
+    # analyze measures the parts' stems on as many threads as the free memory holds and adds them up in the project's
+    # order: its report is the one a single thread writes, character for character.  Tried on a render made up here.
+    work = S['work']
+    from musiclib import analysis as an, mixbus
+    from musiclib import render as rn
+    from types import SimpleNamespace
+    import threading
+    import time
+
+    p = example()
+    p['clock']['tempo'] = [[0, 240]]  # four bars in four seconds
+    for k in range(5):  # ten parts, six of them on one bus
+        p['tracks'].append({**copy.deepcopy(p['tracks'][0]), 'id': f'more{k}', 'name': f'More {k}'})
+    r, frames = work / 'parts_side_by_side', 4 * audio.RATE
+    for sub in ('stems', 'returns'):
+        (r / sub).mkdir(parents=True)
+    rng, sums, alone = np.random.default_rng(20), {}, {}
+    for k, t in enumerate(p['tracks']):
+        y = (rng.standard_normal((frames, 2)) * 10 ** (-(20 + 1.7 * k) / 20)).astype(np.float32)
+        audio.write_wav(r / 'stems' / f'{t["id"]}.wav', y)
+        alone[t['id']] = round(an.level(an.k_filter(y)[: frames // 2]), 2)
+        sums[mixbus.bus_of(t)] = sums.get(mixbus.bus_of(t), 0) + y
+    for b, y in sums.items():
+        audio.write_wav(r / 'returns' / f'bus_{b}.wav', y)
+    audio.write_wav(r / 'master.wav', sum(sums.values()))
+    save_json(r / 'project.json', p)
+    buses = {'chain': 'bus', 'buses': {'assignment': {t['id']: mixbus.bus_of(t) for t in p['tracks']}}}
+    free, read, one = rn.free_memory, audio.read_wav, an.COPIES * 16 * frames
+    said = {}
+    for memory, threads in ((None, 1), (0, 1), (one, 1), (3.9 * one / 0.8, 3), (1000 * one, an.READERS)):
+        together, lock, inside, most = threading.Barrier(threads), threading.Lock(), [], [0, 0]
+
+        def watched(path):
+            if Path(path).parent.name != 'stems':
+                return read(path)
+            with lock:
+                most[0] += 1
+                first = most[0] <= threads
+                inside.append(path)
+                most[1] = max(most[1], len(inside))
+            try:
+                if first:  # goes on only when so many are being read at one time
+                    together.wait(60)
+                return read(path)
+            finally:
+                with lock:
+                    inside.remove(path)
+
+        rn.free_memory, audio.read_wav = (lambda guess: memory), watched
+        try:
+            for chain, report in (('bus', buses), ('room', {})):
+                save_json(r / 'report.json', report)
+                most[0], most[1] = 0, 0
+                told = json.dumps(an.analyze(r, [('middle', 2, 3)]))
+                assert told == said.setdefault(chain, told), (chain, threads)
+                assert most == [len(p['tracks']), threads], (chain, threads, most)
+        finally:
+            rn.free_memory, audio.read_wav = free, read
+    assert said['bus'] != said['room'] and json.loads(said['room'])['lead_source'] == 'stems', said['room'][:300]
+    told = json.loads(said['bus'])  # and each part's numbers are those of its own stem, the louder first
+    assert {k: v['question'] for k, v in told['stem_levels_lufs_ungated'].items()} == alone, alone
+    assert [x['part'] for x in told['top_end']['by_part']] == list(alone), told['top_end']
+    # where only the installed memory can be read (macOS), a render takes half of it as free and this takes one at a time
+    real = rn.os
+    pages = {'SC_PHYS_PAGES': 4 << 20, 'SC_PAGE_SIZE': 4096}
+    rn.os = SimpleNamespace(name='posix', path=SimpleNamespace(exists=lambda p: False), sysconf=pages.get)
+    try:
+        assert (rn.free_memory(), rn.total_memory(), an._readers(24, frames)) == (8 << 30, 16 << 30, 1)
+    finally:
+        rn.os = real
+    # no more results wait than there are threads, however slowly they are taken
+    begun = []
+    taken = an._in_order(lambda k: begun.append(k) or k, range(20), 4)
+    assert next(taken) == 0
+    time.sleep(0.3)
+    assert len(begun) <= 5 and [0, *taken] == list(range(20)) == sorted(begun), begun
+    # a stem that is no WAV stops it with its own error, as one thread does
+    (r / 'stems' / 'lead.wav').write_bytes(b'no audio')
+    S['rejects'](lambda: an.analyze(r))
+    return {'parts': len(p['tracks']), 'threads_at_most': an.READERS}
+
+
 # The checks of this area by name: CHECKS whatever the configuration, CONFIG_CHECKS only with one.
 CHECKS = {
     'bus_assignment_and_validation': bus_settings,
@@ -5885,6 +5993,7 @@ CHECKS = {
     'the_report_check_reads_what_the_plugin_shows': the_report_check_reads_what_the_plugin_shows,
     'effects_search_fits_spreads_and_names_what_it_does_not_know': effects_search_fits_spreads_and_names_what_it_does_not_know,
     'analysis_names_the_parts_that_carry_the_top': top_end_parts,
+    'analysis_measures_parts_side_by_side': analysis_measures_parts_side_by_side,
     'an_amplifier_makes_one_signal_of_a_parts_notes': an_amplifier_makes_one_signal_of_a_parts_notes,
     'a_part_played_by_string_is_checked_and_strummed_by_string': a_part_played_by_string_is_checked_and_strummed_by_string,
     'a_headphone_version_places_every_part': a_headphone_version_places_every_part,

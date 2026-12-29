@@ -27,7 +27,7 @@ Settle these from the request; what it leaves open is decided after the piece's 
 
 - **Use.** A club or DJ track opens and closes sparsely so a DJ can mix it (Wikipedia, Trance music); a game or video cue starts on the music and may loop ([game-music.md](game-music.md)).
 - **Length.** Count bars against seconds: at 128 BPM a 4/4 bar lasts 1.875 s, so 64 bars take 2 minutes.
-- **Loudness.** For a club master, `mix.loudness: "loud"` (measured here, the festival-house demo reached −9.1 LUFS); for streaming, −14, the level Spotify plays tracks at, turning louder masters down ([pop-and-ballad.md](pop-and-ballad.md)).
+- **Loudness.** For a club master, `mix.loudness: "loud"`; for streaming, −14, the level Spotify plays tracks at by default, turning louder masters down ([pop-and-ballad.md](pop-and-ballad.md)).
 
 ## Form: breakdown, build-up, drop
 
@@ -61,7 +61,7 @@ The sounds for each role, on Surge XT and the built-in synth, and the fifty Surg
 The production tools work on a part's processed stem ([schema-mix.md](schema-mix.md#production-tools)); `analyze` measures what they did.
 
 - **Pumping.** `mix.duck` `{"by": "kick", "depth_db": 6–12, "release_ms": about an eighth note}` on pads, chords and the bass makes room for each kick and gives the style its breathing (at 128 BPM an eighth note lasts 234 ms). The level is back after `release_ms`, its time constant being a fifth of that, so most of the recovery comes early: for a slow, audible pump write two or three times the eighth (500 ms at 148 BPM, felt in half time, in one piece). Producers treat this as part of the groove, not only of the mix: how deep and how slow the ducking is changes where listeners feel the beat (Brøvig-Hanssen, Sandvik and Aareskjold-Drecker 2020), so set it with the drums playing.
-- **Delay.** This skill's starting values: dotted eighths (`beats: 0.75`) or eighths on plucks and leads, `ping_pong` for width, and a `highpass` around 300–500 Hz so the echoes stay out of the bass (White 2009 rolls a delay off below about 200 Hz).
+- **Delay.** Its time follows what the echo is for ([An echo's time](processing.md#an-echos-time)). This skill's starting values for the rest: `ping_pong` for width, and a `highpass` around 300–500 Hz so the echoes stay out of the bass (White 2009 rolls a delay off below about 200 Hz).
 - **Sweeps.** `mix.filter_sweep` on builds and intros (above). A resonance of 0.3–0.5 makes the sweep audible as a sound of its own.
 - **Saturation.** `mix.saturate` 0.2–0.4 adds harmonics above a bass's fundamental; a partial an octave up gives a bass more presence where the ear is more sensitive (Flint 2007).
 - **Gate.** `mix.gate` with a pattern such as `"x.x.xx.x"` in sixteenths chops a pad into a trance gate.
@@ -94,7 +94,7 @@ Techno came out of Detroit in the middle of the 1980s, from synth-pop, electro, 
   - Write sixteenths with rests, octave jumps, a few accents and slides.
   - Turn the cutoff over a section with `filter_sweep`.
 - **Chords and stabs.**
-  - Dub techno sets sparse chords in heavy delay and reverb (Wikipedia, Dub techno): a chord on an off-beat with a dotted-eighth delay (`mix.delay` `beats: 0.75`, feedback 0.4–0.6, this skill's starting values).
+  - Dub techno sets sparse chords in heavy delay and reverb (Wikipedia, Dub techno): a chord on an off-beat with a delay that feeds back (`mix.delay`, feedback 0.4–0.6, this skill's starting value; [its time](processing.md#an-echos-time)).
   - Pads under breakdowns: a Surge pad chosen for the part (`studio.py sounds --role pad --seed <piece seed>`, then `audition`), or the built-in `warm_pad`.
 - **Polymeter.** A sequence of three or five sixteenths looped against the 4/4 bar shifts its accents bar by bar and returns after three or five bars.
 - **Arrangement.**
@@ -107,7 +107,7 @@ Techno came out of Detroit in the middle of the 1980s, from synth-pop, electro, 
 
 ## Future bass
 
-Future bass draws on dubstep and on EDM trap, with warmer rhythms, in 4/4 at 130–175 BPM. Its sounds wobble under automation or an LFO on a filter's cutoff or the amplitude, and it uses risers, arpeggiated chords, vocal chops and vocoders (Wikipedia, Future bass). On the engine: chords on a Surge chords patch (`studio.py sounds --role chords --seed <piece seed>`) or the built-in `future_bass_chord`, ducked by the kick (Pumping, above); an LFO on pitch or cutoff for the wobble; short notes on `vocal_ah` with a dotted-eighth delay where a vocal chop would go.
+Future bass draws on dubstep and on EDM trap, with warmer rhythms, in 4/4 at 130–175 BPM. Its sounds wobble under automation or an LFO on a filter's cutoff or the amplitude, and it uses risers, arpeggiated chords, vocal chops and vocoders (Wikipedia, Future bass). On the engine: chords on a Surge chords patch (`studio.py sounds --role chords --seed <piece seed>`) or the built-in `future_bass_chord`, ducked by the kick (Pumping, above); an LFO on pitch or cutoff for the wobble; short notes on `vocal_ah` with a delay ([its time](processing.md#an-echos-time)) where a vocal chop would go.
 
 ## Synthwave
 

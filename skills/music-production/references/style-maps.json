@@ -25,11 +25,12 @@
    "axis": "harmony",
    "params": {
     "beats": 1.0,
-    "one_by_one": 5
+    "one_by_one": 5,
+    "per_100_bars": 0
    },
    "origin": "ours",
    "source": "the places are the bar's two strongest metric levels (Longuet-Higgins and Lee 1984); the length and the number asked one by one are ours",
-   "what": "a counted clash that begins on a downbeat or a half-bar and sounds a beat or more, asked by itself"
+   "what": "a counted clash that begins on a downbeat or a half-bar and sounds a beat or more, asked by itself; per_100_bars: how many of them in 100 bars go unasked"
   },
   "outside_chord": {
    "axis": "harmony",
@@ -76,9 +77,11 @@
   },
   "literal_returns": {
    "axis": "form",
-   "params": {},
+   "params": {
+    "over_bars": 0
+   },
    "origin": "ours",
-   "what": "a section repeating an earlier one note for note in every part"
+   "what": "a section repeating an earlier one note for note in every part; over_bars: how many bars in a row may come back so unasked"
   },
   "arrivals_thinner": {
    "axis": "form",
@@ -1598,7 +1601,45 @@
   },
   "orchestral/romantic": {
    "family": "orchestral",
-   "map": "style-map-orchestral.md#romantic"
+   "map": "style-map-orchestral.md#romantic",
+   "checks": {
+    "vertical": {
+     "ask": false,
+     "origin": "source",
+     "source": "100 piano works (the Fryderyk Chopin Institute's editions), 9 songs with piano and 28 movements of string quartets (OpenScore's) by composers of the period, counted for 0.20: 70%, 89% and 93% would be asked"
+    },
+    "clash": {
+     "params": {
+      "per_100_bars": 4
+     },
+     "origin": "source",
+     "source": "100 piano works (the Fryderyk Chopin Institute's editions), 9 songs with piano and 28 movements of string quartets (OpenScore's) by composers of the period, counted for 0.20: 7 of the works, one song and 3 movements have more than this"
+    },
+    "stiffness": {
+     "ask": false,
+     "origin": "source",
+     "source": "100 piano works (the Fryderyk Chopin Institute's editions), 9 songs with piano and 28 movements of string quartets (OpenScore's) by composers of the period, counted for 0.20: 44%, 11% and 18% would be asked"
+    },
+    "static_texture": {
+     "origin": "source",
+     "source": "100 piano works (the Fryderyk Chopin Institute's editions), 9 songs with piano and 28 movements of string quartets (OpenScore's) by composers of the period, counted for 0.20: one of the works would be asked"
+    },
+    "repetition": {
+     "origin": "source",
+     "source": "100 piano works (the Fryderyk Chopin Institute's editions), 9 songs with piano and 28 movements of string quartets (OpenScore's) by composers of the period, counted for 0.20: one movement would be asked"
+    },
+    "literal_returns": {
+     "params": {
+      "over_bars": 19
+     },
+     "origin": "source",
+     "source": "100 piano works (the Fryderyk Chopin Institute's editions), 9 songs with piano and 28 movements of string quartets (OpenScore's) by composers of the period, counted for 0.20: more than this many bars in a row come back as they were in 8 of the 77 works whose edition lists sections, in no song and in 4 movements"
+    },
+    "melody_durations": {
+     "origin": "source",
+     "source": "100 piano works (the Fryderyk Chopin Institute's editions), 9 songs with piano and 28 movements of string quartets (OpenScore's) by composers of the period, counted for 0.20: none of the songs and movements would be asked"
+    }
+   }
   },
   "orchestral/impressionist": {
    "family": "orchestral",
@@ -2040,11 +2081,91 @@
   },
   "pop/uptempo": {
    "family": "pop",
-   "map": "style-map-pop.md#up-tempo-pop"
+   "map": "style-map-pop.md#up-tempo-pop",
+   "checks": {
+    "vertical": {
+     "ask": false,
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: 91% would be asked"
+    },
+    "clash": {
+     "params": {
+      "per_100_bars": 5
+     },
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: 38% have one, 10% more than this"
+    },
+    "stiffness": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: 3 would be asked"
+    },
+    "static_texture": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: none would be asked"
+    },
+    "repetition": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: none would be asked; a kit's half: none of 214 performances by drummers (the Groove MIDI Dataset, Gillick et al. 2019)"
+    },
+    "literal_returns": {
+     "ask": false,
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: in 68% 8 bars or more come back in a row as they were"
+    },
+    "melody_durations": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: none would be asked"
+    },
+    "melody_velocities": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 186 songs of 100 BPM and more, counted for 0.20: 2 would be asked"
+    }
+   }
   },
   "pop/ballad": {
    "family": "pop",
-   "map": "style-map-pop.md#ballad"
+   "map": "style-map-pop.md#ballad",
+   "checks": {
+    "vertical": {
+     "ask": false,
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: 87% would be asked"
+    },
+    "clash": {
+     "params": {
+      "per_100_bars": 3
+     },
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: 24% have one, 7% more than this"
+    },
+    "stiffness": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: 2% would be asked"
+    },
+    "static_texture": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: 1% would be asked"
+    },
+    "repetition": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: 2 would be asked; a kit's half: none of 214 performances by drummers (the Groove MIDI Dataset, Gillick et al. 2019)"
+    },
+    "literal_returns": {
+     "params": {
+      "over_bars": 17
+     },
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: in 43% 8 bars or more come back in a row as they were, in 9% more than this"
+    },
+    "melody_durations": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: 1% would be asked"
+    },
+    "melody_velocities": {
+     "origin": "source",
+     "source": "POP909 (Wang et al. 2020), its 699 songs under 100 BPM, counted for 0.20: 1% would be asked"
+    }
+   }
   },
   "pop/disco": {
    "family": "pop",

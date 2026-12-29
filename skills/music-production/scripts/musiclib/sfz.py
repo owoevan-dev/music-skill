@@ -14,11 +14,14 @@ Read as the documentation has it:
 - `key` sets lokey, hikey and pitch_keycenter where it stands; a pitch_keycenter its own header sets wins (ARIA);
 - default_path holds for the regions after its <control> until the next <control>, which resets it (ARIA);
 - an #include and a sample are named from the main file's folder, not an included file's ("the SFZ is interpreted as
-  if it was in the main SFZ file's path"); both must lie inside the root, reached through no link or junction.
+  if it was in the main SFZ file's path"); both must lie inside the root, reached through no link or junction;
+- a #define or an #include may follow a header, an opcode or another of them on its line, an #include with a space
+  before its name or none, and what stands after it is read on (as sfizz 1.2.3 takes it).
 
 The format's site states that SFZ files may be created, used and distributed free of charge for free or commercial
 applications; this reads such text and hands the regions to the bank builder."""
 
+import codecs
 import os
 import re
 import unicodedata
@@ -74,10 +77,18 @@ SET_CC = re.compile(r'set_cc(\d{1,3})')  # under <control>: the controller's val
 ZEROS = re.compile(r'(?<=cc)0+(?=\d)|(?<=curve_)0+(?=\d)')  # locc004 is locc4, amp_velcurve_007 amp_velcurve_7
 ALIASES = {'loopmode': 'loop_mode', 'loopstart': 'loop_start', 'loopend': 'loop_end'}  # SFZ 1's spellings of v2's names
 CONTROL = {'default_path'}
-MAX_INCLUDES = 32  # files an SFZ may pull in, and their depth: an #include of itself stops here
+MAX_DEPTH = 32  # SFZ files open at once, the main file one of them, as in sfizz 1.2.3: an #include of itself stops here
+MAX_INCLUDES = 4_000  # files an SFZ may pull in, each time counted (32 in all refused a piano of 60)
 MAX_BYTES = 4_000_000  # the SFZ text with its includes, and again once its #define names are replaced
 MAX_NAME = 32_767  # an #include's name once its #define names are replaced: Windows' longest path
-DEFINE = r'\s*#define\s+(\$\w+)\s+(.*?)\s*$'  # a name and its value to the line's end
+MAX_NAMED = 100  # #define names one within another's value: one that names itself stops here
+DIRECTIVE = re.compile(r'(?:^|(?<=[\s>"]))(?=#(?:define|include)\b)')  # where sfizz takes one: a line's start, or after
+# a header, an opcode or another directive on the line
+INCLUDE = re.compile(r'#include[ \t]*"([^"]+)"')
+DEFINE = re.compile(
+    r'\s*#define[ \t]*(\$\w+)[ \t]*(\S*)(.*)', re.S | re.A
+)  # a name, its value (one word), the line's rest
+NAMED = re.compile(r'\$\w+', re.A)
 NAMES = {'c': 0, 'd': 2, 'e': 4, 'f': 5, 'g': 7, 'a': 9, 'b': 11}
 
 
@@ -119,7 +130,9 @@ def below(root, start, name, what, listed=None):
             path = path.parent
         elif part not in ('', '.'):
             path = path / spelled(path, part, listed)
-            if files.linked(path):
+            if (path,) not in listed:  # looked at once for the file being read: a drum kit names 9,000 samples
+                listed[(path,)] = files.linked(path)
+            if listed[(path,)]:
                 raise ValueError(
                     f'{what} {name!r}: {path.relative_to(root).as_posix()} is a link or a junction; the build opens none below its root'
                 )
@@ -153,15 +166,54 @@ def spelled(folder, part, listed):
     return alike[0] if len(alike) == 1 else part
 
 
-def _text(path, root, start, seen, size, listed, defines):
-    """The file's text with each #include pulled in (named from the main file's folder, `start` below the root) and
-    comments left out; the size is counted before a file is read, so none is taken whole to learn it is too large.  A
-    file's byte order mark is read as one (it hid a first-line #include or #define, and the regions it brought were
-    left out); an #include's name takes the #define names before it ("$part", as sfizz takes it)."""
-    if len(seen) >= MAX_INCLUDES:
+def _parts(line):
+    """The line in the order ARIA and sfizz read it: ('text', words), ('include', name) and ('define', name, value).  A
+    #define's value is one word; what follows it on the line is read on, as what follows an #include is."""
+    for part in DIRECTIVE.split(line):
+        include, define = INCLUDE.match(part), DEFINE.match(part)
+        if include:
+            yield 'include', include[1], None
+            part = part[include.end() :]
+        elif define:
+            yield 'define', define[1], define[2]
+            part = define[3]
+        yield 'text', part, None
+
+
+def _named(text, defines, most, grown):
+    """`text` with the names that #define gave replaced by their values as ARIA and sfizz replace them: after each $ the
+    shortest name known ($mic before $mic2), and again while one is left, a name within another's value (`#define $part
+    $folder/high.inc`; gone through once, $folder stayed in the file's name).  Where a step would pass `most` characters
+    it stops before it grows, saying `grown`: names doubling at each step made a name of 4 MB from 1 KB."""
+    lengths = sorted({len(k) for k in defines}) if '$' in text else ()
+    for _ in range(MAX_NAMED):
+        out, at, size = [], 0, len(text)
+        for m in NAMED.finditer(text):
+            name = next((m[0][:k] for k in lengths if m[0][:k] in defines), None)
+            if name is not None:
+                out += [text[at : m.start()], defines[name]]
+                at, size = m.start() + len(name), size + len(defines[name]) - len(name)
+        if not out:
+            return text
+        if size > most:
+            raise ValueError(grown)
+        text = ''.join(out) + text[at:]
+    raise ValueError(f'#define names more than {MAX_NAMED} deep in one another (or one that names itself)')
+
+
+def _text(path, root, start, seen, size, listed, defines, depth=1):
+    """The file's text with each #include pulled in (named from the main file's folder, `start` below the root),
+    comments left out and each #define on a line of its own, for _tokens; the size is counted before a file is read, so
+    none is taken whole to learn it is too large.  A file's byte order mark is read as one (it hid a first-line #include
+    or #define, and the regions it brought were left out); an #include's name takes the #define names before it ("$part",
+    as sfizz takes it).  One after a header or an opcode was passed over, and so was what stood after one: `<group>
+    #include "low.sfz"` lost its regions."""
+    if depth > MAX_DEPTH:
         raise ValueError(
-            f'{path.name}: more than {MAX_INCLUDES} SFZ files through #include (or one that includes itself)'
+            f'{path.name}: SFZ files more than {MAX_DEPTH} deep through #include (or one that includes itself)'
         )
+    if len(seen) >= MAX_INCLUDES:
+        raise ValueError(f'{path.name}: more than {MAX_INCLUDES:,} SFZ files through #include')
     size[0] += path.stat().st_size
     if size[0] > MAX_BYTES:
         raise ValueError(f'{path.name}: more than {MAX_BYTES:,} bytes of SFZ text with its includes')
@@ -174,30 +226,22 @@ def _text(path, root, start, seen, size, listed, defines):
         flags=re.S,
     )
     out = []
-    for line in text.split('\n'):
-        d = re.match(DEFINE, line)
-        if d:
-            defines[d[1]] = d[2]  # kept in the text too: _tokens replaces the names in the opcodes after it
-        m = re.match(r'\s*#include\s+"([^"]+)"', line)
-        if not m:
-            out.append(line)
+    for kind, part, value in (x for line in text.split('\n') for x in _parts(line)):
+        if kind != 'include':
+            if kind == 'define':
+                defines[part] = value
+                part = f'#define {part} {value}'  # in the text too: _tokens replaces the names in the opcodes after it
+            out.append(part)
             continue
-        name = m[1]
-        for k in sorted(defines, key=len, reverse=True):  # the longest first ($PIANO before $PIAN), as _tokens does
-            # bounded before it grows, as _tokens bounds the opcodes: names doubling at each step made a name of 4 MB
-            # from 1 KB; no system takes a path this long
-            n = name.count(k)
-            if n and len(name) + n * (len(defines[k]) - len(k)) > MAX_NAME:
-                raise ValueError(
-                    f'{path.name}: #include "{m[1]}" grows past {MAX_NAME:,} characters once its #define names are replaced'
-                )
-            name = name.replace(k, defines[k])
+        # no system takes a path this long
+        grown = f'{path.name}: #include "{part}" grows past {MAX_NAME:,} characters once its #define names are replaced'
+        name = _named(part, defines, MAX_NAME, grown)
         target = below(root, start, name, f'{path.name}: #include', listed)
         if not target.is_file():
             raise ValueError(
-                f'{path.name}: #include "{m[1]}"' + (f' ({name})' if name != m[1] else '') + ' names no file'
+                f'{path.name}: #include "{part}"' + (f' ({name})' if name != part else '') + ' names no file'
             )
-        out.append(_text(target, root, start, seen, size, listed, defines))
+        out.append(_text(target, root, start, seen, size, listed, defines, depth + 1))
     return '\n'.join(out)
 
 
@@ -206,19 +250,16 @@ def _tokens(text):
     then bounded again: a chain of names doubling at each step grew a 391-byte file a thousandfold); a value runs to
     the next opcode or header (a sample's path may hold spaces)."""
     defines, tokens, grown = {}, [], 0
+    past = f'more than {MAX_BYTES:,} characters of SFZ text once its #define names are replaced'
     for line in text.split('\n'):
-        m = re.match(DEFINE, line)
+        m = DEFINE.match(line)
         if m:
             defines[m[1]] = m[2]
             continue
-        for name in sorted(defines, key=len, reverse=True):  # the longest first ($PIANO before $PIAN)
-            n = line.count(name)
-            if n and len(line) + n * (len(defines[name]) - len(name)) > MAX_BYTES - grown:
-                raise ValueError(f'more than {MAX_BYTES:,} characters of SFZ text once its #define names are replaced')
-            line = line.replace(name, defines[name])
+        line = _named(line, defines, MAX_BYTES - grown, past)
         grown += len(line)  # the text so far, replaced: lines after a grown one count too (3.9 MB made 7.8)
         if grown > MAX_BYTES:
-            raise ValueError(f'more than {MAX_BYTES:,} characters of SFZ text once its #define names are replaced')
+            raise ValueError(past)
         marks = sorted(
             [(mm.start(), mm.end(), 'h', mm[1]) for mm in re.finditer(r'<(\w+)>', line)]
             + [(mm.start(), mm.end(), 'o', mm[1]) for mm in re.finditer(r'(?:(?<=[\s>])|^)(\w+)=', line)]
@@ -237,9 +278,11 @@ def read(path, root, visited=None):
     """An SFZ file's regions, each with the opcodes of the <global>, <master> and <group> in force where it stands under
     its own (a later level wins; a <global> starts the masters and groups afresh, a <master> the groups), `sample` the
     path below `root` it names (from the main file's folder and the default_path in force), or None where it names a sound
-    the player makes itself, `made` (*silence, *sine); the controllers' values as the instrument loads; and what was
-    not used: {'regions': [...], 'set_cc': {number: value}, 'not_used': {'headers': {...}, 'opcodes': {...}}}.  The file
-    itself lies inside `root`.  With `visited` (the sfizz engine), that list is given every SFZ file the text was read
+    the player makes itself, `made` (*silence, *sine); the controllers' values as the instrument loads; whether it asks
+    sfizz to read its samples whole (hint_ram_based, the last one's word; None where that is not sure, for sfizz 1.2.3
+    passes over the whole line a byte order mark stands in); and what was not used: {'regions': [...],
+    'set_cc': {number: value}, 'read_whole': False, 'not_used': {'headers': {...}, 'opcodes': {...}}}.  The file itself
+    lies inside `root`.  With `visited` (the sfizz engine), that list is given every SFZ file the text was read
     from, an #include as often as it was pulled in."""
     # the file named, and each folder between the root and it, no link (the root itself may be one, resolved once): a
     # link resolved first was never seen, nor one behind a root resolved before it came here
@@ -267,7 +310,7 @@ def read(path, root, visited=None):
     start = path.parent.relative_to(root).parts
     listed = {}  # each folder's names, for the names the file gives in another case (spelled)
     control, glob, master, group, region, regions, current, own = {}, {}, {}, {}, None, [], None, set()
-    not_headers, not_opcodes, set_cc = Counter(), Counter(), {}
+    not_headers, not_opcodes, set_cc, hints = Counter(), Counter(), {}, []
     seen = []
     for kind, name, value in _tokens(_text(path, root, start, seen, [0], listed, {})):
         if kind == 'h':
@@ -306,6 +349,8 @@ def read(path, root, visited=None):
             m = SET_CC.fullmatch(name) if current == 'control' else None
             if m:
                 set_cc[int(m[1])] = value
+            if current == 'control' and name == 'hint_ram_based':
+                hints.append(re.fullmatch(r'on|0*[1-9]\d*', value.strip(), re.I) is not None)
             not_opcodes[name] += 1
     if region is not None:
         regions.append(region)
@@ -319,8 +364,10 @@ def read(path, root, visited=None):
         r['sample'] = below(root, start, folder + r['sample'], f'{path.name}, region {k + 1}: sample', listed)
     if visited is not None:
         visited.extend(seen)
+    sure = not hints or not any(p.read_bytes().startswith(codecs.BOM_UTF8) for p in seen)
     return {
         'regions': regions,
         'set_cc': set_cc,
+        'read_whole': hints[-1:] == [True] if sure else None,
         'not_used': {'headers': dict(not_headers), 'opcodes': dict(not_opcodes)},
     }

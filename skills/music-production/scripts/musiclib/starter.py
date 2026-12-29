@@ -268,7 +268,7 @@ def script(title, sections, parts, tempo, meter, config, style=None, pins=None):
         'from musiclib.builder import Song  # noqa: E402',
         '',
         f'song = Song({q(title)}, bars={sum(b for _, b in sections)}, tempo={tempo!r}, meter=({meter[0]}, {meter[1]}), tail_seconds=4'
-        + ", performance={'version': 2}, characters='auto'"
+        + ", performance={'version': 2, 'on': ['strokes']}, characters='auto'"
         + (f', style={style!r}' if style is not None else '')
         + (f', config={spelled(config)})' if config else ')'),
         '',
@@ -425,7 +425,7 @@ def start(folder, title, sections, parts, tempo=100.0, meter='4/4', config=None,
         meter=(beats, unit),
         tail_seconds=4,
         config=config,
-        performance={'version': 2},
+        performance={'version': 2, 'on': ['strokes']},
         characters='auto',
     )
     for ident, bars in sections:

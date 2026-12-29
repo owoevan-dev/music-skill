@@ -71,9 +71,9 @@ def engine_hash():
     )
 
 
-def _memory(free):
+def _memory(free, guess=True):
     """Bytes of memory free for new work (`free`), or installed; None where it cannot be read (macOS: half its installed
-    memory counts as free)."""
+    memory counts as free, where a `guess` will do)."""
     try:
         if os.name == 'nt':
             import ctypes
@@ -102,13 +102,15 @@ def _memory(free):
                 for line in f:
                     if line.startswith('MemAvailable:' if free else 'MemTotal:'):
                         return int(line.split()[1]) * 1024
+        if free and not guess:
+            return None
         return os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') // (2 if free else 1)
     except (OSError, ValueError, AttributeError):
         return None
 
 
-def free_memory():
-    return _memory(True)
+def free_memory(guess=True):
+    return _memory(True, guess)
 
 
 def total_memory():
@@ -218,10 +220,10 @@ def _submit(pool, make, *args):
     return pool.submit(contextvars.copy_context().run, make, *args)
 
 
-def part_memory(t, clock, frames, font, surge_plays=False):
+def part_memory(t, clock, frames, font, surge_plays=False, samples=0):
     """Bytes a part is expected to hold at its peak, its synthesis or its processing, whichever is more.  A Surge part
     (`surge_plays`: Surge XT is there to play it) renders in a process of its own; otherwise its fallback on the
-    built-in synth is counted."""
+    built-in synth is counted.  `samples`: what an sfizz part's hold, read whole (sfizz.reading)."""
     copy = frames * 16
     song = max(1e-9, frames / audio.RATE)
     held = max((clock.seconds(n['on'] + n['duration']) - clock.seconds(n['on']) for n in t['notes']), default=0.0)
@@ -243,8 +245,9 @@ def part_memory(t, clock, frames, font, surge_plays=False):
     elif engine == 'surge' and surge_plays:
         made = 5e8 + copy  # our allowance: the plugin's process, and the part it hands back as float32 stereo
     elif engine == 'sfizz':
-        # our allowance: sfizz_render's own process, its take, and the copy padded to the render's length
-        made = 5e8 + 3 * copy
+        from . import sfizz
+
+        made = sfizz.memory(frames, samples)
     elif engine == 'plugin':
         made = 5e8 + 3 * copy  # our allowance: the plugin's process, its take, and the copy in the entry
     elif engine == 'clips':
@@ -884,6 +887,71 @@ def render(
                     files.drop_journal(output)  # the record lists everything the journal proved
 
 
+def _taken_up(output, marker, project_key, hold):
+    """Raise ValueError where a folder that holds files is not the unfinished render of this project (`project_key`, its
+    digest) that --resume may take up; `hold` keeps it from `clean` while it is read."""
+    # A folder a render takes up again holds only what renders write: a link or a hard link in it would carry a
+    # write out of the folder, so it is refused rather than written through.
+    files.no_links(output)
+    hold(files.working(output))  # before reading what is there: clean may be removing it
+    odd = files.foreign(output)
+    if odd:
+        raise ValueError(
+            f'{output} holds links or files with other names ({", ".join(str(x.relative_to(output)) for x in odd[:5])}); '
+            'render into a new folder'
+        )
+    # A resumed render writes over its own files only: what is there must be the earlier render's, as its record
+    # lists it unchanged or its journal proves it, the files of the stage a kill stopped included.  A file it did
+    # not write, or one changed since, stops it before anything is written or removed.
+    from . import sfizz
+
+    found, listed = files.proofs(output), files.recorded(output)
+    own = lambda x: (
+        files.unchanged(x, listed.get(files.relative(output, x), (-1, -1)))
+        or files.proven(output, x, found)
+        or sfizz.half_copied(files.relative(output, x), found)
+    )
+    strays = [
+        x
+        for x in files.tree(output)
+        if x.name not in (files.RECORD, files.JOURNAL)
+        and not (x.parent == output and files.is_lock_file(x))
+        and not own(x)
+    ]
+    # A file under a name the journal gave a new file, which the journal cannot prove the render's.  Either it was
+    # named and never noted made: the render stopped in the instant between making it and noting it (8 of 212
+    # hard kills on Windows, measured), or the making failed on a file already there.  Or it is not the file
+    # noted made: a program the stopped render had started wrote it anew, or someone put it there since.  Said
+    # as such, without claiming the render made it, so the user can tell it from a file of their own.
+    unmade = [x for x in strays if files.relative(output, x) in found[0]]
+    if strays and len(unmade) == len(strays):
+        raise ValueError(
+            f'{output} holds files under names the earlier render gave new files, which it cannot prove it made '
+            f'({", ".join(x.relative_to(output).as_posix() for x in strays[:5])}): its journal has no note that the file was made, '
+            "or the file there now is not the one it noted.  They may be the stopped render's, or have been there before, "
+            'or been put there since, so they are kept; check where they came from, then remove them and resume, '
+            'or render into a new folder'
+        )
+    if strays:
+        raise ValueError(
+            f'{output} holds files the earlier render did not write, or that changed since '
+            f'({", ".join(x.relative_to(output).as_posix() for x in strays[:5])}); move them away or render into a new folder'
+        )
+    if files.regular_file(marker):
+        if read_json(marker).get('project_sha256') != project_key:
+            raise ValueError('Output exists; choose a fresh directory or resume the same project')
+    elif [
+        x
+        for x in files.tree(output)
+        if x.name not in (files.RECORD, files.JOURNAL)
+        and not (x.parent == output and files.is_lock_file(x))
+        and files.relative(output, x) not in found[0]
+    ]:
+        # Killed before it wrote its marker, a render leaves only new files its journal names: anything else here
+        # cannot be told for the same project's.
+        raise ValueError('Output exists; choose a fresh directory or resume the same project')
+
+
 def _render(
     project_file,
     output,
@@ -981,62 +1049,7 @@ def _render(
     if resumed:
         if not resume:
             raise ValueError('Output exists; choose a fresh directory or resume the same project')
-        # A folder a render takes up again holds only what renders write: a link or a hard link in it would carry a
-        # write out of the folder, so it is refused rather than written through.
-        files.no_links(output)
-        claim['hold'](files.working(output))  # before reading what is there: clean may be removing it
-        odd = files.foreign(output)
-        if odd:
-            raise ValueError(
-                f'{output} holds links or files with other names ({", ".join(str(x.relative_to(output)) for x in odd[:5])}); '
-                'render into a new folder'
-            )
-        # A resumed render writes over its own files only: what is there must be the earlier render's, as its record
-        # lists it unchanged or its journal proves it, the files of the stage a kill stopped included.  A file it did
-        # not write, or one changed since, stops it before anything is written or removed.
-        found, listed = files.proofs(output), files.recorded(output)
-        own = lambda x: (
-            files.unchanged(x, listed.get(files.relative(output, x), (-1, -1))) or files.proven(output, x, found)
-        )
-        strays = [
-            x
-            for x in files.tree(output)
-            if x.name not in (files.RECORD, files.JOURNAL)
-            and not (x.parent == output and files.is_lock_file(x))
-            and not own(x)
-        ]
-        # A file under a name the journal gave a new file, which the journal cannot prove the render's.  Either it was
-        # named and never noted made: the render stopped in the instant between making it and noting it (8 of 212
-        # hard kills on Windows, measured), or the making failed on a file already there.  Or it is not the file
-        # noted made: a program the stopped render had started wrote it anew, or someone put it there since.  Said
-        # as such, without claiming the render made it, so the user can tell it from a file of their own.
-        unmade = [x for x in strays if files.relative(output, x) in found[0]]
-        if strays and len(unmade) == len(strays):
-            raise ValueError(
-                f'{output} holds files under names the earlier render gave new files, which it cannot prove it made '
-                f'({", ".join(x.relative_to(output).as_posix() for x in strays[:5])}): its journal has no note that the file was made, '
-                "or the file there now is not the one it noted.  They may be the stopped render's, or have been there before, "
-                'or been put there since, so they are kept; check where they came from, then remove them and resume, '
-                'or render into a new folder'
-            )
-        if strays:
-            raise ValueError(
-                f'{output} holds files the earlier render did not write, or that changed since '
-                f'({", ".join(x.relative_to(output).as_posix() for x in strays[:5])}); move them away or render into a new folder'
-            )
-        if files.regular_file(marker):
-            if read_json(marker).get('project_sha256') != project_key:
-                raise ValueError('Output exists; choose a fresh directory or resume the same project')
-        elif [
-            x
-            for x in files.tree(output)
-            if x.name not in (files.RECORD, files.JOURNAL)
-            and not (x.parent == output and files.is_lock_file(x))
-            and files.relative(output, x) not in found[0]
-        ]:
-            # Killed before it wrote its marker, a render leaves only new files its journal names: anything else here
-            # cannot be told for the same project's.
-            raise ValueError('Output exists; choose a fresh directory or resume the same project')
+        _taken_up(output, marker, project_key, claim['hold'])
     if files.linked(cache):
         raise ValueError(f'The cache {cache} is a link; give the folder itself')
     # The half-written files of a stopped stage go; what had taken its name stays the run's (files.adopt).
@@ -1146,6 +1159,7 @@ def _render(
     guard = threading.Lock()
     budget = MemoryBudget(free_memory())
     part_plugins = {}  # a vst3 or sfizz part's dependencies as its cache key took them, for the report
+    one_copy = threading.Lock()  # one copy of an SFZ instrument on the disk at a time
 
     # the plugin patches the score names, by part: what a receipt prints where the playing copy holds the render's token
     as_written = {
@@ -1163,10 +1177,16 @@ def _render(
         deps = take_programs(cfg, t, font)
         if t['engine'] == 'surge':
             deps['surge'] = surge_deps[t['id']]
+        sampled, streamed = {}, None
         if t['engine'] == 'sfizz':
-            from . import sfizz  # the program, the instrument's files (checked now) and the engine's module
+            from . import sfizz  # the program, the instrument's files (checked now), the engine's module, how it reads
 
-            deps['sfizz'] = sfizz.dependencies(cfg, t)
+            sfz_copy = output / 'logs' / f'{t["id"]}{sfizz.COPY}'
+            deps['sfizz'], sampled = sfizz.dependencies(cfg, t, frames, total_memory())
+            streamed = (
+                sampled['why'] if t['notes'] else None
+            )  # why its samples are read while they play, from the cache too
+            files.remove_tree(sfz_copy)  # what a render killed there left: this one's own (its strays were looked for)
         vst3_located = None
         if t['engine'] == 'vst3':
             from . import vst3  # the binary, the state (checked now), the host and the messages forwarded
@@ -1205,7 +1225,16 @@ def _render(
         # never waits for memory while it holds an entry another part waits on.
         asked = time.monotonic()
         with (
-            budget.hold(part_memory(t, clock, frames, font, deps.get('surge', {}).get('plays') == 'Surge XT')),
+            budget.hold(
+                part_memory(
+                    t,
+                    clock,
+                    frames,
+                    font,
+                    deps.get('surge', {}).get('plays') == 'Surge XT',
+                    sampled.get('bytes', 0),
+                )
+            ),
             _holding(lock, t['id']),
             entry_lock(folder) as held,
             contextlib.ExitStack() as entry,
@@ -1277,7 +1306,10 @@ def _render(
                         elif t['notes'] and t['engine'] == 'sfizz':
                             from . import sfizz
 
-                            sfizz.render(p, t, fresh, folder, cfg, frames)
+                            with _holding(one_copy, t['id']) if sampled['whole'] else contextlib.nullcontext():
+                                failed = sfizz.render(p, t, fresh, folder, cfg, frames, sampled['whole'], sfz_copy)
+                            # played from its own files after all: not kept, so that the next render tries again
+                            fell_back, streamed = failed is not None, failed or streamed
                         elif t['notes'] and t['engine'] == 'vst3':
                             from . import vst3
 
@@ -1449,6 +1481,7 @@ def _render(
             # the SFZ instrument an sfizz part played, a plugin's bank by its qualified name: the bank whose credit goes
             # with the music, as a SoundFont part's is named above (an sfizz part's was named nowhere)
             **({'sfz_instrument': t['sfizz']['instrument']} if t['engine'] == 'sfizz' else {}),
+            **({'sfz_streamed': streamed} if streamed else {}),
             'cache_key': key,
             'cache_hit': cached,
             'stem_key': stem_key,
@@ -1776,6 +1809,11 @@ def _render(
             else {}
         ),
         **({'silent_clips': unheard} if (unheard := clips.unheard(spans)) else {}),
+        **(
+            {'sfz_streamed': read_late}
+            if (read_late := {r['track']: r['sfz_streamed'] for r in receipts if r.get('sfz_streamed')})
+            else {}
+        ),
         'mastering': mastering,
         'buses': buses,
         'mp3': mp3,

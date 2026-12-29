@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 <table>
 <tr>
 <td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3"><img src="docs/images/twenty-called-nineteen-answered.jpg" alt="『Twenty Called, Nineteen Answered』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3">『Twenty Called, Nineteen Answered』</a></b><br>フィドル、撥弦楽器、ハンドドラムのバトルフォーク、4:22<br><sub><a href="examples/twenty-called-nineteen-answered">作り方</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="『While the Ink Is Still Wet』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">『While the Ink Is Still Wet』</a></b><br>二胡が歌う中国風の無言歌、4:20<br><sub><a href="examples/while-the-ink-is-still-wet">作り方</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="『While the Ink Is Still Wet』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">『While the Ink Is Still Wet』</a></b><br>二胡が歌う中国風の無言歌、4:20<br><sub><a href="examples/while-the-ink-is-still-wet">作り方</a> · <a href="https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.ja.md#試聴">サビのピアノ版</a></sub></td>
 <td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3"><img src="docs/images/nettlewing.jpg" alt="『Nettlewing』のピアノロールの一場面"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3">『Nettlewing』</a></b><br>コンサートピアノと弦楽のドラムンベース、3:52<br><sub><a href="examples/nettlewing">作り方</a></sub></td>
 </tr>
 <tr>
@@ -82,6 +82,8 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 いつも同じ進め方にしたいときは、「これからは、特に言わなければ急ぎで」のように一度だけ伝えてください。エージェントが毎回読むファイル（Claude Code は `~/.claude/CLAUDE.md`、Codex は `~/.codex/AGENTS.md`）に一行書き足すので、エージェントごとに一度ずつ伝える必要があります。曲ごとに別の指定をすれば、そちらが優先されます。
 
 > **ゲームを作っていますか？** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) は編集できるレイヤーで効果音を作り、Godot、Unity、Unreal、Roblox、Web 向けに書き出せます。
+
+> **ピアノソロにしたいですか？** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.ja.md) は、曲全体を両手のためのピアノ譜に編曲し、指使いも付けます。難しさ、華やかさ、自由度、起伏を、それぞれ 1 から 5 で決められます。まだ実験段階です。
 
 ## しくみ
 

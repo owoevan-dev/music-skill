@@ -36,7 +36,7 @@ Six pieces by Claude Opus 5.6 at xhigh or max effort. Each was made in one run f
 <table>
 <tr>
 <td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3"><img src="docs/images/twenty-called-nineteen-answered.jpg" alt="Twenty Called, Nineteen Answered: a moment of its piano roll"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/twenty-called-nineteen-answered.mp3">Twenty Called, Nineteen Answered</a></b><br>battle folk, for fiddles, plucked strings and hand drums, 4:22<br><sub><a href="examples/twenty-called-nineteen-answered">how it was made</a></sub></td>
-<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="While the Ink Is Still Wet: a moment of its piano roll"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">While the Ink Is Still Wet</a></b><br>a Chinese-style song without words, led by an erhu, 4:20<br><sub><a href="examples/while-the-ink-is-still-wet">how it was made</a></sub></td>
+<td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3"><img src="docs/images/while-the-ink-is-still-wet.jpg" alt="While the Ink Is Still Wet: a moment of its piano roll"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/while-the-ink-is-still-wet.mp3">While the Ink Is Still Wet</a></b><br>a Chinese-style song without words, led by an erhu, 4:20<br><sub><a href="examples/while-the-ink-is-still-wet">how it was made</a> · <a href="https://github.com/owoevan-dev/piano-paraphrase#listen">its chorus on solo piano</a></sub></td>
 <td width="33%" valign="top"><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3"><img src="docs/images/nettlewing.jpg" alt="Nettlewing: a moment of its piano roll"></a><br><b><a href="https://github.com/owoevan-dev/music-skill/releases/download/examples-7/nettlewing.mp3">Nettlewing</a></b><br>a concert piano and strings over drum and bass, 3:52<br><sub><a href="examples/nettlewing">how it was made</a></sub></td>
 </tr>
 <tr>
@@ -82,6 +82,8 @@ You can listen as soon as the first version is rendered. A quick piece gets no r
 To make one of the three your default, say so once ("from now on, quick unless I say otherwise"). The agent adds a line to the file it reads in every session (`~/.claude/CLAUDE.md` for Claude Code, `~/.codex/AGENTS.md` for Codex), so each agent needs telling once. What you say for a piece still comes first.
 
 > **Making a game?** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) builds its sound effects from editable layers and exports them to Godot, Unity, Unreal, Roblox and the web.
+
+> **Want it for solo piano?** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase) arranges a whole song for two hands and writes the score with fingering. You set how hard, how florid, how free and how dynamic it is, each from 1 to 5. It is still experimental.
 
 ## How it works
 

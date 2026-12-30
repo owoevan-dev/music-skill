@@ -81,8 +81,6 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 いつも同じ進め方にしたいときは、「これからは、特に言わなければ急ぎで」のように一度だけ伝えてください。エージェントが毎回読むファイル（Claude Code は `~/.claude/CLAUDE.md`、Codex は `~/.codex/AGENTS.md`）に一行書き足すので、エージェントごとに一度ずつ伝える必要があります。曲ごとに別の指定をすれば、そちらが優先されます。
 
-> **ゲームを作っていますか？** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) は編集できるレイヤーで効果音を作り、Godot、Unity、Unreal、Roblox、Web 向けに書き出せます。
-
 > **ピアノソロにしたいですか？** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.ja.md) は、曲全体を両手のためのピアノ譜に編曲し、指使いも付けます。難しさ、華やかさ、自由度、起伏を、それぞれ 1 から 5 で決められます。まだ実験段階です。
 
 ## しくみ

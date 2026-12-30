@@ -81,8 +81,6 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 想固定用其中一种，说一次就好，例如“以后没特别说就用快速”。agent 会在它每次都会读的文件里加一行（Claude Code 是 `~/.claude/CLAUDE.md`，Codex 是 `~/.codex/AGENTS.md`），所以每个 agent 要各说一次。某一首另有要求的话，就以那次说的为准。
 
-> **在做游戏吗？** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) 用可以改的图层做音效，能导出到 Godot、Unity、Unreal、Roblox 和网页。
-
 > **想改成钢琴独奏？** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.zh-CN.md) 能把整首歌改编成双手弹的钢琴谱，附指法。难度、华丽度、改编自由度和起伏都能分开调，从 1 到 5。目前还在实验阶段。
 
 ## 工作原理

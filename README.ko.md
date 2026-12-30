@@ -81,8 +81,6 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 늘 같은 방식으로 하고 싶다면 "앞으로 따로 말하지 않으면 빨리 만들어 줘"처럼 한 번만 말하면 됩니다. 에이전트가 매번 읽는 파일(Claude Code는 `~/.claude/CLAUDE.md`, Codex는 `~/.codex/AGENTS.md`)에 한 줄을 적어 두므로, 에이전트마다 한 번씩 말해야 합니다. 곡마다 따로 말하면 그 말이 우선합니다.
 
-> **게임을 만들고 있나요?** [sfx-skill](https://github.com/owoevan-dev/sfx-skill)은 편집할 수 있는 레이어로 효과음을 만들어 Godot, Unity, Unreal, Roblox, 웹용으로 내보냅니다.
-
 > **피아노 독주로 바꾸고 싶나요?** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.ko.md)는 곡 전체를 두 손으로 치는 피아노 악보로 편곡하고 손가락 번호도 붙입니다. 난이도, 화려함, 자유도, 기복을 각각 1에서 5까지 정할 수 있습니다. 아직 실험 단계입니다.
 
 ## 작동 방식

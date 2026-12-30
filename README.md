@@ -81,8 +81,6 @@ You can listen as soon as the first version is rendered. A quick piece gets no r
 
 To make one of the three your default, say so once ("from now on, quick unless I say otherwise"). The agent adds a line to the file it reads in every session (`~/.claude/CLAUDE.md` for Claude Code, `~/.codex/AGENTS.md` for Codex), so each agent needs telling once. What you say for a piece still comes first.
 
-> **Making a game?** [sfx-skill](https://github.com/owoevan-dev/sfx-skill) builds its sound effects from editable layers and exports them to Godot, Unity, Unreal, Roblox and the web.
-
 > **Want it for solo piano?** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase) arranges a whole song for two hands and writes the score with fingering. You set how hard, how florid, how free and how dynamic it is, each from 1 to 5. It is still experimental.
 
 ## How it works

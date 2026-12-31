@@ -83,6 +83,10 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 > **피아노 독주로 바꾸고 싶나요?** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.ko.md)는 곡 전체를 두 손으로 치는 피아노 악보로 편곡하고 손가락 번호도 붙입니다. 난이도, 화려함, 자유도, 기복을 각각 1에서 5까지 정할 수 있습니다. 아직 실험 단계입니다.
 
+## 더 많은 악기
+
+[instrument-library](https://github.com/owoevan-dev/instrument-library)는 music-skill에 추가할 수 있는 무료(CC0) 악기 라이브러리입니다. 태엽 장치, 오래된 나무, 깊은 바다, 수정 같은 상상 속 세계의 악기와, 스틸 스트링 기타와 우쿨렐레처럼 실제 악기를 본뜬 의태 악기가 있고, 계속 늘어나고 있습니다. 대부분의 악기는 실제 악기의 측정 데이터를 참고해 다시 모델링했으며, 재료는 AI가 생성한 소리에서 고른 것입니다.
+
 ## 작동 방식
 
 <p align="center">
@@ -111,7 +115,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 - **VST3**(지금까지는 Windows에서만 테스트): 가지고 있는 VST3 신시사이저와 이펙트를 연결해 써 볼 수 있습니다. 신시사이저라면 에이전트가 먼저 소리가 안 나는 음이 있는지, 한 옥타브 어긋나지 않았는지, 피치 벤드 범위가 맞는지를 측정합니다. [setup.md](skills/music-production/references/setup.md#vst3-instruments)를 보세요.
 - **음원과 녹음**: 무료로 공개된 SFZ 피아노와 관현악 음원 상당수를 sfizz로 바로 연주할 수 있습니다([setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)). SF2 음원을 추가하거나, 직접 녹음한 소리로 악기를 만들거나, 녹음과 효과음을 곡 안에 넣을 수도 있습니다. 추가한 것은 원래 라이선스를 그대로 따르니, 작품을 공개하기 전에 확인하세요.
 
-스킬은 에이전트에게, 사용자가 요청할 때만 플러그인을 설치하거나 켜도록 지시합니다. 버전은 고정되고, 모든 파일은 해시로 확인합니다. 프로그램을 실행하는 플러그인은 처음에는 꺼져 있고, `--code`로 켜야만 실행됩니다. 이렇게 켠 플러그인은 사용자 권한으로 실행되고 샌드박스가 없으므로, 믿을 수 있는 작성자의 플러그인만 설치하세요. 이 프로젝트는 플러그인을 심사하거나 호스팅하지 않고, 추천하지도 않습니다. 작성자는 Discussions의 [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) 카테고리에서 직접 소개할 수 있습니다. 플러그인을 쓰지 않는 곡은 어떤 플러그인을 설치해 두었든 똑같이 렌더링됩니다.
+스킬은 에이전트에게, 사용자가 요청할 때만 플러그인을 설치하거나 켜도록 지시합니다. 버전은 고정되고, 모든 파일은 해시로 확인합니다. 프로그램을 실행하는 플러그인은 처음에는 꺼져 있고, `--code`로 켜야만 실행됩니다. 이렇게 켠 플러그인은 사용자 권한으로 실행되고 샌드박스가 없으므로, 믿을 수 있는 작성자의 플러그인만 설치하세요. 이 프로젝트는 다른 사람이 만든 플러그인을 심사하거나 호스팅하지 않고, 추천하지도 않습니다. 작성자는 Discussions의 [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) 카테고리에서 직접 소개할 수 있습니다. 플러그인을 쓰지 않는 곡은 어떤 플러그인을 설치해 두었든 똑같이 렌더링됩니다.
 
 > **덧붙이는 이야기**: 메인테이너는 원래 0.6~0.8쯤에서 1.0으로 넘어갈 생각이었지만, 매번 한 버전을 다 끝내기도 전에 새로운 아이디어가 떠올라서 어느새 0.20까지 왔습니다. 직접 만든 플러그인을 지원하게 된 것도 같은 이유입니다. 메인테이너에게는 아이디어가 아직 많이 남아 있는데, 전부 music-skill에 넣으면 0.30을 넘길 때까지 이어질 테고 너무 무거워질 것입니다. 그래서 나중에 따로 만들 수 있도록 확장할 자리를 먼저 마련했습니다. 관심이 있다면 원하는 플러그인을 자유롭게 만들어 보세요. music-skill이 더 안정되면 받아들이는 Pull Request의 범위도 차츰 넓혀 갈 예정입니다(현재 범위는 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다).
 

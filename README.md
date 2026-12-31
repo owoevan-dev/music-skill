@@ -83,6 +83,10 @@ To make one of the three your default, say so once ("from now on, quick unless I
 
 > **Want it for solo piano?** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase) arranges a whole song for two hands and writes the score with fingering. You set how hard, how florid, how free and how dynamic it is, each from 1 to 5. It is still experimental.
 
+## More instruments
+
+[instrument-library](https://github.com/owoevan-dev/instrument-library) is a free (CC0) library of instruments you can add to music-skill: some come from imagined worlds of clockwork, old wood, deep sea and crystal, and others are modelled on real instruments such as the steel-string guitar and the ukulele. It is still growing. Most of the instruments are rebuilt through modelling, guided by measurements of real ones, from material picked out of AI-generated sounds.
+
 ## How it works
 
 <p align="center">
@@ -111,7 +115,7 @@ If the same agent is cutting your video or building your game, it already knows 
 - **VST3** (tested on Windows so far). You can try the VST3 synths and effects you own. For a synth, the agent first measures whether any note stays silent, whether the sound is an octave off and whether its bend range is right. See [setup.md](skills/music-production/references/setup.md#vst3-instruments).
 - **Sound libraries and recordings.** Many free SFZ pianos and orchestral libraries play directly through sfizz ([setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)). You can add SF2 banks, make an instrument from your own recordings, or place recordings and sound effects in the piece. What you add keeps its own licence, so check it before you publish music made with it.
 
-The skill tells the agent to install or enable a plugin only on your word; versions are pinned and every file is checked against its hash; a plugin that runs code stays off until it is enabled with `--code`. Such a plugin then runs with your own rights, with no sandbox, so install plugins only from authors you trust. This project neither reviews nor hosts plugins, and recommends none; authors share theirs in the [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) category of Discussions. A piece that uses no plugin renders the same whatever plugins you have installed.
+The skill tells the agent to install or enable a plugin only on your word; versions are pinned and every file is checked against its hash; a plugin that runs code stays off until it is enabled with `--code`. Such a plugin then runs with your own rights, with no sandbox, so install plugins only from authors you trust. This project does not review, host or recommend other people's plugins; authors share theirs in the [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) category of Discussions. A piece that uses no plugin renders the same whatever plugins you have installed.
 
 > **A side note**: the maintainer originally planned to move to 1.0 after 0.6–0.8, but each version brought new ideas before it was done, and so here we are at 0.20. Plugins exist for the same reason: there are plenty more ideas, and putting them all into music-skill would take it past 0.30 and make it bloated, so it leaves room to build them separately. If you're interested, you're welcome to make the plugins you like; as music-skill grows more stable, the range of pull requests it accepts will widen step by step (today's range is in [CONTRIBUTING.md](CONTRIBUTING.md)).
 

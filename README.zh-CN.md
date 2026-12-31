@@ -83,6 +83,10 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 
 > **想改成钢琴独奏？** [piano-paraphrase](https://github.com/owoevan-dev/piano-paraphrase/blob/main/README.zh-CN.md) 能把整首歌改编成双手弹的钢琴谱，附指法。难度、华丽度、改编自由度和起伏都能分开调，从 1 到 5。目前还在实验阶段。
 
+## 更多乐器
+
+[instrument-library](https://github.com/owoevan-dev/instrument-library) 是可以装进 music-skill 的免费乐器库（CC0）：有发条、古木、深海、水晶等幻想世界的乐器，也有钢弦吉他、尤克里里这些真乐器的拟态版，持续扩充中。大多数乐器参照真乐器的测量数据重新建模，素材是从 AI 生成的音里挑出来的。
+
 ## 工作原理
 
 <p align="center">
@@ -111,7 +115,7 @@ https://github.com/user-attachments/assets/a9705e16-6e01-4dbc-8bc5-117e2d6fb41f
 - **VST3**（目前只在 Windows 上实测过）：手上的 VST3 合成器和效果器可以接进来试。合成器的话，agent 会先测有没有不发声的音、是不是差了一个八度、弯音范围对不对。见 [setup.md](skills/music-production/references/setup.md#vst3-instruments)。
 - **音色库和录音**：网上很多免费的 SFZ 钢琴和管弦乐音色，通过 sfizz 就能直接演奏（[setup.md](skills/music-production/references/setup.md#sfz-instruments-sfizz)）。也可以加入 SF2 音色库、把自己的录音做成乐器，或把录音和音效直接放进曲子里。自己加的东西保留它原本的许可，发布作品前记得确认。
 
-skill 会要求 agent 只在你要求时才安装或启用插件；版本是固定的，每个文件都会核对哈希；会执行程序的插件装好后默认关闭，要用 `--code` 启用才会运行。不过它一运行起来用的就是你自己的权限，没有沙盒隔离，所以只装你信得过的作者做的插件。这个项目不审查、不托管，也不推荐任何插件；作者可以在 Discussions 的 [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) 分类自己分享。没有用到插件的曲子，不管你装了哪些插件，渲染结果都一样。
+skill 会要求 agent 只在你要求时才安装或启用插件；版本是固定的，每个文件都会核对哈希；会执行程序的插件装好后默认关闭，要用 `--code` 启用才会运行。不过它一运行起来用的就是你自己的权限，没有沙盒隔离，所以只装你信得过的作者做的插件。其他人做的插件，这个项目不审查、不托管，也不推荐；作者可以在 Discussions 的 [Plugins](https://github.com/owoevan-dev/music-skill/discussions/categories/plugins) 分类自己分享。没有用到插件的曲子，不管你装了哪些插件，渲染结果都一样。
 
 > **题外话**：维护者原本只打算做到 0.6～0.8 就推出 1.0，结果每次一个版本还没做完，就又冒出新想法，就这样一路做到了 0.20。会支持自制插件，也是因为维护者手上还有一大堆点子：全塞进 music-skill 的话，大概要做到 0.30 以上，而且会变得太臃肿，所以先把扩展的空间留好，之后可以各自独立做。有兴趣的话，也欢迎做自己喜欢的插件；等 music-skill 更稳定之后，接受 Pull Request 的范围也会逐步放宽（目前的范围见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
 
